@@ -561,6 +561,30 @@ func _run() -> void:
 		tcc._sky_t = 0.0
 	await create_timer(0.8).timeout
 	await _shot("01c_earn_city")
+	# 1.3: Spend smart sheet, then its summary.
+	var ep = main._pages[0]
+	ep._on_spend()
+	await create_timer(0.7).timeout
+	await _shot("01d_spend_sheet")
+	root.get_node("Kit").close_top()
+	await create_timer(0.5).timeout
+	ep._do_spend(0.5)
+	await create_timer(0.7).timeout
+	await _shot("01e_spend_done")
+	root.get_node("Kit").close_top()
+	await create_timer(0.5).timeout
+	# 1.3: dividend reinvest switch on Invest > Shares.
+	main.show_page(2)
+	main._pages[2]._seg.select(0, true)
+	await create_timer(0.4).timeout
+	var rb = main._pages[2]._reinvest_box
+	if rb:
+		main._pages[2].scroll.scroll_vertical = int(maxf(0.0, rb.global_position.y - 300.0))
+	await create_timer(0.4).timeout
+	await _shot("06b_invest_reinvest")
+	main._pages[2].scroll.scroll_vertical = 0
+	main.show_page(0)
+	await create_timer(0.4).timeout
 	# First-time guide on a brand-new game.
 	g.reset_game()
 	g.ui["guide_done"] = false
