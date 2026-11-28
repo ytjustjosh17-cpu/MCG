@@ -184,9 +184,12 @@ Robot (60 days, seeds 1234 / 99), 1.2 baseline 90% day 32.3 / 33.3, £10B 19.5 /
 | Persona | 90% | £10B |
 |---|---|---|
 | Ignorer (`SIM_IGNORE=1`, never services, Auto) | 32.9 / 31.8 | 19.5 / 19.5 |
-| Normal (services under 80%) | 32.3 / 31.3 | 19.5 / 18.3 |
-| All Premium (`SIM_MODEL=2`) | 31.3 | 19.3 |
-| All Budget (`SIM_MODEL=0`, Premium x2.4 run) | 39.3 | 23.8 |
+| Normal (services under 80%) | 31.3 / 30.5 | 18.8 / 17.8 |
+| All Premium (`SIM_MODEL=2`) | 31.9 | 18.9 |
+| All Budget (`SIM_MODEL=0`) | 39.9 | 24.3 |
 | Always-on twists and jobs (`SIM_TWIST=1`) | 31.3 | 18.8 |
+| Greedy miner | 30.9 | 19.8 |
+
+(Final numbers: `WELL_KEPT` 0.05, no new-unit lift, Premium [2.4, 1.35], `SERVICE_H` 1.0.) The ignorer matches 1.2; looking after companies is worth one to two days.
 
 Tried: a +10% bonus with new units lifting the average (ignorer 30.3, about 2 days fast); `INCOME_SCALE` 0.98 to compensate (pace right, but a worn company would earn below 1.2, so rejected); Premium [2.0, 1.7] (24.9, far too strong) and [2.5, 1.5] (30.8).
