@@ -476,17 +476,18 @@ const TWIST_LOCK_S := 43200.0   # a focus, pitch or night shift can change once 
 # ---- 1.3: twists for the first six (Auto = exactly 1.2's pay) ---------------
 # [key, label, short note]
 const TWISTS := {
-	"shop": [["auto", "Auto", "Normal pay"], ["snacks", "Snacks", "+10% always"],
+	"shop": [["auto", "Normal", "Normal pay"], ["snacks", "Snacks", "+10% always"],
 		["gadgets", "Gadgets", "+25% for a day after a restock"], ["seasonal", "Seasonal", "+30% at weekends, -5% weekdays"]],
-	"food": [["auto", "Auto", "Normal pay"], ["offices", "Offices", "+30% weekday lunch, -5% otherwise"],
+	"food": [["auto", "Normal", "Normal pay"], ["offices", "Offices", "+30% weekday lunch, -5% otherwise"],
 		["market", "Market", "+10% always"], ["festival", "Festival", "+40% Fri to Sun, -10% otherwise"]],
-	"factory": [["auto", "Auto", "Normal pay"], ["parts", "Parts", "+10% always"],
+	"factory": [["auto", "Normal", "Normal pay"], ["parts", "Parts", "+10% always"],
 		["electronics", "Electronics", "+25%, wears faster"]],
 }
 const NIGHT_MULT := 1.20     # taxi night shift: pay 8pm to 6am
 const NIGHT_WEAR := 1.5      # ...and wear while it is on
 const ELEC_WEAR := 1.6       # factory electronics wear
 const RESTOCK_S := 86400.0   # gadgets pay their bonus this long after a restock
+const RESTOCK_COST_H := 1.0 / 6.0   # a restock costs about 10 minutes of the shop's plain income
 # Shipping contracts and construction projects: [key, name, hours, pay in
 # hours of the company's plain income]. About +15% to +20% of the company for
 # a player who always has one running; nothing lost if ignored.

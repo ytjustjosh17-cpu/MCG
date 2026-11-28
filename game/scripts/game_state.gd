@@ -584,16 +584,35 @@ func units_eff(id: String) -> float:
 	return float(c[0]) * float(Data.MODELS[0][1]) + float(c[1]) + float(c[2]) * float(Data.MODELS[2][1])
 
 
-func _drop_unit(id: String) -> void:
-	## One unit leaves (a buyer deal): a Standard if there is one.
+func _leaving_model(id: String) -> int:
+	## Which unit a buyer takes: a Standard if there is one, else a Budget,
+	## else a Premium.
+	var c := model_counts(id)
+	if c[1] > 0:
+		return 1
+	return 0 if c[0] > 0 else 2
+
+
+func _deal_price(id: String, m: int) -> float:
+	## What a buyer pays for one unit of model m: a bit under what that model
+	## cost in this slot, so selling and rebuying it always loses a little.
+	var b := Data.business(id)
+	return Data.unit_price(b, maxi(0, int(biz[id]["units"]) - 2)) * float(Data.MODELS[m][0]) * 0.95
+
+
+func _drop_unit(id: String, m: int) -> bool:
+	## One unit of model m leaves (a buyer deal). False if there is none.
 	var s: Dictionary = biz[id]
 	var c := model_counts(id)
-	if c[1] <= 0:
-		if c[0] > 0:
+	if int(s["units"]) < 2 or c[m] <= 0:
+		return false
+	match m:
+		0:
 			s["mb"] = c[0] - 1
-		elif c[2] > 0:
+		2:
 			s["mp"] = c[2] - 1
-	s["units"] = maxi(1, int(s["units"]) - 1)
+	s["units"] = int(s["units"]) - 1
+	return true
 
 
 func condition(id: String) -> float:
@@ -636,7 +655,7 @@ var _wear_sig := -1.0
 
 func _wear(dt: float) -> void:
 	## Wears every company for dt seconds; managers service under 75%.
-	if dt <= 0.0:
+	if not (dt > 0.0) or not is_finite(dt):
 		return
 	var sig := 0.0
 	for id in biz.keys():
@@ -743,12 +762,23 @@ func set_night(id: String, on: bool) -> bool:
 	return true
 
 
-func restock(id: String) -> void:
-	## Gadgets: one tap keeps the +25% going for a day.
-	if biz.has(id):
-		biz[id]["restock_at"] = maxf(now(), float(counters.get("clock_seen", 0.0)))
-		_save_soon = true
-		recalc()
+func restock_cost(id: String) -> float:
+	## Gadgets stock: about 10 minutes of the shop's plain income.
+	return biz_income(id, false) * Data.RESTOCK_COST_H if biz.has(id) else 0.0
+
+
+func restock(id: String) -> bool:
+	## Gadgets: one tap (paid) keeps the bonus going for a day.
+	if not biz.has(id):
+		return false
+	var c := restock_cost(id)
+	if cash < c:
+		return false
+	cash -= c
+	biz[id]["restock_at"] = maxf(now(), float(counters.get("clock_seen", 0.0)))
+	_save_soon = true
+	recalc()
+	return true
 
 
 func restock_left(id: String) -> float:
@@ -776,7 +806,7 @@ func local_weekday() -> int:
 func twist_avg(id: String, t0: float, t1: float) -> float:
 	## The twist's average pay over a stretch of time (time away is priced
 	## by when it happened, not by the moment you come back).
-	if t1 <= t0:
+	if not (is_finite(t0) and is_finite(t1)) or t1 <= t0:
 		return twist_mult(id)
 	var n := clampi(int((t1 - t0) / 900.0), 1, 96)
 	var sum := 0.0
@@ -901,7 +931,7 @@ func _tick_jobs() -> void:
 			continue
 		biz[id].erase("job")
 		_bump("jobs_done")
-		add_reward("job:%s:%d:%d" % [id, int(started_at), int(j.get("n", 0))], "job", "%s done" % String(j["name"]).get_slice(" · ", 0), float(j["pay"]))
+		add_reward("job:%s:%d:%d:%d" % [id, int(started_at), int(j.get("n", 0)), int(float(j.get("start", 0.0)))], "job", "%s done" % String(j["name"]).get_slice(" · ", 0), float(j["pay"]))
 
 
 func _managers_work() -> void:
@@ -948,9 +978,12 @@ func roll_deal() -> Dictionary:
 		kinds.append("supplier")
 	match kinds[randi() % kinds.size()]:
 		"buyer":
-			var price := unit_price(id) / Data.UNIT_PRICE_GROWTH * 0.95  # a bit under what rebuying costs
-			return {"kind": "buyer", "id": id, "value": price,
-				"title": "A buyer for one %s" % Data.business(id).get("unit", "unit"), "text": "%s · they pay %s" % [name, money_short(price)],
+			# The buyer takes one particular unit (a Standard first), priced by
+			# its own model, never by the model picked for new buys.
+			var lm := _leaving_model(id)
+			var price := _deal_price(id, lm)
+			return {"kind": "buyer", "id": id, "value": price, "model": lm,
+				"title": "A buyer for one %s" % model_name(id, lm), "text": "%s · they pay %s" % [name, money_short(price)],
 				"yes": "Sell for " + money_short(price)}
 		"supplier":
 			return {"kind": "supplier", "id": id, "value": expansion_cost(id) * 0.25,
@@ -972,10 +1005,14 @@ func accept_deal() -> bool:
 	if biz.has(id):
 		match d["kind"]:
 			"buyer":
-				if int(biz[id]["units"]) >= 2:
-					biz[id]["invested"] = maxf(0.0, float(biz[id]["invested"]) - unit_price(id))
-					_drop_unit(id)
-					_pay(float(d["value"]))
+				var lm := int(d.get("model", _leaving_model(id)))
+				# Priced again now (units may have changed since the offer):
+				# never more than offered.
+				var price := minf(float(d["value"]), _deal_price(id, lm))
+				var paid := Data.unit_price(Data.business(id), maxi(0, int(biz[id]["units"]) - 2)) * float(Data.MODELS[lm][0])
+				if _drop_unit(id, lm):
+					biz[id]["invested"] = maxf(0.0, float(biz[id]["invested"]) - paid)
+					_pay(price)
 					ok = true
 			"supplier":
 				biz[id]["discount"] = 0.75

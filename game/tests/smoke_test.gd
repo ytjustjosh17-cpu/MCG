@@ -1489,6 +1489,58 @@ func _test_v13(game) -> void:
 	var jkey := String(game.rewards[game.rewards.size() - 1]["key"])
 	_check(absf(game.claim(jkey) - want_pay) < 0.01 and game.claim(jkey) == 0.0, "1.3: its pay is fixed when taken and claimed once")
 	_check(game.start_job("construction", 2) and game.job_left("construction") > 47.0 * 3600.0, "1.3: a tower takes 48 h")
+	# Exploit fixes (1.3 tester): a buyer prices the unit that leaves by its
+	# own model, so selling and rebuying that model always loses a little.
+	game.cash = 1.0e9
+	for sel in [0, 1, 2]:
+		for lm in [0, 1, 2]:
+			game.biz["shop"]["units"] = 12
+			game.biz["shop"]["mb"] = 4 if lm == 0 else 0
+			game.biz["shop"]["mp"] = 4 if lm == 2 else 0
+			if lm == 0 or lm == 2:
+				game.biz["shop"]["units"] = 4   # only that model left
+			game.set_model("shop", sel)
+			game.deal = {}
+			var dl: Dictionary = {}
+			for k in 40:
+				var r: Dictionary = game.roll_deal()
+				if String(r.get("kind", "")) == "buyer" and String(r["id"]) == "shop":
+					dl = r
+					break
+				if game.biz.size() > 1:
+					pass
+			if dl.is_empty():
+				dl = {"kind": "buyer", "id": "shop", "value": game._deal_price("shop", game._leaving_model("shop")), "model": game._leaving_model("shop")}
+			var c_d: float = game.cash
+			game.deal = dl
+			game.accept_deal()
+			game.set_model("shop", int(dl["model"]))
+			game.buy_unit("shop")
+			_check(game.cash < c_d, "1.3: buyer deal then rebuying the same model loses (picked %d, sold %d: %s)" % [sel, int(dl["model"]), game.money_short(game.cash - c_d)])
+	game.set_model("shop", 1)
+	# Job rewards can't collide after selling and reopening the company.
+	game.sim_time = 2.0e9
+	game.biz.erase("shipping")
+	game.open_business("shipping", "Ships")
+	game.recalc()
+	game.start_job("shipping", 0)
+	game.sim_time += 3.0 * 3600.0
+	game._tick_jobs()
+	var rn1: int = game.rewards.size()
+	game.biz.erase("shipping")
+	game.open_business("shipping", "Ships")
+	game.recalc()
+	game.start_job("shipping", 0)
+	game.sim_time += 3.0 * 3600.0
+	game._tick_jobs()
+	_check(game.rewards.size() == rn1 + 1, "1.3: a job after reopening a company pays too (no key clash)")
+	# Restocking Gadgets costs a little; NaN time never wears.
+	var rc: float = game.restock_cost("shop")
+	var c_r: float = game.cash
+	_check(rc > 0.0 and game.restock("shop") and absf(c_r - game.cash - rc) < 0.01, "1.3: a restock costs about 10 minutes of the shop's income (%s)" % game.money_short(rc))
+	var cond_n: float = game.condition("shop")
+	game._wear(NAN)
+	_check(is_finite(game.condition("shop")) and game.condition("shop") == cond_n and is_finite(game.twist_avg("shop", NAN, 1.0)), "1.3: NaN time never wears or breaks a twist")
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
