@@ -466,23 +466,26 @@ const MODEL_NAMES := {
 	"space": ["Small rocket", "Medium", "Heavy reusable"], "fusion": ["Test reactor", "Plant", "Star core"],
 	"orbital": ["Small dock", "Yard", "Mega dock"],
 }
-# Condition is a bonus, never a penalty: a well-kept company earns up to
-# +5% (at 100%), fading to exactly 1.2's pay at 0%. Ignoring it costs nothing.
-const WELL_KEPT := 0.05
+# Condition is a bonus earned by a Service tap, never a penalty: just after a
+# service a company earns +WELL_KEPT, fading to exactly 1.2's pay at 75%
+# (about three days). New companies start at 75%. Ignoring it costs nothing.
+const WELL_KEPT := 0.20
 const NEW_UNIT_LIFT := false  # on: a new unit would lift the condition average (robot: too generous to ignorers)
-const SERVICE_AT := 0.75     # "Service all" shows, and managers service, below this
-const SERVICE_H := 1.0       # hours of plain company income for a full 0-100% service (15 min from 75%): pays for itself
+const SERVICE_AT := 0.75     # the bonus is gone at this condition; "Service all" shows below it
+const SERVICE_H := 0.25      # hours of plain company income for a service from 75% or below
 const TWIST_LOCK_S := 43200.0   # a focus, pitch or night shift can change once every 12 h
 # ---- 1.3: twists for the first six (Auto = exactly 1.2's pay) ---------------
 # [key, label, short note]
 const TWISTS := {
-	"shop": [["auto", "Normal", "Normal pay"], ["snacks", "Snacks", "+10% always"],
-		["gadgets", "Gadgets", "+25% for a day after a restock"], ["seasonal", "Seasonal", "+30% at weekends, -5% weekdays"]],
-	"food": [["auto", "Normal", "Normal pay"], ["offices", "Offices", "+30% weekday lunch, -5% otherwise"],
-		["market", "Market", "+10% always"], ["festival", "Festival", "+40% Fri to Sun, -10% otherwise"]],
-	"factory": [["auto", "Normal", "Normal pay"], ["parts", "Parts", "+10% always"],
-		["electronics", "Electronics", "+25%, wears faster"]],
+	"shop": [["auto", "Normal", "Normal pay"], ["snacks", "Snacks", "+20% always"],
+		["gadgets", "Gadgets", "+50% for a day after a restock"], ["seasonal", "Seasonal", "+60% at weekends, -5% weekdays"]],
+	"food": [["auto", "Normal", "Normal pay"], ["offices", "Offices", "+60% weekday lunch, -5% otherwise"],
+		["market", "Market", "+20% always"], ["festival", "Festival", "+80% Fri to Sun, -10% otherwise"]],
+	"factory": [["auto", "Normal", "Normal pay"], ["parts", "Parts", "+20% always"],
+		["electronics", "Electronics", "+50%, wears faster"]],
 }
+const TWIST_BOOST := 2.0     # scales every twist's upside (tuning: effort pays)
+const JOB_PAY_SCALE := 2.0   # scales contract and project pay (tuning)
 const NIGHT_MULT := 1.20     # taxi night shift: pay 8pm to 6am
 const NIGHT_WEAR := 1.5      # ...and wear while it is on
 const ELEC_WEAR := 1.6       # factory electronics wear

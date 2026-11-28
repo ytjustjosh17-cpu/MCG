@@ -1429,14 +1429,18 @@ func _test_v13(game) -> void:
 	# Service: half an hour of plain income from 75%, back to 100%.
 	game.biz["shop"]["cond"] = 0.75
 	var sc: float = game.service_cost("shop")
-	_check(absf(sc - game.biz_income("shop", false) * Data.SERVICE_H * 0.25) < 0.01, "1.3: service from 75%% costs a quarter of SERVICE_H (%s)" % game.money_short(sc))
+	_check(absf(sc - game.biz_income("shop", false) * Data.SERVICE_H) < 0.01, "1.3: service from 75%% costs SERVICE_H of plain income (%s)" % game.money_short(sc))
 	var c_sv: float = game.cash
 	_check(game.service("shop") and absf(game.condition("shop") - 1.0) < 1e-9 and absf(c_sv - game.cash - sc) < 0.01, "1.3: service pays once and restores 100%")
 	_check(not game.service("shop"), "1.3: a company at 100% needs no service")
-	# Managers service under 75%.
+	# Only a Service tap earns the bonus: managers don't, and a new company
+	# starts at 75% (plain 1.2 pay) so ignoring never speeds anyone up.
 	game.biz["taxi"]["cond"] = 0.70
 	game._wear(1.0)
-	_check(game.condition("taxi") > 0.99, "1.3: a manager services under 75%")
+	_check(game.condition("taxi") < 0.71 and absf(game.cond_factor("taxi") - 1.0) < 1e-9, "1.3: managers don't service; under 75% is exactly 1.2's pay")
+	game.open_business("dealer", "Cars")
+	_check(absf(game.cond_factor("dealer") - 1.0) < 1e-9, "1.3: a new company earns exactly 1.2's pay until serviced")
+	game.biz.erase("dealer")
 	# Ignoring never pays less than 1.2.
 	game.biz["shop"]["cond"] = 0.0
 	_check(absf(game.cond_factor("shop") - 1.0) < 1e-9, "1.3: fully worn earns exactly 1.2's pay, never less")
@@ -1452,12 +1456,12 @@ func _test_v13(game) -> void:
 	game._tw_at = mon_noon
 	var m_mon: float = game.twist_mult("shop")
 	game._tw_at = -1.0
-	_check(absf(m_sat - 1.30) < 1e-9 and absf(m_mon - 0.95) < 1e-9, "1.3: Seasonal +30%% at weekends, -5%% weekdays (%.2f, %.2f)" % [m_sat, m_mon])
+	_check(absf(m_sat - (1.0 + 0.30 * Data.TWIST_BOOST)) < 1e-9 and absf(m_mon - 0.95) < 1e-9, "1.3: Seasonal pays more at weekends, -5%% weekdays (%.2f, %.2f)" % [m_sat, m_mon])
 	_check(not game.set_twist("shop", "snacks") and game.twist_lock_left("shop") > 0.0, "1.3: a focus can't change again within 12 h")
 	game.sim_time += Data.TWIST_LOCK_S + 1.0
 	_check(game.set_twist("shop", "gadgets") and absf(game.twist_mult("shop") - 1.0) < 1e-9, "1.3: Gadgets pay nothing extra until restocked")
 	game.restock("shop")
-	_check(absf(game.twist_mult("shop") - 1.25) < 1e-9, "1.3: a restock gives Gadgets +25%")
+	_check(absf(game.twist_mult("shop") - (1.0 + 0.25 * Data.TWIST_BOOST)) < 1e-9, "1.3: a restock gives Gadgets their bonus")
 	game.sim_time += Data.RESTOCK_S + 1.0
 	_check(absf(game.twist_mult("shop") - 1.0) < 1e-9, "1.3: the restock bonus ends after a day")
 	_check(game.set_night("taxi", true), "1.3: night shift on")
@@ -1466,7 +1470,7 @@ func _test_v13(game) -> void:
 	game._tw_at = sat_noon
 	var m_day: float = game.twist_mult("taxi")
 	game._tw_at = -1.0
-	_check(absf(m_night - 1.20) < 1e-9 and absf(m_day - 1.0) < 1e-9 and game.wear_per_day("taxi") > 0.08 * 1.4, "1.3: night shift +20%% at night only, wears faster (%.2f, %.2f)" % [m_night, m_day])
+	_check(absf(m_night - (1.0 + 0.20 * Data.TWIST_BOOST)) < 1e-9 and absf(m_day - 1.0) < 1e-9 and game.wear_per_day("taxi") > 0.08 * 1.4, "1.3: night shift +20%% at night only, wears faster (%.2f, %.2f)" % [m_night, m_day])
 	# Jobs: shipping contracts pay once, into the claim list, never early.
 	game.open_business("shipping", "Ships")
 	game.open_business("construction", "Build")
@@ -1489,6 +1493,20 @@ func _test_v13(game) -> void:
 	var jkey := String(game.rewards[game.rewards.size() - 1]["key"])
 	_check(absf(game.claim(jkey) - want_pay) < 0.01 and game.claim(jkey) == 0.0, "1.3: its pay is fixed when taken and claimed once")
 	_check(game.start_job("construction", 2) and game.job_left("construction") > 47.0 * 3600.0, "1.3: a tower takes 48 h")
+	# Spend smart: spends no more than its share, only on company buys.
+	game.cash = 2.0e6
+	var sp_props: int = game.props_owned()
+	var sp_shares: int = game.shares.size()
+	var sp_c0: float = game.cash
+	var sp_got: Array = game.spend_smart(0.25)
+	_check(not sp_got.is_empty() and game.cash >= sp_c0 * 0.75 - 0.01 and game.cash < sp_c0, "1.3: Spend smart 25%% spends at most a quarter (%s left of %s)" % [game.money_short(game.cash), game.money_short(sp_c0)])
+	_check(game.props_owned() == sp_props and game.shares.size() == sp_shares, "1.3: Spend smart never buys property, shares or crypto")
+	_check(game.spend_smart(NAN).is_empty() and game.spend_smart(-1.0).is_empty(), "1.3: Spend smart ignores bad amounts")
+	var sp_c1: float = game.cash
+	game.spend_smart(1.0)
+	_check(game.cash >= 0.0 and game.cash <= sp_c1, "1.3: Spend smart all never goes below zero")
+	var aw: Dictionary = game.away_summary()
+	_check(aw.has("earned") and aw.has("jobs") and aw.has("service") and aw.has("rewards"), "1.3: the away card has what it needs")
 	# Exploit fixes (1.3 tester): a buyer prices the unit that leaves by its
 	# own model, so selling and rebuying that model always loses a little.
 	game.cash = 1.0e9

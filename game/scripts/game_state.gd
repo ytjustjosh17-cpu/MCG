@@ -620,8 +620,15 @@ func condition(id: String) -> float:
 
 
 func cond_factor(id: String) -> float:
-	## A bonus, never a penalty: +5% at 100%, fading to exactly 1.2's pay at 0%.
-	return 1.0 + Data.WELL_KEPT * condition(id)
+	## A bonus earned by servicing, never a penalty: +WELL_KEPT just after a
+	## service, fading to exactly 1.2's pay by SERVICE_AT (75%) and below. A
+	## new company starts at 75%, so a player who never services earns 1.2's pay.
+	return 1.0 + Data.WELL_KEPT * well_kept(id)
+
+
+func well_kept(id: String) -> float:
+	## 0..1: how much of the bonus is left (1 just after a service).
+	return clampf((condition(id) - Data.SERVICE_AT) / (1.0 - Data.SERVICE_AT), 0.0, 1.0)
 
 
 func wear_per_day(id: String) -> float:
@@ -661,8 +668,6 @@ func _wear(dt: float) -> void:
 	for id in biz.keys():
 		var c := condition(id)
 		biz[id]["cond"] = maxf(0.0, c - wear_per_day(id) * dt / 86400.0)
-		if manager_on(id) and condition(id) < Data.SERVICE_AT:
-			service(id, true)
 		sig += cond_factor(id)
 	# The bonus fades slowly: recalc only when it has moved a little.
 	if absf(sig - _wear_sig) > 0.0005:
@@ -671,11 +676,11 @@ func _wear(dt: float) -> void:
 
 
 func service_cost(id: String) -> float:
-	## A quarter of an hour of the company's plain income from 75%; it pays for
-	## itself in the bonus it brings back within a couple of days.
+	## A quarter of an hour of the company's plain income from 75% or below
+	## (less if still well kept); the bonus it brings back pays far more.
 	if not biz.has(id) or condition(id) >= 0.999:
 		return 0.0
-	return biz_income(id, false) * Data.SERVICE_H * (1.0 - condition(id))
+	return biz_income(id, false) * Data.SERVICE_H * minf(1.0, (1.0 - condition(id)) / (1.0 - Data.SERVICE_AT))
 
 
 func service(id: String, by_manager := false) -> bool:
@@ -818,7 +823,13 @@ func twist_avg(id: String, t0: float, t1: float) -> float:
 
 
 func twist_mult(id: String) -> float:
-	## The twist's pay now. Auto (the default) is always exactly 1.0.
+	## The twist's pay now. Normal (the default) is always exactly 1.0; the
+	## upside of every choice is scaled by TWIST_BOOST (downsides are not).
+	var m := _twist_raw(id)
+	return 1.0 + (m - 1.0) * Data.TWIST_BOOST if m > 1.0 else m
+
+
+func _twist_raw(id: String) -> float:
 	if not biz.has(id):
 		return 1.0
 	var wd := local_weekday()
@@ -893,7 +904,7 @@ func job_offers(id: String) -> Array:
 
 func job_pay(id: String, offer: Dictionary) -> float:
 	## Fixed when the job is taken, from the company's plain income.
-	return biz_income(id, false) * float(offer["pay_h"])
+	return biz_income(id, false) * float(offer["pay_h"]) * Data.JOB_PAY_SCALE
 
 
 func start_job(id: String, i: int) -> bool:
@@ -944,6 +955,116 @@ func _managers_work() -> void:
 	for id in biz.keys():
 		if manager_on(id) and int(biz[id]["units"]) >= capacity(id) and can_expand(id):
 			start_expansion(id)
+
+
+# ==== away summary (1.3) ===================================================
+
+func away_summary() -> Dictionary:
+	## For the "While you were away" card on Earn: what happened and what waits.
+	var waiting := 0.0
+	for r in rewards:
+		waiting += float(r.get("amount", 0.0))
+	return {"seconds": away_seconds, "earned": away_earned, "notes": away_notes.duplicate(),
+		"jobs": unclaimed("job"), "service": needs_service().size(), "rewards": waiting, "count": rewards.size()}
+
+
+# ==== spend smart (1.3) ====================================================
+# One tap spends a share of cash on the company buys that pay back fastest:
+# units (the company's chosen model), expansions, upgrade steps and cheap head
+# office upgrades. Never casino, crypto, shares or property. What it keeps:
+# the rest of the cash (spend 25% keeps 75%).
+
+func _income_if(id: String, change: Callable) -> float:
+	## This company's income with a change made for a moment (then put back).
+	var keep: Dictionary = biz[id].duplicate()
+	change.call(biz[id])
+	var v := biz_income(id)
+	biz[id] = keep
+	return v
+
+
+func _smart_options(limit: float) -> Array:
+	## [payback hours, kind, id, price] for every buy within `limit`.
+	var out: Array = []
+	for id in biz.keys():
+		var now_inc := biz_income(id)
+		var s: Dictionary = biz[id]
+		if int(s["units"]) < capacity(id):
+			var p := unit_price(id)
+			var m := model_of(id)
+			var gain := _income_if(id, func(d: Dictionary):
+				d["units"] = int(d["units"]) + 1
+				if m == 0:
+					d["mb"] = int(d.get("mb", 0)) + 1
+				elif m == 2:
+					d["mp"] = int(d.get("mp", 0)) + 1) - now_inc
+			if p <= limit and gain > 0.0:
+				out.append([p / gain, "unit", id, p])
+		elif not expanding(id) and int(s["stage"]) < Data.MAX_STAGE:
+			var ec := expansion_cost(id)
+			var eg := _income_if(id, func(d: Dictionary): d["stage"] = int(d["stage"]) + 1) - now_inc
+			if ec <= limit and eg > 0.0:
+				out.append([ec / eg, "expand", id, ec])
+		var nx := biz_up_next(id)
+		if not nx.is_empty() and bool(nx["ready"]) and float(nx["cost"]) <= limit and float(nx["gain_now"]) > 0.0:
+			out.append([float(nx["cost"]) / float(nx["gain_now"]), "step", id, float(nx["cost"])])
+	for u in Data.UPGRADES:
+		# Head office upgrades have no plain income, so only cheap ones (a
+		# tenth of the budget) are bought, first.
+		if not has_up(u[0]) and float(u[3]) <= limit * 0.1:
+			out.append([0.0, "office", String(u[0]), float(u[3])])
+	return out
+
+
+func spend_smart(frac: float) -> Array:
+	## Spends up to frac (0..1) of cash, best payback first. Returns what it
+	## bought: [{"text", "spent"}], grouped (e.g. "6 Taxi company units").
+	if not (frac > 0.0) or biz.is_empty():
+		return []
+	frac = minf(frac, 1.0)
+	var keep := cash * (1.0 - frac)
+	var got := {}   # label -> [count, spent]
+	var order: Array = []
+	for guard in 3000:
+		var opts := _smart_options(cash - keep)
+		if opts.is_empty():
+			break
+		opts.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+		var o: Array = opts[0]
+		var id := String(o[2])
+		var c0 := cash
+		var ok := false
+		var label := ""
+		match String(o[1]):
+			"unit":
+				ok = buy_unit(id, false)
+				label = "%s units" % String(Data.business(id)["name"])
+			"expand":
+				label = "%s to stage %d" % [String(Data.business(id)["name"]), int(biz[id]["stage"]) + 1]
+				ok = start_expansion(id)
+			"step":
+				label = "%s: %s" % [String(Data.business(id)["name"]), String(biz_up_next(id).get("name", ""))]
+				ok = buy_biz_up(id)
+			"office":
+				label = "Head office: %s" % String(upgrade(id)[1])
+				ok = buy_upgrade(id)
+		if not ok:
+			break
+		if not got.has(label):
+			got[label] = [0, 0.0]
+			order.append(label)
+		got[label][0] += 1
+		got[label][1] += c0 - cash
+	recalc()
+	_save_soon = true
+	var out: Array = []
+	for label in order:
+		var n := int(got[label][0])
+		out.append({"text": ("%d %s" % [n, label]) if String(label).ends_with(" units") else String(label), "spent": float(got[label][1])})
+	if not out.is_empty():
+		_bump("spend_smart")
+		GameLog.info("game", "Spend smart: %d buys" % out.size())
+	return out
 
 
 # ==== deals ================================================================
@@ -1124,7 +1245,7 @@ func open_business(id: String, name: String) -> bool:
 	if b in Data.FRONTIER and rb("u_frontier") <= 0.0:
 		return false   # Frontier companies open with the tree unlock
 	cash -= float(b["cost"])
-	biz[id] = {"name": name, "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"])}
+	biz[id] = {"name": name, "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}   # new: plain pay until serviced
 	GameLog.info("biz", "Opened %s (%s) for %s" % [name, id, money(b["cost"])])
 	recalc()
 	return true

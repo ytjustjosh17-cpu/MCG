@@ -536,24 +536,10 @@ func _claim_gift() -> void:
 func _show_deal() -> void:
 	## Shows the waiting deal when nothing else is open. One line, two choices.
 	## Also shows the welcome-back card after time away.
-	if Game.away_unseen and Game.away_earned >= 1.0 and not Kit.has_open():
-		Game.away_unseen = false
-		var lines: Array = ["Away for %s" % Game.clock(Game.away_seconds), "Earned %s" % Game.money_short(Game.away_earned)] + Game.away_notes
-		var actions: Array = [{"text": "Continue", "style": "primary"}]
-		# One sheet, not two: today's gift goes on the welcome-back card.
-		if not Game.streak_unseen.is_empty():
-			var st: Array = Game.streak_unseen
-			Game.streak_unseen = []
-			lines.append(("Daily gift" if st[0] <= 1 else "Day %d streak" % st[0]) + " · +" + Game.money_short(st[1]))
-			actions = [
-				{"text": "Claim " + Game.money_short(st[1]), "style": "primary", "call": _claim_gift},
-				{"text": "Later", "style": "plain"},
-			]
-		Kit.sheet("Welcome back", "\n".join(lines), actions)
-		return
+	# 1.3: time away shows as a card at the top of Earn (never a pop-up).
 	# The daily gift waits until a new player has tapped a little, so it never
 	# covers the first "Tap the tower" hint.
-	if not Game.streak_unseen.is_empty() and not Kit.has_open() and not Kit._cele_open and Game.taps >= 10:
+	if not Game.streak_unseen.is_empty() and not Game.away_unseen and not Kit.has_open() and not Kit._cele_open and Game.taps >= 10:
 		var st: Array = Game.streak_unseen
 		Game.streak_unseen = []
 		var title := "Daily gift" if st[0] <= 1 else "Day %d streak" % st[0]
