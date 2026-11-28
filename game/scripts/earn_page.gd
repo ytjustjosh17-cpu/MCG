@@ -29,6 +29,7 @@ var _frenzy: Label
 var _rush: Label
 var _hint: Control
 var _strip: Panel
+var _service: Button
 var _level_btn: IconButton
 var _boost_btn: IconButton
 var _auto_btn: IconButton
@@ -91,6 +92,24 @@ func _ready() -> void:
 	var hl := _chip(_chips, 15)
 	hl.text = "Tap the tower"
 	_hint = hl.get_parent()
+
+	# 1.3: one tap services every company under 75% (only shows when needed).
+	_service = UI.pill("", UI.RAISED, UI.TEXT, 13, 14)
+	_service.name = "ServiceAll"
+	_service.custom_minimum_size = Vector2(0, 40)
+	_service.visible = false
+	_service.pressed.connect(func():
+		Kit.tick()
+		var n := Game.service_all()
+		if n > 0:
+			Kit.haptic("success")
+			Kit.toast("Serviced %d compan%s: well kept again" % [n, "y" if n == 1 else "ies"])
+			Game.flush_changes()
+		else:
+			Kit.toast("Not enough cash to service yet")
+		_refresh())
+	Kit.press_fx(_service)
+	add_child(_service)
 
 	# The action strip: a solid panel under the art, three equal tiles.
 	_strip = UI.panel(UI.PANEL, 16)
@@ -157,6 +176,7 @@ func _layout() -> void:
 	_lv_track.position = Vector2(62, 22)
 	_worth.position = Vector2(20, 58)
 	_rate.position = Vector2(22, 112)
+	_place_service(Vector2(72, 8), _pill.position.x - 8.0 - 72.0)
 	var top := 148.0
 	var strip_y := maxf(top + 260.0 + 12.0, h - NAV_SPACE - STRIP_H)
 	_strip.position = Vector2(16, strip_y)
@@ -184,6 +204,7 @@ func _layout_land() -> void:
 	_lv_track.position = Vector2(62, 22)
 	_worth.position = Vector2(8, 62)
 	_rate.position = Vector2(10, 116)
+	_place_service(Vector2(60, 12), _pill.position.x - 8.0 - 60.0)
 	# The three actions stacked as rows at the foot of the column.
 	var strip_h := LAND_ROW_H * 3.0 + 16.0
 	_strip.position = Vector2(0, maxf(148.0, h - 16.0 - strip_h))
@@ -214,7 +235,17 @@ func _refresh() -> void:
 	# The guide says it already while it runs, so the chip waits for it to end.
 	_hint.visible = Game.taps < 10 and bool(Game.ui.get("guide_done", false)) and not (Game.frenzy_active() or Game.rush_active())
 	_tasks.set_state(UI.TEXT, -1.0, Game.unclaimed("goal") + Game.unclaimed("streak") > 0)   # a dot only when a reward waits
+	var worn: Array = Game.needs_service()
+	_service.visible = not worn.is_empty()
+	if _service.visible:
+		_service.text = "Service %d · %s" % [worn.size(), Game.money_short(Game.service_all_cost())]
 	_tick()
+
+
+func _place_service(at: Vector2, room: float) -> void:
+	## The Service pill sits on the top row, between Goals and the level pill.
+	_service.position = at
+	_service.size = Vector2(maxf(96.0, room), 40)
 
 
 func _best() -> String:

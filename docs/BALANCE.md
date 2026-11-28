@@ -168,3 +168,25 @@ The robot now tires like a thumb (heat) and gets the tap boost for only its 60 s
 In the `six` diary (`SIM_DIARY=1`), taps paid about 60% of everything earned before £10B, rewards about 6%, and companies the rest. One hour of tapping at 3 a second pays about 19 hours of income (0.12% of an hour a tap x 10,800 taps x about 1.46 for combos); past about 10 minutes non-stop at 3 a second taps tire to a tenth.
 
 Then (owner: "speed it up a little"): `INCOME_SCALE` 0.85 to 1.05 (companies earn about 24% more). Robot 90% day 32.3 and 33.3 (seeds 1234, 99), greedy 33.3; £10B on day 19.5 to 19.8 for the normal robot and 9.4 for six 10-minute visits. Tried: 0.92 (35.8), 0.97 (34.8), taps +25% (35.3), 1.12 (30.3, a little quick).
+
+## 1.3: models, well kept, twists, jobs
+
+Rule (owner: "it's a clicker game"): ignoring every new thing must cost nothing compared with 1.2.
+
+- Models `MODELS` [price x, income x, wear a day]: Budget [0.5, 0.6, 12%], Standard [1, 1, 8%], Premium [2.4, 1.35, 5%]. Budget pays back best per £, Premium earns most per slot but pays back slower.
+- Condition is a bonus, never a penalty: `cond_factor` = 1 + `WELL_KEPT` (0.05) x condition, so 100% earns +5% and 0% earns exactly 1.2's pay. A new unit does not lift the average (`NEW_UNIT_LIFT` false: on, the ignorer ran about 2 days fast). Service: `SERVICE_H` (1 h) x how worn of the company's plain income (15 min from 75%); it pays for itself within a day or two. Managers service under 75%. Away wear uses the 8 h cap.
+- Twists (first six) start on Auto = 1.0. Choices: Snacks / Market / Parts +10%; Gadgets +25% for a day after a Restock; Seasonal +30% weekends, -5% weekdays; Offices +30% weekday 11:00-15:00, -5% otherwise; Festival +40% Fri-Sun, -10% otherwise; Electronics +25% with wear x1.6; taxi night shift +20% 8pm-6am with wear x1.5. A change locks for 12 h (`TWIST_LOCK_S`). Time away is priced by when it happened (`twist_avg`), not by the rate on return.
+- Jobs `JOBS` (pay in hours of plain company income, fixed when taken): shipping 2 h / 0.4, 6 h / 1.1, 12 h / 2.0; construction 4 h / 0.7, 12 h / 2.0, 48 h / 7.5 (about +15% to +20% of the company when always running). Start uses `clock_seen`; shipping offers are seeded by 6 h window.
+- None of it is in `base_income()` (loan limit, term cap, max bet, jackpot, rewards use plain income).
+
+Robot (60 days, seeds 1234 / 99), 1.2 baseline 90% day 32.3 / 33.3, £10B 19.5 / 19.8:
+
+| Persona | 90% | £10B |
+|---|---|---|
+| Ignorer (`SIM_IGNORE=1`, never services, Auto) | 32.9 / 31.8 | 19.5 / 19.5 |
+| Normal (services under 80%) | 32.3 / 31.3 | 19.5 / 18.3 |
+| All Premium (`SIM_MODEL=2`) | 31.3 | 19.3 |
+| All Budget (`SIM_MODEL=0`, Premium x2.4 run) | 39.3 | 23.8 |
+| Always-on twists and jobs (`SIM_TWIST=1`) | 31.3 | 18.8 |
+
+Tried: a +10% bonus with new units lifting the average (ignorer 30.3, about 2 days fast); `INCOME_SCALE` 0.98 to compensate (pace right, but a worn company would earn below 1.2, so rejected); Premium [2.0, 1.7] (24.9, far too strong) and [2.5, 1.5] (30.8).

@@ -127,6 +127,7 @@ func build() -> void:
 			_hold.start(0.7))
 	_buy.button_up.connect(func(): _hold.stop())
 	bh.add_child(_buy)
+	_build_v13(up)
 
 	# Expansion.
 	var ec := card()
@@ -218,6 +219,7 @@ func build() -> void:
 func refresh() -> void:
 	if _stage_l == null or not Game.biz.has(id):
 		return
+	_refresh_v13()
 	var b := Data.business(id)
 	var s: Dictionary = Game.biz[id]
 	var stage := int(s["stage"])
@@ -543,6 +545,204 @@ func _on_expand() -> void:
 		Kit.haptic("success")
 		Motion.pop(_exp_title, 1.06)
 		Game.flush_changes()
+
+
+# ==== 1.3: model picker, condition card, twist card ========================
+
+var _model_seg: Segmented
+var _model_note: Label
+var _cond_val: Label
+var _cond_bar: ProgressBar
+var _cond_note: Label
+var _service_btn: Button
+var _tw_seg: Segmented
+var _tw_note: Label
+var _tw_btn: Button
+var _night: Switch
+var _job_box: VBoxContainer
+var _job_sig := ""
+
+
+func _build_v13(units_box: VBoxContainer) -> void:
+	# Which model new units are bought as (Standard unless you pick).
+	_model_seg = Segmented.new(Data.MODEL_KEYS)
+	_model_seg.select(Game.model_of(id))
+	_model_seg.changed.connect(func(i: int):
+		Kit.tick()
+		Game.set_model(id, i)
+		refresh())
+	units_box.add_child(_model_seg)
+	units_box.move_child(_model_seg, _mult_seg.get_index())
+	_model_note = UI.label("", 13, UI.SUB)
+	_model_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	units_box.add_child(_model_note)
+	units_box.move_child(_model_note, _mult_seg.get_index())
+	# Condition: a well-kept bonus that slowly fades; one tap to service.
+	var cc := card()
+	var cp := padded(cc, 16, 8)
+	var ch := HBoxContainer.new()
+	cp.add_child(ch)
+	var ct := UI.label("Condition", 17, UI.TEXT, true)
+	ct.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ch.add_child(ct)
+	_cond_val = UI.label("", 17)
+	ch.add_child(_cond_val)
+	_cond_bar = ProgressBar.new()
+	_cond_bar.show_percentage = false
+	_cond_bar.max_value = 1.0
+	_cond_bar.step = 0.001
+	_cond_bar.custom_minimum_size = Vector2(0, 6)
+	_cond_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cond_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 3))
+	_cond_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 3))
+	cp.add_child(_cond_bar)
+	_cond_note = UI.label("", 13, UI.SUB)
+	_cond_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cp.add_child(_cond_note)
+	_service_btn = button("Service", false, func():
+		var before := Game.condition(id)
+		if Game.service(id):
+			Kit.haptic("success")
+			Kit.toast("Serviced: back to 100%% (was %d%%)" % int(before * 100.0))
+			Game.flush_changes()
+			refresh())
+	cp.add_child(_service_btn)
+	# The business's own twist (the first six only). Auto = normal pay.
+	if Data.TWISTS.has(id) or id == "taxi" or Data.JOBS.has(id):
+		var tc := card()
+		var tp := padded(tc, 16, 8)
+		var title: String = {"shop": "Product focus", "food": "Pitch", "factory": "Product", "taxi": "Night shift",
+			"shipping": "Contracts", "construction": "Projects"}.get(id, "")
+		if id == "taxi":
+			var th := HBoxContainer.new()
+			tp.add_child(th)
+			var tl := UI.label(title, 17, UI.TEXT, true)
+			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			th.add_child(tl)
+			_night = Switch.new(Game.night_on(id))
+			_night.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_night.toggled_on.connect(func(on: bool):
+				Kit.tick()
+				if not Game.set_night(id, on):
+					_night.set_on(Game.night_on(id))
+					Kit.toast("You can change shifts again in %s" % Game.clock(Game.twist_lock_left(id)))
+				refresh())
+			th.add_child(_night)
+		else:
+			tp.add_child(UI.label(title, 17, UI.TEXT, true))
+		if Data.TWISTS.has(id):
+			var labels: Array = []
+			for t in Data.TWISTS[id]:
+				labels.append(String(t[1]))
+			_tw_seg = Segmented.new(labels)
+			_tw_seg.changed.connect(func(i: int):
+				Kit.tick()
+				var key := String(Data.TWISTS[id][i][0])
+				if not Game.set_twist(id, key) and key != Game.twist_mode(id):
+					Kit.toast("You can change this again in %s" % Game.clock(Game.twist_lock_left(id)))
+				refresh())
+			tp.add_child(_tw_seg)
+		_tw_note = UI.label("", 13, UI.SUB)
+		_tw_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tp.add_child(_tw_note)
+		if id == "shop":
+			_tw_btn = button("Restock", false, func():
+				Game.restock(id)
+				Kit.haptic("success")
+				refresh())
+			tp.add_child(_tw_btn)
+		if Data.JOBS.has(id):
+			_job_box = VBoxContainer.new()
+			_job_box.add_theme_constant_override("separation", 0)
+			tp.add_child(_job_box)
+
+
+func _refresh_v13() -> void:
+	if _model_seg == null:
+		return
+	var m := Game.model_of(id)
+	if _model_seg.index != m:
+		_model_seg.select(m)
+	var mm: Array = Data.MODELS[m]
+	var wear_word: String = ["wears fastest", "wears steadily", "wears slowest"][m]
+	_model_note.text = "%s · costs ×%s · earns ×%s · %s" % [Game.model_name(id, m), _num(float(mm[0])), _num(float(mm[1])), wear_word]
+	var c := Game.condition(id)
+	_cond_val.text = "%d%%" % int(round(c * 100.0))
+	_cond_bar.value = c
+	var counts: Array = Game.model_counts(id)
+	var mix := []
+	for k in 3:
+		if int(counts[k]) > 0:
+			mix.append("%d %s" % [int(counts[k]), Game.model_name(id, k)])
+	var keep := "Well kept: +%d%% pay. Loses about %d%% a day." % [int(round(Data.WELL_KEPT * c * 100.0)), int(round(Game.wear_per_day(id) * 100.0))]
+	if Game.manager_on(id):
+		keep += " Your manager services it."
+	_cond_note.text = ", ".join(mix) + "\n" + keep
+	var cost := Game.service_cost(id)
+	_service_btn.visible = c < 0.995
+	_service_btn.text = "Service · " + Game.money_short(cost)
+	Page.set_enabled(_service_btn, Game.cash >= cost)
+	if _tw_seg != null:
+		var keys: Array = []
+		for t in Data.TWISTS[id]:
+			keys.append(String(t[0]))
+		var ti := keys.find(Game.twist_mode(id))
+		if ti >= 0 and _tw_seg.index != ti:
+			_tw_seg.select(ti)
+		if ti >= 0:
+			_tw_note.text = String(Data.TWISTS[id][ti][2]) + _lock_text()
+	if _night != null:
+		if _night.on != Game.night_on(id):
+			_night.set_on(Game.night_on(id))
+		_tw_note.text = ("On: +20% pay from 8pm to 6am, wears 1.5x faster." if Game.night_on(id) else "Off: normal pay. Turn on for +20% at night (wears faster).") + _lock_text()
+	if _tw_btn != null:
+		_tw_btn.visible = Game.twist_mode(id) == "gadgets"
+		var left := Game.restock_left(id)
+		_tw_btn.text = ("Restock · bonus for %s" % Game.clock(left)) if left > 0.0 else "Restock"
+	if _job_box != null:
+		_refresh_jobs()
+
+
+func _lock_text() -> String:
+	var l := Game.twist_lock_left(id)
+	return ("\nCan change again in %s." % Game.clock(l)) if l > 0.0 else ""
+
+
+static func _num(v: float) -> String:
+	return str(snappedf(v, 0.01)).trim_suffix(".0")
+
+
+func _refresh_jobs() -> void:
+	var j := Game.job(id)
+	var offers: Array = Game.job_offers(id)
+	if _tw_note != null:
+		_tw_note.text = ("Pick one. It pays into To claim when done. Nothing is lost if you skip it." if j.is_empty() else "Running. It pays into To claim when done.")
+	var sig := str(j.get("n", -1)) + ":" + JSON.stringify(offers)
+	if not j.is_empty():
+		sig = "job:" + str(j.get("n", 0)) + ":" + str(int(Game.job_left(id) / 30.0))
+	if sig == _job_sig:
+		return
+	_job_sig = sig
+	for ch in _job_box.get_children():
+		ch.queue_free()
+	if not j.is_empty():
+		var r := Row.new("clock", "", false)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.set_texts(String(j["name"]), "%s left" % Game.clock(Game.job_left(id)), "+" + Game.money_short(float(j["pay"])))
+		_job_box.add_child(r)
+		return
+	for i in range(offers.size()):
+		var o: Dictionary = offers[i]
+		var r2 := Row.new("", "", true)
+		r2.set_texts(String(o["name"]), "%d h" % int(o["h"]), "+" + Game.money_short(Game.job_pay(id, o)))
+		var idx := i
+		r2.pressed.connect(func():
+			Kit.tick()
+			if Game.start_job(id, idx):
+				Kit.haptic("success")
+				_job_sig = ""
+				refresh())
+		_job_box.add_child(r2)
 
 
 class UpDots extends Control:

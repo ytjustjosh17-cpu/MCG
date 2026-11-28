@@ -601,7 +601,7 @@ func condition(id: String) -> float:
 
 
 func cond_factor(id: String) -> float:
-	## A bonus, never a penalty: +10% at 100%, fading to exactly 1.2's pay at 0%.
+	## A bonus, never a penalty: +5% at 100%, fading to exactly 1.2's pay at 0%.
 	return 1.0 + Data.WELL_KEPT * condition(id)
 
 
@@ -622,7 +622,10 @@ func wear_per_day(id: String) -> float:
 
 
 func _add_condition_for_new(id: String) -> void:
-	## A new unit arrives at 100%, lifting the company's average a little.
+	## A new unit arrives at 100%, lifting the company's average a little
+	## (only when NEW_UNIT_LIFT is on: off, condition is the company's upkeep).
+	if not Data.NEW_UNIT_LIFT:
+		return
 	var s: Dictionary = biz[id]
 	var n := float(s["units"])
 	s["cond"] = (condition(id) * n + 1.0) / (n + 1.0)
@@ -649,7 +652,7 @@ func _wear(dt: float) -> void:
 
 
 func service_cost(id: String) -> float:
-	## Half an hour of the company's plain income from 75%; it pays for
+	## A quarter of an hour of the company's plain income from 75%; it pays for
 	## itself in the bonus it brings back within a couple of days.
 	if not biz.has(id) or condition(id) >= 0.999:
 		return 0.0

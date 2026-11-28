@@ -86,8 +86,27 @@ func _run() -> void:
 	await _shot("03b_manager")
 	root.get_node("Kit").close_top()
 	await create_timer(0.4).timeout
+	# 1.3: the condition and twist cards, scrolled into view.
+	g.biz["taxi"]["cond"] = 0.62
+	g.recalc()
+	main._stack[-1].scroll.scroll_vertical = 330
+	await _shot("03c_taxi_condition")
 	main.pop()
 	await create_timer(0.4).timeout
+	for jid in ["shop", "shipping"]:
+		if g.biz.has(jid):
+			main.push(BusinessDetail.new(jid))
+			await create_timer(0.3).timeout
+			main._stack[-1].scroll.scroll_vertical = 330
+			await _shot("03d_%s_twist" % jid)
+			main.pop()
+			await create_timer(0.4).timeout
+	main.show_page(0)
+	await _shot("01b_earn_service")
+	g.biz["taxi"]["cond"] = 1.0
+	g.recalc()
+	main.show_page(1)
+	await create_timer(0.3).timeout
 	main.push(StartBusinessPage.new())
 	await _shot("04_new_business")
 	main.pop()

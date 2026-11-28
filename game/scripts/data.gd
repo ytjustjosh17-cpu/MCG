@@ -452,7 +452,7 @@ static func coin(sym: String) -> Array:
 # Every unit is a Budget, Standard or Premium model. Budget pays back best
 # per £ but wears fastest; Premium earns most per slot but pays back slower
 # and wears slowest. [price x, income x, wear a day]
-const MODELS := [[0.5, 0.6, 0.12], [1.0, 1.0, 0.08], [2.0, 1.7, 0.05]]
+const MODELS := [[0.5, 0.6, 0.12], [1.0, 1.0, 0.08], [2.4, 1.35, 0.05]]
 const MODEL_KEYS := ["Budget", "Standard", "Premium"]
 const MODEL_NAMES := {
 	"shop": ["Kiosk", "Corner shop", "Superstore"], "food": ["Cart", "Van", "Kitchen truck"],
@@ -467,10 +467,11 @@ const MODEL_NAMES := {
 	"orbital": ["Small dock", "Yard", "Mega dock"],
 }
 # Condition is a bonus, never a penalty: a well-kept company earns up to
-# +10% (at 100%), fading to exactly 1.2's pay at 0%. Ignoring it costs nothing.
-const WELL_KEPT := 0.10
+# +5% (at 100%), fading to exactly 1.2's pay at 0%. Ignoring it costs nothing.
+const WELL_KEPT := 0.05
+const NEW_UNIT_LIFT := false  # on: a new unit would lift the condition average (robot: too generous to ignorers)
 const SERVICE_AT := 0.75     # "Service all" shows, and managers service, below this
-const SERVICE_H := 2.0       # hours of the company's plain income for a full 0-100% service (0.5 h from 75%)
+const SERVICE_H := 1.0       # hours of plain company income for a full 0-100% service (15 min from 75%): pays for itself
 const TWIST_LOCK_S := 43200.0   # a focus, pitch or night shift can change once every 12 h
 # ---- 1.3: twists for the first six (Auto = exactly 1.2's pay) ---------------
 # [key, label, short note]
@@ -540,9 +541,9 @@ static func business(id: String) -> Dictionary:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.2"
 const WHATS_NEW := [
+	"Pick Budget, Standard or Premium units.",
+	"Keep companies well kept for up to +5%.",
+	"Shop focus, food pitches, taxi night shifts.",
+	"Shipping contracts and construction projects.",
 	"Home screen widget: your income an hour.",
-	"Casino stats for every game; a cheaper auto clicker.",
-	"Fixed terms pay 20% a day; a weekly season bar.",
-	"Tower: a new casino game. Rare jackpots in most games.",
-	"Medals, days played, rank and showcase on Profile.",
 ]

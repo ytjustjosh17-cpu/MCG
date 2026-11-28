@@ -194,6 +194,7 @@ func _session(active_s: float) -> void:
 	if g.frenzy_active():
 		g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * maxf(0.0, g.frenzy_until - g.now()) * 3.0)
 		g.frenzy_until = 0.0
+	_v13()
 	var cash_pre: float = g.cash
 	var d1: Dictionary = _snap() if diary else {}
 	_spend()
@@ -289,7 +290,7 @@ func _spend() -> void:
 			var id: String = b["id"]
 			if g.owns(id) and g.biz[id]["units"] < g.capacity(id):
 				var p: float = g.unit_price(id)
-				var gain: float = float(b["unit_income"]) * pow(float(b["stage_mult"]), int(g.biz[id]["stage"]) - 1)
+				var gain: float = float(b["unit_income"]) * pow(float(b["stage_mult"]), int(g.biz[id]["stage"]) - 1) * float(Data.MODELS[g.model_of(id)][1])
 				var roi := gain / p
 				if p <= g.cash and roi > best_roi:
 					best_roi = roi
@@ -546,3 +547,31 @@ func _diff(a: Dictionary, z: Dictionary) -> Array:
 		if dq2 * g.price(k) > 1.0:
 			out.append("%s coins worth %s at £%s" % [k, g.money_short(dq2 * g.price(k)), str(snappedf(g.price(k), 0.01))])
 	return out
+
+
+# ---- 1.3 personas ------------------------------------------------------------
+# Default: services any company under 80% and buys Standard.
+# SIM_IGNORE=1 never services (the "ignorer": must match 1.2's pace).
+# SIM_MODEL=0 / 2 buys only Budget / Premium.
+# SIM_TWIST=1 uses every twist sensibly and always has a contract and a
+# project running (the "always-on" player).
+func _v13() -> void:
+	var m := OS.get_environment("SIM_MODEL")
+	for id in g.biz.keys():
+		if m != "":
+			g.set_model(id, int(m))
+		if OS.get_environment("SIM_IGNORE") != "1" and g.condition(id) < 0.80:
+			g.service(id)
+	if OS.get_environment("SIM_TWIST") != "1":
+		return
+	if g.biz.has("shop"):
+		g.set_twist("shop", "snacks")
+	if g.biz.has("food"):
+		g.set_twist("food", "market")
+	if g.biz.has("factory"):
+		g.set_twist("factory", "electronics")
+	if g.biz.has("taxi"):
+		g.set_night("taxi", true)
+	for jid in ["shipping", "construction"]:
+		if g.biz.has(jid) and g.job(jid).is_empty():
+			g.start_job(jid, 2 if jid == "construction" else 1)

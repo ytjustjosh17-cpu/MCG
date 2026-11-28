@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.3.0: businesses that feel different
+
+- **Models for every company.** Pick Budget, Standard or Premium for new
+  units, each with its own name (a Hatchback, Saloon or Executive EV for
+  taxis). Budget is cheap and pays back fastest per £; Premium earns most
+  per slot but costs more and pays back slower; Standard is as before.
+- **Well kept.** Companies slowly wear. In good condition they earn up to
+  +5%; fully worn they earn exactly what they did in 1.2, never less. One
+  Service tap on the company, or "Service" on Earn for all of them, puts
+  it back to 100% for about a quarter of an hour's income. Managers do it
+  for you.
+- **Twists for the first six companies**, all starting on Auto (normal pay):
+  - Shop: product focus (Snacks, Gadgets with a daily Restock, Seasonal).
+  - Food trucks: pitch (Offices at weekday lunch, Market, Festival at weekends).
+  - Taxi: a night shift switch (+20% at night, wears faster).
+  - Factory: product (Parts, or Electronics that pay more and wear faster).
+  - Shipping: contracts (2, 6 or 12 hours) and Construction: projects
+    (house, offices, tower) that pay into To claim when done.
+  - A focus, pitch or shift can change once every 12 hours.
+- Old saves: every unit becomes a Standard model, brand new, everything on
+  Auto. Nothing is lost.
+
 ## A bit quicker
 
 - Companies earn about a quarter more. A normal player finishes 90% of the

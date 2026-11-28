@@ -1429,7 +1429,7 @@ func _test_v13(game) -> void:
 	# Service: half an hour of plain income from 75%, back to 100%.
 	game.biz["shop"]["cond"] = 0.75
 	var sc: float = game.service_cost("shop")
-	_check(absf(sc - game.biz_income("shop", false) * 0.5) < 0.01, "1.3: service from 75%% costs half an hour (%s)" % game.money_short(sc))
+	_check(absf(sc - game.biz_income("shop", false) * Data.SERVICE_H * 0.25) < 0.01, "1.3: service from 75%% costs a quarter of SERVICE_H (%s)" % game.money_short(sc))
 	var c_sv: float = game.cash
 	_check(game.service("shop") and absf(game.condition("shop") - 1.0) < 1e-9 and absf(c_sv - game.cash - sc) < 0.01, "1.3: service pays once and restores 100%")
 	_check(not game.service("shop"), "1.3: a company at 100% needs no service")

@@ -79,3 +79,5 @@ Point them at the working branch (agent worktrees start from `main`), tell them 
 
 - `casino12_test` checks the shared casino layout on every game (main button ends above the nav), with and without phone insets. The casino UI tests pin the window to 390 x 844.
 - `fit_test` also fails any text under 13 px.
+- `smoke_test` 1.3 checks: a 1.2 (v19) backup code restores with every unit Standard, twists Auto and no jobs; income is 1.2's x (1 + `WELL_KEPT`); cash, worth, invested, sell value, stages and managers unchanged; base income ignores the bonus; float model counts; model prices; wear by model mix and the away cap; service cost and restore; manager service; Auto = 1.0; timed twists and the 12 h lock; Gadgets restock; night shift; contracts never pay early, pay once, at the price fixed when taken.
+- Pacing personas: `SIM_IGNORE=1`, `SIM_MODEL=0|2`, `SIM_TWIST=1` (see BALANCE).
