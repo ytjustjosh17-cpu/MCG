@@ -6,6 +6,15 @@ nothing is lost while you are away, and managers can do the upkeep for you.
 
 ## Rules for every new mechanic
 
+**It's a clicker game: ignoring it must be fine.** Every twist starts on
+"Auto", which earns what the business earns today. Making good choices is a
+bonus on top (about +10% to +25%), never a must. A player who never opens a
+business page loses nothing compared with 1.2.
+
+**Low upkeep.** A Standard unit takes about 3 to 4 days to drop to 70%, where
+pay starts to fall. One "Service all" tap on Earn fixes the whole empire;
+with a manager at a company it is done for you. At most one new tap a visit.
+
 From design research (see the end):
 
 1. **A choice, not a chore.** Every new tap must be a decision (which car,
@@ -84,13 +93,11 @@ Too big for one go, so in three releases:
 Each release: save migration, smoke tests for wear, service and the
 twist, pacing robot before and after, screenshots, release notes.
 
-## Questions for the owner
+## Decided
 
-1. Three releases as above, or wait and do all 19 in one big 1.3.0?
-2. Wear speed: should a Standard unit need a service about once a day
-   (about 25% a day), or every few days?
-3. Should the shared "Service all" button be free once you have a manager
-   at each company?
+- Low effort first (owner: "it's a clicker game"): Auto by default,
+  choices are a bonus, service every few days, one "Service all" tap.
+- Three releases (1.3.0, 1.3.1, 1.3.2), six or seven businesses each.
 
 ## Research used
 
