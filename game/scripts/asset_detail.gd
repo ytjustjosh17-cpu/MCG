@@ -18,15 +18,14 @@ var _own_earn: Label
 var _profit: Label
 var _avg: Label
 var _div_pct: Label
-var _div_each: Label
 var _mine_line: Control
-var _mine_n: Label
 var _mine_rate: Label
 var _why: Label
 var _news_title: Control
 var _sell: Button
-var _convert: Button
+var _convert: Row
 var _lock_row: Row
+var _profit_cap: Label
 var _news_box: VBoxContainer
 var _news_count := -1
 var _scrubbing := false
@@ -37,6 +36,7 @@ func _init(k := "share", s := "") -> void:
 	sym = s
 	var a := _asset()
 	super(a[1] if not a.is_empty() else sym, true)
+	wide = true   # landscape: chart and buttons left, what you own right (TwoCol)
 
 
 func _asset() -> Array:
@@ -73,12 +73,18 @@ func build() -> void:
 	risk.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 12, 10, 4))
 	risk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(risk)
+	# Portrait: one column. Landscape: the chart and buttons on the left, what
+	# you own, locking and news on the right.
+	var tc := TwoCol.new(0.55, 0.45)
+	body.add_child(tc)
+	var lcol := tc.left
+	var rcol := tc.right
 	_chart = PriceChart.new(sym, "1H", true)
-	_chart.line_col = UI.asset_color(sym)
+	_chart.line_col = UI.TEXT   # one neutral line; the end dot shows up or down
 	_chart.show_range = true
 	_chart.custom_minimum_size = Vector2(0, 180)
 	_chart.scrub.connect(_on_scrub)
-	body.add_child(_chart)
+	lcol.add_child(_chart)
 	_seg = Segmented.new(RANGES)
 	var r := clampi(int(Game.ui.get("range", 1)), 0, 2)  # default 1D, the lists' window
 	_seg.select(r)
@@ -88,11 +94,11 @@ func build() -> void:
 		Game.ui["range"] = i
 		_chart.set_range(RANGES[i])
 		refresh())
-	body.add_child(_seg)
+	lcol.add_child(_seg)
 	# Buy (the main action) and Sell sit right under the chart, so the tab bar never hides them.
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 8)
-	body.add_child(bv)
+	lcol.add_child(bv)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	bv.add_child(h)
@@ -102,53 +108,48 @@ func build() -> void:
 	var buy := button("Buy", true, _on_buy)
 	buy.custom_minimum_size.y = UI.BTN_PRIMARY_H
 	h.add_child(buy)
-	# Why Sell can't be used right now, or (shares) what one pays.
+	# Shares: what one pays; or why there is nothing to sell yet.
 	_why = UI.label("", 13, UI.SUB)
 	_why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bv.add_child(_why)
 
-	# What you own, in one card: hidden when you own none.
-	var c := card()
+	if kind == "coin":
+		# Locking (the income) first, so it sits above the fold; converting is
+		# a quiet second row on the same card.
+		var lc := card(rcol)
+		_lock_row = Row.new("lock", "", true)
+		_lock_row.pressed.connect(_on_stake)
+		lc.add_child(_lock_row)
+		separator(lc, 50)
+		_convert = Row.new("update", "", true)
+		_convert.set_texts("Convert to another coin", "Swap at the usual %s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1)))
+		_convert.pressed.connect(func():
+			Kit.tick()
+			_on_convert())
+		lc.add_child(_convert)
+	# What you own, in one card on one three-column grid: hidden when you own none.
+	var c := card(rcol)
 	_own_card = c.get_parent()
 	var cols := _cols(c, ["Shares" if kind == "share" else "Coins", "Value", "Earns"])
 	_own_qty = cols[0]
 	_own_val = cols[1]
 	_own_earn = cols[2]
 	separator(c)
-	var pc := _cols(c, ["Profit", "Avg buy"], [2.0, 1.0])
+	var third := "Dividend" if kind == "share" else "Mines"
+	var pc := _cols(c, ["Profit", "Avg buy", third])
 	_profit = pc[0]
+	_profit_cap = _profit.get_parent().get_child(0)
 	_avg = pc[1]
 	if kind == "share":
-		separator(c)
-		var dc := _cols(c, ["Dividend", "Per share"], [2.0, 1.0])
-		_div_pct = dc[0]
-		_div_each = dc[1]
+		_div_pct = pc[2]
 	else:
-		var mm := VBoxContainer.new()
-		mm.add_theme_constant_override("separation", 0)
-		c.add_child(mm)
-		_mine_line = mm
-		separator(mm)
-		var mc := _cols(mm, ["Miners", "Mines"], [2.0, 1.0])
-		_mine_n = mc[0]
-		_mine_rate = mc[1]
-		separator(c)
-		# Swap these coins for another kind in one go: easy to find, but quiet.
-		_convert = UI.text_btn("Convert to another coin", UI.TEXT)
-		_convert.pressed.connect(func():
-			Kit.tick()
-			_on_convert())
-		Kit.press_fx(_convert)
-		c.add_child(_convert)
-		# Locking (staking) is one row; tap it for the choices.
-		var lc := card()
-		_lock_row = Row.new("lock", "", true)
-		_lock_row.pressed.connect(_on_stake)
-		lc.add_child(_lock_row)
+		_mine_rate = pc[2]
+		_mine_line = pc[2].get_parent()
 
-	_news_title = section("News")
-	_news_box = card()
+	_news_title = UI.label("News", 17, UI.TEXT, true)
+	rcol.add_child(_news_title)
+	_news_box = card(rcol)
 
 
 func _cols(c: Control, caps: Array, ratios: Array = []) -> Array:
@@ -240,7 +241,9 @@ func refresh() -> void:
 	_own_earn.text = "+%s /h" % Game.money_short(earn) if earn > 0.0 else Game.CUR + "0 /h"
 	var gain := worth - paid
 	var pct := gain / paid * 100.0 if paid > 0.0 else 0.0
-	_profit.text = "%s%s (%.1f%%)" % ["+" if gain >= 0 else "−", Game.money_short(absf(gain)), absf(pct)]
+	# The money in the value, the % in its caption, so all three columns fit.
+	_profit.text = "%s%s" % ["+" if gain >= 0 else "−", Game.money_short(absf(gain))]
+	_profit_cap.text = "Profit (%s%.1f%%)" % ["+" if gain >= 0 else "−", absf(pct)] if paid > 0.0 and absf(pct) >= 0.05 else "Profit"
 	_profit.add_theme_color_override("font_color", UI.change_color(gain))
 	_avg.text = price_text(avg) if paid > 0.0 else "Mined"
 	if paid <= 0.0 and worth > 0.0:
@@ -254,30 +257,30 @@ func refresh() -> void:
 		# A set amount per share each hour; as a % it moves with the price.
 		var dp := Game.dividend_rate(sym) * 24.0 / maxf(Game.price(sym), 0.0001) * 100.0
 		_div_pct.text = "%.2f%% a day" % dp
-		_div_each.text = price_text(Game.dividend_rate(sym)) + " /h"
 		div_line = "Pays %.2f%% a day in dividends, every hour" % dp
 	if kind == "coin":
 		var nr := Game.rig_count(sym)
-		_mine_line.visible = nr > 0
-		if nr > 0:
-			_mine_n.text = str(nr)
-			_mine_rate.text = "%s /h" % InvestPage.qty_short(Game.mine_per_hour(sym))
+		# The column stays, so the three columns line up with the row above.
+		_mine_rate.text = "%s /h" % InvestPage.qty_short(Game.mine_per_hour(sym)) if nr > 0 else "-"
 		_lock_row.get_parent().get_parent().visible = total > 0.0   # nothing to lock until you own some
 		var left := Game.stake_left(sym)
 		var rate := "+%.2f%% a day" % (Game.stake_rate(sym) * 2400.0)
 		if locked <= 0.0:
 			_lock_row.set_texts("Lock to earn", rate + " · 24 h", "")
 		elif left > 0.0:
-			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), rate, Game.clock(left))
+			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Free %s · %s" % [InvestPage.qty_short(free), rate], Game.clock(left))
 		else:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · can unlock", "Unlock")
-		UI.paint(_convert, Color(0, 0, 0, 0), UI.TEXT if free > 0.0 else UI.SUB, 24)
+		_convert.modulate.a = 1.0 if free > 0.0 else 0.55
 	Page.set_enabled(_sell, free > 0.0, false)
-	# Say why Sell is greyed out, so it never just looks broken.
-	var why := ""
+	# Why Sell can't be used goes on the button itself, so it can't be missed.
+	var sell_t := "Sell"
 	if free <= 0.0 and locked > 0.0:
-		why = ("All locked · free in " + Game.clock(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "All locked · tap Locked below to unlock"
-	elif total <= 0.0:
+		sell_t = ("Sell · locked " + Game.clock(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "Sell · unlock first"
+	if _sell.text != sell_t:
+		_sell.text = sell_t
+	var why := ""
+	if total <= 0.0:
 		why = div_line if div_line != "" else "Buy some to sell later"
 	_why.text = why
 	_why.visible = why != ""
@@ -292,7 +295,7 @@ func _fill_news() -> void:
 		ch.queue_free()
 	var items := Game.news_for(sym)
 	# No news: no empty section at all.
-	_news_title.get_parent().visible = not items.is_empty()
+	_news_title.visible = not items.is_empty()
 	_news_box.get_parent().visible = not items.is_empty()
 	if items.is_empty():
 		return

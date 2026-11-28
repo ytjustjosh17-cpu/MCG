@@ -17,7 +17,6 @@ var _after: Label
 var _slider: AmountSlider
 var _field: LineEdit
 var _go: Button
-var _targets: Dictionary = {}
 var _typing := false
 var _type_btn: Button     # looks like the amount box; a tap opens the real one
 var _field_box: Control   # the amount box: £ then the typed number
@@ -36,7 +35,8 @@ var _cols: HBoxContainer
 var _lcol: VBoxContainer
 var _rcol: VBoxContainer
 var _go_row: HBoxContainer
-var _grid: GridContainer
+var _into: Button          # convert: the coin to convert into (a drop-down)
+var _into_tile: AssetTile
 
 
 static func open(k: String, s: String, m: String) -> void:
@@ -54,34 +54,38 @@ func _ready() -> void:
 	_have = UI.label("", 15, UI.SUB)
 	_put("have", _have)
 	if mode == "convert":
-		_put("into", UI.label("Into", 13, UI.SUB))
-		# The other 12 coins, 3 across, so no coin sits alone on a row.
-		var grid := GridContainer.new()
-		grid.columns = 3
-		grid.add_theme_constant_override("h_separation", 8)
-		grid.add_theme_constant_override("v_separation", 8)
-		_put("grid", grid)
-		_grid = grid
-		for c in Data.COINS:
-			if c[0] == sym:
-				continue
-			var b := InvestPage.coin_chip(c[0], false)
-			var target: String = c[0]
-			b.pressed.connect(func():
-				Kit.haptic("selection")
-				_field.release_focus()
-				to_sym = target
-				_paint_targets()
-				_update())
-			grid.add_child(b)
-			_targets[target] = b
+		# One drop-down for the coin to convert into (not a 12-tile grid that
+		# fills the screen): its logo, name and a down arrow; a tap lists them.
 		to_sym = "BTC" if sym != "BTC" else "ETH"
+		_into = Kit.drop_pill("")
+		_into.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		UI.paint(_into, UI.RAISED, UI.TEXT, 24)
+		_into_tile = AssetTile.new(to_sym, 26.0)
+		_into_tile.position = Vector2(14, 11)
+		_into.add_child(_into_tile)
+		_into.pressed.connect(func():
+			_field.release_focus()
+			var opts: Array = []
+			for c in Data.COINS:
+				if c[0] != sym:
+					opts.append([String(c[0]), String(c[1])])
+			Kit.pick("Convert into", opts, to_sym, func(v):
+				Kit.haptic("selection")
+				to_sym = String(v)
+				_paint_targets()
+				_update()))
+		Kit.press_fx(_into)
+		_put("grid", _into)
 		_paint_targets()
 	_big = UI.display("", 40)
 	_put("big", _big)
 	_sub = UI.label("", 15, UI.TEXT)
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_put("sub", _sub)
+	# What you'll have afterwards, right under the amount (it is the result).
+	_after = UI.label("", 13, UI.SUB)
+	_after.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_put("after", _after)
 	var wh := HBoxContainer.new()
 	wh.add_theme_constant_override("separation", 8)
 	wh.visible = false
@@ -155,14 +159,11 @@ func _ready() -> void:
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		_type_btn.add_theme_stylebox_override(st, _field_style())
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		_type_btn.add_theme_color_override(st, UI.SUB)
+		_type_btn.add_theme_color_override(st, UI.TEXT)   # it is a button: full-strength text
 	_type_btn.pressed.connect(func():
 		Kit.haptic("selection")
 		show_field())
 	_put("type", _type_btn)
-	_after = UI.label("", 13, UI.SUB)
-	_after.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_put("after", _after)
 	_go = UI.pill("", UI.TEXT, UI.INK, 17, 24)
 	_go.custom_minimum_size = Vector2(0, 52)
 	_go.pressed.connect(_confirm)
@@ -206,9 +207,6 @@ func _arrange(land: bool) -> void:
 	_detach(_go_row)
 	add_theme_constant_override("separation", 10 if land else 12)
 	_close_button_visible(not land)
-	if _grid != null:
-		_grid.columns = 6 if land else 3
-		_grid.add_theme_constant_override("v_separation", 6 if land else 8)
 	if not land:
 		for n in _order:
 			add_child(_parts[n])
@@ -245,6 +243,19 @@ func _close_button_visible(on: bool) -> void:
 	for ch in col.get_children():
 		if ch is Button and (ch as Button).text == "Close":
 			ch.visible = on
+
+
+func _notification(what: int) -> void:
+	# The column parts that aren't in use for this orientation sit outside the
+	# tree; free them with the sheet, or each open leaks a few nodes (1.3 fix).
+	if what == NOTIFICATION_PREDELETE:
+		for c in [_cols, _go_row]:
+			if c != null and is_instance_valid(c) and c.get_parent() == null:
+				c.free()
+		for n in _parts.keys():
+			var p: Node = _parts[n]
+			if p != null and is_instance_valid(p) and p.get_parent() == null:
+				p.free()
 
 
 static func _detach(c: Node) -> void:
@@ -293,11 +304,12 @@ func _max_value() -> float:
 
 
 func _paint_targets() -> void:
-	for t in _targets.keys():
-		UI.paint(_targets[t], UI.TEXT if t == to_sym else UI.RAISED, UI.INK if t == to_sym else UI.TEXT, 12)
-		for ch in (_targets[t] as Control).get_children():
-			if ch is Label:
-				(ch as Label).add_theme_color_override("font_color", UI.INK if t == to_sym else UI.TEXT)
+	if _into == null:
+		return
+	_into.text = "          Into " + String(Data.coin(to_sym)[1]) + "  ▾"   # room for the logo
+	_into_tile.sym = to_sym
+	_into_tile.col = UI.asset_color(to_sym)
+	_into_tile.queue_redraw()
 
 
 func _on_typed(t: String) -> void:
@@ -346,14 +358,18 @@ func _update() -> void:
 		_after.text = "After: %s chips · %s cash" % [Game.money_short(Game.chips() + (amount if inn else -amount)), Game.money_short(Game.cash + (-amount if inn else amount))]
 		_go.text = ("Buy chips · " if inn else "Cash out · ") + Game.money_short(amount)
 	elif mode == "buy":
-		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), AssetDetail.qty_text(free), sym]
+		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), AssetDetail.qty_text(free + (Game.staked(sym) if kind == "coin" else 0.0)), sym]
 		_big.text = Game.money_short(amount)
 		_sub.text = "You get %s %s at %s" % [AssetDetail.qty_text(units), sym, AssetDetail.price_text(p)]
 		_after.text = "After: %s %s · %s cash" % [AssetDetail.qty_text(free + units), sym, Game.money_short(Game.cash - amount)]
 		_go.text = "Buy · " + Game.money_short(amount)
 	else:
 		var got := amount * (1.0 - Data.SELL_SPREAD)
-		_have.text = "You own %s %s · %s" % [AssetDetail.qty_text(free), sym, Game.money_short(free * p)]
+		if Game.staked(sym) > 0.0:
+			# Some are locked: say which part can move ("Free" is what this trades).
+			_have.text = "Free %s · Locked %s %s" % [AssetDetail.qty_text(free), AssetDetail.qty_text(Game.staked(sym)), sym]
+		else:
+			_have.text = "You own %s %s · %s" % [AssetDetail.qty_text(free), sym, Game.money_short(free * p)]
 		_big.text = "%s %s" % [AssetDetail.qty_text(units), sym]
 		if mode == "lock":
 			var rate := Game.stake_rate(sym) * 2400.0
@@ -373,8 +389,6 @@ func _update() -> void:
 			_sub.text = "Becomes %s %s (%s%% fee)" % [AssetDetail.qty_text(to_units), to_sym, str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
 			_after.text = "After: %s %s left · %s %s" % [AssetDetail.qty_text(free - units), sym, AssetDetail.qty_text(Game.holding(Game.coins, to_sym) + to_units), to_sym]
 			_go.text = "Convert into %s" % String(Data.coin(to_sym)[1])
-		if Game.staked(sym) > 0.0:
-			_have.text += " (%s locked)" % AssetDetail.qty_text(Game.staked(sym))
 	Page.set_enabled(_go, amount >= 0.01)
 	if not _typing and not _field.has_focus():
 		_field.text = "" if frac <= 0.0 else _plain(amount)

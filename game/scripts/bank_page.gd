@@ -22,11 +22,14 @@ var _run_sig := "-"
 
 func _init() -> void:
 	super("Bank", true)
+	wide = true   # landscape: savings on the left, terms and the loan on the right
 
 
 func build() -> void:
 	body.add_child(ClaimList.new(["term"]))   # ended terms wait here for a tap
-	var sc := card()
+	var tc := TwoCol.new()
+	body.add_child(tc)
+	var sc := card(tc.left)
 	var sp := padded(sc, 16, 14)
 	sp.add_child(UI.label("Savings", 13, UI.SUB))
 	_saved = UI.display("", 40)
@@ -53,14 +56,14 @@ func build() -> void:
 	# Fixed terms: lock cash for a set time at a set rate; the return is shown
 	# before you commit.
 	var th := HBoxContainer.new()
-	body.add_child(th)
+	tc.right.add_child(th)
 	var tl := UI.label("Fixed terms", 17, UI.TEXT, true)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(tl)
 	_room_l = UI.label("", 13, UI.SUB)
 	_room_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(_room_l)
-	var oc := card()
+	var oc := card(tc.right)
 	var first := true
 	for r in Game.term_rates():
 		if not first:
@@ -72,10 +75,10 @@ func build() -> void:
 		orow.pressed.connect(func(): _open_term_sheet(d, rate))
 		oc.add_child(orow)
 		_opt_rows.append([orow, d, rate])
-	_run_card = card()
+	_run_card = card(tc.right)
 	_run_card.visible = false
 
-	var lc := card()
+	var lc := card(tc.right)
 	var lp := padded(lc, 16, 14)
 	_loan_title = UI.label("", 17, UI.TEXT, true)
 	lp.add_child(_loan_title)
@@ -107,7 +110,7 @@ func refresh() -> void:
 	if _saved == null:
 		return
 	_saved.text = Game.money(Game.savings())
-	_rate.text = "+%s an hour (%s%% interest, paid hourly)" % [Game.money_short(Game.savings_per_hour()), str(snappedf(Data.BANK_RATE_H * 100.0, 0.1))]
+	_rate.text = "Earns %s an hour · %s%% interest" % [Game.money_short(Game.savings_per_hour()), str(snappedf(Data.BANK_RATE_H * 100.0, 0.1))]
 	var l := Game.loan()
 	var has := not l.is_empty()
 	var fee := int(round(Data.LOAN_FEE * 100.0))
@@ -116,8 +119,9 @@ func refresh() -> void:
 	if has:
 		var left := int(l["left"])
 		var paid := Data.LOAN_PAYMENTS - left
-		_loan_title.text = "Loan · %s left" % Game.money_short(Game.loan_owed())
-		_loan_line.text = "Next payment %s in %s" % [Game.money_short(float(l["payment"])), Game.clock(maxf(0.0, float(l["next"]) - Game.now()))]
+		# The one thing that matters soon, in bold: the next payment.
+		_loan_title.text = "Next payment %s in %s" % [Game.money_short(float(l["payment"])), Game.clock(maxf(0.0, float(l["next"]) - Game.now()))]
+		_loan_line.text = "Loan: %s left to pay" % Game.money_short(Game.loan_owed())
 		for i in _dots.get_child_count():
 			(_dots.get_child(i) as ColorRect).color = UI.TEXT if i < paid else UI.TRACK
 		_paid_l.text = "%d of %d paid · %d%% fee included" % [paid, Data.LOAN_PAYMENTS, fee]
@@ -153,13 +157,14 @@ static func when_text(unix: float) -> String:
 
 func _refresh_terms() -> void:
 	var room := Game.term_cap_left()
-	_room_l.text = "Room %s of %s" % [Game.money_short(room), Game.money_short(Game.term_cap())]
+	_room_l.text = "Up to %s can be locked" % Game.money_short(room)
 	for it in _opt_rows:
 		var row: Row = it[0]
 		var d: int = it[1]
 		var rate: float = it[2]
-		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], "Back %s" % when_text(Game.now() + float(d) * 86400.0))
-		BusinessPage.price_pill(row, "+%s%%" % _pct(rate), room >= 1.0 and Game.cash >= 1.0)
+		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], "Pays back %s" % when_text(Game.now() + float(d) * 86400.0))
+		# A quiet pill: these are choices, not the page's main button (Deposit is).
+		BusinessPage.price_pill(row, "+%s%%" % _pct(rate), false)
 	# Running terms: rebuilt only when the set changes; times update in place.
 	var ts: Array = Game.terms()
 	var sig := ""

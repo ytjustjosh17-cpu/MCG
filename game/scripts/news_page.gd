@@ -86,7 +86,18 @@ static func news_row(item: Dictionary, chevron: bool, keep_gap := false) -> Row:
 	if item.has("mine"):
 		# Mining news changes how fast coins are mined, not the price.
 		move = "Mining ×%s" % str(snappedf(1.0 + pct / 100.0, 0.1))
-	r.set_texts(String(item.get("text", "")), "%s · %s" % [item.get("sym", ""), ago(float(item.get("t", 0.0)))], move)
+	# The company's or coin's logo at the start, so a headline is easy to place.
+	var sym := String(item.get("sym", ""))
+	if not Game._stock(sym).is_empty() or not Game._coin(sym).is_empty():
+		r.set_lead(AssetTile.new(sym, 32.0))
+	else:
+		# Sector-wide news has no logo: an empty space keeps the headlines in line.
+		var sp := Control.new()
+		sp.custom_minimum_size = Vector2(32, 32)
+		r.set_lead(sp)
+	# Ticker, then the age only when it says something ("now" says nothing).
+	var age := ago(float(item.get("t", 0.0)))
+	r.set_texts(String(item.get("text", "")), sym if age == "now" else "%s · %s" % [sym, age], move)
 	r.value_l.add_theme_color_override("font_color", UI.change_color(pct))
 	if not chevron:
 		# Read-only row: no press highlight.

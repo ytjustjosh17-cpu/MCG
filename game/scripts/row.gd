@@ -116,10 +116,30 @@ func set_texts(t: String, s := "", v := "", n := "") -> void:
 
 func set_change(pct: float) -> void:
 	## Shows a price change with an arrow and sign; down moves use the dim colour.
-	var up := pct >= 0.0
-	note_l.text = ("▲ +" if up else "▼ −") + "%.2f%%" % absf(pct)
+	note_l.text = change_text(pct)
 	note_l.visible = true
-	note_l.add_theme_color_override("font_color", UI.change_color(pct))
+	_note_colour(UI.change_color(pct))
+
+
+func set_texts_change(t: String, s: String, v: String, pct: float) -> void:
+	## set_texts with the price change as the note in one go, so the note isn't
+	## cleared and set again on every refresh (lists refresh 4 times a second).
+	set_texts(t, s, v, change_text(pct))
+	_note_colour(UI.change_color(pct))
+
+
+static func change_text(pct: float) -> String:
+	return ("▲ +" if pct >= 0.0 else "▼ −") + "%.2f%%" % absf(pct)
+
+
+var _note_col := Color(0, 0, 0, 0)
+
+
+func _note_colour(c: Color) -> void:
+	## Only touch the theme when the colour really changes (each override redraws).
+	if c != _note_col:
+		_note_col = c
+		note_l.add_theme_color_override("font_color", c)
 
 
 func set_lead(c: Control) -> void:

@@ -97,7 +97,6 @@ func _draw() -> void:
 		var y := size.y - pad - (float(h[i]) - lo) / (hi - lo) * (size.y - pad * 2.0)
 		_pts.append(Vector2(w * i / float(h.size() - 1), y))
 	var pts := _pts
-	draw_dashed_line(Vector2(0, pts[0].y), Vector2(size.x, pts[0].y), UI.TRACK, 1.0, 4.0)
 	var area := PackedVector2Array(pts)
 	area.append(Vector2(pts[pts.size() - 1].x, size.y))
 	area.append(Vector2(0, size.y))
@@ -110,12 +109,14 @@ func _draw() -> void:
 	var fs := 13   # the smallest text size anywhere in the game
 	if avg_price > 0.0 and avg_price >= lo and avg_price <= hi:
 		var ay := size.y - pad - (avg_price - lo) / (hi - lo) * (size.y - pad * 2.0)
+		# The one reference line: your average buy, labelled with its price.
 		draw_dashed_line(Vector2(0, ay), Vector2(size.x, ay), Color(UI.SUB, 0.7), 1.0, 2.0)
-		var aw := font.get_string_size("avg", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var at := "avg " + AssetDetail.price_text(avg_price)
+		var aw := font.get_string_size(at, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_rect(Rect2(0, ay - 9.0, aw + 8.0, 18.0), UI.BG)
-		draw_string(font, Vector2(4.0, ay + 5.0), "avg", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+		draw_string(font, Vector2(4.0, ay + 5.0), at, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
 	if show_range:
-		var faint := UI.SUB
+		var faint := Color(UI.SUB, 0.75)   # the high and low: quieter than the avg line
 		var tw := 120.0
 		var x0 := size.x - 24.0 - tw
 		draw_string(font, Vector2(x0, float(fs) + 1.0), AssetDetail.price_text(hi), HORIZONTAL_ALIGNMENT_RIGHT, tw, fs, faint)
@@ -126,9 +127,10 @@ func _draw() -> void:
 		draw_line(Vector2(p.x, 0), Vector2(p.x, size.y), UI.SUB, 1.0)
 		draw_circle(p, 5.0, line_col)
 	else:
-		# The latest price: a dot in the line's own colour with a dark ring (red stays rare).
+		# The latest price: a dot coloured by the move over this range (up or
+		# down), with a dark ring. The line itself stays one neutral colour.
 		draw_circle(pts[pts.size() - 1], 6.0, UI.BG)
-		draw_circle(pts[pts.size() - 1], 4.0, line_col)
+		draw_circle(pts[pts.size() - 1], 4.0, UI.change_color(float(h[h.size() - 1]) - float(h[0])))
 
 
 static func change_pct(s: String, back := 60) -> float:

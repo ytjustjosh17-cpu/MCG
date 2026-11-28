@@ -477,16 +477,28 @@ func _run() -> void:
 	var ivp = main._pages[2]
 	ivp._seg.select(1, true)
 	await create_timer(0.4).timeout
-	ivp._prop_seg.select(2, true)
+	ivp.set_prop_filter(2)
 	await create_timer(0.4).timeout
 	var only_locked := true
 	for pi in ivp._prop_rows.keys():
 		if ivp._prop_rows[pi].get_parent() == ivp._all_props and g.cash >= g.prop_price(int(pi)):
 			only_locked = false
 	_ok(ivp._prop_filter == 2 and only_locked, "property filter 'Locked' lists only homes you can't afford yet")
-	ivp._prop_seg.select(0, true)
+	ivp.set_prop_filter(0)
 	ivp._seg.select(0, true)
 	await create_timer(0.3).timeout
+	# 1.3: opening and closing trade sheets leaves no stray nodes behind (each
+	# portrait open used to leak its landscape columns).
+	g.buy_asset("coin", "XRP", 1000.0)
+	await create_timer(0.3).timeout
+	var orph0 := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	for tm in [["coin", "XRP", "buy"], ["coin", "XRP", "convert"], ["coin", "XRP", "sell"]]:
+		TradeSheet.open(tm[0], tm[1], tm[2])
+		await create_timer(0.3).timeout
+		root.get_node("Kit").close_top()
+		await create_timer(0.5).timeout
+	var orph1 := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	_ok(orph1 <= orph0, "trade sheets leave no orphan nodes (%d -> %d)" % [orph0, orph1])
 	# Batch 3 screens A: season card, medals, profile rank/showcase/days.
 	var gp3 = load("res://scripts/goals_page.gd").new()
 	main.push(gp3)
