@@ -125,7 +125,7 @@ if m:
     load = gs[gs.index("func load_game()"):]
     load = load[: load.index("\nfunc ", 10)]
     for k in sorted(keys - {"version", "saved_at"}):
-        if f'd.get("{k}"' not in load and f'd["{k}"]' not in load:
+        if f'd.get("{k}"' not in load and f'd["{k}"]' not in load and f'_field(d, "{k}"' not in load:
             fail("R7", gs_path, 0, f'save field "{k}" is never loaded')
 else:
     fail("R7", gs_path, 0, "could not find to_dict()")

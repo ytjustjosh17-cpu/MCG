@@ -662,7 +662,7 @@ var _wear_sig := -1.0
 
 
 func _wear(dt: float) -> void:
-	## Wears every company for dt seconds; managers service under 75%.
+	## Wears every company for dt seconds (nothing services automatically).
 	if not (dt > 0.0) or not is_finite(dt):
 		return
 	var sig := 0.0
@@ -684,7 +684,7 @@ func service_cost(id: String) -> float:
 	return biz_income(id, false) * Data.SERVICE_H * minf(1.0, (1.0 - condition(id)) / (1.0 - Data.SERVICE_AT))
 
 
-func service(id: String, by_manager := false) -> bool:
+func service(id: String) -> bool:
 	var cost := service_cost(id)
 	if cost <= 0.0 or cash < cost:
 		return false
@@ -692,9 +692,8 @@ func service(id: String, by_manager := false) -> bool:
 	biz[id]["cond"] = 1.0
 	biz[id]["svc"] = true   # serviced at least once: only these are ever flagged as fading
 	_bump("services")
-	if not by_manager:
-		_save_soon = true
-		GameLog.info("biz", "Serviced %s for %s" % [id, money(cost)])
+	_save_soon = true
+	GameLog.info("biz", "Serviced %s for %s" % [id, money(cost)])
 	recalc()
 	return true
 
@@ -712,14 +711,19 @@ func needs_service() -> Array:
 
 
 func service_all_cost() -> float:
+	var own := _gm_live < 0.0
+	if own:
+		_gm_live = global_mult()   # once, not once per company
 	var t := 0.0
 	for id in needs_service():
 		t += service_cost(id)
+	if own:
+		_gm_live = -1.0
 	return t
 
 
 func service_all() -> int:
-	## One tap services every company under 75% that cash covers.
+	## One tap services every flagged company (see needs_service) that cash covers.
 	var n := 0
 	for id in needs_service():
 		if service(id):
@@ -734,7 +738,7 @@ func twist_mode(id: String) -> String:
 
 
 func twist_lock_left(id: String) -> float:
-	## A focus, pitch or night shift can change once every 12 h, so the best
+	## A focus, trading spot or night shift can change once every 12 h, so the best
 	## play is a sensible pick, not re-picking by the clock.
 	if not biz.has(id):
 		return 0.0
@@ -777,23 +781,30 @@ func restock_cost(id: String) -> float:
 
 
 func restock(id: String) -> bool:
-	## Gadgets: one tap (paid) keeps the bonus going for a day.
-	if not biz.has(id):
+	## Gadgets: one tap (paid) keeps the bonus going for a day. Only the shop
+	## has stock, and a restock with more than half a day left does nothing
+	## (and costs nothing).
+	if not biz.has(id) or id != "shop" or restock_left(id) > Data.RESTOCK_S * 0.5:
 		return false
 	var c := restock_cost(id)
 	if cash < c:
 		return false
 	cash -= c
-	biz[id]["restock_at"] = maxf(now(), float(counters.get("clock_seen", 0.0)))
+	biz[id]["restock_at"] = now()
 	_save_soon = true
 	recalc()
 	return true
 
 
 func restock_left(id: String) -> float:
+	## Never more than one day; a restock stamped in the future (the clock was
+	## set back after it) counts as none.
 	if not biz.has(id):
 		return 0.0
-	return maxf(0.0, float(biz[id].get("restock_at", 0.0)) + Data.RESTOCK_S - _tw_now())
+	var at := float(biz[id].get("restock_at", 0.0))
+	if at <= 0.0 or at > now() + 60.0:
+		return 0.0
+	return clampf(at + Data.RESTOCK_S - _tw_now(), 0.0, Data.RESTOCK_S)
 
 
 var _tw_at := -1.0   # set while pricing time away, so twists use that moment
@@ -907,8 +918,13 @@ func job_offers(id: String) -> Array:
 
 
 func job_pay(id: String, offer: Dictionary) -> float:
-	## Fixed when the job is taken, from the company's plain income.
-	return biz_income(id, false) * float(offer["pay_h"]) * Data.JOB_PAY_SCALE
+	## Fixed when the job is taken, from the company's plain income. A hired
+	## manager's cut applies even while it is switched off (switching it off
+	## just to take a job can't dodge the cut).
+	var v := biz_income(id, false) * float(offer["pay_h"]) * Data.JOB_PAY_SCALE
+	if has_manager(id) and not manager_on(id) and int(biz[id]["stage"]) < Data.MAX_STAGE:
+		v *= 1.0 - manager_cut()
+	return v
 
 
 func start_job(id: String, i: int) -> bool:
@@ -940,9 +956,24 @@ func job_left(id: String) -> float:
 func _tick_jobs() -> void:
 	var t := now()
 	counters["clock_seen"] = maxf(float(counters.get("clock_seen", 0.0)), t)
+	# A job's clock runs like income: one absence (or a clock set forward)
+	# counts for at most the away cap, and a clock set back never makes the
+	# wait longer than the job itself.
+	var seen := float(counters.get("jobs_seen", t))
+	var excess := maxf(0.0, (t - seen) - offline_cap_h() * 3600.0)
+	counters["jobs_seen"] = t
 	for id in biz.keys():
 		var j := job(id)
-		if j.is_empty() or t < float(j["ends"]):
+		if j.is_empty():
+			continue
+		var length := float(j["ends"]) - float(j["start"])
+		if excess > 0.0:
+			j["start"] = float(j["start"]) + excess
+			j["ends"] = float(j["ends"]) + excess
+		if float(j["ends"]) - t > length:
+			j["start"] = t
+			j["ends"] = t + length
+		if t < float(j["ends"]):
 			continue
 		biz[id].erase("job")
 		_bump("jobs_done")
@@ -1543,9 +1574,13 @@ func _stake_scale() -> float:
 
 func staking_per_hour() -> float:
 	## Value of staking rewards per hour at today's prices (capped like _accrue).
+	## The cap's scale is worked out once, not once per coin.
+	var sc := _stake_scale()
 	var v := 0.0
 	for sym in coins.keys():
-		v += stake_earn_per_hour(sym)
+		var p := price(sym)
+		if p > 0.0:
+			v += staked(sym) * stake_rate(sym) * p * sc
 	return v
 
 # ---- mining ----------------------------------------------------------------
@@ -1762,7 +1797,7 @@ func market_mood() -> float:
 	return clampf(50.0 + total / float(Data.COINS.size()) * 2.0, 0.0, 100.0)
 
 
-func buy_asset(kind: String, sym: String, amount_cash: float) -> bool:
+func buy_asset(kind: String, sym: String, amount_cash: float, count_task := true) -> bool:
 	## Buys `amount_cash` worth of a share or coin.
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
 	var p := price(sym)
@@ -1775,7 +1810,7 @@ func buy_asset(kind: String, sym: String, amount_cash: float) -> bool:
 	book[sym]["qty"] = float(book[sym]["qty"]) + amount_cash / p
 	book[sym]["cost"] = float(book[sym]["cost"]) + amount_cash
 	cash -= amount_cash
-	if amount_cash >= maxf(100.0, income_per_hour / 6.0):
+	if count_task and amount_cash >= maxf(100.0, income_per_hour / 6.0):
 		_task_progress("invest", 1)  # pennies don't count
 	recalc()
 	return true
@@ -1842,9 +1877,16 @@ func dividend_rate(sym: String) -> float:
 
 
 func dividends_per_hour() -> float:
+	# The global bonus is the same for every share: work it out once here
+	# (it scans every collection), not once per share.
+	var own := _gm_live < 0.0
+	if own:
+		_gm_live = global_mult()
 	var v := 0.0
 	for sym in shares.keys():
 		v += float(shares[sym]["qty"]) * dividend_rate(sym)
+	if own:
+		_gm_live = -1.0
 	return v
 
 
@@ -1874,7 +1916,7 @@ func _pay_dividends() -> void:
 		for sym in shares.keys():
 			var part := float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours)
 			if part > 0.0 and cash >= part:
-				buy_asset("share", sym, part)
+				buy_asset("share", sym, part, false)   # automatic: not an "invest" goal
 		_bump("div_reinvested", v)
 	if not _in_offline:
 		dividends_paid.emit(v)
@@ -1937,23 +1979,21 @@ func sector_lifts() -> Dictionary:
 			have[sec] = int(have.get(sec, 0)) + int(biz[id]["stage"])
 	var out := {}
 	for sec in _sector_most.keys():
-		out[sec] = 1.0 + Data.SECTOR_LIFT * float(have.get(sec, 0)) / float(_sector_most[sec])
+		# The lift never falls within a run (a high-water mark): selling a
+		# company and rebuilding it can't pump a sector you hold shares in.
+		var live := 1.0 + Data.SECTOR_LIFT * float(have.get(sec, 0)) / float(_sector_most[sec])
+		var key := "lift_" + String(sec)
+		var hi := maxf(live, float(counters.get(key, 1.0)))
+		counters[key] = hi
+		out[sec] = hi
 	return out
 
 
 func sector_lift(sector: String) -> float:
 	## 1.3: how much your own companies lift a share sector (1.0 to 1 + SECTOR_LIFT):
-	## their stages out of the most every company in that sector could have.
-	var have := 0
-	var most := 0
-	for b in Data.BUSINESSES:
-		var id := String(b["id"])
-		if String(Data.BIZ_SECTOR.get(id, "")) != sector:
-			continue
-		most += Data.MAX_STAGE
-		if biz.has(id):
-			have += int(biz[id]["stage"])
-	return 1.0 + Data.SECTOR_LIFT * (float(have) / float(most) if most > 0 else 0.0)
+	## their stages out of the most every company in that sector could have,
+	## and never lower than it has been this run.
+	return float(sector_lifts().get(sector, 1.0))
 
 
 func _step(sym: String, fair: float, pull: float, noise: float) -> void:
@@ -1967,6 +2007,7 @@ func _step(sym: String, fair: float, pull: float, noise: float) -> void:
 func _record_prices(minutes: int) -> void:
 	## Adds a point to each history. 15-minute steps (catching up) feed the
 	## day and week charts directly.
+	_heavy_cache.clear()
 	var t := int(counters.get("market_ticks", 0))
 	for sym in prices.keys():
 		_push(price_hist, sym, MARKET_HIST)
@@ -2059,6 +2100,7 @@ func _news_event() -> void:
 	item["pct"] = (f - 1.0) * 100.0
 	item["t"] = _tick_t if _tick_t >= 0.0 else now()
 	news.append(item)
+	_heavy_cache.clear()
 	while news.size() > NEWS_MAX:
 		news.pop_front()
 	_bump("news_total")
@@ -2093,6 +2135,7 @@ func _init_market() -> void:
 			_record_prices(1)
 		_quiet = false
 		news.clear()
+		_heavy_cache.clear()
 		_end_on(saved)
 	# A coin or share added in an update gets its own believable back history,
 	# so its charts aren't empty on an old save.
@@ -2123,6 +2166,7 @@ func _end_on(saved: Dictionary) -> void:
 		if want <= 0.0 or now_p <= 0.0 or not prices.has(sym):
 			continue
 		var f := want / now_p
+		_heavy_cache.clear()
 		for store in [price_hist, hist_q, hist_h]:
 			var h: Array = store.get(sym, [])
 			for i in range(h.size()):
@@ -3533,6 +3577,7 @@ func _accrue(dt: float) -> void:
 
 
 func _record_history() -> void:
+	_heavy_cache.clear()
 	history.append([now(), net_worth(), income_per_hour])   # income for the Stats chart (1.2)
 	while history.size() > HISTORY_MAX:
 		history.pop_front()
@@ -3558,6 +3603,81 @@ func to_dict() -> Dictionary:
 	}
 
 
+# The five big keys (price and net-worth history, news) are most of the save
+# (about 210 of 225 KB late on) and of the time to write it (about 13 of 15 ms):
+# their JSON is kept and reused until they change, so a save after a casino
+# bet costs about a millisecond instead of a frame and a half. A key's text
+# is rebuilt when it is marked stale (each place that changes it clears the
+# cache) or when its cheap fingerprint (sizes and newest entries) changes.
+const HEAVY_KEYS := ["price_hist", "hist_q", "hist_h", "history", "news"]
+var _heavy_cache := {}   # key -> [fingerprint, json text]
+
+
+func _heavy_sig(v) -> int:
+	var parts: Array = []
+	if typeof(v) == TYPE_DICTIONARY:
+		parts.append(v.size())
+		for k in v.keys():
+			var a = v[k]
+			if typeof(a) == TYPE_ARRAY:
+				parts.append([k, a.size(), a.back() if not a.is_empty() else null, a.front() if not a.is_empty() else null])
+			else:
+				parts.append([k, a])
+	elif typeof(v) == TYPE_ARRAY:
+		parts = [v.size(), v.back() if not v.is_empty() else null, v.front() if not v.is_empty() else null]
+	return hash(parts)
+
+
+func save_json() -> String:
+	## The whole save as JSON text: the light fields fresh, the big ones from
+	## the cache. Parses to exactly what to_dict() holds.
+	var d := to_dict()
+	var tail := ""
+	for k in HEAVY_KEYS:
+		var v = d[k]
+		d.erase(k)
+		var sig := _heavy_sig(v)
+		var c: Array = _heavy_cache.get(k, [])
+		if c.is_empty() or int(c[0]) != sig:
+			c = [sig, _json_finite(v)]
+			_heavy_cache[k] = c
+		tail += ",\"%s\":%s" % [k, String(c[1])]
+	var light := _json_finite(d)
+	return light.substr(0, light.length() - 1) + tail + "}"
+
+
+static var _bad_num := RegEx.create_from_string("[:\\[,]-?(inf|nan)[,\\]}]")
+
+
+static func _json_finite(v) -> String:
+	## JSON text with no inf or NaN in it (they aren't JSON, and a file with
+	## them fails to load). The cheap text check almost always passes; only
+	## then is the data copied and cleaned.
+	var t := JSON.stringify(v)
+	if _bad_num.search(t) != null:
+		t = JSON.stringify(_finite(v))
+	return t
+
+
+static func _finite(v):
+	## Saves never hold inf or NaN (they aren't JSON, and a file with them
+	## fails to load): any such number becomes 0.
+	match typeof(v):
+		TYPE_FLOAT:
+			return v if is_finite(v) else 0.0
+		TYPE_DICTIONARY:
+			var o := {}
+			for k in v.keys():
+				o[k] = _finite(v[k])
+			return o
+		TYPE_ARRAY:
+			var a: Array = []
+			for x in v:
+				a.append(_finite(x))
+			return a
+	return v
+
+
 func save_game() -> void:
 	if sim_time >= 0.0:
 		return
@@ -3565,7 +3685,7 @@ func save_game() -> void:
 	if f == null:
 		GameLog.error("save", "Could not write save: error %d" % FileAccess.get_open_error())
 		return
-	f.store_string(JSON.stringify(to_dict()))
+	f.store_string(save_json())
 	f.close()
 	var tmp := ProjectSettings.globalize_path(SAVE_TMP)
 	var main := ProjectSettings.globalize_path(SAVE_PATH)
@@ -3710,6 +3830,11 @@ func restore_code(text: String) -> bool:
 	var d = JSON.parse_string(raw.get_string_from_utf8())
 	if typeof(d) != TYPE_DICTIONARY or not d.has("version") or not d.has("cash"):
 		return false
+	var bad_why := save_problem(d)
+	if bad_why != "":
+		restore_error = "This code is damaged, so your game was kept as it is."
+		GameLog.warn("save", "Restore refused: %s" % bad_why)
+		return false
 	if int(d["version"]) > SAVE_VERSION:
 		return false  # made by a newer version of the game
 	if restore_guard and sim_time < 0.0:
@@ -3728,6 +3853,10 @@ func restore_code(text: String) -> bool:
 	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
 	if f == null:
 		return false
+	# The game as it was just before the restore, kept apart from the normal
+	# save rotation, so a restore can always be undone by hand.
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_PRE_RESTORE))
 	d = _migrate(d, prices)   # old codes: convert coins from their saved prices to today's
 	d["saved_at"] = now()  # no time passes on restore, so it can't re-roll the market
 	# Keep today's market and deal, so a restore can't rewind prices or re-roll a deal.
@@ -3746,7 +3875,7 @@ func restore_code(text: String) -> bool:
 	# Fresh jackpot luck: a restored backup can't replay a known run of rolls.
 	if typeof(d.get("casino")) == TYPE_DICTIONARY:
 		d["casino"]["jp_salt"] = float(randi())
-	f.store_string(JSON.stringify(d))
+	f.store_string(_json_finite(d))
 	f.close()
 	if FileAccess.file_exists(SAVE_PATH):
 		if FileAccess.file_exists(SAVE_BAK):
@@ -3758,6 +3887,69 @@ func restore_code(text: String) -> bool:
 	GameLog.info("save", "Restored from backup code (%s)" % GameLog.bytes(n))
 	changed.emit()
 	return true
+
+
+const SAVE_PRE_RESTORE := "user://save.pre_restore.json"
+
+
+static func _num(v) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
+
+
+static func _same_kind(a, b) -> bool:
+	## Numbers match numbers (JSON reloads ints as floats); else the exact type.
+	if _num(a) or _num(b):
+		return _num(a) and _num(b)
+	return typeof(a) == typeof(b)
+
+
+static func _all_finite(v, depth := 0) -> bool:
+	if depth > 12:
+		return false   # nested far deeper than any real save
+	match typeof(v):
+		TYPE_FLOAT:
+			return is_finite(v)
+		TYPE_DICTIONARY:
+			for k in v.keys():
+				if not _all_finite(v[k], depth + 1):
+					return false
+		TYPE_ARRAY:
+			for x in v:
+				if not _all_finite(x, depth + 1):
+					return false
+	return true
+
+
+func save_problem(d: Dictionary) -> String:
+	## Why a backup code's data can't be used ("" when it's fine): every field
+	## this version knows must have the type it saves, and no number may be
+	## inf or NaN. Checked before anything is written.
+	var ref := to_dict()
+	for k in d.keys():
+		if ref.has(k) and not _same_kind(d[k], ref[k]):
+			return "field %s has the wrong type" % k
+	if not _num(d.get("version")) or not _num(d.get("cash")):
+		return "no version or cash"
+	if not _all_finite(d):
+		return "a number is not finite"
+	var lv := float(d.get("level", 1))
+	if lv < 1.0 or lv > 1000.0:
+		return "level out of range"
+	for k in ["biz", "shares", "coins", "props"]:
+		for id in (d.get(k, {}) as Dictionary).keys():
+			if typeof(d[k][id]) != TYPE_DICTIONARY:
+				return "%s entry %s is not a record" % [k, id]
+	for r in d.get("rewards", []):
+		if typeof(r) != TYPE_DICTIONARY:
+			return "a reward is not a record"
+	return ""
+
+
+static func _field(d: Dictionary, k: String, def):
+	## A saved field, or its default when it is missing or of the wrong type
+	## (a damaged file loads what it can instead of stopping part-way).
+	var v = d.get(k, def)
+	return v if _same_kind(v, def) else def
 
 
 func _read_save(path: String) -> Dictionary:
@@ -3871,7 +4063,7 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 					bz[id]["mp"] = 0
 					bz[id]["model"] = 1
 					bz[id]["cond"] = 1.0
-					bz[id]["svc"] = true   # migrated companies start with the bonus
+					bz[id]["svc"] = false   # the welcome bonus fades; never flagged unless they service
 					bz[id]["tw"] = "auto"
 					bz[id]["night"] = false
 		v = 20
@@ -3935,6 +4127,7 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 
 
 func _reset_state() -> void:
+	_heavy_cache.clear()
 	sci = false
 	away_unseen = false
 	away_earned = 0.0
@@ -4010,69 +4203,69 @@ func load_game() -> void:
 		_record_history()
 		return
 	d = _migrate(d)
-	GameLog.info("save", "Loaded save v%d (%s)" % [int(d.get("version", 1)), GameLog.bytes(GameLog.file_size(SAVE_PATH))])
-	cash = float(d.get("cash", 0.0))
-	total_earned = float(d.get("total_earned", 0.0))
-	level = int(d.get("level", 1))
-	taps = int(d.get("taps", 0))
-	boost_until = float(d.get("boost_until", 0.0))
-	boost_ready_at = float(d.get("boost_ready_at", 0.0))
-	boosts_used = int(d.get("boosts_used", 0))
-	ibost_until = float(d.get("ibost_until", 0.0))
-	ibost_ready_at = float(d.get("ibost_ready_at", 0.0))
-	biz = d.get("biz", {})
-	shares = d.get("shares", {})
-	coins = d.get("coins", {})
-	prices = d.get("prices", {})
-	price_hist = d.get("price_hist", {})
-	hist_q = d.get("hist_q", {})
-	hist_h = d.get("hist_h", {})
-	moods = d.get("moods", {})
-	coin_shift = d.get("coin_shift", {})
-	trends = d.get("trends", {})
-	fair_log = d.get("fair_log", {})
-	news = d.get("news", [])
-	props = d.get("props", {})
-	items = d.get("items", {})
-	home = clampi(int(d.get("home", 0)), 0, Data.HOMES.size() - 1)
-	mergers = d.get("mergers", {})
-	synergies = d.get("synergies", {})
-	miners = d.get("miners", {"n": 0, "hash": 0.0})
-	mine_target = String(d.get("mine_target", ""))
-	upgrades = d.get("upgrades", {})
-	rewards = d.get("rewards", [])
-	auto_level = int(d.get("auto_level", 0))
-	bank = d.get("bank", {"saved": 0.0, "loan": {}})
-	rebirth = d.get("rebirth", {"count": 0, "earned": 0, "nodes": {}})
+	GameLog.info("save", "Loaded save v%d (%s)" % [int(_field(d, "version", 1)), GameLog.bytes(GameLog.file_size(SAVE_PATH))])
+	cash = float(_field(d, "cash", 0.0))
+	total_earned = float(_field(d, "total_earned", 0.0))
+	level = int(_field(d, "level", 1))
+	taps = int(_field(d, "taps", 0))
+	boost_until = float(_field(d, "boost_until", 0.0))
+	boost_ready_at = float(_field(d, "boost_ready_at", 0.0))
+	boosts_used = int(_field(d, "boosts_used", 0))
+	ibost_until = float(_field(d, "ibost_until", 0.0))
+	ibost_ready_at = float(_field(d, "ibost_ready_at", 0.0))
+	biz = _field(d, "biz", {})
+	shares = _field(d, "shares", {})
+	coins = _field(d, "coins", {})
+	prices = _field(d, "prices", {})
+	price_hist = _field(d, "price_hist", {})
+	hist_q = _field(d, "hist_q", {})
+	hist_h = _field(d, "hist_h", {})
+	moods = _field(d, "moods", {})
+	coin_shift = _field(d, "coin_shift", {})
+	trends = _field(d, "trends", {})
+	fair_log = _field(d, "fair_log", {})
+	news = _field(d, "news", [])
+	props = _field(d, "props", {})
+	items = _field(d, "items", {})
+	home = clampi(int(_field(d, "home", 0)), 0, Data.HOMES.size() - 1)
+	mergers = _field(d, "mergers", {})
+	synergies = _field(d, "synergies", {})
+	miners = _field(d, "miners", {"n": 0, "hash": 0.0})
+	mine_target = String(_field(d, "mine_target", ""))
+	upgrades = _field(d, "upgrades", {})
+	rewards = _field(d, "rewards", [])
+	auto_level = int(_field(d, "auto_level", 0))
+	bank = _field(d, "bank", {"saved": 0.0, "loan": {}})
+	rebirth = _field(d, "rebirth", {"count": 0, "earned": 0, "nodes": {}})
 	_rb_cache = {}
-	casino = d.get("casino", {"open": false, "chips": 0.0})
+	casino = _field(d, "casino", {"open": false, "chips": 0.0})
 	if not mine_target.is_empty() and _coin(mine_target).is_empty():
 		mine_target = ""
-	mine_eff = d.get("mine_eff", {})
-	achieved = d.get("achieved", {})
-	counters = d.get("counters", {})
-	daily = d.get("daily", {})
-	weekly = d.get("weekly", {})
-	season = d.get("season", {})
-	deal_wait = float(d.get("deal_wait", 1500.0))
-	div_hour = int(d.get("div_hour", -1))
-	deal = d.get("deal", {})
-	ui = d.get("ui", {})
-	streak = int(d.get("streak", 0))
-	streak_day = int(d.get("streak_day", -1))
-	sun_wait = float(d.get("sun_wait", 900.0))
-	sun_day = int(d.get("sun_day", -1))
-	sun_count = int(d.get("sun_count", 0))
-	payouts = d.get("payouts", [])
-	history = d.get("history", [])
-	vibrate = bool(d.get("vibrate", true))
-	div_reinvest = bool(d.get("div_reinvest", false))
-	reduce_motion = bool(d.get("reduce_motion", false))
+	mine_eff = _field(d, "mine_eff", {})
+	achieved = _field(d, "achieved", {})
+	counters = _field(d, "counters", {})
+	daily = _field(d, "daily", {})
+	weekly = _field(d, "weekly", {})
+	season = _field(d, "season", {})
+	deal_wait = float(_field(d, "deal_wait", 1500.0))
+	div_hour = int(_field(d, "div_hour", -1))
+	deal = _field(d, "deal", {})
+	ui = _field(d, "ui", {})
+	streak = int(_field(d, "streak", 0))
+	streak_day = int(_field(d, "streak_day", -1))
+	sun_wait = float(_field(d, "sun_wait", 900.0))
+	sun_day = int(_field(d, "sun_day", -1))
+	sun_count = int(_field(d, "sun_count", 0))
+	payouts = _field(d, "payouts", [])
+	history = _field(d, "history", [])
+	vibrate = bool(_field(d, "vibrate", true))
+	div_reinvest = bool(_field(d, "div_reinvest", false))
+	reduce_motion = bool(_field(d, "reduce_motion", false))
 	sci = bool(ui.get("sci", false))
-	started_at = float(d.get("started_at", now()))
+	started_at = float(_field(d, "started_at", now()))
 	_init_market()
 	recalc()
-	apply_offline(now() - float(d.get("saved_at", now())))
+	apply_offline(now() - float(_field(d, "saved_at", now())))
 	if history.is_empty():
 		_record_history()
 	if not counters.has("rivals"):
@@ -4554,6 +4747,9 @@ func do_rebirth() -> int:
 	mine_eff = keep["mine_eff"]
 	achieved = keep["achieved"]
 	counters = keep["counters"]
+	for ck in counters.keys():
+		if String(ck).begins_with("lift_"):
+			counters.erase(ck)   # a new run starts with no share-sector lift
 	daily = keep["daily"]
 	weekly = keep["weekly"]
 	season = keep["season"]

@@ -473,8 +473,8 @@ const WELL_KEPT := 0.20
 const NEW_UNIT_LIFT := false  # on: a new unit would lift the condition average (robot: too generous to ignorers)
 const SERVICE_AT := 0.75     # the bonus is gone at this condition; "Service all" shows below it
 const SERVICE_H := 0.25      # hours of plain company income for a service from 75% or below
-const TWIST_LOCK_S := 43200.0   # a focus, pitch or night shift can change once every 12 h
-# ---- 1.3: twists for the first six (Auto = exactly 1.2's pay) ---------------
+const TWIST_LOCK_S := 43200.0   # a focus, trading spot or night shift can change once every 12 h
+# ---- 1.3: twists for the first six ("Normal", saved as "auto" = exactly 1.2's pay) --
 # [key, label, short note]
 const TWISTS := {
 	"shop": [["auto", "Normal", "Normal pay"], ["snacks", "Snacks", "+20% always"],
@@ -492,8 +492,9 @@ const ELEC_WEAR := 1.6       # factory electronics wear
 const RESTOCK_S := 86400.0   # gadgets pay their bonus this long after a restock
 const RESTOCK_COST_H := 1.0 / 6.0   # a restock costs about 10 minutes of the shop's plain income
 # Shipping contracts and construction projects: [key, name, hours, pay in
-# hours of the company's plain income]. About +15% to +20% of the company for
-# a player who always has one running; nothing lost if ignored.
+# hours of the company's plain income], before JOB_PAY_SCALE (x2): about +30%
+# to +40% of the company for a player who always has one running; nothing lost
+# if ignored.
 const JOBS := {
 	"shipping": [["short", "Local drop", 2.0, 0.4], ["mid", "Regional run", 6.0, 1.1], ["long", "Long haul", 12.0, 2.0]],
 	"construction": [["house", "House", 4.0, 0.7], ["offices", "Offices", 12.0, 2.0], ["tower", "Tower", 48.0, 7.5]],

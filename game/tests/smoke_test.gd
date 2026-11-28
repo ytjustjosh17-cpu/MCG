@@ -467,6 +467,37 @@ func _run() -> void:
 	_check(game.hist_h["NRV"].size() >= 160, "charts rebuilt after restore")
 	_check(int(game.casino.get("jp_salt", 0.0)) != 0 or game.restore_code(code) and int(game.casino.get("jp_salt", 0.0)) != 0, "a restore gives fresh jackpot luck")
 
+	# 1.3 security: a damaged backup code never replaces the save; the game
+	# before a restore is kept apart; saves never hold inf or NaN.
+	_check(FileAccess.file_exists("user://save.pre_restore.json"), "a restore keeps the game it replaced (save.pre_restore.json)")
+	var good_d: Dictionary = game.to_dict()
+	var cash_before_bad: float = game.cash
+	var bad_codes: Array = []
+	for dmg in [["biz", "text"], ["casino", [1, 2]], ["cash", "lots"], ["level", 1.0e300], ["rebirth", "x"], ["rewards", [1, 2]], ["history", {"a": 1}]]:
+		var bd: Dictionary = good_d.duplicate(true)
+		bd[dmg[0]] = dmg[1]
+		bad_codes.append(_code_of(JSON.stringify(bd)))
+	var inf_txt: String = JSON.stringify(good_d).replace('"cash":', '"cash":1e999,"x_old_cash":')
+	bad_codes.append(_code_of(inf_txt))
+	var refused := 0
+	for bc in bad_codes:
+		if not game.restore_code(bc):
+			refused += 1
+	_check(refused == bad_codes.size() and absf(game.cash - cash_before_bad) < 0.01, "damaged backup codes are refused and change nothing (%d of %d)" % [refused, bad_codes.size()])
+	_check(game._field({"a": "x"}, "a", 1.0) == 1.0 and game._field({"a": 3}, "a", 1.0) == 3 and game._field({}, "a", [1]) == [1], "a damaged field loads its default")
+	var sj = JSON.parse_string(game.save_json())
+	var tj = JSON.parse_string(JSON.stringify(game.to_dict()))
+	sj.erase("saved_at")
+	tj.erase("saved_at")
+	_check(JSON.stringify(sj, "", true) == JSON.stringify(tj, "", true), "the fast save writes exactly the full save")
+	var keep_c: float = game.cash
+	game.cash = INF
+	var inf_save = JSON.parse_string(game.save_json())
+	game.cash = keep_c
+	_check(typeof(inf_save) == TYPE_DICTIONARY and is_finite(float(inf_save["cash"])), "a save never holds inf (it stays readable)")
+	var Up = load("res://scripts/updater.gd")
+	_check(Up.is_newer("v1.3.2", "1.2.97") and Up.is_newer("1.3.104", "1.3.99") and not Up.is_newer("1.2.97", "1.3.2") and not Up.is_newer("1.3.5", "1.3.5"), "updates compare whole versions (1.3.2 is newer than 1.2.97)")
+
 	# Offline earnings are capped at 8 hours (goals off, so a goal reward
 	# landing at the same moment isn't counted).
 	game.weekly = {"week": game._week(), "tasks": []}
@@ -1044,6 +1075,23 @@ func _run() -> void:
 	var tt_tired: float = game.cash - tt_c1
 	_check(game.tap_tired() and tt_tired < tt_full * 0.5 and tt_tired > 0.0, "after a long non-stop run taps pay a quarter (%.2f vs %.2f)" % [tt_tired, tt_full])
 	game._tap_heat = 0.0
+	# Robot parity (1.3 lesson): a tap the pacing robot makes (sim clock on)
+	# pays exactly what the same tap pays in play, boosted or not.
+	for boosted in [false, true]:
+		game._tap_heat = 0.0
+		game._tap_tokens = 7.0
+		game.sim_time = -1.0
+		game.boost_until = game.now() + 30.0 if boosted else 0.0
+		game._tap_rng.seed = 7
+		var tp_real: float = game.tap(1.5)
+		game.sim_time = Time.get_unix_time_from_system()
+		game.boost_until = game.sim_time + 30.0 if boosted else 0.0
+		game._tap_rng.seed = 7
+		var tp_sim: float = game.tap(1.5)
+		_check(absf(tp_real - tp_sim) <= tp_real * 1e-9, "robot tap pays what a real tap pays (boost %s: %.4f vs %.4f)" % [str(boosted), tp_sim, tp_real])
+	game.sim_time = -1.0
+	game.boost_until = 0.0
+	game._tap_heat = 0.0
 	game.reset_game(true)
 	# Bank: savings earn capped interest; a loan is repaid in set payments and
 	# can push cash into the minus.
@@ -1402,6 +1450,9 @@ func _test_v13(game) -> void:
 	var code12: String = game.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
 	_check(game.restore_code(code12), "1.3: a 1.2 backup code restores")
 	_check(game.model_counts("shop") == [0, 10, 0] and game.model_counts("taxi") == [0, 4, 0] and game.twist_mode("shop") == "auto" and not game.night_on("taxi") and game.job("shipping").is_empty(), "1.3: old units become Standard, twists Auto, no jobs")
+	game.biz["shop"]["cond"] = 0.6
+	_check(not bool(game.biz["shop"].get("svc", true)) and not game.needs_service().has("shop"), "1.3: an old save is never flagged for service until the player services (no nag)")
+	game.biz["shop"]["cond"] = 1.0
 	_check(absf(game.condition("shop") - 1.0) < 1e-9 and absf(game.income_per_hour / pre_inc - (1.0 + Data.WELL_KEPT)) < 1e-6, "1.3: old saves earn 1.2's pay x%.2f (well kept) (%s vs %s)" % [1.0 + Data.WELL_KEPT, game.income_per_hour, pre_inc])
 	_check(absf(game.cash - pre_cash) < 0.01 and absf(game.net_worth() - pre_nw) < 1.0 and absf(float(game.biz["shop"]["invested"]) - pre_inv) < 0.01 and absf(game.sell_price("taxi") - pre_sell) < 0.01 and int(game.biz["taxi"]["stage"]) == 1 and int(game.biz["shop"]["stage"]) == 3 and game.has_manager("taxi"), "1.3: cash, worth, invested, sell value, stages and managers unchanged (cash %s/%s worth %s/%s inv %s/%s sell %s/%s)" % [game.cash, pre_cash, game.net_worth(), pre_nw, game.biz["shop"]["invested"], pre_inv, game.sell_price("taxi"), pre_sell])
 	_check(absf(game.base_income() - pre_inc) < pre_inc * 1e-6, "1.3: base income (loans, caps, bets) ignores the new bonus (%s vs %s)" % [game.base_income(), pre_inc])
@@ -1438,6 +1489,63 @@ func _test_v13(game) -> void:
 	_check(not game.needs_service().has("food"), "1.3: a company never serviced is never flagged (no nag for ignorers)")
 	game.biz["shop"]["cond"] = 0.8
 	_check(game.needs_service().has("shop"), "1.3: a serviced company whose bonus fades is flagged")
+	# 1.3 exploit regressions (release check).
+	var keep_seen = game.counters.get("clock_seen", null)
+	var keep_sim: float = game.sim_time
+	game.cash = 1.0e9
+	game.open_business("shipping", "Port Ellis Freight")
+	var lift_a: float = game.sector_lift("Transport")
+	game.biz["shipping"]["stage"] = 8
+	var lift_b: float = game.sector_lift("Transport")
+	game.sell_business("shipping")
+	_check(lift_b > lift_a and absf(game.sector_lift("Transport") - lift_b) < 1e-9, "1.3: selling a company never lowers its share sector (no pump)")
+	var rs_t0: float = game.now()
+	game.sim_time = rs_t0
+	game.cash = 1.0e9
+	_check(not game.restock("food") and game.restock("shop"), "1.3: only the shop restocks")
+	var rs_cash: float = game.cash
+	_check(not game.restock("shop") and absf(game.cash - rs_cash) < 0.01, "1.3: a restock with over half a day left does nothing and costs nothing")
+	game.sim_time = rs_t0 + 10.0 * 86400.0
+	game.restock("shop")
+	game.sim_time = rs_t0 + 60.0
+	_check(game.restock_left("shop") <= Data.RESTOCK_S and game.restock_left("shop") == 0.0, "1.3: a clock set back can't stretch a restock past a day (%.0f s)" % game.restock_left("shop"))
+	game.sim_time = -1.0
+	game.open_business("shipping", "Port Ellis Freight")
+	game.hire_manager("shipping")
+	var jo: Dictionary = game.job_offers("shipping")[0]
+	var jp_on: float = game.job_pay("shipping", jo)
+	game.set_manager_on("shipping", false)
+	_check(absf(game.job_pay("shipping", jo) - jp_on) < jp_on * 1e-6, "1.3: switching a manager off can't dodge its cut on a job's pay")
+	game.set_manager_on("shipping", true)
+	game.daily = {"day": game._today(), "tasks": [{"id": "invest", "goal": 3.0, "progress": 0.0, "done": false}]}
+	game.buy_asset("share", "NRV", 1.0e6, false)
+	_check(float(game.daily["tasks"][0]["progress"]) == 0.0, "1.3: reinvested dividends don't count towards the invest goal")
+	game.open_business("construction", "Hatch & Co")
+	game.sim_time = 2.0e9
+	game.counters["jobs_seen"] = game.sim_time
+	game.biz["construction"].erase("job")
+	var jt_i := 2
+	game.start_job("construction", jt_i)
+	game.sim_time += 48.0 * 3600.0 + 60.0   # clock set forward two days
+	game._tick_jobs()
+	_check(not game.job("construction").is_empty(), "1.3: a clock set forward can't finish a 48 h project (counts at most the away cap)")
+	game.sim_time -= 30.0 * 86400.0   # and set far back
+	game._tick_jobs()
+	var jj: Dictionary = game.job("construction")
+	_check(float(jj["ends"]) - game.sim_time <= 48.0 * 3600.0 + 1.0, "1.3: a clock set back never makes a job wait longer than its length")
+	game.biz["construction"].erase("job")
+	game.sim_time = -1.0
+	# Leave no state behind for the checks below.
+	game.counters.erase("jobs_seen")
+	if keep_seen == null:
+		game.counters.erase("clock_seen")
+	else:
+		game.counters["clock_seen"] = keep_seen
+	game.sim_time = keep_sim
+	for ck in game.counters.keys():
+		if String(ck).begins_with("lift_"):
+			game.counters.erase(ck)
+	game.biz["shop"].erase("restock_at")
 	# Only a Service tap earns the bonus: managers don't, and a new company
 	# starts at 75% (plain 1.2 pay) so ignoring never speeds anyone up.
 	game.biz["taxi"]["cond"] = 0.70
@@ -1590,3 +1698,9 @@ func _test_v13(game) -> void:
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
+
+
+func _code_of(json_text: String) -> String:
+	## A backup code for raw JSON (tests: damaged codes).
+	var raw := json_text.to_utf8_buffer()
+	return "SOL1:" + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
