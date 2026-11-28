@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Push in one command, ONLY after the owner has said "push":
+# Push in one command (finished, tested work is pushed freely; see CLAUDE.md):
 #   tools/release.sh
 # Refuses with uncommitted changes, runs every check, pushes the working
 # branch and waits for GitHub's checks. A push never makes a release: that
@@ -17,8 +17,8 @@ fi
 if [ -z "$(git log "origin/$BRANCH..HEAD" --oneline 2>/dev/null)" ]; then
 	echo "Nothing new to release."; exit 0
 fi
-if [ "$(cat .git/sol-checked 2>/dev/null)" = "$(git rev-parse HEAD)" ]; then
-	echo "All checks already passed on this exact version: skipping the local run."
+if [ "$(cat "$(git rev-parse --absolute-git-dir)/sol-checked" 2>/dev/null)" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+	echo "All checks already passed on exactly these files: skipping the local run."
 else
 	"$ROOT/tools/check_all.sh" || { echo "Checks failed: not pushing."; exit 1; }
 fi

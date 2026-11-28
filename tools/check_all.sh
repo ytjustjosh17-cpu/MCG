@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 9 test suites (4 lanes in parallel)
+#   tools/check_all.sh          rules + all 13 test suites, 14 runs (4 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the four lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
@@ -39,6 +39,18 @@ elif ! python3 "$ROOT/tools/check_rules.py" >/tmp/sol_rules.txt 2>&1; then cat /
 
 # Import once in the real project, then copy it per lane (fast: a few MB).
 ( cd "$ROOT/game" && "$G" --headless --path . --import >/dev/null 2>&1 )
+# The exact files being tested, as a git tree id (committed or not), so a
+# pass can be remembered for that content and nothing else.
+tree_now() {
+	local idx gd
+	gd="$(git -C "$ROOT" rev-parse --git-dir 2>/dev/null)" || return 0
+	case "$gd" in /*) ;; *) gd="$ROOT/$gd" ;; esac
+	idx="$(mktemp)"
+	cp "$gd/index" "$idx" 2>/dev/null
+	GIT_INDEX_FILE="$idx" git -C "$ROOT" add -A >/dev/null 2>&1 && GIT_INDEX_FILE="$idx" git -C "$ROOT" write-tree 2>/dev/null
+	rm -f "$idx"
+}
+TREE_START="$(tree_now)"
 WORK="$(mktemp -d /tmp/sol-check.XXXX)"
 # Every lane starts from an empty user folder, like CI (a kept save made
 # local runs differ from CI and one stress check flaky). The folder name
@@ -103,8 +115,10 @@ for l in "${LANES[@]}"; do
 done
 rm -rf "$WORK" "$HOME/.local/share/sol-check-$RUN_ID-"* 2>/dev/null
 echo "== $( [ $FAIL = 0 ] && echo ALL PASS || echo FAILED ) in $(( $(date +%s) - START )) s"
-# Remember a full pass on a clean tree, so tools/release.sh needn't repeat it.
-if [ $FAIL = 0 ] && [ $QUICK = 0 ] && [ -z "$ONLY" ] && [ -d "$ROOT/.git" ] && [ -z "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then
-	git -C "$ROOT" rev-parse HEAD > "$ROOT/.git/sol-checked" 2>/dev/null
+# Remember a full pass for exactly these files (their tree id), so
+# tools/release.sh needn't repeat it once they are committed unchanged. Files
+# that changed while the checks ran don't count.
+if [ $FAIL = 0 ] && [ $QUICK = 0 ] && [ -z "$ONLY" ] && [ -n "$TREE_START" ] && [ "$(tree_now)" = "$TREE_START" ]; then
+	echo "$TREE_START" > "$(git -C "$ROOT" rev-parse --absolute-git-dir)/sol-checked" 2>/dev/null
 fi
 exit $FAIL

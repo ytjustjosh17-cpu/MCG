@@ -3,3 +3,10 @@
 # Signing keys live in the repo Secrets, never in git.
 *.keystore
 *.jks
+
+# Throwaway files (also blocked by rule R8)
+_dbg*
+_agent*
+*.orig
+*.rej
+.DS_Store

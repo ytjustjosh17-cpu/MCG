@@ -11,24 +11,28 @@ on:
       - claude/mobile-game-samsung-s23-jipcyi
   workflow_dispatch:
 
+# Least access by default; each job asks only for what it needs. Actions and
+# the build image are pinned to exact versions (commit SHA / digest), so a
+# changed upstream tag can't change what runs next to the signing key.
 permissions:
-  contents: write
-  actions: read        # find the push build of this commit
-  id-token: write      # for the build provenance stamp (attestation)
-  attestations: write
+  contents: read
 
 jobs:
   rules:
     # Quick checks from CLAUDE.md; nothing else runs if these fail.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Project rules (see CLAUDE.md)
         run: python3 tools/check_rules.py
 
   find:
     # On a release: was this exact commit already tested and built?
     runs-on: ubuntu-latest
+    permissions:
+      actions: read        # find the push build of this commit
     outputs:
       reuse: ${{ steps.f.outputs.reuse }}
       run_id: ${{ steps.f.outputs.run_id }}
@@ -56,13 +60,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     container:
-      image: barichello/godot-ci:4.4.1
+      image: barichello/godot-ci:4.4.1@sha256:274a9a1849ec64d0ce8577ccf698bd1b97f9994c150a8e9783e561533e568708
     strategy:
       fail-fast: true
       matrix:
         lane: [a, b, c, d]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Get fonts from Fontshare (not stored in this public repo)
         working-directory: game
@@ -100,17 +106,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30   # the gradle build (for the home screen widget) adds a few minutes
     container:
-      image: barichello/godot-ci:4.4.1
+      image: barichello/godot-ci:4.4.1@sha256:274a9a1849ec64d0ce8577ccf698bd1b97f9994c150a8e9783e561533e568708
     env:
       GODOT_VERSION: 4.4.1
-      # The signing key and its password live in the repo's Secrets, never in
-      # git. Same certificate as every earlier build, so updates keep the save.
-      KEYSTORE_B64: ${{ secrets.SOL_KEYSTORE_B64 }}
-      KEYSTORE_PASSWORD: ${{ secrets.SOL_KEYSTORE_PASSWORD }}
-      KEYSTORE_ALIAS: redsun
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Use the image's Godot templates and Android settings
         run: |
@@ -121,14 +124,17 @@ jobs:
       - name: Set signing key and version number
         working-directory: game
         shell: bash
+        env:
+          # The key lives in the repo's Secrets, never in git, and only this
+          # step and the export see it. Same certificate as every earlier
+          # build, so updates keep the save.
+          KEYSTORE_B64: ${{ secrets.SOL_KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "Signing secrets SOL_KEYSTORE_B64 / SOL_KEYSTORE_PASSWORD are missing"; exit 1
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "Signing secret SOL_KEYSTORE_B64 is missing"; exit 1
           fi
+          umask 077
           echo "$KEYSTORE_B64" | base64 -d > /tmp/release.keystore
-          sed -i "s|keystore/release=\".*\"|keystore/release=\"/tmp/release.keystore\"|" export_presets.cfg
-          sed -i "s|keystore/release_user=\".*\"|keystore/release_user=\"$KEYSTORE_ALIAS\"|" export_presets.cfg
-          sed -i "s|keystore/release_password=\".*\"|keystore/release_password=\"$KEYSTORE_PASSWORD\"|" export_presets.cfg
           sed -i "s|^version/code=.*|version/code=$BUILD_NUMBER|" export_presets.cfg
           sed -i "s|^version/name=.*|version/name=\"1.3.$BUILD_NUMBER\"|" export_presets.cfg
           sed -i "s|^config/version=.*|config/version=\"1.3.$BUILD_NUMBER\"|" project.godot
@@ -174,7 +180,14 @@ jobs:
       - name: Export APK
         working-directory: game
         shell: bash
+        env:
+          # Godot reads the release key from these (they win over the preset),
+          # so the password is never written into a file.
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: redsun
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.SOL_KEYSTORE_PASSWORD }}
         run: |
+          [ -n "$GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD" ] || { echo "Signing secret SOL_KEYSTORE_PASSWORD is missing"; exit 1; }
           mkdir -p build
           # Gradle fetches its libraries from Maven, which now and then says
           # "too many requests": try again rather than fail the build.
@@ -227,7 +240,7 @@ jobs:
           cat build/Sol.apk.sha256
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Sol-apk
           path: |
@@ -242,11 +255,18 @@ jobs:
     needs: [find, build]
     if: always() && github.event_name == 'workflow_dispatch' && (needs.find.outputs.reuse == 'true' || needs.build.result == 'success')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write      # make the release
+      actions: read        # fetch the push build's app
+      id-token: write      # for the build provenance stamp (attestation)
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Get the tested app
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Sol-apk
           path: out
@@ -275,14 +295,14 @@ jobs:
           } >> notes.md
 
       - name: Stamp where the APK came from (build provenance)
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: out/Sol.apk
 
       - name: Publish release
         id: publish
         continue-on-error: true  # GitHub sometimes errors here; the next step retries
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: v1.3.${{ steps.v.outputs.n }}
           name: Sol 1.3.${{ steps.v.outputs.n }}
@@ -299,7 +319,7 @@ jobs:
 
       - name: Publish release (retry)
         if: steps.publish.outcome == 'failure'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: v1.3.${{ steps.v.outputs.n }}
           name: Sol 1.3.${{ steps.v.outputs.n }}
