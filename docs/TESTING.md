@@ -18,7 +18,7 @@ Run them yourself first. A release with a failing test is never pushed.
 
 `SHOT_LAND=1 tools/shots.sh <dir>` renders every screen in landscape (844 x 390). `fit_test -- land` and `landscape_test` check every screen sideways (both run in check_all and CI); `casino12_test`, `scroll_test` and `smoke_test` include landscape and live-rotation checks.
 
-`tools/check_all.sh` runs the rules and every suite in 4 parallel lanes (each in its own copy of the game and user folder), about 2 minutes. `--quick` runs rules, smoke and the touch test. `tools/shots.sh` renders the screenshots. `tools/release.sh` checks, pushes and waits for the build.
+`tools/check_all.sh` runs the rules and every suite (13 suites, 14 runs: `fit_test` runs upright and sideways) in 4 parallel lanes, each in its own copy of the game and user folder, about 4 minutes. A full pass is remembered by the tested files' tree id, so `tools/release.sh` skips the local run for exactly those files. `--quick` runs rules, smoke and the touch test. `tools/shots.sh` renders the screenshots. `tools/release.sh` checks, pushes and waits for the build.
 
 ## The checks
 
@@ -28,6 +28,12 @@ Run them yourself first. A release with a failing test is never pushed.
 | Smoke | `$G --headless --path . -s res://tests/smoke_test.gd` | Every system, every page builds, saves, migrations, exploits, update flow, storage limits | 15 s |
 | Stress | `$G --headless --path . -s res://tests/stress_test.gd` | Spam buying, odd input, clock going backwards, a year away, huge numbers | 10 s |
 | Touch | see below | Scrolling over buttons, wobbly taps, chart drags, sheets, the trade slider, typing an amount, the Lock sheet | 20 s |
+| Market | `market_test.gd -- 20` | 20 simulated days of prices: drift, news, fair value | 20 s |
+| Fit | `fit_test.gd` (and `-- land`) | Every screen and pop-up at 390 px (and 844 x 390): nothing cut off or under 13 px | 40 s |
+| Landscape | `landscape_test.gd` | Every screen sideways, live rotation | 20 s |
+| Casino | `casino_test.gd`, `forge_test.gd` | Game maths: payback over many rounds, jackpot, caps | 30 s |
+| Casino UI (touch) | `tables_ui_test.gd`, `slots_ui_test.gd`, `forge_ui_test.gd`, `casino12_test.gd` | Every game's buttons by touch, the shared layout | 60 s |
+| Bank UI (touch) | `bank_ui_test.gd` | Savings, loans and fixed terms by touch | 15 s |
 | Pacing | see BALANCE.md (`SIM_REBIRTH=rate` for rebirths) | Days to each milestone | 5 min |
 | Screenshots | see below | How every page looks | 1 min |
 
@@ -79,5 +85,5 @@ Point them at the working branch (agent worktrees start from `main`), tell them 
 
 - `casino12_test` checks the shared casino layout on every game (main button ends above the nav), with and without phone insets. The casino UI tests pin the window to 390 x 844.
 - `fit_test` also fails any text under 13 px.
-- `smoke_test` 1.3 checks: a 1.2 (v19) backup code restores with every unit Standard, twists Auto and no jobs; income is 1.2's x (1 + `WELL_KEPT`); cash, worth, invested, sell value, stages and managers unchanged; base income ignores the bonus; float model counts; model prices; wear by model mix and the away cap; service cost and restore; manager service; Auto = 1.0; timed twists and the 12 h lock; Gadgets restock; night shift; contracts never pay early, pay once, at the price fixed when taken.
+- `smoke_test` 1.3 checks: a 1.2 (v19) backup code restores with every unit Standard, twists Normal (saved as "auto") and no jobs; income is 1.2's x (1 + `WELL_KEPT`); cash, worth, invested, sell value, stages and managers unchanged; base income ignores the bonus; float model counts; model prices; wear by model mix and the away cap; service cost and restore; only companies serviced before are flagged (managers never service); Normal = 1.0; timed twists and the 12 h lock; Gadgets restock; night shift; contracts never pay early, pay once, at the price fixed when taken.
 - Pacing personas: `SIM_IGNORE=1`, `SIM_MODEL=0|2`, `SIM_TWIST=1` (see BALANCE).

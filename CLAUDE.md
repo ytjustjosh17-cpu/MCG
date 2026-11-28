@@ -13,7 +13,7 @@ Read this file first, then the doc for the area you touch:
 - British English. Replies short and simple, in small chunks.
 - Look: premium, clean, Apple-meets-brutalist, dark teal with one red sun.
 - Pace: the game takes weeks, not days. It must never become easy by accident.
-- **Ask before every push.** Commit locally and push only when told "push". A push only checks and builds.
+- **Push finished, tested work freely** (the owner's call, 1.3): a push only checks and builds; it publishes nothing.
 - **Releases are rare.** A release (the in-game Update) is made only when the owner says "release", after many changes have built up.
 
 ## Never
@@ -30,9 +30,9 @@ Read this file first, then the doc for the area you touch:
 ## Commands
 
 - `tools/check_all.sh --quick`: rules, smoke and touch tests (about 1 min) while working.
-- `tools/check_all.sh`: rules and all 11 suites (about 4 min). Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1.
+- `tools/check_all.sh`: rules and all 13 suites, 14 runs in 4 lanes (about 4 min). Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1. A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
-- `tools/release.sh`: only after "push". Checks, pushes, waits for the build, prints the version.
+- `tools/release.sh`: checks (unless these exact files already passed), pushes, waits for the build, prints the version. Never releases.
 - Hook once: `cp tools/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit`
 - Follow the `sol-feature` skill (`.claude/skills/sol-feature/SKILL.md`) for every change.
 
@@ -62,6 +62,9 @@ Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 - Pop-ups never open by themselves during play. Celebrations never block taps.
 - Play-tester agents found real exploits every time. Re-run the exploit persona after economy changes.
 - Big batches: split agents by file, one owner each for `game_state.gd`, `data.gd`, `main.gd`, `ui_kit.gd`, `ui.gd`; cherry-pick their commits.
+- The pacing robot must play like the game. Its shortcuts once gave the tap boost to every tap of a visit and never tired, so tapping looked three times stronger than it is. Any robot shortcut needs a matching smoke check against the real code.
+- A number shown to the player must be the number paid. Labels read their values from `Data` (never typed by hand), and a test compares the two.
+- Helpers report a "Changed from the brief" section. Twice a helper changed a rule of the plan without saying so.
 
 ## Docs stay current
 
@@ -73,6 +76,6 @@ With every change a player can see, in the same commit:
 ## Releasing
 
 1. All checks pass.
-2. Commit, then ask. Push to the working branch only on "push". Every push runs the tests and builds, but publishes nothing.
+2. Commit and push to the working branch (`tools/release.sh`). Every push runs the tests and builds, but publishes nothing.
 3. Only on "release": start the Android APK workflow by hand. If the push build of this exact commit passed, it just publishes that app (about a minute); otherwise it tests (four lanes at once) and builds and signs `Sol.apk` (key and password from the repo Secrets `SOL_KEYSTORE_B64` and `SOL_KEYSTORE_PASSWORD`) and publishes `v1.3.<run number>` with notes for every version (`.github/release-notes/`). Then run Tidy releases so only the newest release stays.
 4. The player taps Update in Profile.

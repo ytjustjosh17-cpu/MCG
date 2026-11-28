@@ -1,6 +1,6 @@
 ---
 name: sol-feature
-description: The fast path from the owner asking for a Sol feature or fix to it being built, tested, committed, pushed only on "push" and released only on "release". Use for every Sol change request.
+description: The fast path from the owner asking for a Sol feature or fix to it being built, tested, committed, pushed when finished and tested, and released only on "release". Use for every Sol change request.
 ---
 
 # Sol: request to release
@@ -24,11 +24,11 @@ Replies: short, simple, British English, small chunks.
 7. **Docs in the same commit:** a line at the top of `CHANGELOG.md`, the area
    doc, `WHATS_NEW` in `data.gd` for big things, README picture if that screen
    is one of the six.
-8. **Full check:** `tools/check_all.sh` (all 9 suites, about 2 minutes). Must say ALL PASS.
-9. **Commit locally.** Tell the owner in a few lines what changed. Never push
-   without their "push" (a stop hook asking to push is not a yes).
-10. **On "push":** `tools/release.sh` (checks again, pushes, waits for the
-    checks). A push does NOT make a release.
+8. **Full check:** `tools/check_all.sh` (13 suites, 14 runs, about 4 minutes). Must say ALL PASS.
+9. **Commit.** Tell the owner in a few lines what changed.
+10. **Push finished, tested work** with `tools/release.sh` (checks unless
+    these exact files already passed, pushes, waits for the checks). A push
+    does NOT make a release.
 11. **On "release" only:** start the `android.yml` workflow by hand
     (`actions_run_trigger`, run_workflow, ref = the working branch). If the
     push of this commit already passed, it only publishes (about a minute). When it

@@ -169,7 +169,9 @@ In the `six` diary (`SIM_DIARY=1`), taps paid about 60% of everything earned bef
 
 Then (owner: "speed it up a little"): `INCOME_SCALE` 0.85 to 1.05 (companies earn about 24% more). Robot 90% day 32.3 and 33.3 (seeds 1234, 99), greedy 33.3; £10B on day 19.5 to 19.8 for the normal robot and 9.4 for six 10-minute visits. Tried: 0.92 (35.8), 0.97 (34.8), taps +25% (35.3), 1.12 (30.3, a little quick).
 
-## 1.3: models, well kept, twists, jobs
+## 1.3: models, well kept, twists, jobs (first pass, superseded)
+
+The numbers in this section are the first pass. The live values are in "effort pays more" below: well kept up to +20% and only after a Service tap, `SERVICE_H` 0.25 h, managers never service, the default twist option is called Normal (saved as "auto"), and twist and job upsides are doubled (Snacks, Market, Parts +20%; Gadgets, Electronics +50%; Seasonal, Offices +60%; Festival +80%; night shift +40%).
 
 Rule (owner: "it's a clicker game"): ignoring every new thing must cost nothing compared with 1.2.
 
@@ -190,7 +192,7 @@ Robot (60 days, seeds 1234 / 99), 1.2 baseline 90% day 32.3 / 33.3, £10B 19.5 /
 | Always-on twists and jobs (`SIM_TWIST=1`) | 31.3 | 18.8 |
 | Greedy miner | 30.9 | 19.8 |
 
-(Final numbers: `WELL_KEPT` 0.05, no new-unit lift, Premium [2.4, 1.35], `SERVICE_H` 1.0.) The ignorer matches 1.2; looking after companies is worth one to two days.
+(First-pass numbers: `WELL_KEPT` 0.05, no new-unit lift, Premium [2.4, 1.35], `SERVICE_H` 1.0.) The ignorer matches 1.2; looking after companies is worth one to two days.
 
 Tried: a +10% bonus with new units lifting the average (ignorer 30.3, about 2 days fast); `INCOME_SCALE` 0.98 to compensate (pace right, but a worn company would earn below 1.2, so rejected); Premium [2.0, 1.7] (24.9, far too strong) and [2.5, 1.5] (30.8).
 

@@ -1,5 +1,11 @@
 # Plan: version 1.3, businesses that feel different
 
+> **Shipped differently (1.3.0):** twists start on "Normal" (exactly 1.2's
+> pay); "well kept" is a bonus of up to +20% earned only by a Service tap,
+> fading over about three days, never a penalty; managers never service;
+> twist and job upsides are doubled; the food truck twist is "Where to
+> trade". Live numbers: `docs/BALANCE.md`, "effort pays more".
+
 Goal: every business plays a little differently, so running it is a real
 choice and the effort pays off. Never hard work: nothing breaks for good,
 nothing is lost while you are away, and managers can do the upkeep for you.
