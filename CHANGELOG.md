@@ -6,21 +6,33 @@
   units, each with its own name (a Hatchback, Saloon or Executive EV for
   taxis). Budget is cheap and pays back fastest per £; Premium earns most
   per slot but costs more and pays back slower; Standard is as before.
-- **Well kept.** Companies slowly wear. In good condition they earn up to
-  +5%; fully worn they earn exactly what they did in 1.2, never less. One
-  Service tap on the company, or "Service" on Earn for all of them, puts
-  it back to 100% for about a quarter of an hour's income. Managers do it
-  for you.
-- **Twists for the first six companies**, all starting on Auto (normal pay):
-  - Shop: product focus (Snacks, Gadgets with a daily Restock, Seasonal).
-  - Food trucks: pitch (Offices at weekday lunch, Market, Festival at weekends).
-  - Taxi: a night shift switch (+20% at night, wears faster).
+- **Well kept.** A Service tap (one company, or "Service" on Earn for all
+  of them) earns up to +20% for that company, fading over about three days.
+  It costs about a quarter of an hour of its income. Never serviced, a
+  company earns exactly what it did in 1.2, never less.
+- **Twists for the first six companies**, all starting on Normal (the usual pay); a good pick pays up to double the bonus it used to:
+  - Shop: product focus (Snacks, Gadgets with a paid daily Restock, Seasonal).
+  - Food trucks: where to trade (Offices at weekday lunch, Market, Festival at weekends).
+  - Taxi: a night shift switch (+40% at night, wears faster).
   - Factory: product (Parts, or Electronics that pay more and wear faster).
   - Shipping: contracts (2, 6 or 12 hours) and Construction: projects
     (house, offices, tower) that pay into To claim when done.
   - A focus, pitch or shift can change once every 12 hours.
-- Old saves: every unit becomes a Standard model, brand new, everything on
-  Auto. Nothing is lost.
+- **Spend smart** (the coins button on Earn): spend 25%, 50% or all of your
+  cash on the company buys that pay back fastest, with a list of what it
+  bought. Never casino, shares, crypto or property.
+- **While you were away**: a card at the top of Earn says what you earned,
+  which jobs finished and which companies want a service, with one Claim
+  all button. No more pop-up.
+- **Reinvest dividends**: a switch on Invest > Shares makes dividends buy
+  more of the same share.
+- **Shares follow your companies**: each share sector slowly rises (up to
+  6%) as your own companies in it grow.
+- Fixes: a buyer deal prices the unit it takes by its own model; a job
+  after reopening a company always pays.
+- Old saves: every unit becomes a Standard model, brand new (so well kept
+  for a few days), everything on Normal. Reinvest starts off. Nothing is
+  lost.
 
 ## A bit quicker
 

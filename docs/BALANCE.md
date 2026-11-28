@@ -193,3 +193,18 @@ Robot (60 days, seeds 1234 / 99), 1.2 baseline 90% day 32.3 / 33.3, £10B 19.5 /
 (Final numbers: `WELL_KEPT` 0.05, no new-unit lift, Premium [2.4, 1.35], `SERVICE_H` 1.0.) The ignorer matches 1.2; looking after companies is worth one to two days.
 
 Tried: a +10% bonus with new units lifting the average (ignorer 30.3, about 2 days fast); `INCOME_SCALE` 0.98 to compensate (pace right, but a worn company would earn below 1.2, so rejected); Premium [2.0, 1.7] (24.9, far too strong) and [2.5, 1.5] (30.8).
+
+## 1.3: effort pays more (owner)
+
+Well kept is now earned only by a Service tap: `cond_factor` = 1 + `WELL_KEPT` (0.20) x how far condition sits above 75%, new companies start at 75%, managers never service. So a player who never services earns exactly 1.2's pay. Twist upsides x`TWIST_BOOST` (2.0), job pay x`JOB_PAY_SCALE` (2.0), a Gadgets restock costs 10 minutes of the shop's plain income. Robot, 45 days, all 1.3 features in (seeds 1234 / 99):
+
+| Persona | £10B (day) | 90% (day) |
+|---|---|---|
+| Ignorer (never services, Normal) | 19.75 / 19.94 | 31.9 / 32.3 |
+| Normal (services under 80%) | 18.34 / 18.34 | 30.3 / 30.3 |
+| Twists and jobs always on | 17.34 / 18.34 | 29.3 / 29.5 |
+| All Premium | 18.34 | 30.5 |
+| Greedy miner | 19.34 | 30.3 |
+
+1.2 for comparison: £10B 19.5 / 19.8, 90% 32.3 / 33.3. Effort saves about 2 days to £10B and about 2.7 days to 90%; ignoring costs nothing. Tried on the way: well kept +10% with new companies at 100% sped the ignorer up 1.5 days (rejected), +15% gave the effort player about 2 days.
+

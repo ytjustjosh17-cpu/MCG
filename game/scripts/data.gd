@@ -557,8 +557,8 @@ static func business(id: String) -> Dictionary:
 const RELEASE := "1.2"
 const WHATS_NEW := [
 	"Pick Budget, Standard or Premium units.",
-	"Keep companies well kept for up to +5%.",
-	"Shop focus, food pitches, taxi night shifts.",
-	"Shipping contracts and construction projects.",
-	"Home screen widget: your income an hour.",
+	"Service a company for up to +20% income.",
+	"Shop focus, food trucks, taxi nights, jobs.",
+	"Spend smart: the best buys in one tap.",
+	"Reinvest dividends; a widget for your home screen.",
 ]
