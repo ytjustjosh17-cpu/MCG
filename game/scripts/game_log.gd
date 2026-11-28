@@ -26,8 +26,10 @@ func _ready() -> void:
 	_start_ms = Time.get_ticks_msec()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 	_open()
-	info("app", "Started v%s on %s (%s), screen %s, %d CPU cores, %s" % [
-		ProjectSettings.get_setting("application/config/version", "?"), OS.get_model_name(), os_text(),
+	# No phone model in the log: the problem report is shared, so it carries only
+	# the version, the Android version and the screen (privacy, 1.3).
+	info("app", "Started v%s (%s), screen %s, %d CPU cores, %s" % [
+		ProjectSettings.get_setting("application/config/version", "?"), os_text(),
 		str(DisplayServer.screen_get_size()), OS.get_processor_count(), ram_text()])
 	if FileAccess.file_exists(FLAG):
 		warn("app", "The last session ended unexpectedly (closed by the system or a crash)")
@@ -231,8 +233,8 @@ func _engine_log_tail(max_lines := 60) -> Array:
 func report() -> String:
 	var lines: Array = []
 	lines.append("=== Sol problem report ===")
-	lines.append("Version %s · %s · %s" % [ProjectSettings.get_setting("application/config/version", "?"), OS.get_model_name(), os_text()])
-	lines.append("Time %s · up %d min" % [Time.get_datetime_string_from_system(), (Time.get_ticks_msec() - _start_ms) / 60000])
+	lines.append("Version %s · %s" % [ProjectSettings.get_setting("application/config/version", "?"), os_text()])
+	lines.append("Up %d min" % ((Time.get_ticks_msec() - _start_ms) / 60000))
 	lines.append("Storage used %s (save %s, logs %s)" % [bytes(storage_used()), bytes(file_size("user://save.json")), bytes(logs_size())])
 	lines.append(perf_line())
 	if has_node("/root/Game"):

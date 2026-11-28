@@ -8,7 +8,10 @@ signal check_finished(found: bool)
 signal state_changed
 
 const API := "https://api.github.com/repos/ytjustjosh17-cpu/MCG/releases/latest"
-const DOWNLOAD := "https://github.com/ytjustjosh17-cpu/MCG/releases/latest/download/Sol.apk"
+const DOWNLOAD := "https://github.com/ytjustjosh17-cpu/MCG/releases/latest/download/Sol.apk"   # browser fallback
+# The in-app download takes the exact release it checked (not "latest", which
+# could change in between) and checks the file against that release's SHA-256.
+const TAG_FILE := "https://github.com/ytjustjosh17-cpu/MCG/releases/download/%s/%s"
 const APK_PATH := "user://update.apk"
 const APK_META := "user://update.txt"
 const AUTHORITY := "com.redsunholdings.game.fileprovider"
@@ -22,6 +25,9 @@ var latest_version := ""
 var progress := 0.0
 var _http: HTTPRequest
 var _dl: HTTPRequest
+var _sha: HTTPRequest
+var _tag := ""          # the release tag the check found, e.g. "v1.3.104"
+var _want_sha := ""     # that release's Sol.apk SHA-256
 var _last := -1e9
 var _timer: Timer
 
@@ -38,6 +44,11 @@ func _ready() -> void:
 	_dl.download_chunk_size = 262144
 	add_child(_dl)
 	_dl.request_completed.connect(_on_downloaded)
+	_sha = HTTPRequest.new()
+	_sha.timeout = 20.0
+	_sha.max_redirects = 10
+	add_child(_sha)
+	_sha.request_completed.connect(_on_sha)
 	_cleanup_old_download()
 	if OS.has_feature("android"):
 		_timer = Timer.new()
@@ -54,6 +65,19 @@ func current_version() -> String:
 static func build_of(version: String) -> int:
 	var parts := version.trim_prefix("v").split(".")
 	return int(parts[parts.size() - 1]) if parts.size() > 0 else 0
+
+
+static func is_newer(a: String, b: String) -> bool:
+	## True when version a is newer than b, comparing every part as a number
+	## ("1.3.2" > "1.2.97").
+	var pa := a.strip_edges().trim_prefix("v").split(".")
+	var pb := b.strip_edges().trim_prefix("v").split(".")
+	for i in maxi(pa.size(), pb.size()):
+		var x := int(pa[i]) if i < pa.size() else 0
+		var y := int(pb[i]) if i < pb.size() else 0
+		if x != y:
+			return x > y
+	return false
 
 
 func has_update() -> bool:
@@ -91,9 +115,10 @@ func _on_checked(result: int, code: int, _headers: PackedStringArray, body: Pack
 		return
 	var data = JSON.parse_string(body.get_string_from_utf8())
 	var tag: String = data.get("tag_name", "") if typeof(data) == TYPE_DICTIONARY else ""
-	var found := tag != "" and build_of(tag) > build_of(current_version())
+	var found := tag != "" and is_newer(tag, current_version())
 	GameLog.info("update", "Latest %s, this is v%s, update %s" % [tag, current_version(), "available" if found else "not needed"])
 	if found:
+		_tag = tag
 		latest_version = tag.trim_prefix("v")
 		_set_state(State.READY if _downloaded_version() == latest_version else State.AVAILABLE)
 		update_available.emit(latest_version)
@@ -114,16 +139,38 @@ func start_update() -> void:
 	if not OS.has_feature("android"):
 		open_download()
 		return
+	if _tag == "":
+		open_download()
+		return
 	progress = 0.0
 	_remove(APK_PATH)
+	_want_sha = ""
+	# First the release's fingerprint (tiny), then the app itself.
+	var err := _sha.request(TAG_FILE % [_tag, "Sol.apk.sha256"], ["User-Agent: Sol-game"])
+	if err != OK:
+		GameLog.error("update", "Fingerprint download could not start (error %d)" % err)
+		_fail()
+		return
+	_set_state(State.DOWNLOADING)
+
+
+func _on_sha(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if state != State.DOWNLOADING:
+		return
+	var txt := body.get_string_from_utf8().strip_edges()
+	var h := txt.split(" ", false)[0].to_lower() if txt != "" else ""
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or h.length() != 64:
+		GameLog.error("update", "No fingerprint for %s (result %d, HTTP %d)" % [_tag, result, code])
+		_fail()
+		return
+	_want_sha = h
 	_dl.download_file = APK_PATH
-	var err := _dl.request(DOWNLOAD, ["User-Agent: Sol-game"])
+	var err := _dl.request(TAG_FILE % [_tag, "Sol.apk"], ["User-Agent: Sol-game"])
 	if err != OK:
 		GameLog.error("update", "Download could not start (error %d)" % err)
 		_fail()
 		return
 	GameLog.info("update", "Downloading v%s" % latest_version)
-	_set_state(State.DOWNLOADING)
 
 
 func _process(_delta: float) -> void:
@@ -142,6 +189,12 @@ func _on_downloaded(result: int, code: int, _headers: PackedStringArray, _body: 
 	var size := GameLog.file_size(APK_PATH)
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or size < MIN_APK_BYTES:
 		GameLog.error("update", "Download failed (result %d, HTTP %d, %s)" % [result, code, GameLog.bytes(size)])
+		_remove(APK_PATH)
+		_fail()
+		return
+	var got := FileAccess.get_sha256(APK_PATH).to_lower()
+	if _want_sha == "" or got != _want_sha:
+		GameLog.error("update", "Downloaded file doesn't match its fingerprint; deleted")
 		_remove(APK_PATH)
 		_fail()
 		return
@@ -232,7 +285,7 @@ func _downloaded_version() -> String:
 func _cleanup_old_download() -> void:
 	## Once an update is installed, its downloaded file is deleted so it never wastes space.
 	var v := _downloaded_version()
-	if FileAccess.file_exists(APK_PATH) and (v == "" or build_of(v) <= build_of(current_version())):
+	if FileAccess.file_exists(APK_PATH) and (v == "" or not is_newer(v, current_version())):
 		GameLog.info("update", "Removed old update file (%s)" % GameLog.bytes(GameLog.file_size(APK_PATH)))
 		_remove(APK_PATH)
 		_remove(APK_META)
