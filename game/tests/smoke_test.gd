@@ -1507,6 +1507,29 @@ func _test_v13(game) -> void:
 	_check(game.cash >= 0.0 and game.cash <= sp_c1, "1.3: Spend smart all never goes below zero")
 	var aw: Dictionary = game.away_summary()
 	_check(aw.has("earned") and aw.has("jobs") and aw.has("service") and aw.has("rewards"), "1.3: the away card has what it needs")
+	# Dividend reinvest: dividends buy more of the same share; off by default.
+	_check(not game.div_reinvest, "1.3: dividend reinvest starts off")
+	game.cash = 1.0e6
+	game.buy_asset("share", "NRV", 5.0e5)
+	var dq0: float = game.holding(game.shares, "NRV")
+	game.div_reinvest = true
+	var dc0: float = game.cash
+	game.div_hour = int(floor(game.now() / 3600.0)) - 2
+	game._pay_dividends()
+	_check(game.holding(game.shares, "NRV") > dq0 and game.cash <= dc0 + 0.01, "1.3: reinvested dividends buy more shares, not cash (%.4f to %.4f shares)" % [dq0, game.holding(game.shares, "NRV")])
+	var rd: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	_check(bool(rd.get("div_reinvest", false)), "1.3: the reinvest switch is saved")
+	var r20: Dictionary = game.to_dict()
+	r20.erase("div_reinvest")
+	r20["version"] = 20
+	_check(not bool(game._migrate(r20).get("div_reinvest", true)), "1.3: older saves load with reinvest off")
+	game.div_reinvest = false
+	# Shares follow your companies a little, never enough to farm.
+	var lift0: float = game.sector_lift("Transport")
+	game.biz["taxi"]["stage"] = int(game.biz["taxi"]["stage"]) + 1
+	var lift1: float = game.sector_lift("Transport")
+	game.biz["taxi"]["stage"] = int(game.biz["taxi"]["stage"]) - 1
+	_check(lift1 > lift0 and lift1 - lift0 < Data.SELL_SPREAD and game.sector_lift("Transport") <= 1.0 + Data.SECTOR_LIFT, "1.3: one expansion lifts its share sector less than the selling spread (%.4f)" % (lift1 - lift0))
 	# Exploit fixes (1.3 tester): a buyer prices the unit that leaves by its
 	# own model, so selling and rebuying that model always loses a little.
 	game.cash = 1.0e9

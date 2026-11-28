@@ -498,6 +498,17 @@ const JOBS := {
 	"shipping": [["short", "Local drop", 2.0, 0.4], ["mid", "Regional run", 6.0, 1.1], ["long", "Long haul", 12.0, 2.0]],
 	"construction": [["house", "House", 4.0, 0.7], ["offices", "Offices", 12.0, 2.0], ["tower", "Tower", 48.0, 7.5]],
 }
+# 1.3: shares follow your own companies a little. Each share sector's fair
+# price rises by up to SECTOR_LIFT as your companies in that sector grow
+# (their stages out of the most they could have). Slow and once only, so
+# buying shares just before an expansion can't beat the selling spread.
+const SECTOR_LIFT := 0.06
+const BIZ_SECTOR := {
+	"shop": "Retail", "food": "Food", "taxi": "Transport", "shipping": "Transport", "factory": "Industry",
+	"construction": "Industry", "dealer": "Retail", "gym": "Retail", "it": "Tech", "hotel": "Retail",
+	"tv": "Tech", "bank": "Finance", "sports": "Retail", "mining": "Industry", "oil": "Energy",
+	"airline": "Transport", "space": "Tech", "fusion": "Energy", "orbital": "Tech",
+}
 const OFFERS_EVERY_S := 21600.0   # shipping offers refresh every 6 h
 const CARGO := ["Furniture", "Fresh food", "Steel", "Electronics", "Books", "Paper", "Machinery", "Clothes", "Timber", "Glass"]
 

@@ -30,8 +30,9 @@ var _rush: Label
 var _hint: Control
 var _strip: Panel
 var _service: Button
-var _spend: Button
-var _away: PanelContainer
+var _spend: IconButton
+var _away: Panel
+var _away_box: VBoxContainer
 var _away_body: Label
 var _away_btn: Button
 var _away_was := false
@@ -101,7 +102,10 @@ func _ready() -> void:
 	# 1.3: one tap services every company under 75% (only shows when needed).
 	_service = UI.pill("", UI.TEXT, UI.INK, 13, 23)
 	_service.name = "ServiceAll"
-	_service.custom_minimum_size = Vector2(0, 46)
+	_service.custom_minimum_size = Vector2(0, 48)
+	_service.clip_text = true
+	_service.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_service.add_theme_constant_override("h_separation", 0)
 	_service.visible = false
 	_service.pressed.connect(func():
 		Kit.tick()
@@ -117,22 +121,23 @@ func _ready() -> void:
 	add_child(_service)
 
 	# 1.3: Spend smart: one tap spends a share of cash on the best buys.
-	_spend = UI.pill("Spend smart", UI.RAISED, UI.TEXT, 13, 18)
+	_spend = IconButton.new("coins", 48.0)
 	_spend.name = "SpendSmart"
-	_spend.custom_minimum_size = Vector2(0, 32)
+	_spend.fill = UI.PANEL
+	_spend.tooltip_text = "Spend smart"
 	_spend.pressed.connect(_on_spend)
-	Kit.press_fx(_spend)
 	add_child(_spend)
 
 	# 1.3: "While you were away": a card at the top of Earn, never a pop-up.
-	_away = PanelContainer.new()
+	_away = UI.panel(UI.PANEL, 16)
 	_away.name = "AwayCard"
-	_away.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16, 16, 12))
 	_away.visible = false
 	add_child(_away)
 	var av := VBoxContainer.new()
 	av.add_theme_constant_override("separation", 6)
+	av.position = Vector2(16, 12)
 	_away.add_child(av)
+	_away_box = av
 	av.add_child(UI.label("While you were away", 15, UI.TEXT, true))
 	_away_body = UI.label("", 13, UI.SUB)
 	_away_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -208,14 +213,13 @@ func _layout() -> void:
 	_lv_track.position = Vector2(62, 22)
 	_worth.position = Vector2(20, 58)
 	_rate.position = Vector2(22, 112)
-	_place_service(Vector2(72, 4), _pill.position.x - 8.0 - 72.0)
-	_spend.size = Vector2(_spend.get_combined_minimum_size().x, 32)
-	_spend.position = Vector2(w - 16.0 - _spend.size.x, 112)
+	_spend.position = Vector2(72, 4)
+	_spend.size = Vector2(48, 48)
+	_place_service(Vector2(128, 4), _pill.position.x - 8.0 - 128.0)
 	var top := 148.0
 	if _away.visible:
 		_away.position = Vector2(16, top)
-		_away.size = Vector2(w - 32, 0)
-		_away.size = Vector2(w - 32, _away.get_combined_minimum_size().y)
+		_away.size = Vector2(w - 32, _away_height(w - 32))
 		top += _away.size.y + 10.0
 	var strip_y := maxf(top + 260.0 + 12.0, h - NAV_SPACE - STRIP_H)
 	_strip.position = Vector2(16, strip_y)
@@ -243,9 +247,9 @@ func _layout_land() -> void:
 	_lv_track.position = Vector2(62, 22)
 	_worth.position = Vector2(8, 62)
 	_rate.position = Vector2(10, 116)
-	_place_service(Vector2(60, 8), _pill.position.x - 8.0 - 60.0)
-	_spend.size = Vector2(_spend.get_combined_minimum_size().x, 32)
-	_spend.position = Vector2(col - _spend.size.x, 108)
+	_spend.position = Vector2(60, 8)
+	_spend.size = Vector2(48, 48)
+	_place_service(Vector2(116, 8), _pill.position.x - 8.0 - 116.0)
 	# The three actions stacked as rows at the foot of the column.
 	var strip_h := LAND_ROW_H * 3.0 + 16.0
 	_strip.position = Vector2(0, maxf(148.0, h - 16.0 - strip_h))
@@ -257,9 +261,9 @@ func _layout_land() -> void:
 	var cx := col + 16.0
 	var ctop := 8.0
 	if _away.visible:
+		var aw := maxf(160.0, w - cx - 16.0)
 		_away.position = Vector2(cx, 8)
-		_away.size = Vector2(maxf(160.0, w - cx - 16.0), 0)
-		_away.size = Vector2(_away.size.x, _away.get_combined_minimum_size().y)
+		_away.size = Vector2(aw, _away_height(aw))
 		ctop += _away.size.y + 10.0
 	_card.position = Vector2(cx, ctop)
 	_card.size = Vector2(maxf(160.0, w - cx - 16.0), h - ctop - 16.0)
@@ -285,11 +289,24 @@ func _refresh() -> void:
 	var worn: Array = Game.needs_service()
 	_service.visible = not worn.is_empty()
 	if _service.visible:
-		var who := "1 company" if worn.size() == 1 else "all"
-		_service.text = "Service %s · %s" % [who, Game.money_short(Game.service_all_cost())]
+		var full := "Service · %s" % Game.money_short(Game.service_all_cost())
+		var fw := _service.get_theme_font("font").get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, _service.get_theme_font_size("font_size")).x
+		_service.text = full if fw + 30.0 <= _service.size.x else "Service"
 	_spend.visible = not Game.biz.is_empty()
 	_refresh_away()
 	_tick()
+
+
+func _away_height(width: float) -> float:
+	## The card's height at this width: the body wraps first, then measure.
+	var inner := maxf(40.0, width - 32.0)
+	_away_body.custom_minimum_size = Vector2(inner, 0)
+	var f: Font = _away_body.get_theme_font("font")
+	var fs := _away_body.get_theme_font_size("font_size")
+	var body_h := f.get_multiline_string_size(_away_body.text, HORIZONTAL_ALIGNMENT_LEFT, inner, fs).y
+	var h := 12.0 + 22.0 + 6.0 + body_h + 6.0 + 44.0 + 12.0
+	_away_box.size = Vector2(inner, h - 24.0)
+	return h
 
 
 func _refresh_away() -> void:
@@ -358,7 +375,7 @@ func _do_spend(frac: float) -> void:
 func _place_service(at: Vector2, room: float) -> void:
 	## The Service pill sits on the top row, between Goals and the level pill.
 	_service.position = at
-	_service.size = Vector2(maxf(96.0, room), 46)
+	_service.size = Vector2(maxf(96.0, room), 48)
 
 
 func _best() -> String:

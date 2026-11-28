@@ -15,7 +15,7 @@ signal auto_tapped(count: int, amount: float)
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
-const SAVE_VERSION := 20
+const SAVE_VERSION := 21
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -81,6 +81,7 @@ var _in_offline := false   # dividends paid while away go in the welcome-back no
 var payouts: Array = []  # [{amount, at}] money owed later by a deal
 var history: Array = []
 var vibrate := true
+var div_reinvest := false   # 1.3: dividends buy more of the same share
 var reduce_motion := false
 var started_at := 0.0
 var away_earned := 0.0
@@ -1865,6 +1866,13 @@ func _pay_dividends() -> void:
 		return
 	_earn(v)
 	counters["dividends_earned"] = float(counters.get("dividends_earned", 0.0)) + v
+	if div_reinvest:
+		# Each share's dividend buys more of that share (at the usual price).
+		for sym in shares.keys():
+			var part := float(shares[sym]["qty"]) * dividend_rate(sym) * float(hours)
+			if part > 0.0 and cash >= part:
+				buy_asset("share", sym, part)
+		_bump("div_reinvested", v)
 	if not _in_offline:
 		dividends_paid.emit(v)
 
@@ -1882,11 +1890,12 @@ func _market_tick(minutes := 1) -> void:
 	# price follows it closely. So a dip isn't a promise of a bounce, and
 	# buy-low/sell-high on the chart has no built-in edge.
 	var follow := 1.0 - pow(0.5, m)
+	var lifts := sector_lifts()   # once a tick, one pass (a year of catch-up stays quick)
 	for s in Data.STOCKS:
 		var sym: String = s[0]
 		var vol: float = Data.SECTOR_VOL.get(s[4], 0.006)
 		moods[sym] = clampf(float(moods.get(sym, 1.0)) * exp(randfn(0.0, vol * 0.45 * sqrt(m))), 0.2, 5.0)
-		var fair := float(s[2]) * exp(Data.STOCK_GROWTH * ticks) * float(moods.get(sym, 1.0)) * float(moods.get(s[4], 1.0))
+		var fair := float(s[2]) * exp(Data.STOCK_GROWTH * ticks) * float(moods.get(sym, 1.0)) * float(moods.get(s[4], 1.0)) * float(lifts.get(s[4], 1.0))
 		_step(sym, fair, follow, vol * 0.04 * sqrt(m))
 	for c in Data.COINS:
 		var sym: String = c[0]
@@ -1906,6 +1915,42 @@ func _market_tick(minutes := 1) -> void:
 		mine_eff[k] = 1.0 + (float(mine_eff[k]) - 1.0) * pow(0.9995, m)
 	if randf() < m / Data.NEWS_EVERY_MIN:
 		_news_event()
+
+
+static var _sector_most := {}
+
+
+func sector_lifts() -> Dictionary:
+	## Every sector's lift in one pass over your companies.
+	if _sector_most.is_empty():
+		for bd in Data.BUSINESSES:
+			var sec := String(Data.BIZ_SECTOR.get(String(bd["id"]), ""))
+			if sec != "":
+				_sector_most[sec] = int(_sector_most.get(sec, 0)) + Data.MAX_STAGE
+	var have := {}
+	for id in biz.keys():
+		var sec := String(Data.BIZ_SECTOR.get(id, ""))
+		if sec != "":
+			have[sec] = int(have.get(sec, 0)) + int(biz[id]["stage"])
+	var out := {}
+	for sec in _sector_most.keys():
+		out[sec] = 1.0 + Data.SECTOR_LIFT * float(have.get(sec, 0)) / float(_sector_most[sec])
+	return out
+
+
+func sector_lift(sector: String) -> float:
+	## 1.3: how much your own companies lift a share sector (1.0 to 1 + SECTOR_LIFT):
+	## their stages out of the most every company in that sector could have.
+	var have := 0
+	var most := 0
+	for b in Data.BUSINESSES:
+		var id := String(b["id"])
+		if String(Data.BIZ_SECTOR.get(id, "")) != sector:
+			continue
+		most += Data.MAX_STAGE
+		if biz.has(id):
+			have += int(biz[id]["stage"])
+	return 1.0 + Data.SECTOR_LIFT * (float(have) / float(most) if most > 0 else 0.0)
 
 
 func _step(sym: String, fair: float, pull: float, noise: float) -> void:
@@ -3506,6 +3551,7 @@ func to_dict() -> Dictionary:
 		"ui": ui, "streak": streak, "streak_day": streak_day,
 		"sun_wait": sun_wait, "sun_day": sun_day, "sun_count": sun_count,
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
+		"div_reinvest": div_reinvest,
 	}
 
 
@@ -3825,6 +3871,10 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 					bz[id]["tw"] = "auto"
 					bz[id]["night"] = false
 		v = 20
+	if v < 21:
+		# v21 (1.3): the dividend reinvest switch starts off (cash, as before).
+		d["div_reinvest"] = bool(d.get("div_reinvest", false))
+		v = 21
 	d["version"] = v
 	return d
 
@@ -4012,6 +4062,7 @@ func load_game() -> void:
 	payouts = d.get("payouts", [])
 	history = d.get("history", [])
 	vibrate = bool(d.get("vibrate", true))
+	div_reinvest = bool(d.get("div_reinvest", false))
 	reduce_motion = bool(d.get("reduce_motion", false))
 	sci = bool(ui.get("sci", false))
 	started_at = float(d.get("started_at", now()))
@@ -4387,7 +4438,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 	"upgrades", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
-	"weekly", "season", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate",
+	"weekly", "season", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest",
 	"reduce_motion", "started_at", "rebirth", "casino"]   # casino: the unlock stays, chips are cleared
 
 
@@ -4511,6 +4562,7 @@ func do_rebirth() -> int:
 	sun_day = int(keep["sun_day"])
 	sun_count = int(keep["sun_count"])
 	vibrate = bool(keep["vibrate"])
+	div_reinvest = bool(keep.get("div_reinvest", false))
 	reduce_motion = bool(keep["reduce_motion"])
 	started_at = float(keep["started_at"])
 	rebirth = keep["rebirth"]

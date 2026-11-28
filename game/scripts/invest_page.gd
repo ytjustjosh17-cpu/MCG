@@ -19,6 +19,8 @@ var _sum_right_sub: Label
 var _sum_right_note: Label
 var _sum_line2: Label
 var _sum_line3: Label
+var _reinvest_box: HBoxContainer
+var _reinvest_sw: Switch
 var _share_rows := {}
 var _prop_rows := {}
 var _prop_seg: Segmented
@@ -287,6 +289,21 @@ func _summary_card() -> void:
 	_sum_right_note = UI.label("", 13, UI.SUB)
 	_sum_right_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.add_child(_sum_right_note)
+	# Shares only (1.3): dividends can buy more of the same share instead.
+	_reinvest_box = HBoxContainer.new()
+	_reinvest_box.add_theme_constant_override("separation", 12)
+	sp.add_child(_reinvest_box)
+	var rl := UI.label("Reinvest dividends", 15, UI.TEXT)
+	rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_reinvest_box.add_child(rl)
+	_reinvest_sw = Switch.new(Game.div_reinvest)
+	_reinvest_sw.name = "ReinvestSwitch"
+	_reinvest_sw.toggled_on.connect(func(on: bool):
+		Game.div_reinvest = on
+		Game.save_game()
+		Kit.toast("Dividends now buy more shares" if on else "Dividends now pay cash"))
+	_reinvest_box.add_child(_reinvest_sw)
 	# For someone who owns nothing yet: what this tab is for, in one line.
 	_hint = UI.label("", 13, UI.SUB)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -446,6 +463,7 @@ func refresh() -> void:
 			_sum_right.text = Game.money_short(Game.dividends_per_hour()) + " /h"
 			_sum_right_note.text = "next in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
 			_sum_right_note.visible = Game.dividends_per_hour() > 0.0
+			_reinvest_box.visible = Game.dividends_per_hour() > 0.0
 			_mood_box.visible = false
 			_set_news(_news_rows[0], _latest_news("share"))
 			var stocks := _ordered(Data.STOCKS, "shares")
@@ -480,6 +498,7 @@ func refresh() -> void:
 			_sum_right.text = Game.money_short(Game.rent_per_hour()) + " /h"
 			_sum_right_note.visible = false
 			_mood_box.visible = false
+			_reinvest_box.visible = false
 			var pmine: Array = []
 			var prest: Array = []
 			var powned := _props_owned()
@@ -517,6 +536,7 @@ func refresh() -> void:
 			_sum_right_note.visible = sph + mph > 0.0
 			_sum_right_note.text = "locks and miners" if sph > 0.0 and mph > 0.0 else ("from locks" if sph > 0.0 else "from miners")
 			_mood_box.visible = true
+			_reinvest_box.visible = false
 			_mood_value = Game.market_mood()
 			_mood_label.text = "Mood · " + mood_name(_mood_value)
 			_mood_bar.queue_redraw()
