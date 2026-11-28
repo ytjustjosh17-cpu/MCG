@@ -257,9 +257,20 @@ static func unit_gain(id: String, n: int) -> float:
 		return Game.biz_income(id)
 	var s: Dictionary = Game.biz[id]
 	var keep := int(s["units"])
+	# 1.3: the new units are the chosen model, not always Standard.
+	var mk := ["mb", "", "mp"][clampi(Game.model_of(id), 0, 2)] as String
+	var had_m := mk != "" and s.has(mk)
+	var keep_m = s.get(mk, 0) if mk != "" else 0
 	s["units"] = keep + n
+	if mk != "":
+		s[mk] = int(keep_m) + n
 	var after := Game.biz_income(id)
 	s["units"] = keep
+	if mk != "":
+		if had_m:
+			s[mk] = keep_m
+		else:
+			s.erase(mk)
 	return after
 
 
@@ -283,6 +294,7 @@ class BizCard extends Button:
 	var _track: ColorRect
 	var _fill: ColorRect
 	var _bar_tw: Tween
+	var _badge: CompanyBadge
 
 	func _init(biz_id: String) -> void:
 		id = biz_id
@@ -311,11 +323,16 @@ class BizCard extends Button:
 		for n in [_name, _status, _income, _hint, _track, _fill]:
 			(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(n)
+		# 1.3: bronze / silver / gold medal on the picture's corner by stage.
+		_badge = CompanyBadge.new(20.0)
+		add_child(_badge)
 		resized.connect(_layout)
 
 	func _layout() -> void:
 		_scene.position = Vector2(12, (size.y - ART_H) / 2.0)
 		_scene.size = Vector2(ART_W, ART_H)
+		_badge.position = _scene.position + Vector2(ART_W - 14.0, ART_H - 14.0)
+		_badge.size = Vector2(20, 20)
 		var x := ART_W + 26.0
 		var right := size.x - 16.0
 		_income.size = Vector2(110, 24)
@@ -323,8 +340,8 @@ class BizCard extends Button:
 		_name.position = Vector2(x, 16)
 		_name.size = Vector2(maxf(40.0, right - 116 - x), 24)
 		_status.position = Vector2(x, 42)
-		_hint.size = Vector2(90, 18)
-		_hint.position = Vector2(right - 90, 43)
+		_hint.size = Vector2(110, 18)
+		_hint.position = Vector2(right - 110, 43)
 		_track.position = Vector2(x, size.y - 16)
 		_track.size = Vector2(right - x, 3)
 		_fill.position = _track.position
@@ -339,6 +356,7 @@ class BizCard extends Button:
 		_name.text = s["name"]
 		_income.text = Game.money_short(Game.biz_income(id)) + " /h"
 		_scene.lit = 1 + int(s["stage"]) / 4
+		_badge.set_stage(int(s["stage"]))
 		var cap := Game.capacity(id)
 		var units := int(s["units"])
 		var frac := float(units) / float(maxi(1, cap))
@@ -357,7 +375,7 @@ class BizCard extends Button:
 			_status.text = "Stage %d · %d/%d %s" % [s["stage"], units, cap, unit_word]
 			_hint.text = "Can buy" if Game.cash >= Game.unit_price(id) else ""
 		if Game.condition(id) < Data.SERVICE_AT and not Game.manager_on(id):
-			_hint.text = "Service · %d%%" % int(round(Game.condition(id) * 100.0))   # 1.3: a quiet worn marker
+			_hint.text = "Needs service"   # 1.3: worn below 75%, an action to take
 		# The bar glides to its new length instead of jumping.
 		var want := _track.size.x * clampf(frac, 0.0, 1.0)
 		_fill.size.y = 3

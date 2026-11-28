@@ -60,6 +60,9 @@ func build() -> void:
 	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(ph)
+	_badge = CompanyBadge.new(24.0)
+	_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_badge)
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 6)
 	sv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -226,6 +229,9 @@ func refresh() -> void:
 	var units := int(s["units"])
 	var cap := Game.capacity(id)
 	_stage_l.text = "Stage %d of %d" % [stage, Data.MAX_STAGE]
+	_badge.set_stage(stage)
+	if _badge.visible:
+		_stage_l.text = "%s · stage %d of %d" % [CompanyBadge.NAMES[_badge.tier], stage, Data.MAX_STAGE]
 	_stage_bar.value = stage
 	_scene.lit = 1 + stage / 4
 	_income.set_value(Game.biz_income(id))
@@ -560,11 +566,17 @@ var _tw_note: Label
 var _tw_btn: Button
 var _night: Switch
 var _job_box: VBoxContainer
+var _badge: CompanyBadge
+var _model_lbl: Label
+var _qty_lbl: Label
 var _job_sig := ""
 
 
 func _build_v13(units_box: VBoxContainer) -> void:
 	# Which model new units are bought as (Standard unless you pick).
+	_model_lbl = UI.label("Model", 13, UI.SUB)
+	units_box.add_child(_model_lbl)
+	units_box.move_child(_model_lbl, _mult_seg.get_index())
 	_model_seg = Segmented.new(Data.MODEL_KEYS)
 	_model_seg.select(Game.model_of(id))
 	_model_seg.changed.connect(func(i: int):
@@ -577,6 +589,11 @@ func _build_v13(units_box: VBoxContainer) -> void:
 	_model_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	units_box.add_child(_model_note)
 	units_box.move_child(_model_note, _mult_seg.get_index())
+	# A label of its own, so the model note can't be read as part of the
+	# how-many row below it.
+	_qty_lbl = UI.label("How many", 13, UI.SUB)
+	units_box.add_child(_qty_lbl)
+	units_box.move_child(_qty_lbl, _mult_seg.get_index())
 	# Condition: a well-kept bonus that slowly fades; one tap to service.
 	var cc := card()
 	var cp := padded(cc, 16, 8)
@@ -611,13 +628,14 @@ func _build_v13(units_box: VBoxContainer) -> void:
 	if Data.TWISTS.has(id) or id == "taxi" or Data.JOBS.has(id):
 		var tc := card()
 		var tp := padded(tc, 16, 8)
-		var title: String = {"shop": "Product focus", "food": "Pitch", "factory": "Product", "taxi": "Night shift",
+		var title: String = {"shop": "Product focus", "food": "Where to trade", "factory": "Product", "taxi": "Night shift",
 			"shipping": "Contracts", "construction": "Projects"}.get(id, "")
 		if id == "taxi":
 			var th := HBoxContainer.new()
 			tp.add_child(th)
 			var tl := UI.label(title, 17, UI.TEXT, true)
 			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tl.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 			th.add_child(tl)
 			_night = Switch.new(Game.night_on(id))
 			_night.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -654,7 +672,7 @@ func _build_v13(units_box: VBoxContainer) -> void:
 		if Data.JOBS.has(id):
 			_job_box = VBoxContainer.new()
 			_job_box.add_theme_constant_override("separation", 0)
-			tp.add_child(_job_box)
+			tc.add_child(_job_box)   # in the card, not its padding: rows line up with its text
 
 
 func _refresh_v13() -> void:
@@ -664,8 +682,12 @@ func _refresh_v13() -> void:
 	if _model_seg.index != m:
 		_model_seg.select(m)
 	var mm: Array = Data.MODELS[m]
-	var wear_word: String = ["wears fastest", "wears steadily", "wears slowest"][m]
-	_model_note.text = "%s · costs ×%s · earns ×%s · %s" % [Game.model_name(id, m), _num(float(mm[0])), _num(float(mm[1])), wear_word]
+	var wear_word: String = ["cheap, wears fast", "wears steadily", "earns most, wears slowly"][m]
+	_model_note.text = "%s · %s" % [Game.model_name(id, m), wear_word]
+	# Nothing to pick while the company is full: the picker hides with the buy row.
+	var room := int(Game.biz[id]["units"]) < Game.capacity(id)
+	for n in [_model_lbl, _model_seg, _model_note, _qty_lbl]:
+		n.visible = room
 	var c := Game.condition(id)
 	_cond_val.text = "%d%%" % int(round(c * 100.0))
 	_cond_bar.value = c
@@ -673,7 +695,7 @@ func _refresh_v13() -> void:
 	var mix := []
 	for k in 3:
 		if int(counts[k]) > 0:
-			mix.append("%d %s" % [int(counts[k]), Game.model_name(id, k)])
+			mix.append("%s ×%d" % [Game.model_name(id, k), int(counts[k])])   # "Saloon ×15": no odd plurals
 	var keep := "Well kept: +%d%% pay. Loses about %d%% a day." % [int(round(Data.WELL_KEPT * c * 100.0)), int(round(Game.wear_per_day(id) * 100.0))]
 	if Game.manager_on(id):
 		keep += " Your manager services it."
@@ -681,7 +703,7 @@ func _refresh_v13() -> void:
 	var cost := Game.service_cost(id)
 	_service_btn.visible = c < 0.995
 	_service_btn.text = "Service · " + Game.money_short(cost)
-	Page.set_enabled(_service_btn, Game.cash >= cost)
+	Page.set_enabled(_service_btn, Game.cash >= cost, false)   # a secondary pill, not a second Expand
 	if _tw_seg != null:
 		var keys: Array = []
 		for t in Data.TWISTS[id]:
@@ -694,7 +716,7 @@ func _refresh_v13() -> void:
 	if _night != null:
 		if _night.on != Game.night_on(id):
 			_night.set_on(Game.night_on(id))
-		_tw_note.text = ("On: +20% pay from 8pm to 6am, wears 1.5x faster." if Game.night_on(id) else "Off: normal pay. Turn on for +20% at night (wears faster).") + _lock_text()
+		_tw_note.text = ("On: +20% pay from 8pm to 6am. Wears ×1.5 faster." if Game.night_on(id) else "Off. Turn on for +20% pay from 8pm to 6am.") + _lock_text()
 	if _tw_btn != null:
 		_tw_btn.visible = Game.twist_mode(id) == "gadgets"
 		var left := Game.restock_left(id)
@@ -716,7 +738,7 @@ func _refresh_jobs() -> void:
 	var j := Game.job(id)
 	var offers: Array = Game.job_offers(id)
 	if _tw_note != null:
-		_tw_note.text = ("Pick one. It pays into To claim when done. Nothing is lost if you skip it." if j.is_empty() else "Running. It pays into To claim when done.")
+		_tw_note.text = ("Pick one. When it's done, the pay waits in To claim. Skipping costs nothing." if j.is_empty() else "Running. When it's done, the pay waits in To claim.")
 	var sig := str(j.get("n", -1)) + ":" + JSON.stringify(offers)
 	if not j.is_empty():
 		sig = "job:" + str(j.get("n", 0)) + ":" + str(int(Game.job_left(id) / 30.0))

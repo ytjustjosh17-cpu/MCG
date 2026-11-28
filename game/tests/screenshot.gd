@@ -103,6 +103,10 @@ func _run() -> void:
 			await create_timer(0.4).timeout
 	main.show_page(0)
 	await _shot("01b_earn_service")
+	main.show_page(1)
+	await create_timer(0.4).timeout
+	await _shot("02b_business_worn")
+	main.show_page(0)
 	g.biz["taxi"]["cond"] = 1.0
 	g.recalc()
 	main.show_page(1)
@@ -509,6 +513,54 @@ func _run() -> void:
 	await _shot("46_home")
 	main.pop()
 	await create_timer(0.5).timeout
+	# 1.3: the other twist cards, a running contract, Gadgets with a restock,
+	# company badges, and a city with every company.
+	SkyTime.force_hour = 15.0
+	SkyTime.force_weather = "clear"
+	g.cash = 1.0e9
+	if not g.biz.has("construction"):
+		g.open_business("construction", Data.business("construction")["names"][0])
+	g.start_job("shipping", 0)
+	g.set_twist("shop", "gadgets")
+	g.restock("shop")
+	g.cash = 2.4e5
+	g.recalc()
+	for jid in ["factory", "construction", "shipping", "shop"]:
+		main.push(BusinessDetail.new(jid))
+		await create_timer(0.3).timeout
+		main._stack[-1].scroll.scroll_vertical = 600 if jid == "shop" else 330
+		await create_timer(0.2).timeout
+		await _shot({"factory": "03e_factory_twist", "construction": "03e_construction_twist",
+			"shipping": "03e_shipping_running", "shop": "03e_shop_restock"}[jid])
+		main.pop()
+		await create_timer(0.4).timeout
+	g.biz["shop"]["stage"] = 10
+	g.biz["taxi"]["stage"] = 7
+	g.biz["factory"]["stage"] = 4
+	g.recalc()
+	main.show_page(1)
+	await create_timer(0.5).timeout
+	await _shot("02c_business_badges")
+	main.push(BusinessDetail.new("shop"))
+	await create_timer(0.4).timeout
+	await _shot("03f_shop_gold")
+	main.pop()
+	await create_timer(0.4).timeout
+	g.cash = 1.0e16
+	var stg := [3, 10, 7, 5, 9, 2, 6, 8, 4, 10, 1, 7, 5, 3, 9, 6, 2, 8, 4]
+	for i in range(Data.BUSINESSES.size()):
+		var bb: Dictionary = Data.BUSINESSES[i]
+		if not g.biz.has(bb["id"]):
+			g.open_business(bb["id"], bb["names"][0])
+		g.biz[bb["id"]]["stage"] = int(stg[i % stg.size()])
+	g.cash = 2.4e5
+	g.recalc()
+	main.show_page(0)
+	var tcc = main._pages[0].find_child("TowerCard", true, false)
+	if tcc:
+		tcc._sky_t = 0.0
+	await create_timer(0.8).timeout
+	await _shot("01c_earn_city")
 	# First-time guide on a brand-new game.
 	g.reset_game()
 	g.ui["guide_done"] = false
