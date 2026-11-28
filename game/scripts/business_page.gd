@@ -374,8 +374,8 @@ class BizCard extends Button:
 		else:
 			_status.text = "Stage %d · %d/%d %s" % [s["stage"], units, cap, unit_word]
 			_hint.text = "Can buy" if Game.cash >= Game.unit_price(id) else ""
-		if Game.condition(id) < Data.SERVICE_AT and not Game.manager_on(id):
-			_hint.text = "Needs service"   # 1.3: worn below 75%, an action to take
+		if _hint.text == "" and Game.well_kept(id) > 0.0:
+			_hint.text = "Well kept +%d%%" % int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))   # 1.3: a reward, never a warning
 		# The bar glides to its new length instead of jumping.
 		var want := _track.size.x * clampf(frac, 0.0, 1.0)
 		_fill.size.y = 3

@@ -665,7 +665,8 @@ func _build_v13(units_box: VBoxContainer) -> void:
 		tp.add_child(_tw_note)
 		if id == "shop":
 			_tw_btn = button("Restock", false, func():
-				Game.restock(id)
+				if not Game.restock(id):
+					Kit.toast("Not enough cash to restock")
 				Kit.haptic("success")
 				refresh())
 			tp.add_child(_tw_btn)
@@ -696,9 +697,8 @@ func _refresh_v13() -> void:
 	for k in 3:
 		if int(counts[k]) > 0:
 			mix.append("%s ×%d" % [Game.model_name(id, k), int(counts[k])])   # "Saloon ×15": no odd plurals
-	var keep := "Well kept: +%d%% pay. Loses about %d%% a day." % [int(round(Data.WELL_KEPT * c * 100.0)), int(round(Game.wear_per_day(id) * 100.0))]
-	if Game.manager_on(id):
-		keep += " Your manager services it."
+	var bonus := int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))
+	var keep := ("Well kept: +%d%% pay." % bonus if bonus > 0 else "Service it for up to +%d%% pay." % int(round(Data.WELL_KEPT * 100.0))) + " Loses about %d%% a day." % int(round(Game.wear_per_day(id) * 100.0))
 	_cond_note.text = ", ".join(mix) + "\n" + keep
 	var cost := Game.service_cost(id)
 	_service_btn.visible = c < 0.995
@@ -716,11 +716,12 @@ func _refresh_v13() -> void:
 	if _night != null:
 		if _night.on != Game.night_on(id):
 			_night.set_on(Game.night_on(id))
-		_tw_note.text = ("On: +20% pay from 8pm to 6am. Wears ×1.5 faster." if Game.night_on(id) else "Off. Turn on for +20% pay from 8pm to 6am.") + _lock_text()
+		var np := int(round((Data.NIGHT_MULT - 1.0) * Data.TWIST_BOOST * 100.0))
+		_tw_note.text = ("On: +%d%% pay from 8pm to 6am. Wears ×%s faster." % [np, str(Data.NIGHT_WEAR)] if Game.night_on(id) else "Off. Turn on for +%d%% pay from 8pm to 6am." % np) + _lock_text()
 	if _tw_btn != null:
 		_tw_btn.visible = Game.twist_mode(id) == "gadgets"
 		var left := Game.restock_left(id)
-		_tw_btn.text = ("Restock · bonus for %s" % Game.clock(left)) if left > 0.0 else "Restock"
+		_tw_btn.text = ("Restock · bonus for %s" % Game.clock(left)) if left > 0.0 else ("Restock · " + Game.money_short(Game.restock_cost(id)))
 	if _job_box != null:
 		_refresh_jobs()
 
