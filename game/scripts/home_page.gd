@@ -12,10 +12,12 @@ var _shown_head: Control
 var _shown_card: Control
 var _grid: GridContainer
 var _shown_key := "-"
+var _two: TwoColMove
 
 
 func _init() -> void:
 	super(String(Data.HOMES[Game.home][0]), true)
+	wide = true   # landscape: the room on the left, what's on show on the right
 
 
 func build() -> void:
@@ -25,21 +27,22 @@ func build() -> void:
 	_room = Room.new()
 	_room.custom_minimum_size = Vector2(0, 400)
 	c.add_child(_room)
-	# What's on show: a tidy two-column list, one set per cell.
+	# What's on show: one set per row, name and how many you have.
 	section("On show")
 	_shown_head = body.get_child(body.get_child_count() - 1)
 	var sc := card()
 	_shown_card = sc.get_parent()
 	var pad := padded(sc, 16, 0)
 	_grid = GridContainer.new()
-	_grid.columns = 2
-	_grid.add_theme_constant_override("h_separation", 12)
-	_grid.add_theme_constant_override("v_separation", 4)
+	_grid.columns = 1
+	_grid.add_theme_constant_override("v_separation", 0)
 	pad.add_child(_grid)
 	Kit.layout_changed.connect(func(_l: bool): refresh())
 	_shown = UI.label("Items you buy appear here.", 15, UI.SUB)
 	_shown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_shown)
+	_two = TwoColMove.new(body, [_sub, c.get_parent()], [_shown_head, _shown_card, _shown], 0.56)
+	_two.apply.call_deferred(Kit.landscape)
 
 
 func refresh() -> void:
@@ -58,9 +61,8 @@ func refresh() -> void:
 	# Nothing on show yet: the room takes the space instead of a big gap.
 	_room.custom_minimum_size.y = 400.0 if not parts.is_empty() else 540.0
 	if Kit.landscape:
-		# 390 high: the whole room fits on screen under the title (about 210
-		# of the 390); the list of what's on show scrolls up below it.
-		_room.custom_minimum_size.y = 210.0
+		# Sideways the room has its own column: as tall as fits under the title.
+		_room.custom_minimum_size.y = 220.0
 	_shown_head.visible = not parts.is_empty()
 	_shown_card.visible = not parts.is_empty()
 	var key := str(parts)
@@ -70,7 +72,7 @@ func refresh() -> void:
 			ch.queue_free()
 		for pt in parts:
 			var cell := HBoxContainer.new()
-			cell.custom_minimum_size = Vector2(0, 40)
+			cell.custom_minimum_size = Vector2(0, 44)
 			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cell.add_theme_constant_override("separation", 8)
 			var art := ItemArt.new(pt[0], maxi(0, HomePage.best_item(pt[0])), 28.0)
@@ -82,7 +84,7 @@ func refresh() -> void:
 			nm.clip_text = true
 			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			cell.add_child(nm)
-			var cnt := UI.label("%d/%d" % [pt[2], Game.collection(String(pt[0]))["items"].size()], 15, UI.SUB)
+			var cnt := UI.label("%d of %d" % [pt[2], Game.collection(String(pt[0]))["items"].size()], 15, UI.SUB)
 			cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			cell.add_child(cnt)
 			_grid.add_child(cell)
@@ -258,7 +260,7 @@ class Room extends Control:
 		if tier >= 2:
 			# A lamp, and a plant.
 			draw_rect(Rect2(w * 0.68, fy - 60.0, 2.0, 60.0), UI.INK, true)
-			draw_colored_polygon(PackedVector2Array([Vector2(w * 0.68 - 10.0, fy - 60.0), Vector2(w * 0.68 + 12.0, fy - 60.0), Vector2(w * 0.68 + 6.0, fy - 74.0), Vector2(w * 0.68 - 4.0, fy - 74.0)]), UI.FLASH if SkyTime.night() > 0.5 else UI.SUB)
+			draw_colored_polygon(PackedVector2Array([Vector2(w * 0.68 - 10.0, fy - 60.0), Vector2(w * 0.68 + 12.0, fy - 60.0), Vector2(w * 0.68 + 6.0, fy - 74.0), Vector2(w * 0.68 - 4.0, fy - 74.0)]), Color(UI.GOLD, 0.85) if SkyTime.night() > 0.5 else UI.SUB)   # warm, not pink
 			draw_rect(Rect2(w * 0.02, fy - 12.0, 14.0, 12.0), UI.INK, true)
 			for k in 3:
 				draw_circle(Vector2(w * 0.02 + 7.0 + (k - 1) * 6.0, fy - 20.0 - k * 4.0), 7.0, UI.HAZE)
@@ -272,7 +274,7 @@ class Room extends Control:
 			var cx := w * 0.55
 			draw_line(Vector2(cx, 0), Vector2(cx, h * 0.06), UI.INK, 1.5)
 			for k in 5:
-				draw_circle(Vector2(cx + (k - 2) * 9.0, h * 0.07 + absf(k - 2) * 2.0), 3.0, UI.FLASH)
+				draw_circle(Vector2(cx + (k - 2) * 9.0, h * 0.07 + absf(k - 2) * 2.0), 3.0, Color(UI.GOLD, 0.8))   # warm bulbs, not pink
 		if tier >= 6:
 			# A fireplace with a low fire.
 			var fx := w * 0.05
@@ -292,7 +294,7 @@ class Room extends Control:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(UI.INK, 0.28 * n2), true)
 			var glow := Vector2(w * 0.68, fy - 66.0) if tier >= 2 else Vector2(w * 0.3, h * 0.2 + 5.0)
 			for k2 in 5:
-				draw_circle(glow, 70.0 - k2 * 12.0, Color(UI.FLASH, 0.03 * n2))
+				draw_circle(glow, 70.0 - k2 * 12.0, Color(UI.GOLD, 0.025 * n2))
 		# Round the corners like every other card.
 		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, size)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), 16.0)):
 			if not Geometry2D.is_polygon_clockwise(piece):
@@ -304,7 +306,9 @@ class Room extends Control:
 		draw_rect(r, UI.SKY, true)
 		var sun := SkyTime.sun_center(r.size.x, r.size.y, Vector2(r.size.x * 0.7, r.size.y * 0.28))
 		var sr := minf(r.size.x, r.size.y) * 0.22
-		if sun.y + sr > 0.0:
+		# Only a sun up in the sky: one sunk behind the far buildings read as
+		# a stray red block behind the furniture.
+		if sun.y + sr > 0.0 and sun.y < r.size.y * 0.5:
 			for piece in Geometry2D.intersect_polygons(UI.circle_poly(r.position + sun, sr, 48), UI.rect_poly(r)):
 				draw_colored_polygon(piece, SkyTime.sun_colour())   # never past the window frame
 		var sea := tier in [5, 8]

@@ -9,10 +9,10 @@ var _sub: Label
 var _go: Button
 var _view: TreeView
 var _top_panel: Control
-var _key: Control
+var _head: HBoxContainer      # RBP and facts, then (upright) Rebirth and ? on the same line
+var _head_v: VBoxContainer
 var _split: HBoxContainer   # landscape: hero on the left, the map on the right
 var _left: VBoxContainer
-var _side: VBoxContainer     # landscape: the zoom buttons in a column beside the map
 
 
 func _init() -> void:
@@ -22,53 +22,53 @@ func _init() -> void:
 
 func build() -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # the map moves, not the page
+	# One compact strip, so the map (the point of the page) gets the room:
+	# RBP and two facts on the left, Rebirth and ? on the right.
 	var top := card()
 	var m := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 14)
+		m.add_theme_constant_override("margin_" + side, 12)
 	top.add_child(m)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	m.add_child(v)
-	var h := HBoxContainer.new()
-	v.add_child(h)
-	_rbp = UI.display("", 32)
-	_rbp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(_rbp)
-	var info := UI.pill("?", UI.RAISED, UI.TEXT, 17, 16)
-	info.custom_minimum_size = Vector2(48, 48)
-	info.pressed.connect(_explain)
-	Kit.press_fx(info)
-	h.add_child(info)
+	_head_v = VBoxContainer.new()
+	_head_v.add_theme_constant_override("separation", 8)
+	m.add_child(_head_v)
+	_head = HBoxContainer.new()
+	_head.add_theme_constant_override("separation", 10)
+	_head_v.add_child(_head)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_head.add_child(hv)
+	_rbp = UI.display("", 28)
+	hv.add_child(_rbp)
 	_sub = UI.label("", 13, UI.SUB)
-	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(_sub)
-	_go = UI.pill("", UI.TEXT, UI.INK, 17, 24)
+	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps instead of widening the page
+	_sub.custom_minimum_size.x = 96
+	hv.add_child(_sub)
+	_go = UI.pill("", UI.TEXT, UI.INK, 17, 14)
 	_go.custom_minimum_size = Vector2(0, 48)
+	_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_go.pressed.connect(_confirm)
 	Kit.press_fx(_go)
-	v.add_child(_go)
-	# Legend on the left, and (upright) the zoom buttons on the right of the
-	# same line, so they never sit on top of the map's nodes.
-	var key_row := HBoxContainer.new()
-	var key := Legend.new()
-	key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	key_row.add_child(key)
-	body.add_child(key_row)
+	_head.add_child(_go)
+	var info := UI.pill("?", UI.RAISED, UI.TEXT, 17, 16)
+	info.custom_minimum_size = Vector2(48, 48)
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info.pressed.connect(_explain)
+	Kit.press_fx(info)
+	_head.add_child(info)
 	_view = TreeView.new()
 	_view.node_tapped.connect(_on_node)
 	body.add_child(_view)
 	_top_panel = top.get_parent()
-	_key = key_row
 	_split = HBoxContainer.new()
 	_split.add_theme_constant_override("separation", 16)
 	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_left = VBoxContainer.new()
 	_left.add_theme_constant_override("separation", 12)
-	_left.custom_minimum_size.x = 280.0
+	_left.custom_minimum_size.x = 250.0
 	_split.add_child(_left)
-	_side = VBoxContainer.new()
-	_side.alignment = BoxContainer.ALIGNMENT_CENTER
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
 
 
@@ -84,7 +84,15 @@ func _arrange() -> void:
 	if _view == null:
 		return
 	var land := Kit.landscape
-	var nodes: Array = [_title_label, _top_panel, _key]
+	var nodes: Array = [_title_label, _top_panel]
+	# The Rebirth button sits beside the RBP upright; under it in the narrow
+	# sideways column.
+	var go_to: Container = _head_v if land else _head
+	if _go.get_parent() != go_to:
+		_go.get_parent().remove_child(_go)
+		go_to.add_child(_go)
+		if not land:
+			_head.move_child(_go, 1)
 	if land and _split.get_parent() == null:
 		for n in nodes:
 			if n != null and n.get_parent() != null:
@@ -93,7 +101,6 @@ func _arrange() -> void:
 		_view.get_parent().remove_child(_view)
 		_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_split.add_child(_view)
-		_split.add_child(_side)
 		body.add_child(_split)
 	elif not land and _split.get_parent() != null:
 		body.remove_child(_split)
@@ -102,9 +109,7 @@ func _arrange() -> void:
 				_left.remove_child(n)
 				body.add_child(n)
 		_split.remove_child(_view)
-		_split.remove_child(_side)
 		body.add_child(_view)
-	_view.dock_buttons(_side if land else _key)   # never on top of the map
 	_fit_map.call_deferred()
 
 
@@ -129,18 +134,11 @@ func refresh() -> void:
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
 	_sub.text = "Rebirths %d · %d of %d nodes" % [Game.rebirths(), owned, total]
-	# Waiting pays: show what ten times the net worth would give.
-	var nw := maxf(Game.net_worth(), Data.REBIRTH_MIN)
-	var later := Game.rbp_for(nw * 10.0)
 	if pend > 0:
-		_sub.text += "\nNow +%s RBP · at %s: +%s" % [Game.group(pend), Game.money_short(nw * 10.0), Game.group(later)]
-	else:
-		_sub.text += "\nFirst RBP at %s net worth" % Game.money_short(Data.REBIRTH_MIN)
-	if pend > 0:
-		_go.text = "Rebirth · +%s RBP" % Game.group(pend)
+		_go.text = "Rebirth +%s" % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
-		_go.text = "Rebirth at %s net worth" % Game.money_short(Data.REBIRTH_MIN)
+		_go.text = "At %s" % Game.money_short(Data.REBIRTH_MIN)
 		Page.set_enabled(_go, false)
 	if _view:
 		_view.queue_redraw()
@@ -148,8 +146,11 @@ func refresh() -> void:
 
 func _explain() -> void:
 	Kit.tick()
+	# Waiting pays: what ten times today's net worth would give.
+	var nw := maxf(Game.net_worth(), Data.REBIRTH_MIN)
+	var later := "Waiting pays: at %s net worth a rebirth gives +%s RBP.\n\n" % [Game.money_short(nw * 10.0), Game.group(Game.rbp_for(nw * 10.0))]
 	Kit.sheet("How rebirth works",
-		"From %s net worth, rebirth to start again for RBP. Richer means more RBP.\n\nBuy nodes linked to ones you own. They stay forever.\n\nDrag to move, pinch or +/- to zoom, tap a node." % Game.money_short(Data.REBIRTH_MIN),
+		"From %s net worth, rebirth to start again for RBP. Richer means more RBP.\n\n" % Game.money_short(Data.REBIRTH_MIN) + later + "Buy nodes linked to ones you own. They stay forever. Drag to move, pinch or use + and − to zoom, tap a node.",
 		[{"text": "Got it", "style": "plain"}])
 
 
@@ -158,8 +159,9 @@ func _confirm() -> void:
 	if pend <= 0:
 		return
 	Kit.tick()
+	var nw2 := maxf(Game.net_worth(), Data.REBIRTH_MIN)
 	Kit.sheet("Rebirth for %s RBP?" % Game.group(pend),
-		"Lose: money, companies, property, shares, coins, miners, items, home, level, Head office, unclaimed rewards.\nKeep: the tree, RBP, achievements, stats, settings.",
+		"At %s net worth it would be +%s.\n\n" % [Game.money_short(nw2 * 10.0), Game.group(Game.rbp_for(nw2 * 10.0))] + "Lose: money, companies, property, shares, coins, miners, items, home, level, Head office, unclaimed rewards.\nKeep: the tree, RBP, achievements, stats, settings.",
 		[{"text": "Rebirth · +%s RBP" % Game.group(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}])
 
@@ -190,13 +192,20 @@ func _on_node(id: String) -> void:
 	var body := String(kinds.get(n["kind"], "")) + RebirthTree.describe(n["fx"])
 	var actions: Array = []
 	if Game.node_owned(id):
-		body += "\n\nOwned."
+		body += "\nOwned"
 	elif not Game.node_open(id):
-		body += "\n\nCosts %d RBP. Buy a node next to it first." % cost
-	elif Game.rbp_free() < cost:
-		body += "\n\nCosts %d RBP. You have %d." % [cost, Game.rbp_free()]
+		body += "\n%d RBP · buy a node next to it first" % cost
 	else:
-		body += "\n\nYou have %d RBP." % Game.rbp_free()
+		body += "\n%d RBP · you have %s" % [cost, Game.group(Game.rbp_free())]
+	# Where it leads: the next nodes along that you don't own yet.
+	var ahead: Array = []
+	for l in n["links"]:
+		var ln := RebirthTree.node(String(l))
+		if not ln.is_empty() and String(l) != "core" and not Game.node_owned(String(l)):
+			ahead.append(String(ln["name"]))
+	if not ahead.is_empty():
+		body += "\nLeads to: " + ", ".join(ahead.slice(0, 2))
+	if not Game.node_owned(id) and Game.node_open(id) and Game.rbp_free() >= cost:
 		actions.append({"text": "Buy · %d RBP" % cost, "style": "primary", "call": func():
 			if Game.buy_node(id):
 				Kit.haptic("success")
@@ -229,13 +238,14 @@ class TreeView extends Control:
 		custom_minimum_size = Vector2(0, 420)
 		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		# Zoom and centre buttons, 40 px: upright they sit on the legend's
-		# line, sideways in a column beside the map (dock_buttons). Never on
-		# the map, where they hid nodes.
-		var col := BoxContainer.new()
+		# Zoom and centre buttons, 40 px, in a column inside the map's top
+		# right corner (branch names keep clear of them; drag the map to see
+		# anything under them).
+		var col := VBoxContainer.new()
 		_btns = col
 		col.add_theme_constant_override("separation", 6)
-		for spec in [["+", 1.25], ["-", 0.8], ["o", 0.0]]:
+		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for spec in [["+", 1.25], ["−", 0.8], ["o", 0.0]]:
 			var b := UI.pill("" if spec[0] == "o" else String(spec[0]), UI.RAISED, UI.TEXT, 20, 14)
 			b.custom_minimum_size = Vector2(40, 40)
 			var f: float = spec[1]
@@ -250,6 +260,7 @@ class TreeView extends Control:
 				else:
 					_glide_to(pan * (clampf(zoom * f, ZMIN, ZMAX) / zoom), clampf(zoom * f, ZMIN, ZMAX)))
 			col.add_child(b)
+		add_child(col)
 
 	func _ready() -> void:
 		# Kit lets every button pass presses on to what is behind it (so lists
@@ -258,6 +269,9 @@ class TreeView extends Control:
 			(b as Control).mouse_filter = Control.MOUSE_FILTER_STOP
 
 	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED and _btns != null:
+			_btns.size = _btns.get_combined_minimum_size()
+			_btns.position = Vector2(size.x - _btns.size.x - 8.0, 8.0)
 		if what == NOTIFICATION_RESIZED and size.y > 0.0:
 			var hz := clampf(minf(size.x, size.y) / 365.0 * 0.62, 0.45, 0.62)
 			if is_equal_approx(zoom, home_zoom):
@@ -268,22 +282,6 @@ class TreeView extends Control:
 	func _on_buttons(p: Vector2) -> bool:
 		## True for a point on the zoom and centre buttons (with a few pixels spare).
 		return _btns != null and _btns.get_parent() == self and _btns.get_rect().grow(4.0).has_point(p)
-
-	func dock_buttons(row: Control) -> void:
-		## Moves the buttons onto `row`: the legend's line upright, the column beside the map sideways.
-		if _btns == null:
-			return
-		if row == null or _btns.get_parent() == row:
-			return
-		if _btns.get_parent() != null:
-			_btns.get_parent().remove_child(_btns)
-		row.add_child(_btns)
-		_place_btns()
-		queue_redraw()
-
-	func _place_btns() -> void:
-		_btns.vertical = _btns.get_parent() is VBoxContainer
-		_btns.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	func flash(id: String) -> void:
 		_flash_id = id
@@ -430,14 +428,17 @@ class TreeView extends Control:
 				done[key] = true
 				var oa := Game.node_owned(a)
 				var ob := Game.node_owned(b)
-				var col := Color(UI.TEXT, 0.12)
+				var col := Color(UI.TEXT, 0.10)
 				var w := 1.5
 				if oa and ob:
-					col = UI.RED
-					w = 2.5
-				elif oa or ob:
-					col = Color(UI.TEXT, 0.45)
+					col = Color(UI.TEXT, 0.6)   # your path: quiet, red stays rare
 					w = 2.0
+				elif (oa and _state(b) == 1) or (ob and _state(a) == 1):
+					col = Color(UI.RED, 0.85)   # the way on: a node you can buy now
+					w = 2.0
+				elif oa or ob:
+					col = Color(UI.TEXT, 0.3)
+					w = 1.5
 				draw_line(to_screen(n), to_screen(RebirthTree.node(b)), col, w, true)
 		for n in ns:
 			var p := to_screen(n)
@@ -455,8 +456,8 @@ class TreeView extends Control:
 			# Owned: solid. Can buy now: a soft halo and a bright ring. Open but
 			# too dear: a grey ring. Locked: barely there.
 			var fill: Color = UI.TEXT if st == 2 else (UI.RAISED if st == 1 else (UI.PANEL if st == 0 else UI.WINDOW))
-			var ring: Color = UI.TEXT if st >= 1 else (UI.SUB if st == 0 else UI.TRACK)
-			var ink: Color = UI.INK if st == 2 else (UI.TEXT if st == 1 else (UI.SUB if st == 0 else UI.DIM))
+			var ring: Color = UI.TEXT if st >= 1 else (UI.SUB if st == 0 else Color(UI.TRACK, 0.6))
+			var ink: Color = UI.INK if st == 2 else (UI.TEXT if st == 1 else (UI.SUB if st == 0 else Color(UI.DIM, 0.45)))
 			var pts := _shape(kind, p, r)
 			if st == 1:
 				draw_colored_polygon(_shape(kind, p, r + 5.0), Color(UI.TEXT, 0.14))
@@ -476,8 +477,41 @@ class TreeView extends Control:
 				draw_texture_rect(tex, Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, ink)
 			if id == _flash_id and _flash_t > 0.0:
 				draw_arc(p, r + 4.0 + (1.0 - _flash_t) * 18.0, 0.0, TAU, 40, Color(UI.RED, _flash_t), 3.0, true)
+			# Zoomed in, a node you can buy shows its price underneath.
+			if st == 1 and zoom >= 0.85:
+				var ct := str(int(n["cost"]))
+				var cf: Font = UI.SEMI
+				var cw := cf.get_string_size(ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+				var cp := p + Vector2(-cw * 0.5, r + 16.0)
+				draw_string_outline(cf, cp, ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(UI.WINDOW, 0.95))
+				draw_string(cf, cp, ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UI.TEXT)
+		_edge_fade()
 		_draw_labels(ns)
+		_draw_legend()
 		_round_corners(16.0)
+
+	func _edge_fade() -> void:
+		## The map fades out at its edges, so nodes cut by the border never
+		## show as odd half shapes in the corners.
+		var steps := 6
+		for i in steps:
+			var a := 0.16 * float(steps - i) / float(steps)
+			var d := float(i) * 4.0
+			var c := Color(UI.WINDOW, a)
+			draw_rect(Rect2(0, d, size.x, 4.0), c)
+			draw_rect(Rect2(0, size.y - d - 4.0, size.x, 4.0), c)
+			draw_rect(Rect2(d, 0, 4.0, size.y), c)
+			draw_rect(Rect2(size.x - d - 4.0, 0, 4.0, size.y), c)
+
+	func _legend_rect() -> Rect2:
+		var w := Legend.width() + 20.0
+		return Rect2(Vector2(8.0, size.y - 36.0), Vector2(w, 28.0))
+
+	func _draw_legend() -> void:
+		## What the three node looks mean, on a small panel in the bottom left.
+		var lr := _legend_rect()
+		draw_colored_polygon(UI.rounded_rect_poly(lr, 14.0), Color(UI.PANEL, 0.92))
+		Legend.paint(self, lr.position + Vector2(10.0, lr.size.y * 0.5))
 
 	func _round_corners(r: float) -> void:
 		## Masks the four corners with the page colour, so the map reads as a
@@ -500,6 +534,7 @@ class TreeView extends Control:
 		var f: Font = UI.SEMI
 		var fs := 12
 		var keep_out := _btns.get_rect().grow(8.0) if _btns and _btns.get_parent() == self else Rect2()
+		var keep_out2 := _legend_rect().grow(6.0)
 		for br in RebirthTree.BRANCHES:
 			var txt := String(br[1]).to_upper()
 			var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -523,7 +558,7 @@ class TreeView extends Control:
 						var cx := clampf(q.x, box.position.x, box.end.x)
 						var cy := clampf(q.y, box.position.y, box.end.y)
 						score = minf(score, Vector2(cx, cy).distance_to(q) - _radius(n))
-					if box.intersects(keep_out):
+					if box.intersects(keep_out) or box.intersects(keep_out2):
 						score -= 200.0
 					if box.position.x < 4.0 or box.end.x > size.x - 4.0 or box.position.y < 4.0 or box.end.y > size.y - 4.0:
 						score -= 100.0
@@ -560,32 +595,28 @@ class TreeView extends Control:
 		return pts
 
 
-class Legend extends Control:
-	## One line above the map: what the three node looks mean.
+class Legend:
+	## What the three node looks mean, drawn on the map's bottom-left panel.
 	const ITEMS := [["Owned", 2], ["Can buy", 1], ["Locked", -1]]
-	const GAP := 14.0
+	const GAP := 12.0
+	const FS := 13
 
-	func _init() -> void:
-		custom_minimum_size = Vector2(_width(), 28)   # so the zoom buttons beside it never cover "Locked"
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	static func _width() -> float:
-		var x := 10.0
+	static func width() -> float:
+		var x := 0.0
 		for it in ITEMS:
-			x += 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + GAP
+			x += 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + GAP
 		return x - GAP
 
-	func _draw() -> void:
+	static func paint(ci: CanvasItem, at: Vector2) -> void:
 		var f: Font = UI.REG
-		var fs := 13
-		var cx := 10.0
-		var cy := size.y * 0.5
+		var cx := at.x + 6.0
+		var cy := at.y
 		for it in ITEMS:
 			var st: int = it[1]
 			var c := Vector2(cx, cy)
 			if st == 1:
-				draw_circle(c, 9.0, Color(UI.TEXT, 0.14))
-			draw_circle(c, 6.0, UI.TEXT if st == 2 else (UI.RAISED if st == 1 else UI.WINDOW))
-			draw_arc(c, 6.0, 0.0, TAU, 24, UI.TEXT if st >= 1 else UI.TRACK, 1.5, true)
-			draw_string(f, Vector2(cx + 13.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
-			cx += 13.0 + f.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + GAP
+				ci.draw_circle(c, 9.0, Color(UI.TEXT, 0.14))
+			ci.draw_circle(c, 6.0, UI.TEXT if st == 2 else (UI.RAISED if st == 1 else UI.WINDOW))
+			ci.draw_arc(c, 6.0, 0.0, TAU, 24, UI.TEXT if st >= 1 else Color(UI.TRACK, 0.6), 1.5, true)
+			ci.draw_string(f, Vector2(cx + 11.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS, UI.SUB)
+			cx += 13.0 + f.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + GAP

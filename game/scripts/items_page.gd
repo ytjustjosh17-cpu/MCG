@@ -9,6 +9,8 @@ var _sum_cash: Label
 var _total: Label
 var _casino_row: Row
 var _casino_lock: Icon
+var _casino_chev: Control
+var _cols: TwoColMove
 var _relic_sep: Control
 var _rows := {}
 var _home_art: Control
@@ -23,6 +25,7 @@ var _ladder: Array = []
 
 func _init() -> void:
 	super("Items")
+	wide = true   # landscape: the summary on the left, the collections on the right
 
 
 static func gain_h(delta: float) -> float:
@@ -57,9 +60,9 @@ func build() -> void:
 	_sum_pct.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(_sum_pct)
 	_sum_cash = UI.label("", 15, UI.TEXT, true)
-	_sum_cash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sum_cash.size_flags_vertical = Control.SIZE_SHRINK_END   # sits on the big number's baseline
 	sh.add_child(_sum_cash)
-	var how := UI.label("Own a whole set to add its bonus to all income for good. Items sell back for 80%.", 13, UI.SUB)
+	var how := UI.label("Finish a set to keep its bonus. Items sell back for %d%%." % int(round(Data.ITEM_RESALE * 100.0)), 13, UI.SUB)
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.add_child(how)
 
@@ -71,7 +74,7 @@ func build() -> void:
 	hb.flat = true
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		hb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	hb.custom_minimum_size = Vector2(0, 88)
+	hb.custom_minimum_size = Vector2(0, 76)
 	hb.clip_contents = true
 	hb.pressed.connect(_look_inside)
 	Kit.press_fx(hb)
@@ -116,8 +119,9 @@ func build() -> void:
 	_steps.custom_minimum_size = Vector2(40, 0)
 	_steps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lad.add_child(_steps)
+	# A normal-height button: lit when you can move, a quiet row with the
+	# wait inside it when you can't (never a big greyed-out call to action).
 	_move = button("", true, _on_move)
-	_move.custom_minimum_size.y = UI.BTN_PRIMARY_H
 	hp.add_child(_move)
 	_next = UI.label("", 13, UI.SUB)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -131,6 +135,7 @@ func build() -> void:
 	_casino_lock = Icon.new("lock", UI.SUB, 18.0)
 	_casino_lock.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_casino_row.value_l.get_parent().add_child(_casino_lock)
+	_casino_chev = _casino_row._h.get_child(_casino_row._h.get_child_count() - 1)   # no chevron while locked
 	_casino_row.pressed.connect(func():
 		Kit.tick()
 		push_page.emit(CasinoPage.new()))
@@ -153,6 +158,9 @@ func build() -> void:
 			push_page.emit(CollectionPage.new(cid)))
 		list.add_child(r)
 		_rows[cid] = r
+	# Sideways: summary, home and casino on the left; the collections on the right.
+	_cols = TwoColMove.new(body, [sc.get_parent(), hc.get_parent(), cc.get_parent()], [_total.get_parent(), list.get_parent()])
+	_cols.apply.call_deferred(Kit.landscape)
 
 
 func refresh() -> void:
@@ -163,7 +171,8 @@ func refresh() -> void:
 		_casino_row.set_texts("Casino", "Slots and tables", "Chips " + Game.money_short(Game.chips()) if Game.chips() >= 0.01 else "")
 	else:
 		_casino_row.set_texts("Casino", "Unlocks in the Rebirth tree", "")
-	_casino_row.lead.modulate.a = 1.0 if open else 0.4
+	_casino_row.lead.modulate.a = 1.0 if open else 0.35
+	_casino_chev.visible = open
 	_casino_row.title_l.add_theme_color_override("font_color", UI.TEXT if open else UI.SUB)
 	_casino_lock.visible = not open
 	_casino_row.value_l.visible = open
@@ -183,7 +192,7 @@ func refresh() -> void:
 	var step := int(round(Data.HOME_BONUS * 100.0))
 	_home_sub.text = ("Each move up: +%d%% income" % step) if Game.home == 0 else ("Home bonus +%d%% income" % (step * Game.home))
 	for i in range(_ladder.size()):
-		_ladder[i].color = UI.TEXT if i < Game.home else UI.TRACK
+		_ladder[i].color = UI.TEXT if i < Game.home else UI.RAISED
 	_steps.text = "%d / %d" % [Game.home, _ladder.size()]
 	var nc := Game.next_home_cost()
 	_move.visible = nc > 0.0
@@ -193,10 +202,10 @@ func refresh() -> void:
 		if can:
 			_move.text = "Move up · " + Game.money_short(nc)
 		else:
-			_move.text = Game.money_short(nc) + ((" · " + wait) if wait != "" else "")
+			_move.text = Game.money_short(nc) + ((" · " + wait + " to afford") if wait != "" else "")
 		Page.set_enabled(_move, can)
 		var g := gain_h(Data.HOME_BONUS)
-		_next.text = String(Data.HOMES[Game.home + 1][0]) + ": +%d%% income" % step + ((" (+" + Game.money_short(g) + " /h)") if g >= 1.0 else "")
+		_next.text = "Next: %s, +%d%% income" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" (+" + Game.money_short(g) + " /h)") if g >= 1.0 else "")
 	else:
 		_next.text = "Top home"
 	var done := 0
@@ -214,8 +223,7 @@ func refresh() -> void:
 			done += 1
 			sub = "Done · %s income" % pct(b)
 		else:
-			var g := gain_h(b)
-			sub = "Full set %s" % pct(b) + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else " income")
+			sub = "Full set %s income" % pct(b)   # the £ an hour lives on the set's page
 		var r: Row = _rows[cid]
 		r.set_texts(col["name"], sub, "%d / %d" % [n, total])
 	_total.text = "Complete %d / %d" % [done, Game.collections().size()]
@@ -233,10 +241,12 @@ class CollectionPage extends Page:
 	var _left: Label
 	var _rows: Array = []
 	var _bought_at := {}  # row index -> ms; a quick second tap must not offer to sell
+	var _two: TwoColMove
 
 	func _init(c := "") -> void:
 		cid = c
 		super(Game.collection(c)["name"], true)
+		wide = true   # landscape: the set card on the left, the items on the right
 
 	func build() -> void:
 		var col := Game.collection(cid)
@@ -283,12 +293,12 @@ class CollectionPage extends Page:
 			var r := Row.new("", "", false)
 			var idx := i
 			r.set_lead(ItemArt.new(cid, i, 48.0))   # each item has its own picture
+			r.custom_minimum_size.y = 62   # every row the same height, with or without a sub-line
 			r.pressed.connect(func(): _tap(idx))
 			list.add_child(r)
 			_rows.append(r)
-		var foot := UI.label("Items count only as a whole set. Sell any item back for %d%%." % int(round(Data.ITEM_RESALE * 100.0)), 13, UI.SUB)
-		foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body.add_child(foot)
+		_two = TwoColMove.new(body, [hc.get_parent()], [list.get_parent()])
+		_two.apply.call_deferred(Kit.landscape)
 
 	func _bonus_text() -> String:
 		return ItemsPage.pct(float(Game.collection(cid)["bonus"])) + " income"
@@ -299,7 +309,9 @@ class CollectionPage extends Page:
 		var have := Game.collection_count(cid)
 		var done := Game.collection_done(cid)
 		var b := float(col["bonus"])
-		_hero_art.set_owned(done)
+		# The set's top piece, always drawn properly; faded until the set is done.
+		_hero_art.set_owned(true)
+		_hero_art.modulate.a = 1.0 if done else 0.55
 		_bonus.text = _bonus_text()
 		var g := ItemsPage.gain_h(b)
 		if done:
@@ -321,7 +333,8 @@ class CollectionPage extends Page:
 			var price := float(it[1])
 			if Game.item_owned(cid, i):
 				r.set_texts(it[0], "Owned")
-				BusinessPage.plain_value(r, "Sell " + Game.money_short(price * Data.ITEM_RESALE))
+				# A quiet pill, so it reads as something you can tap.
+				BusinessPage.price_pill(r, "Sell " + Game.money_short(price * Data.ITEM_RESALE), false)
 				continue
 			var can := Game.cash >= price
 			# Only the next one to buy says what it does (repeating it on
@@ -335,7 +348,8 @@ class CollectionPage extends Page:
 				if not can and wait != "":
 					sub += " · afford in " + wait
 			r.set_texts(it[0], sub)
-			BusinessPage.price_pill(r, Game.money_short(price), can)
+			# Only the next one to buy is lit; the rest stay quiet, whatever you can afford.
+			BusinessPage.price_pill(r, Game.money_short(price), can and i == next)
 
 	func _tap(i: int) -> void:
 		var it: Array = Game.collection(cid)["items"][i]
