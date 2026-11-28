@@ -6,17 +6,17 @@ extends Page
 
 const GAMES := [
 	# id, title, subtitle, page script, arg, gate ("slots" = Sol Casino, "tables" = High tables)
-	["forge", "Sun Forge", "Tumbles · sun orbs · buy free spins", "res://scripts/forge_page.gd", "forge", "slots"],
-	["classic", "Red Sun Classic", "Slots · steady, small wins", "res://scripts/slots_page.gd", "classic", "slots"],
-	["neon", "Neon Reef", "Slots · balanced", "res://scripts/slots_page.gd", "neon", "slots"],
-	["vault", "Iron Vault", "Slots · rare, big wins", "res://scripts/slots_page.gd", "vault", "slots"],
-	["crash", "Crash", "Cash out before it crashes", "res://scripts/crash_page.gd", "", "slots"],
-	["plinko", "Plinko", "Drop a ball · three risk levels", "res://scripts/plinko_page.gd", "", "slots"],
-	["roulette", "Roulette", "European wheel · single zero", "res://scripts/roulette_page.gd", "", "tables"],
-	["blackjack", "Blackjack", "Six decks · blackjack pays 3 to 2", "res://scripts/blackjack_page.gd", "", "tables"],
-	["poker", "Video poker", "Jacks or better · hold and draw", "res://scripts/video_poker_page.gd", "", "tables"],
-	["races", "Races", "Back a car · six runners", "res://scripts/race_page.gd", "", "tables"],
-	["tower", "Tower", "Climb row by row · cash out any time", "res://scripts/tower_page.gd", "", "tables"],
+	["forge", "Sun Forge", "Tumbling gems", "res://scripts/forge_page.gd", "forge", "slots"],
+	["classic", "Red Sun Classic", "Steady small wins", "res://scripts/slots_page.gd", "classic", "slots"],
+	["neon", "Neon Reef", "A balanced slot", "res://scripts/slots_page.gd", "neon", "slots"],
+	["vault", "Iron Vault", "Rare big wins", "res://scripts/slots_page.gd", "vault", "slots"],
+	["crash", "Crash", "Cash out in time", "res://scripts/crash_page.gd", "", "slots"],
+	["plinko", "Plinko", "Drop a ball", "res://scripts/plinko_page.gd", "", "slots"],
+	["roulette", "Roulette", "One zero wheel", "res://scripts/roulette_page.gd", "", "tables"],
+	["blackjack", "Blackjack", "Beat the dealer", "res://scripts/blackjack_page.gd", "", "tables"],
+	["poker", "Video poker", "Jacks or better", "res://scripts/video_poker_page.gd", "", "tables"],
+	["races", "Races", "Back a car", "res://scripts/race_page.gd", "", "tables"],
+	["tower", "Tower", "Climb, then cash out", "res://scripts/tower_page.gd", "", "tables"],
 ]
 
 var _locked: VBoxContainer
@@ -24,7 +24,6 @@ var _unlock: Button
 var _open: VBoxContainer
 var _chips: Label
 var _jp: Label
-var _limits: Label
 var _stats: Row
 var _table_rows: Array = []
 var _wheel_row: Row
@@ -35,16 +34,18 @@ func _init() -> void:
 
 
 func build() -> void:
+	wide = true   # landscape: wallet on the left, the games on the right
 	var sign := CasinoArt.new("sign")
-	sign.custom_minimum_size = Vector2(0, 120)
+	sign.custom_minimum_size = Vector2(0, 104)
 	sign.clip_contents = true
 	var sc := card()
 	sc.add_child(sign)
-	# Locked: one clear price and one button.
+	_sign_card = sc.get_parent() as Control
+	# Locked: one clear way in, and a dimmed look at what's inside.
 	_locked = VBoxContainer.new()
-	_locked.add_theme_constant_override("separation", 10)
+	_locked.add_theme_constant_override("separation", 12)
 	body.add_child(_locked)
-	var l := UI.label("Unlocks with Sol Casino in the Rebirth tree.", 15, UI.SUB)
+	var l := UI.label("Sol Casino opens with a node in the Rebirth tree.", 15, UI.SUB)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_locked.add_child(l)
 	_unlock = UI.pill("", UI.TEXT, UI.INK, 17, 24)
@@ -52,38 +53,118 @@ func build() -> void:
 	_unlock.pressed.connect(_on_unlock)
 	Kit.press_fx(_unlock)
 	_locked.add_child(_unlock)
-	# Open: the cage and the games.
+	_locked.add_child(UI.label("Inside: %d games and a free daily wheel" % GAMES.size(), 15, UI.TEXT, true))
+	var teaser := _games_grid(false)
+	teaser.modulate.a = 0.5
+	_locked.add_child(teaser)
+	# Open: wallet and wheel (left in landscape), the games (right).
 	_open = VBoxContainer.new()
 	_open.add_theme_constant_override("separation", 12)
 	body.add_child(_open)
-	# The shared jackpot: one gold line of hope, not a flashing sign.
-	var jc := PanelContainer.new()
-	jc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16, 16, 14))
-	_open.add_child(jc)
-	var jv := VBoxContainer.new()
-	jv.add_theme_constant_override("separation", 2)
-	jc.add_child(jv)
-	jv.add_child(UI.label("Jackpot", 13, UI.GOLD, true))
-	_jp = UI.display("", 36, UI.GOLD)
-	jv.add_child(_jp)
-	var jl := UI.label("Super rare on any bet, in every game but blackjack and video poker. A max bet wins it all.", 13, UI.SUB)
-	jl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	jv.add_child(jl)
-	var cage := PanelContainer.new()
-	cage.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16, 16, 14))
-	_open.add_child(cage)
+	_cols = BoxContainer.new()
+	_cols.add_theme_constant_override("separation", 16)
+	_open.add_child(_cols)
+	_left = VBoxContainer.new()
+	_left.add_theme_constant_override("separation", 12)
+	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cols.add_child(_left)
+	_right = VBoxContainer.new()
+	_right.add_theme_constant_override("separation", 12)
+	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cols.add_child(_right)
+	_left.add_child(_wallet())
+	# The wheel and stats: under the wallet sideways, under the games upright
+	# (so the games are near the top of the page).
+	_extra = VBoxContainer.new()
+	_extra.add_theme_constant_override("separation", 12)
+	_left.add_child(_extra)
+	# The free daily wheel.
+	var wc := PanelContainer.new()
+	wc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
+	_extra.add_child(wc)
+	_wheel_row = Row.new("", "", true)
+	_wheel_row.set_lead(CasinoArt.new("wheel", 40.0))
+	_wheel_row.pressed.connect(func():
+		Kit.tick()
+		WheelSheet.open())
+	wc.add_child(_wheel_row)
+	# Your stats: the all-time result here, every game's numbers one tap away.
+	var stc := PanelContainer.new()
+	stc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
+	_extra.add_child(stc)
+	_stats = Row.new("stats", "", true)
+	_stats.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(CasinoStatsPage.new()))
+	stc.add_child(_stats)
+	_right.add_child(UI.label("Games", 17, UI.TEXT, true))
+	_right.add_child(_games_grid(true))
+	var fine := UI.label("The house keeps a small edge. Each game's info button shows its return.", 13, UI.SUB)
+	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_right.add_child(fine)
+	_apply_cols()
+	Kit.layout_changed.connect(func(_land: bool): _apply_cols())
+
+
+var _cols: BoxContainer
+var _left: VBoxContainer
+var _right: VBoxContainer
+var _sign_card: Control
+var _extra: VBoxContainer
+var _max_bet_l: Label
+var _max_win_l: Label
+
+
+func _apply_cols() -> void:
+	## Portrait: one column. Landscape: wallet left (fixed), games right; the
+	## sign is left out sideways so the games are on the first screen.
+	if _cols == null:
+		return
+	_cols.vertical = not Kit.landscape
+	_left.custom_minimum_size.x = 300.0 if Kit.landscape else 0.0
+	_left.size_flags_horizontal = Control.SIZE_FILL if Kit.landscape else Control.SIZE_EXPAND_FILL
+	if _sign_card != null:
+		_sign_card.visible = not Kit.landscape
+	var to: Control = _left if Kit.landscape else _open
+	if _extra.get_parent() != to:
+		_extra.get_parent().remove_child(_extra)
+		to.add_child(_extra)
+	_fit_column()
+
+
+func _wallet() -> Control:
+	## One card for the money: chips big, the shared jackpot as a gold figure,
+	## Buy and Cash out, then the table limits as two labelled figures.
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16, 16, 14))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pc.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	v.add_child(top)
 	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 8)
-	cage.add_child(cv)
+	cv.add_theme_constant_override("separation", 0)
+	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(cv)
 	cv.add_child(UI.label("Your chips", 13, UI.SUB))
-	_chips = UI.display("", 36)
+	_chips = UI.display("", 32)
 	cv.add_child(_chips)
-	_limits = UI.label("", 13, UI.SUB)
-	_limits.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cv.add_child(_limits)
+	var jv := VBoxContainer.new()
+	jv.add_theme_constant_override("separation", 0)
+	top.add_child(jv)
+	var jt := UI.label("Jackpot", 13, UI.GOLD, true)
+	jt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	jv.add_child(jt)
+	_jp = UI.display("", 24, UI.GOLD)
+	_jp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	jv.add_child(_jp)
+	var jh := UI.label("Super rare. A max bet wins it all.", 13, UI.SUB)
+	jh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(jh)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	cv.add_child(row)
+	v.add_child(row)
 	var buy := UI.pill("Buy chips", UI.TEXT, UI.INK, 17, 16)
 	buy.custom_minimum_size = Vector2(0, 48)
 	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -106,59 +187,91 @@ func build() -> void:
 		TradeSheet.open("chips", "", "chips_out"))
 	Kit.press_fx(out)
 	row.add_child(out)
-	# The free daily wheel.
-	var wc := PanelContainer.new()
-	wc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
-	_open.add_child(wc)
-	_wheel_row = Row.new("", "", true)
-	_wheel_row.set_lead(CasinoArt.new("wheel", 40.0))
-	_wheel_row.pressed.connect(func():
-		Kit.tick()
-		WheelSheet.open())
-	wc.add_child(_wheel_row)
-	_open.add_child(UI.label("Games", 17, UI.TEXT, true))
-	var list := PanelContainer.new()
-	list.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
-	_open.add_child(list)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 0)
-	list.add_child(lv)
-	for i in range(GAMES.size()):
-		var gm: Array = GAMES[i]
-		if i > 0:
-			separator(lv, 68)   # inset under the text, past the thumbnail
-		var r := Row.new("", "", true)
-		r.set_lead(CasinoArt.new(String(gm[0]), 40.0))
-		r.set_texts(String(gm[1]), String(gm[2]))
+	var lim := HBoxContainer.new()
+	lim.add_theme_constant_override("separation", 12)
+	v.add_child(lim)
+	for k in 2:
+		var c := VBoxContainer.new()
+		c.add_theme_constant_override("separation", 0)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lim.add_child(c)
+		c.add_child(UI.label("Max bet" if k == 0 else "Biggest win a round", 13, UI.SUB))
+		var val := UI.label("", 15, UI.TEXT, true)
+		c.add_child(val)
+		if k == 0:
+			_max_bet_l = val
+		else:
+			_max_win_l = val
+	return pc
+
+
+func _games_grid(live: bool) -> GridContainer:
+	## The games as tiles, two across: each shows its picture, name and one
+	## short line. The whole tile is the button. A teaser grid (locked casino)
+	## takes no taps.
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	for gm in GAMES:
+		var t := Button.new()
+		t.focus_mode = Control.FOCUS_NONE
+		t.custom_minimum_size = Vector2(0, 124)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_theme_stylebox_override("normal", UI.box(UI.PANEL, 16))
+		t.add_theme_stylebox_override("hover", UI.box(UI.PANEL, 16))
+		t.add_theme_stylebox_override("pressed", UI.box(UI.RAISED, 16))
+		t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		t.add_theme_stylebox_override("disabled", UI.box(UI.PANEL, 16))
+		var m := MarginContainer.new()
+		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for sd in ["left", "right", "top", "bottom"]:
+			m.add_theme_constant_override("margin_" + sd, 12)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.add_child(m)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_child(v)
+		var art := CasinoArt.new(String(gm[0]), 48.0)
+		art.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		v.add_child(art)
+		var sp := Control.new()
+		sp.custom_minimum_size = Vector2(0, 6)
+		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(sp)
+		var nm := UI.label(String(gm[1]), 15, UI.TEXT, true)
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(nm)
+		var sub := UI.label(String(gm[2]), 13, UI.SUB)
+		sub.clip_text = true
+		sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(sub)
+		g.add_child(t)
+		if not live:
+			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			continue
 		var path: String = gm[3]
 		var arg: String = gm[4]
 		var table: bool = gm[5] == "tables"
 		if table:
-			_table_rows.append(r)
-		r.pressed.connect(func():
+			_table_rows.append(t)
+		var gid := String(gm[0])
+		t.pressed.connect(func():
 			Kit.tick()
 			if table and not Game.tables_open():
 				Kit.sheet("High tables", "Unlock High tables in the Rebirth tree (%d RBP)." % Game.path_cost("u_tables"), [
 					{"text": "Open the tree", "style": "primary", "call": func(): push_page.emit(RebirthPage.new())},
 					{"text": "Close", "style": "plain"}])
 				return
-			Game.casino_game = String(gm[0])   # per-game stats
+			Game.casino_game = gid   # per-game stats
 			var pg = load(path).new(arg) if arg != "" else load(path).new()
 			push_page.emit(pg))
-		lv.add_child(r)
-	# Your stats: the all-time result here, every game's numbers one tap away.
-	var stc := PanelContainer.new()
-	stc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
-	_open.add_child(stc)
-	_stats = Row.new("stats", "", true)
-	_stats.pressed.connect(func():
-		Kit.tick()
-		push_page.emit(CasinoStatsPage.new()))
-	stc.add_child(_stats)
-	var fine := UI.label("The house keeps a small edge: slots ~95%, crash 97%, plinko ~98%, roulette 97.3%, races 95%, tower 97%, blackjack and poker ~99%.", 13, UI.SUB)
-	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_open.add_child(fine)
-
+		Kit.press_fx(t)
+	return g
 
 func refresh() -> void:
 	if _chips == null:
@@ -168,11 +281,11 @@ func refresh() -> void:
 	_open.visible = open
 	if not open:
 		var need := Game.path_cost("u_casino")
-		_unlock.text = ("Open the tree · %d RBP" % need) if Game.rebirths() > 0 else ("Rebirth first, then %d RBP" % need)
+		_unlock.text = ("Open the Rebirth tree · %d RBP" % need) if Game.rebirths() > 0 else "Opens after your first rebirth"
 		Page.set_enabled(_unlock, true)
 		return
 	for tr in _table_rows:
-		(tr as Row).modulate.a = 1.0 if Game.tables_open() else 0.55
+		(tr as Control).modulate.a = 1.0 if Game.tables_open() else 0.55
 	# A jackpot won on a round that was walked away from is paid and shown here.
 	var left := Game.settle_jackpot()
 	if left > 0.0:
@@ -180,7 +293,8 @@ func refresh() -> void:
 	_jp.text = Game.money_short(Game.jackpot_pot())
 	_chips.text = Game.money(Game.chips())
 	_wheel_row.set_texts("Daily wheel", "Free spin ready" if Game.wheel_ready() else "Next spin tomorrow", "Spin" if Game.wheel_ready() else "")
-	_limits.text = "Max bet %s · max win %s a round" % [Game.money_short(Game.casino_max_bet()), Game.money_short(Game.casino_max_win())]
+	_max_bet_l.text = Game.money_short(Game.casino_max_bet())
+	_max_win_l.text = Game.money_short(Game.casino_max_win())
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var won := float(Game.counters.get("casino_won", 0.0))
 	var net := won - bet
@@ -204,10 +318,14 @@ class CasinoArt extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if side > 0.0:
 			custom_minimum_size = Vector2(side, side)
-		set_process(k == "sign")
+
+	func _ready() -> void:
+		# Godot turns processing on at ready for any script with _process, so
+		# set it here: only the sign's marquee animates; thumbnails draw once.
+		set_process(kind == "sign")
 
 	func _process(delta: float) -> void:
-		if not is_visible_in_tree() or Game.reduce_motion:
+		if kind != "sign" or not is_visible_in_tree() or Game.reduce_motion:
 			return
 		# The marquee lights chase at 15 frames a second: plenty, and it saves battery.
 		_t += delta

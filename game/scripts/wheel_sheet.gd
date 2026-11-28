@@ -29,6 +29,12 @@ func _ready() -> void:
 	_prize.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prize.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(_prize)
+	# What the slices mean, in plain words (5 m and 3 h read as jargon).
+	var cap := UI.label("Each slice pays that much of your income: 5 m is 5 minutes, 3 h is 3 hours. Slices with a gold dot pay casino chips.", 13, UI.SUB)
+	cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.custom_minimum_size.x = 240
+	_right.add_child(cap)
 	_btn = UI.pill("", UI.TEXT, UI.INK, 17, 24)
 	_btn.custom_minimum_size = Vector2(0, 52)
 	_btn.pressed.connect(_spin)
@@ -52,7 +58,7 @@ func _show() -> void:
 	Page.set_enabled(_btn, ready)
 	if _prize.text == "":
 		_prize.text = "One free spin a day" if ready else "Come back tomorrow"
-		_prize.add_theme_font_size_override("font_size", 20)
+		_prize.add_theme_font_size_override("font_size", 17)   # a quiet line, not a second title
 
 
 func _spin() -> void:

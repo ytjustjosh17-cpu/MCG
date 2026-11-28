@@ -119,6 +119,8 @@ func refresh() -> void:
 	_go.text = "Draw" if _phase == "hold" else "Deal · " + Game.money_short(_bet.value)
 	_hint.visible = _phase == "hold"
 	_tip.visible = _phase != "hold"
+	for c in _cards:
+		(c as CardSlot).choosing = _phase == "hold"
 	_pay.highlight = _last if _phase == "idle" else ""
 
 
@@ -214,6 +216,10 @@ class CardSlot extends Button:
 		set(v):
 			held = v
 			queue_redraw()
+	var choosing := false:   # the hold step: unheld cards show a quiet HOLD tag
+		set(v):
+			choosing = v
+			queue_redraw()
 	var _face: TextureRect
 	var _card: Dictionary = {}
 
@@ -255,6 +261,9 @@ class CardSlot extends Button:
 			draw_polyline(UI.rounded_rect_poly(Rect2(Vector2(-2, -2), VideoPokerPage.CARD + Vector2(4, 4)), 7.0), UI.GOLD, 2.5, true)
 			draw_colored_polygon(UI.rounded_rect_poly(r, 8.5), UI.GOLD)
 			draw_string(UI.SEMI, r.position + Vector2(0, 13), "HELD", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, UI.INK)
+		elif choosing:
+			draw_polyline(UI.rounded_rect_poly(r, 8.5), Color(UI.TEXT, 0.4), 1.2, true)
+			draw_string(UI.SEMI, r.position + Vector2(0, 13), "HOLD", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, UI.SUB)
 
 
 class PayTable extends Control:
@@ -266,27 +275,28 @@ class PayTable extends Control:
 				queue_redraw()
 
 	func _draw() -> void:
-		var rows := PokerMath.PAYTABLE.size()
-		var h := minf(18.0, (size.y - 26.0) / float(rows))
+		## Two columns (five rows and four), half the height of one long list.
+		var n := PokerMath.PAYTABLE.size()
+		var per := int(ceil(float(n) / 2.0))
+		var h := minf(18.0, (size.y - 26.0) / float(per))
 		if h < 14.0:
 			return   # too short to read: the i sheet has the pays
-		# A dark glass panel set into the cabinet, with a title and a gold divider.
-		var tot := h * float(rows) + 26.0
+		var tot := h * float(per) + 26.0
 		var pr := Rect2(Vector2(4, (size.y - tot) * 0.5), Vector2(size.x - 8, tot))
 		draw_colored_polygon(UI.rounded_rect_poly(pr, 10.0), Color(UI.INK, 0.45))
 		draw_polyline(UI.rounded_rect_poly(pr, 10.0), Color(UI.GOLD, 0.3), 1.0, true)
-		draw_string(UI.SEMI, Vector2(pr.position.x, pr.position.y + 16), "JACKS OR BETTER", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 13, UI.GOLD)
+		draw_string(UI.SEMI, Vector2(pr.position.x, pr.position.y + 16), "JACKS OR BETTER · PAYS × BET", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 13, UI.GOLD)
 		var y0 := pr.position.y + 22.0
-		draw_line(Vector2(size.x * 0.62, y0), Vector2(size.x * 0.62, y0 + h * float(rows)), Color(UI.GOLD, 0.2), 1.0)
-		for i in rows:
+		var cw := (pr.size.x - 8.0) / 2.0
+		draw_line(Vector2(pr.position.x + 4.0 + cw, y0), Vector2(pr.position.x + 4.0 + cw, y0 + h * float(per)), Color(UI.GOLD, 0.2), 1.0)
+		for i in n:
 			var p: Array = PokerMath.PAYTABLE[i]
-			var y := y0 + h * float(i)
+			var col_i := i / per
+			var x := pr.position.x + 4.0 + cw * float(col_i)
+			var y := y0 + h * float(i % per)
 			var lit := String(p[0]) == highlight
-			if i % 2 == 1:
-				draw_rect(Rect2(Vector2(pr.position.x + 4, y), Vector2(pr.size.x - 8, h)), Color(UI.TEXT, 0.03))
 			if lit:
-				draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(6, y - 2), Vector2(size.x - 12, h + 4)), 8.0), Color(UI.GOLD, 0.3))
-				draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(8, y), Vector2(size.x - 16, h)), 6.0), UI.GOLD)
-			var col: Color = UI.INK if lit else Color(UI.TEXT, 0.8)
-			draw_string(UI.SEMI, Vector2(18, y + h * 0.74), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, size.x * 0.6, 13, col)
-			draw_string(UI.SEMI, Vector2(size.x * 0.6, y + h * 0.74), "×%d" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, size.x * 0.4 - 18, 13, UI.INK if lit else UI.GOLD)
+				draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(x + 2, y), Vector2(cw - 4, h)), 6.0), UI.GOLD)
+			var tc: Color = UI.INK if lit else Color(UI.TEXT, 0.8)
+			draw_string(UI.SEMI, Vector2(x + 8, y + h * 0.74), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 52, 13, tc)
+			draw_string(UI.SEMI, Vector2(x + cw - 48, y + h * 0.74), "×%d" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, 40, 13, UI.INK if lit else UI.GOLD)

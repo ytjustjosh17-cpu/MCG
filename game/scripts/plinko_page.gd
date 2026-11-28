@@ -182,9 +182,9 @@ class Board extends Control:
 		## label at a readable 13 px.
 		var slots := PlinkoMath.ROWS + 1
 		# 18 px each side: the outer pegs and buckets clear the cabinet frame.
-		var gy := minf((size.x - 36.0) / float(slots), (size.y - 70.0) / float(PlinkoMath.ROWS + 1))
+		var gy := minf((size.x - 36.0) / float(slots), (size.y - 76.0) / float(PlinkoMath.ROWS + 1))
 		var gx := minf((size.x - 36.0) / float(slots), gy * 1.8)
-		var top := 22.0 + maxf(0.0, (size.y - 70.0 - gy * float(PlinkoMath.ROWS + 1)) * 0.5)
+		var top := 22.0 + maxf(0.0, (size.y - 76.0 - gy * float(PlinkoMath.ROWS + 1)) * 0.5)
 		return {"gap": gx, "gy": gy, "top": top, "cx": size.x * 0.5}
 
 	func _peg(row: int, k: int, g: Dictionary) -> Vector2:
@@ -260,7 +260,7 @@ class Board extends Control:
 				fg = UI.TEXT
 			var fl := float(_flash.get(k, 0.0))
 			var pulse := clampf(fl / 0.6, 0.0, 1.0)
-			var br := Rect2(Vector2(x, sy + pulse * 3.0), Vector2(gap - 2.0, 30))   # pressed down a touch when hit
+			var br := Rect2(Vector2(x, sy + pulse * 3.0), Vector2(gap - 2.0, 36))   # taller tiles; pressed down a touch when hit
 			if m >= 10.0:
 				draw_colored_polygon(UI.rounded_rect_poly(br.grow(3.0), 9.0), Color(UI.GOLD, 0.16 + 0.3 * pulse))   # a steady halo, brighter on a hit
 			draw_colored_polygon(UI.rounded_rect_poly(Rect2(br.position + Vector2(0, 3), br.size), 6.0), Color(UI.INK, 0.5))
@@ -269,8 +269,8 @@ class Board extends Control:
 			var t := PlinkoPage._num(m)
 			# The label keeps to its own slot; on a narrow board (landscape) it
 			# steps down a size or two instead of being cut to "1.".
-			var lfs := 13   # the board widens in landscape instead of shrinking this
-			draw_string(f, Vector2(br.position.x - 1.0, br.position.y + 15.0 + lfs * 0.38), t, HORIZONTAL_ALIGNMENT_CENTER, gap, lfs, fg)
+			var lfs := 15 if gap >= 24.0 else 13   # never under 13
+			draw_string(f, Vector2(br.position.x - 1.0, br.position.y + 18.0 + lfs * 0.38), t, HORIZONTAL_ALIGNMENT_CENTER, gap, lfs, fg)
 			if fl > 0.0:
 				# A ring of light rising out of the bucket that was hit; wider for a big one.
 				var life := 1.0 - fl / (0.9 if _big.has(k) else 0.6)

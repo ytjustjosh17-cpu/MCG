@@ -18,6 +18,7 @@ const TOTALS := [
 ]
 
 var _net: Label
+var _grid: GridContainer
 var _net_sub: Label
 var _cells := {}
 var _games: VBoxContainer
@@ -40,7 +41,9 @@ func build() -> void:
 	var tc := card()
 	var tp := padded(tc, 16, 0)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 4 if Kit.landscape else 2   # sideways: four across, so the totals fit one screen
+	_grid = grid
+	Kit.layout_changed.connect(func(land: bool): _grid.columns = 4 if land else 2)
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 12)
 	tp.add_child(grid)
@@ -67,8 +70,9 @@ func refresh() -> void:
 	var bet := float(c.get("casino_bet", 0.0))
 	var won := float(c.get("casino_won", 0.0))
 	var net := won - bet
-	_net.text = ("+" if net >= 0.0 else "-") + Game.money_short(absf(net))
-	_net.add_theme_color_override("font_color", UI.TEXT if net >= 0.0 else UI.SUB)
+	# The same up/down marks and colours as shares and coins.
+	_net.text = ("+" if net >= 0.0 else "-") + Game.money_short(absf(net))   # colour says up or down (the display font has no arrows)
+	_net.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)
 	_net_sub.text = "Won %s from %s bet. The house keeps a small edge, so over time you lose a little." % [Game.money_short(won), Game.money_short(bet)]
 	var best_at := float(c.get("casino_best_at", 0.0))
 	var vals := {
@@ -123,6 +127,6 @@ func _games_list() -> void:
 		var sub := "%s rounds · %d%% paid" % [Game.group(int(rounds)), int(round(float(st.get("wins", 0.0)) / rounds * 100.0))]
 		if float(st.get("jackpots", 0.0)) > 0.0:
 			sub += " · %d jackpot%s" % [int(st["jackpots"]), "" if int(st["jackpots"]) == 1 else "s"]
-		var best := ("best " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""
+		var best := ("Best win " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""
 		r.set_texts(String(gm[1]), sub, ("+" if g_net >= 0.0 else "-") + Game.money_short(absf(g_net)), best)
 		_games.add_child(r)

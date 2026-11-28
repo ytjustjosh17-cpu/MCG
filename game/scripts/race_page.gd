@@ -61,6 +61,13 @@ func build_game() -> void:
 	_paint_rows()
 
 
+func layout_changed_game(land: bool) -> void:
+	## Sideways the runners sit three across (two short rows), so the track
+	## keeps most of the height; upright they are two across.
+	if _list != null:
+		_list.columns = 3 if land else 2
+
+
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)

@@ -71,9 +71,7 @@ func build_game() -> void:
 	_buy_b = quiet("", _on_buy)
 	_ante_b = quiet("", func(): set_ante(not ante))
 	_auto_b = quiet("Auto", _on_auto)
-	_auto_b.size_flags_horizontal = Control.SIZE_FILL
-	_auto_b.custom_minimum_size.x = 72
-	dock_row([_buy_b, _ante_b, _auto_b])
+	dock_row([_buy_b, _ante_b, _auto_b])   # three equal pills
 	_spin_b = primary("SPIN", _on_spin_pressed)
 	_spin_b.add_theme_font_size_override("font_size", 20)
 	dock.add_child(_spin_b)
@@ -170,9 +168,13 @@ func set_ante(on: bool) -> void:
 
 func _refresh_bet() -> void:
 	_bet.show_text(Game.money_short(stake()), "with ante ×1.25" if ante else "")
-	_buy_b.text = "Buy spins · " + Game.money_short(math.buy_cost(bet()))
-	_ante_b.text = "Ante · on" if ante else "Ante · off"
-	UI.paint(_ante_b, UI.RAISED, UI.GOLD if ante else UI.TEXT, 24)
+	_buy_b.text = "Buy · " + Game.money_short(math.buy_cost(bet()))
+	# Ante is a switch: gold and filled when on, a plain pill when off.
+	_ante_b.text = "Ante on" if ante else "Ante off"
+	if ante:
+		UI.paint(_ante_b, UI.GOLD, UI.INK, 24)
+	else:
+		UI.paint(_ante_b, UI.RAISED, UI.TEXT, 24)
 	_update_buttons()
 
 
@@ -956,14 +958,15 @@ class ForgeGrid extends Control:
 				for gx in [-0.5, 0.0, 0.5]:
 					ci.draw_circle(c + Vector2(r * gx, r * 0.47), r * 0.09, A.call(UI.GOLD))
 				ci.draw_circle(c + Vector2(0, -r * 0.7), r * 0.13, A.call(UI.RED))
-			8:   # red sun disc, the top symbol
+			8:   # sun disc, the top symbol: amber, so red stays for multipliers
+				var sun_c: Color = UI.GOLD.lerp(UI.RED, 0.4)
 				for k2 in 12:
 					var a := TAU * float(k2) / 12.0
 					ci.draw_line(c + Vector2(cos(a), sin(a)) * r * 0.82, c + Vector2(cos(a), sin(a)) * r * 1.08, A.call(UI.GOLD), 2.0, true)
 				ci.draw_circle(c + Vector2(r * 0.06, r * 0.1), r * 0.8, A.call(Color(UI.INK, 0.5)))
-				ci.draw_circle(c, r * 0.78, A.call(UI.RED.darkened(0.3)))
-				ci.draw_circle(c + Vector2(-r * 0.05, -r * 0.05), r * 0.68, A.call(UI.RED))
-				ci.draw_circle(c + Vector2(-r * 0.12, -r * 0.12), r * 0.42, A.call(UI.RED.lightened(0.18)))
+				ci.draw_circle(c, r * 0.78, A.call(sun_c.darkened(0.3)))
+				ci.draw_circle(c + Vector2(-r * 0.05, -r * 0.05), r * 0.68, A.call(sun_c))
+				ci.draw_circle(c + Vector2(-r * 0.12, -r * 0.12), r * 0.42, A.call(sun_c.lightened(0.18)))
 				ci.draw_arc(c, r * 0.78, 0.0, TAU, 36, A.call(UI.GOLD), 2.0, true)
 				ci.draw_circle(c + Vector2(-r * 0.28, -r * 0.28), r * 0.12, A.call(Color(UI.FLASH, 0.8)))
 			9:   # forge sigil (scatter): an eight point star in a ring

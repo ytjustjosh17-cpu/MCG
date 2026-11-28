@@ -13,6 +13,7 @@ var _bet: BetBar
 var _go: Button
 var _seg: Segmented
 var _mode := "easy"
+var _hint: Label   # above the tower: what to do, or the row you're on and the next prize
 
 
 func _init() -> void:
@@ -25,6 +26,10 @@ func play_button() -> Button:
 
 func build_game() -> void:
 	add_results_strip("tower")
+	_hint = UI.label("", 15, UI.TEXT, true)
+	_hint.clip_text = true
+	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	area.add_child(_hint)
 	_board = Board.new()
 	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_board.picked.connect(_on_pick)
@@ -92,10 +97,16 @@ func refresh() -> void:
 	_board.stake = stake
 	_board.queue_redraw()
 	if not live:
+		_hint.text = "Bet, then pick a box in the bottom row"
+		_hint.add_theme_color_override("font_color", UI.SUB)
 		_go.text = "Start · " + Game.money_short(_bet.value)
 		set_go(_go, true)
 		return
 	var step := int(_round()["step"])
+	var rows := int(TowerMath.mode(_mode)["rows"])
+	var nxt := TowerMath.mult(_mode, mini(step + 1, rows))
+	_hint.text = "Row %d of %d · next ×%s (%s)" % [step + 1, rows, _num(nxt), Game.money_short(Game.casino_net(stake * nxt))]
+	_hint.add_theme_color_override("font_color", UI.TEXT)
 	if step <= 0:
 		_go.text = "Pick a box"
 		set_go(_go, false)
@@ -237,7 +248,7 @@ class Board extends Control:
 		var rh := g.size.y / float(_rows())
 		var bw := g.size.x / float(_boxes())
 		var y := g.end.y - rh * float(row + 1)
-		return Rect2(Vector2(g.position.x + bw * float(box) + 3.0, y + 3.0), Vector2(bw - 6.0, rh - 6.0))
+		return Rect2(Vector2(g.position.x + bw * float(box) + 5.0, y + 4.0), Vector2(bw - 10.0, rh - 8.0))
 
 	func _gui_input(e: InputEvent) -> void:
 		if not (e is InputEventMouseButton) or e.button_index != MOUSE_BUTTON_LEFT:
@@ -269,6 +280,15 @@ class Board extends Control:
 		var picks: Array = rnd.get("picks", [])
 		var layout: Array = rnd.get("layout", [])
 		var live := not rnd.is_empty() and not reveal
+		# The tower itself: a recessed panel the boxes sit in.
+		var g := _grid()
+		draw_colored_polygon(UI.rounded_rect_poly(g, 14.0), UI.SIDE)
+		draw_polyline(UI.rounded_rect_poly(g.grow(-0.5), 13.5), Color(UI.TEXT, 0.06), 1.0, true)
+		var rh0 := size.y / float(_rows())
+		if live:
+			# The row you're on: a soft band across the tower and its prize.
+			var by := size.y - rh0 * float(step + 1)
+			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(0, by), Vector2(size.x, rh0)), 12.0), Color(UI.TEXT, 0.06))
 		for row in _rows():
 			for b in _boxes():
 				var c := _cell(row, b)
@@ -286,9 +306,14 @@ class Board extends Control:
 					col = Color(UI.RED, 0.25)
 				elif live and row == step:
 					col = UI.RAISED
+				elif live and row > step:
+					col = UI.PANEL.lerp(UI.SIDE, 0.5)   # rows still to climb sit back
 				_tile(c, col, live and row == step)
 				var mid := c.get_center()
 				var r := minf(c.size.x, c.size.y) * 0.18
+				if live and row == step:
+					var qs := 17 if c.size.y >= 34.0 else 13
+					draw_string(f, Vector2(c.position.x, mid.y + qs * 0.36), "?", HORIZONTAL_ALIGNMENT_CENTER, c.size.x, qs, UI.TEXT)
 				if mark == "safe":
 					_gem(mid, r * 1.3)
 				elif mark == "bad":
@@ -322,10 +347,8 @@ class Board extends Control:
 			var m := TowerMath.mult(mode, k)
 			var t := "×" + TowerPage._num(m)
 			var tc: Color = UI.GOLD if reached else (UI.TEXT if next else UI.SUB)
-			var fs := 15 if rh >= 40.0 else 13
+			var fs := 15 if rh >= 40.0 else 13   # never under 13
 			draw_string(f, Vector2(lx, r2.get_center().y + fs * 0.35), t, HORIZONTAL_ALIGNMENT_CENTER, LADDER_W, fs, tc)
-		if rnd.is_empty():
-			draw_string(f, Vector2(0, size.y * 0.5), "Bet, then pick a box", HORIZONTAL_ALIGNMENT_CENTER, _grid().size.x, 15, UI.SUB)
 
 	func _tile(c: Rect2, col: Color, lit: bool) -> void:
 		## A glassy box: shadow, a darker base, the face, and a lit top lip.

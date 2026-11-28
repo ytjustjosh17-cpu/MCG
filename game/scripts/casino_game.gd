@@ -262,6 +262,20 @@ static func quiet(text: String, call: Callable) -> Button:
 	return b
 
 
+static func icon_quiet(kind: String, call: Callable) -> Button:
+	## A 48 px quiet button with a drawn icon (minus, plus): never an ASCII dash.
+	var b := UI.pill("", UI.RAISED, UI.TEXT, 15, 24)
+	b.custom_minimum_size = Vector2(48, 48)
+	var ic := Icon.new(kind, UI.TEXT, 22.0)
+	ic.position = Vector2(13, 13)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(ic)
+	if call.is_valid():
+		b.pressed.connect(call)
+	Kit.press_fx(b)
+	return b
+
+
 func dock_row(buttons: Array) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
@@ -411,6 +425,11 @@ func is_auto() -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		stop_auto()
+	elif what == NOTIFICATION_PREDELETE:
+		# The side column is only in the tree in landscape: free it with the
+		# page when it isn't, or it stays behind as an orphan (+1 per game opened).
+		if side != null and is_instance_valid(side) and side.get_parent() == null:
+			side.free()
 
 
 
@@ -626,12 +645,9 @@ class StatusRow extends HBoxContainer:
 		var wc := UI.label("Win", 13, UI.SUB)
 		wc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		rv.add_child(wc)
-		buy_b = UI.pill("", UI.RAISED, UI.TEXT, 15, 24)
-		buy_b.custom_minimum_size = Vector2(48, 48)
+		buy_b = UI.pill("Buy", UI.RAISED, UI.TEXT, 15, 18)   # a labelled action, not a lone "+"
+		buy_b.custom_minimum_size = Vector2(64, 48)
 		buy_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var ic := Icon.new("plus", UI.TEXT, 22.0)
-		ic.position = Vector2(13, 13)
-		buy_b.add_child(ic)
 		buy_b.pressed.connect(func():
 			Kit.tick()
 			if Game.cash < 0.01:
@@ -658,13 +674,18 @@ class StatusRow extends HBoxContainer:
 		set_jackpot(Game.jackpot_pot())
 
 	func set_jackpot(v: float) -> void:
-		if jp_l != null:
+		if jp_l != null and not _no_jp:
 			jp_l.text = "Jackpot " + Game.money_short(v)
 
+	var _no_jp := false
+
 	func hide_jackpot() -> void:
-		## Blackjack and video poker are outside the jackpot.
+		## Blackjack and video poker are outside the jackpot. The third line
+		## stays (so the card is the same height on every game) and says why.
+		_no_jp = true
 		if jp_l != null:
-			jp_l.visible = false
+			jp_l.text = "No jackpot · pays back about 99%"
+			jp_l.add_theme_color_override("font_color", UI.SUB)
 
 	func tween_chips(from: float, to: float) -> void:
 		## The chips glide to their new value (slots, after the reels stop).
@@ -712,6 +733,16 @@ class ResultStrip extends HBoxContainer:
 		add_child(t)
 		_paint()
 
+	func add_text(text: String, won: bool) -> void:
+		## A labelled result (Crash shows where each round crashed: "2.31×").
+		var all := _all()
+		var list: Array = all.get(key, [])
+		list.push_front([text, won])
+		while list.size() > KEEP:
+			list.pop_back()
+		all[key] = list
+		_paint()
+
 	static func _all() -> Dictionary:
 		if typeof(Game.ui.get("casino_last")) != TYPE_DICTIONARY:
 			Game.ui["casino_last"] = {}
@@ -732,11 +763,23 @@ class ResultStrip extends HBoxContainer:
 			remove_child(c)
 			c.queue_free()
 		var list: Array = _all().get(key, [])
-		get_child(0).visible = not list.is_empty()
+		# Always the same row (never an empty gap): before the first round it says so.
+		if list.is_empty():
+			var e := UI.label("No rounds yet", 13, UI.SUB)
+			e.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			e.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(e)
+			return
 		for v in list:
-			var net := float(v)
-			var won := net > 0.004
-			var t := ("+" if won else ("−" if net < -0.004 else "")) + Game.money_short(absf(net))
+			var won := false
+			var t := ""
+			if typeof(v) == TYPE_ARRAY and (v as Array).size() >= 2:
+				t = String(v[0])
+				won = bool(v[1])
+			else:
+				var net := float(v)
+				won = net > 0.004
+				t = ("+" if won else ("−" if net < -0.004 else "")) + Game.money_short(absf(net))
 			var l := UI.label(t, 13, UI.GOLD if won else UI.SUB, won)
 			l.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 12, 10, 4))
 			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -781,7 +824,7 @@ class BetBar extends HBoxContainer:
 		half = _b("½", 48)
 		half.pressed.connect(func(): _scale(0.5))
 		add_child(half)
-		minus = _b("-", 48)
+		minus = _icon_b("minus", 48)
 		minus.pressed.connect(func(): _step(-1))
 		add_child(minus)
 		var mid := VBoxContainer.new()
@@ -799,7 +842,7 @@ class BetBar extends HBoxContainer:
 		_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_sub.visible = false
 		mid.add_child(_sub)
-		plus = _b("+", 48)
+		plus = _icon_b("plus", 48)
 		plus.pressed.connect(func(): _step(1))
 		add_child(plus)
 		dbl = _b("×2", 48)
@@ -820,6 +863,15 @@ class BetBar extends HBoxContainer:
 			value = _ladder[_ladder.size() - 1]
 			_show())
 		add_child(mx)
+
+	func _icon_b(kind: String, w: float) -> Button:
+		## Minus and plus as drawn icons (an ASCII "-" read as a dash).
+		var b := _b("", w)
+		var ic := Icon.new(kind, UI.TEXT, 22.0)
+		ic.position = Vector2((w - 22.0) * 0.5, 15.0)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(ic)
+		return b
 
 	func _b(t: String, w: float) -> Button:
 		var b := UI.pill(t, UI.RAISED, UI.TEXT, 22, 14)

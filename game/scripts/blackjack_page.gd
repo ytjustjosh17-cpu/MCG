@@ -521,8 +521,21 @@ class TableView extends Control:
 		draw_arc(bc, 23.0, 0.0, TAU, 48, Color(UI.GOLD, 0.25), 1.0, true)
 		if bet_amount > 0.0:
 			CasinoGame.draw_chip_stack(self, bc - Vector2(0, 4), 18.0, CasinoGame.chip_tier(bet_amount), CasinoGame.chip_text(bet_amount), 3)
+			if _cards.is_empty():
+				# Before the deal the amount reads in words under the circle.
+				draw_string(f, Vector2(bc.x - 60, bc.y + 46), "Bet " + Game.money_short(bet_amount), HORIZONTAL_ALIGNMENT_CENTER, 120, 15, UI.GOLD)
 		else:
 			draw_string(f, Vector2(bc.x - 30, bc.y + 5), "BET", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, Color(UI.GOLD, 0.6))
+		if _cards.is_empty():
+			# An empty table still looks ready: two card places each for the
+			# dealer and for you, with your place named.
+			var cs := BlackjackPage.CARD
+			var dx := size.x * 0.5 - (cs.x + 30.0) * 0.5
+			var py := size.y - cs.y - 52.0
+			for k in 2:
+				_slot(Rect2(Vector2(dx + 30.0 * float(k), 34.0), cs))
+				_slot(Rect2(Vector2(dx + 30.0 * float(k), py - float(k) * 2.0), cs))
+			_tag(Vector2(size.x * 0.5, py + cs.y + 22.0), "You", UI.SUB, UI.SIDE)
 		# Player totals and outcomes.
 		for i in range(hand_labels.size()):
 			var hl: Dictionary = hand_labels[i]
@@ -557,6 +570,11 @@ class TableView extends Control:
 			_tag(p, txt, fg, bg)
 			if bool(hl["active"]):
 				draw_line(p + Vector2(-34, 18), p + Vector2(34, 18), UI.GOLD, 3.0, true)
+
+	func _slot(r: Rect2) -> void:
+		## An empty card place printed on the felt.
+		draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), Color(UI.INK, 0.16))
+		draw_polyline(UI.rounded_rect_poly(r, 6.0), Color(UI.TEXT, 0.16), 1.2, true)
 
 	func _tag(center: Vector2, text: String, fg: Color, bg: Color) -> void:
 		var f: Font = UI.SEMI

@@ -41,7 +41,7 @@ func finish_for_test() -> void:
 
 func build_game() -> void:
 	_settle_left_over()
-	add_results_strip("crash")
+	add_results_strip("crash_x")
 	_graph = Graph.new()
 	_graph.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(_graph)
@@ -51,22 +51,21 @@ func build_game() -> void:
 	_auto_row = HBoxContainer.new()
 	_auto_row.add_theme_constant_override("separation", 8)
 	dock.add_child(_auto_row)
-	var al := UI.label("Auto cash out", 15, UI.SUB)
+	var al := UI.label("Auto cash out", 15, UI.TEXT)
 	al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_auto_row.add_child(al)
-	var down := quiet("-", func(): _step_target(-1))
+	var down := icon_quiet("minus", func(): _step_target(-1))
 	_auto_row.add_child(down)
 	_auto_l = UI.label("", 17, UI.TEXT, true)
-	_auto_l.custom_minimum_size = Vector2(72, 0)
+	_auto_l.custom_minimum_size = Vector2(84, 0)
 	_auto_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_auto_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_auto_row.add_child(_auto_l)
-	var up := quiet("+", func(): _step_target(1))
+	var up := icon_quiet("plus", func(): _step_target(1))
 	_auto_row.add_child(up)
 	for b in [down, up]:
 		b.size_flags_horizontal = Control.SIZE_FILL
-		b.add_theme_font_size_override("font_size", 22)
 	_go = primary("Bet", _on_go)
 	dock.add_child(_go)
 	_target_i = clampi(int(Game.ui.get("crash_target_i", 0)), 0, TARGETS.size() - 1)
@@ -113,7 +112,7 @@ func refresh() -> void:
 	_bet.locked = _running
 	_bet.refresh()
 	var tg: float = TARGETS[_target_i]
-	_auto_l.text = "Off" if tg <= 0.0 else "%s×" % _fmt(tg)
+	_auto_l.text = "Off" if tg <= 0.0 else "at %s×" % _fmt(tg)
 	_auto_row.modulate.a = 0.4 if _running else 1.0
 	status.set_chips(Game.chips() - _hidden_win)
 	_update_go()
@@ -242,11 +241,8 @@ func _finish() -> void:
 	_graph.queue_redraw()
 	if not bool(_round.get("paid", false)):
 		win_fx(0.0, float(_round["stake"]))
-	record_result(float(_round["stake"]), float(_round.get("got", 0.0)))
-	_history.push_front(crash)
-	if _history.size() > 8:
-		_history.pop_back()
-	_graph.history = _history
+	if results != null:
+		results.add_text("%s×" % _fmt(crash), crash >= 2.0)
 	Game.ui.erase("crash_round")
 	Game.save_game()
 	Game.flush_changes()
@@ -273,7 +269,7 @@ class Graph extends Control:
 		var top := maxf(2.0, now * 1.15)
 		var pad := Vector2(16, 40)
 		var w := size.x - pad.x * 2.0
-		var h := size.y - pad.y - 56.0
+		var h := size.y - pad.y - 20.0
 		# A fine time grid behind everything, like a flight display.
 		var vx := pad.x
 		while vx <= pad.x + w + 0.5:
@@ -334,18 +330,6 @@ class Graph extends Control:
 			sub = "Climbing"
 		# A soft backing so the line reads cleanly even where the curve passes behind it.
 		var sw := f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24.0
-		var sb := Rect2(Vector2((size.x - sw) * 0.5, pad.y + h * 0.45 + 13.0), Vector2(sw, 24.0))
-		draw_colored_polygon(UI.rounded_rect_poly(sb, 12.0), Color(UI.INK, 0.72))
-		draw_string(f, Vector2(0, pad.y + h * 0.45 + 30), sub, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, UI.GOLD if cashed > 0.0 else UI.SUB)
-		# Last crash points along the bottom.
-		var x := 16.0
-		for v in history:
-			var t := "%s×" % CrashPage._fmt(float(v))
-			var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 20.0
-			if x + tw > size.x - 12.0:
-				break
-			var hr := Rect2(Vector2(x, size.y - 42), Vector2(tw, 28))
-			draw_colored_polygon(UI.rounded_rect_poly(Rect2(hr.position + Vector2(0, 2), hr.size), 14.0), Color(UI.INK, 0.4))
-			draw_colored_polygon(UI.rounded_rect_poly(hr, 14.0), UI.TRACK if float(v) >= 2.0 else UI.RAISED)
-			draw_string(f, Vector2(x, size.y - 23), t, HORIZONTAL_ALIGNMENT_CENTER, tw, 13, UI.GOLD if float(v) >= 2.0 else UI.SUB)
-			x += tw + 6.0
+		var sb := Rect2(Vector2(12.0, 10.0), Vector2(sw, 26.0))
+		draw_colored_polygon(UI.rounded_rect_poly(sb, 13.0), Color(UI.INK, 0.72))
+		draw_string(f, Vector2(sb.position.x + 12.0, sb.position.y + 18.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.GOLD if cashed > 0.0 else UI.SUB)

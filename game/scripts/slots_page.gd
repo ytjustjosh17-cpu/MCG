@@ -53,10 +53,11 @@ func build_game() -> void:
 			return
 		_bet_i = _ladder.size() - 1
 		_refresh_bet())
-	dock.add_child(_bet)
+	# Auto and Bonus buy first, so the bet sits right above SPIN (one thumb move).
 	_auto_b = quiet("Auto", _on_auto)
 	_bonus_b = quiet("Bonus buy", _on_bonus)
 	dock_row([_auto_b, _bonus_b])
+	dock.add_child(_bet)
 	_spin_b = primary("SPIN", _on_spin_pressed)
 	_spin_b.add_theme_font_size_override("font_size", 20)
 	dock.add_child(_spin_b)
@@ -880,7 +881,7 @@ class SlotMachine extends Control:
 			return "Free spins so far · " + Game.money_short(_free_won)
 		if not _res.is_empty() and float(_res.get("total", 0.0)) <= 0.0:
 			return "No win this time"
-		return "Tap SPIN"
+		return "Pick a bet, then spin"
 
 	func _is_hl(r: int, row: int) -> bool:
 		if _show_line == -1 or _res.is_empty():
