@@ -95,12 +95,18 @@ func _window_rect(i: int, g: Dictionary) -> Rect2:
 func _fill_clipped(poly: PackedVector2Array, clip: PackedVector2Array, c: Color) -> void:
 	for piece in Geometry2D.intersect_polygons(poly, clip):
 		if piece.size() >= 3:
-			draw_colored_polygon(piece, c)
+			Art.tri(self, piece, c)
 
 
 func _draw() -> void:
 	if size.x < 100.0 or size.y < 100.0 or _rows == 0:
 		return
+	Art.begin(self)   # the tower in one draw call (1.3 performance)
+	_draw_tower()
+	Art.finish(self)
+
+
+func _draw_tower() -> void:
 	var w := size.x
 	var h := size.y
 	var g := _geo()
@@ -119,12 +125,12 @@ func _draw() -> void:
 		while wy < h - 20.0:
 			for c in 3:
 				var on := (int(wy) / 7 + c) % 5 == 0
-				draw_rect(Rect2(bx + 8.0 + c * tw * 0.15, wy, tw * 0.07, 4.0), Color(UI.RED, 0.55) if on else UI.WINDOW, true)
+				Art.quad(self, Rect2(bx + 8.0 + c * tw * 0.15, wy, tw * 0.07, 4.0), Color(UI.RED, 0.55) if on else UI.WINDOW)
 			wy += 14.0
 		if tier >= 4:
 			# A sky bridge joins it to the tower.
 			_fill_clipped(UI.rect_poly(Rect2(bx + tw * 0.55, bt + h * 0.12, tw * 0.07 + 4.0, 10.0)), clip, UI.INK)
-			draw_rect(Rect2(bx + tw * 0.55, bt + h * 0.12 + 4.0, tw * 0.07 + 4.0, 2.0), Color(UI.RED, 0.8), true)
+			Art.quad(self, Rect2(bx + tw * 0.55, bt + h * 0.12 + 4.0, tw * 0.07 + 4.0, 2.0), Color(UI.RED, 0.8))
 	if tier >= 3 or SkyTime.night() > 0.5:
 		# Searchlights sweeping up from the roof (faint; always on at night).
 		for k in 2:
@@ -145,14 +151,14 @@ func _draw() -> void:
 	_fill_clipped(UI.rect_poly(Rect2(mast_x - 5.0, mast_top + tw * 0.12, 11.0, 2.0)), clip, UI.INK)
 	var beacon_on := Game.reduce_motion or fmod(Time.get_ticks_msec() / 1000.0, 2.0) < 1.2
 	if beacon_on:
-		draw_circle(Vector2(mast_x + 0.25, mast_top), 3.0, UI.RED)
+		Art.disc(self, Vector2(mast_x + 0.25, mast_top), 3.0, UI.RED)
 	if tier >= 2:
 		# Red aircraft lights on the roof corners.
-		draw_rect(Rect2(tx - 2.0, top - 4.0, 4.0, 4.0), UI.RED, true)
-		draw_rect(Rect2(tx + tw - 2.0, top - 4.0, 4.0, 4.0), UI.RED, true)
+		Art.quad(self, Rect2(tx - 2.0, top - 4.0, 4.0, 4.0), UI.RED)
+		Art.quad(self, Rect2(tx + tw - 2.0, top - 4.0, 4.0, 4.0), UI.RED)
 	if tier >= 5:
 		# A crown: the top floors lit red all round, and a slim spire.
-		draw_rect(Rect2(tx, top + 6.0, tw, 3.0), UI.RED, true)
+		Art.quad(self, Rect2(tx, top + 6.0, tw, 3.0), UI.RED)
 		_fill_clipped(PackedVector2Array([Vector2(tx + tw * 0.62, top - tw * 0.16), Vector2(tx + tw * 0.71, top - tw * 0.85), Vector2(tx + tw * 0.8, top - tw * 0.16)]), clip, UI.INK)
 	# Body with a ledge at the top and the shaded side.
 	_fill_clipped(UI.rect_poly(Rect2(tx - 4.0, top, tw + 8.0, 6.0)), clip, UI.INK)
@@ -162,30 +168,30 @@ func _draw() -> void:
 	# columns that catch a little light.
 	var seam := Color(UI.HAZE, 0.35)
 	for k in [0.5]:
-		draw_rect(Rect2(tx + tw * k - 0.5, top + 8.0, 1.0, h - 10.0 - top - 8.0), seam, true)
+		Art.quad(self, Rect2(tx + tw * k - 0.5, top + 8.0, 1.0, h - 10.0 - top - 8.0), seam)
 	for c2 in range(1, COLS):
 		var px: float = tx + g["pad"] + c2 * g["pitch_x"] - (g["pitch_x"] - g["win_w"]) * 0.5
-		draw_rect(Rect2(px - 1.0, top + 10.0, 2.0, h - 10.0 - top - 10.0), Color(UI.HAZE, 0.22), true)
+		Art.quad(self, Rect2(px - 1.0, top + 10.0, 2.0, h - 10.0 - top - 10.0), Color(UI.HAZE, 0.22))
 	# The sun catches the roof ledge and the corner facing it.
-	draw_rect(Rect2(tx - 4.0, top, tw + 8.0, 1.5), Color(UI.RED, 0.55), true)
-	draw_rect(Rect2(tx + tw + tw * 0.1 - 1.5, top + 8.0, 1.5, h - 10.0 - top - 8.0), Color(UI.RED, 0.35), true)
+	Art.quad(self, Rect2(tx - 4.0, top, tw + 8.0, 1.5), Color(UI.RED, 0.55))
+	Art.quad(self, Rect2(tx + tw + tw * 0.1 - 1.5, top + 8.0, 1.5, h - 10.0 - top - 8.0), Color(UI.RED, 0.35))
 	# Ground floor: a lit glass lobby under a canopy.
 	var lob := Rect2(tx + tw * 0.18, h - 10.0 - 26.0, tw * 0.64, 26.0)
 	_fill_clipped(UI.rect_poly(lob), clip, Color(UI.FLASH, 0.22))
 	for d in 4:
-		draw_rect(Rect2(lob.position.x + lob.size.x * float(d) / 4.0, lob.position.y, 1.5, lob.size.y), UI.INK, true)
+		Art.quad(self, Rect2(lob.position.x + lob.size.x * float(d) / 4.0, lob.position.y, 1.5, lob.size.y), UI.INK)
 	_fill_clipped(UI.rect_poly(Rect2(lob.position.x - 6.0, lob.position.y - 4.0, lob.size.x + 12.0, 4.0)), clip, UI.INK)
-	draw_rect(Rect2(lob.position.x - 6.0, lob.position.y - 4.0, lob.size.x + 12.0, 1.0), Color(UI.RED, 0.45), true)
+	Art.quad(self, Rect2(lob.position.x - 6.0, lob.position.y - 4.0, lob.size.x + 12.0, 1.0), Color(UI.RED, 0.45))
 	if tier >= 2:
 		# A setback crown band of lit glass near the top.
-		draw_rect(Rect2(tx + 3.0, top + 9.0, tw - 6.0, 4.0), Color(UI.FLASH, 0.18), true)
+		Art.quad(self, Rect2(tx + 3.0, top + 9.0, tw - 6.0, 4.0), Color(UI.FLASH, 0.18))
 	if tier >= 3:
 		# A helipad ring on the roof.
-		draw_arc(Vector2(tx + tw * 0.5, top - 2.0), tw * 0.16, PI, TAU, 24, Color(UI.TEXT, 0.35), 1.5, true)
+		Art._f(self).draw_arc(Vector2(tx + tw * 0.5, top - 2.0), tw * 0.16, PI, TAU, 24, Color(UI.TEXT, 0.35), 1.5, true)
 	var py: float = g["pitch_y"]
 	var fy: float = top + 18.0 - py * 0.25
 	while fy < h - 10.0:
-		draw_rect(Rect2(tx + 2.0, fy, tw - 4.0, 1.0), seam, true)
+		Art.quad(self, Rect2(tx + 2.0, fy, tw - 4.0, 1.0), seam)
 		fy += py
 	# Air-con boxes hanging off a few floors on the shaded side.
 	for row in [3, 7, 12]:
@@ -203,7 +209,7 @@ func _draw() -> void:
 	for lx in [w * 0.95]:
 		_fill_clipped(UI.rect_poly(Rect2(lx, h - 46.0, 2.0, 36.0)), clip, UI.INK)
 		_fill_clipped(UI.rect_poly(Rect2(lx - 6.0, h - 48.0, 10.0, 3.0)), clip, UI.INK)
-		draw_rect(Rect2(lx - 5.0, h - 45.0, 8.0, 2.0), Color(UI.FLASH, 0.5), true)
+		Art.quad(self, Rect2(lx - 5.0, h - 45.0, 8.0, 2.0), Color(UI.FLASH, 0.5))
 	var lit := {}
 	for k in range(mini(lit_count(), _order.size())):
 		lit[_order[k]] = true
@@ -239,14 +245,14 @@ func _window(r: Rect2, c: Color) -> void:
 	## One window: a soft glow when lit, a brighter top pane, a mullion, a sill;
 	## dark windows show a faint reflection of the sky.
 	if c == UI.RED or c == UI.FLASH:
-		draw_rect(r.grow(2.0), Color(c, 0.16), true)
-		draw_rect(r, c, true)
-		draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * 0.38)), c.lerp(UI.FLASH, 0.3), true)
+		Art.quad(self, r.grow(2.0), Color(c, 0.16))
+		Art.quad(self, r, c)
+		Art.quad(self, Rect2(r.position, Vector2(r.size.x, r.size.y * 0.38)), c.lerp(UI.FLASH, 0.3))
 	else:
-		draw_rect(r, c, true)
-		draw_rect(Rect2(r.position, Vector2(r.size.x * 0.4, 1.5)), Color(UI.HAZE, 0.6), true)
-	draw_rect(Rect2(r.position.x + r.size.x * 0.5 - 0.5, r.position.y, 1.0, r.size.y), Color(UI.INK, 0.5), true)
-	draw_rect(Rect2(r.position.x - 1.0, r.end.y, r.size.x + 2.0, 1.0), Color(UI.HAZE, 0.75), true)
+		Art.quad(self, r, c)
+		Art.quad(self, Rect2(r.position, Vector2(r.size.x * 0.4, 1.5)), Color(UI.HAZE, 0.6))
+	Art.quad(self, Rect2(r.position.x + r.size.x * 0.5 - 0.5, r.position.y, 1.0, r.size.y), Color(UI.INK, 0.5))
+	Art.quad(self, Rect2(r.position.x - 1.0, r.end.y, r.size.x + 2.0, 1.0), Color(UI.HAZE, 0.75))
 
 
 func _process(delta: float) -> void:
@@ -472,8 +478,10 @@ class TowerSky extends Control:
 		if Game.boost_active():
 			sun_col = sun_col.lightened(0.12)
 		var sun_c := SkyTime.sun_center(w, h, Vector2(w * 0.78, h * 0.24))
-		Art.backdrop(self, Rect2(Vector2.ZERO, size), clip, sun_c, minf(w * 0.42, h * 0.34), sun_col, 4401, {"clouds": false})   # bars behind the tower read as stray lines
+		Art.begin(self)   # sky, sun and city in one draw call (1.3 performance)
+		Art.backdrop(self, Rect2(Vector2.ZERO, size), clip, sun_c, minf(w * 0.42, h * 0.34), sun_col, 4401)
 		_skyline(w, h)
+		Art.finish(self)   # the shade mixes fills and stars: drawn as before
 		SkyTime.shade(self, Rect2(Vector2.ZERO, size), clip)
 
 	func _skyline(w: float, h: float) -> void:
@@ -550,10 +558,10 @@ class TowerSky extends Control:
 						var a := 0.75 if night else 0.5
 						if pass_row == 1:
 							a *= 0.6
-						draw_rect(Rect2(wx, wy, 3.0, 4.0), Color(UI.RED, a) if on else Color(UI.FAR, 0.9), true)
+						Art.quad(self, Rect2(wx, wy, 3.0, 4.0), Color(UI.RED, a) if on else Color(UI.FAR, 0.9))
 						k2 += 1
 				if stage >= Data.MAX_STAGE:
-					draw_circle(Vector2(cx, r.position.y - 3.0), 1.8, UI.RED)   # a beacon on a gold company
+					Art.disc(self, Vector2(cx, r.position.y - 3.0), 1.8, UI.RED)   # a beacon on a gold company
 		# Haze in front so the tower stays the hero.
 		Art._fill(self, UI.rect_poly(Rect2(0, base - h * 0.34, w, h * 0.34)), clip, Color(UI.HAZE, 0.06))
 
@@ -585,7 +593,7 @@ class TowerSky extends Control:
 				Art._fill(self, PackedVector2Array([Vector2(cx - bw * 0.3, y), Vector2(cx, y - bw * 0.9), Vector2(cx + bw * 0.3, y)]), clip, col)
 			"plane", "orbital":
 				Art._fill(self, UI.rect_poly(Rect2(cx - bw * 0.5, y - 3.0, bw, 3.0)), clip, col)
-				draw_circle(Vector2(cx, y - 6.0), bw * 0.16, col)
+				Art.disc(self, Vector2(cx, y - 6.0), bw * 0.16, col)
 			"taxi", "van", "ship", "dealer":
 				Art._fill(self, UI.rect_poly(Rect2(x0 + 2.0, y - 4.0, bw - 4.0, 4.0)), clip, col)
 			_:

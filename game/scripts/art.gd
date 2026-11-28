@@ -3,11 +3,100 @@ extends RefCounted
 ## Flat silhouettes for businesses and properties, drawn on a 120 x 70 box
 ## (ground at y = 70). Lit windows use the brand red.
 
+# ---- one draw call per picture (1.3 performance) ---------------------------
+# The Compatibility renderer never batches polygons, so a scene of a few
+# hundred fills cost a few hundred draw calls every frame. Between begin(ci)
+# and finish(ci), fills, filled rects and discs on that canvas item are
+# triangulated into one buffer and sent as a single triangle array; lines,
+# polylines and arcs flush the buffer first, so the drawing order (and the
+# look) stays exactly the same. With no batch open they draw as before.
+static var _bci: CanvasItem = null
+static var _bv := PackedVector2Array()
+static var _bc := PackedColorArray()
+
+
+static func begin(ci: CanvasItem) -> void:
+	if _bci != null and is_instance_valid(_bci):
+		flush(_bci)
+	_bci = ci
+	_bv.clear()
+	_bc.clear()
+
+
+static func finish(ci: CanvasItem) -> void:
+	flush(ci)
+	if _bci == ci:
+		_bci = null
+
+
+static func flush(ci: CanvasItem) -> void:
+	if ci != _bci or _bv.is_empty():
+		return
+	var idx := PackedInt32Array()
+	idx.resize(_bv.size())
+	for i in _bv.size():
+		idx[i] = i
+	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, _bv, _bc)
+	_bv.clear()
+	_bc.clear()
+
+
+static func _f(ci: CanvasItem) -> CanvasItem:
+	## For lines, polylines and arcs: flush what is queued so order holds.
+	flush(ci)
+	return ci
+
+
+static func tri(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
+	## A filled polygon (draw_colored_polygon), batched when a batch is open.
+	if ci != _bci:
+		ci.draw_colored_polygon(pts, c)
+		return
+	var ind := Geometry2D.triangulate_polygon(pts)
+	if ind.is_empty():
+		flush(ci)
+		ci.draw_colored_polygon(pts, c)
+		return
+	for i in ind:
+		_bv.append(pts[i])
+		_bc.append(c)
+
+
+static func quad(ci: CanvasItem, r: Rect2, c: Color) -> void:
+	## A filled rect (draw_rect(r, c, true)), batched when a batch is open.
+	if ci != _bci:
+		ci.draw_rect(r, c, true)
+		return
+	var a := r.position
+	var b := Vector2(r.end.x, r.position.y)
+	var d := r.end
+	var e := Vector2(r.position.x, r.end.y)
+	_bv.append_array(PackedVector2Array([a, b, d, a, d, e]))
+	for i in 6:
+		_bc.append(c)
+
+
+static func disc(ci: CanvasItem, at: Vector2, r: float, c: Color) -> void:
+	## A filled circle (draw_circle), batched when a batch is open.
+	if ci != _bci:
+		ci.draw_circle(at, r, c)
+		return
+	var n := clampi(int(r * 1.5), 12, 48)
+	var prev := at + Vector2(r, 0.0)
+	for k in range(1, n + 1):
+		var a := TAU * float(k) / float(n)
+		var q := at + Vector2(cos(a), sin(a)) * r
+		_bv.append_array(PackedVector2Array([at, prev, q]))
+		_bc.append(c)
+		_bc.append(c)
+		_bc.append(c)
+		prev = q
+
 static func _poly(ci: CanvasItem, o: Vector2, s: float, pts: Array, c: Color) -> void:
 	var p := PackedVector2Array()
 	for q in pts:
 		p.append(o + Vector2(q[0], q[1]) * s)
-	ci.draw_colored_polygon(p, c)
+	tri(ci, p, c)
 
 
 # Detail for windows (frames, sills, glow) once a picture is big enough to
@@ -19,38 +108,38 @@ static var _lit_col := Color(0, 0, 0, 0)
 static func _rect(ci: CanvasItem, o: Vector2, s: float, x: float, y: float, w: float, h: float, c: Color) -> void:
 	var r := Rect2(o + Vector2(x, y) * s, Vector2(w, h) * s)
 	if not _detail or r.size.x < 5.0 or r.size.y < 3.5:
-		ci.draw_rect(r, c, true)
+		quad(ci, r, c)
 		return
 	if c == _lit_col:
 		# A lit window: a soft glow round it, the pane, a brighter top pane.
-		ci.draw_rect(r.grow(maxf(1.5, s * 1.2)), Color(c, 0.18), true)
-		ci.draw_rect(r, c, true)
-		ci.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * 0.38)), c.lerp(UI.FLASH, 0.28), true)
+		quad(ci, r.grow(maxf(1.5, s * 1.2)), Color(c, 0.18))
+		quad(ci, r, c)
+		quad(ci, Rect2(r.position, Vector2(r.size.x, r.size.y * 0.38)), c.lerp(UI.FLASH, 0.28))
 	elif c == UI.INK and r.size.x >= 28.0 and r.size.y >= 22.0:
 		# A big wall: faint floor lines and a darker band down the far side,
 		# so it reads as a building with depth, not a flat slab.
-		ci.draw_rect(r, c, true)
+		quad(ci, r, c)
 		var fy := r.position.y + maxf(6.0, s * 7.0)
 		while fy < r.end.y - 2.0:
-			ci.draw_rect(Rect2(r.position.x + 1.0, fy, r.size.x - 2.0, 1.0), Color(UI.HAZE, 0.32), true)
+			quad(ci, Rect2(r.position.x + 1.0, fy, r.size.x - 2.0, 1.0), Color(UI.HAZE, 0.32))
 			fy += maxf(6.0, s * 7.0)
-		ci.draw_rect(Rect2(r.end.x - r.size.x * 0.1, r.position.y, r.size.x * 0.1, r.size.y), Color(UI.SIDE, 0.55), true)
+		quad(ci, Rect2(r.end.x - r.size.x * 0.1, r.position.y, r.size.x * 0.1, r.size.y), Color(UI.SIDE, 0.55))
 		return
 	elif c == UI.WINDOW:
-		ci.draw_rect(r, c, true)
+		quad(ci, r, c)
 		# A faint reflection of the sky across the top corner.
-		ci.draw_rect(Rect2(r.position, Vector2(r.size.x * 0.45, maxf(1.0, r.size.y * 0.22))), Color(UI.HAZE, 0.55), true)
+		quad(ci, Rect2(r.position, Vector2(r.size.x * 0.45, maxf(1.0, r.size.y * 0.22))), Color(UI.HAZE, 0.55))
 	else:
-		ci.draw_rect(r, c, true)
+		quad(ci, r, c)
 		return
 	# Frame: a thin dark mullion on wider windows, and a lighter sill below.
 	if r.size.x >= 9.0:
-		ci.draw_rect(Rect2(r.position.x + r.size.x * 0.5 - 0.5, r.position.y, 1.0, r.size.y), Color(UI.INK, 0.55), true)
-	ci.draw_rect(Rect2(r.position.x - 1.0, r.end.y, r.size.x + 2.0, maxf(1.0, s * 0.8)), Color(UI.HAZE, 0.7), true)
+		quad(ci, Rect2(r.position.x + r.size.x * 0.5 - 0.5, r.position.y, 1.0, r.size.y), Color(UI.INK, 0.55))
+	quad(ci, Rect2(r.position.x - 1.0, r.end.y, r.size.x + 2.0, maxf(1.0, s * 0.8)), Color(UI.HAZE, 0.7))
 
 
 static func _circle(ci: CanvasItem, o: Vector2, s: float, x: float, y: float, r: float, c: Color) -> void:
-	ci.draw_circle(o + Vector2(x, y) * s, r * s, c)
+	disc(ci, o + Vector2(x, y) * s, r * s, c)
 
 
 static func _car(ci: CanvasItem, o: Vector2, s: float, x: float, ink: Color, glass: Color, taxi := false) -> void:
@@ -375,12 +464,12 @@ static func _draw_kind(ci: CanvasItem, kind: String, o: Vector2, s: float, lit: 
 # the ground (y = 70) or on the building itself: nothing floats.
 
 static func _line(ci: CanvasItem, o: Vector2, s: float, x1: float, y1: float, x2: float, y2: float, c: Color, w := 1.0) -> void:
-	ci.draw_line(o + Vector2(x1, y1) * s, o + Vector2(x2, y2) * s, c, maxf(1.0, w * s), true)
+	_f(ci).draw_line(o + Vector2(x1, y1) * s, o + Vector2(x2, y2) * s, c, maxf(1.0, w * s), true)
 
 
 static func _box(ci: CanvasItem, o: Vector2, s: float, x: float, y: float, w: float, h: float, c: Color) -> void:
 	## A plain filled rect (no window or wall treatment from _rect).
-	ci.draw_rect(Rect2(o + Vector2(x, y) * s, Vector2(w, h) * s), c, true)
+	quad(ci, Rect2(o + Vector2(x, y) * s, Vector2(w, h) * s), c)
 
 
 static func _lamp(ci: CanvasItem, o: Vector2, s: float, x: float, ink: Color, face := 1.0) -> void:
@@ -388,7 +477,7 @@ static func _lamp(ci: CanvasItem, o: Vector2, s: float, x: float, ink: Color, fa
 	_box(ci, o, s, x - 0.6, 44, 1.2, 26, ink)
 	_line(ci, o, s, x, 44.5, x + 5.0 * face, 43, ink, 1.0)
 	_box(ci, o, s, x + 3.5 * face - 1.5, 42.4, 3.0, 1.6, ink)
-	ci.draw_circle(o + Vector2(x + 3.5 * face, 44.6) * s, 2.2 * s, Color(UI.FLASH, 0.16))
+	disc(ci, o + Vector2(x + 3.5 * face, 44.6) * s, 2.2 * s, Color(UI.FLASH, 0.16))
 	_box(ci, o, s, x + 3.5 * face - 1.0, 43.8, 2.0, 0.8, Color(UI.FLASH, 0.85))
 
 
@@ -575,7 +664,7 @@ static func _extras(ci: CanvasItem, kind: String, o: Vector2, s: float, lit: int
 			for i in 17:
 				var t := float(i) / 16.0
 				rope.append(o + Vector2(lerpf(3.0, 116.0, t), 9.0 + sin(t * PI) * 4.0) * s)
-			ci.draw_polyline(rope, Color(ink, 0.9), maxf(1.0, s * 0.5), true)
+			_f(ci).draw_polyline(rope, Color(ink, 0.9), maxf(1.0, s * 0.5), true)
 			for i in 13:
 				var t := (float(i) + 0.5) / 13.0
 				var bx := lerpf(3.0, 116.0, t)
@@ -747,7 +836,7 @@ static func _extras(ci: CanvasItem, kind: String, o: Vector2, s: float, lit: int
 				_box(ci, o, s, tx - 10, 23, 20, 1.0, haze)
 			for a in [-0.9, -0.45, 0.0, 0.45, 0.9]:
 				_line(ci, o, s, 58, 24.5, 58 + sin(a) * 21.5, 46 - cos(a) * 0.5, haze, 0.5)
-			ci.draw_arc(o + Vector2(58, 46) * s, 15.0 * s, PI + 0.3, TAU - 0.3, 24, Color(red, 0.8), maxf(1.0, s * 1.2), true)
+			_f(ci).draw_arc(o + Vector2(58, 46) * s, 15.0 * s, PI + 0.3, TAU - 0.3, 24, Color(red, 0.8), maxf(1.0, s * 1.2), true)
 			_box(ci, o, s, 34, 58, 48, 0.8, haze)
 			_box(ci, o, s, 30, 60, 6, 3, k)
 			_box(ci, o, s, 80, 60, 6, 3, k)
@@ -778,7 +867,7 @@ static func _extras(ci: CanvasItem, kind: String, o: Vector2, s: float, lit: int
 static func _fill(ci: CanvasItem, poly: PackedVector2Array, clip: PackedVector2Array, c: Color) -> void:
 	for piece in Geometry2D.intersect_polygons(poly, clip):
 		if piece.size() >= 3:
-			ci.draw_colored_polygon(piece, c)
+			tri(ci, piece, c)
 
 
 static func _wire(ci: CanvasItem, a: Vector2, b: Vector2, sag: float, clip: PackedVector2Array, c: Color, w: float) -> void:
@@ -788,7 +877,7 @@ static func _wire(ci: CanvasItem, a: Vector2, b: Vector2, sag: float, clip: Pack
 		var t := i / 24.0
 		pts.append(a.lerp(b, t) + Vector2(0, sag * 4.0 * t * (1.0 - t)))
 	for piece in Geometry2D.intersect_polyline_with_polygon(pts, clip):
-		ci.draw_polyline(piece, c, w, true)
+		_f(ci).draw_polyline(piece, c, w, true)
 
 
 static func pylon(ci: CanvasItem, base: Vector2, h: float, clip: PackedVector2Array) -> Array:
@@ -834,7 +923,7 @@ static func pylon(ci: CanvasItem, base: Vector2, h: float, clip: PackedVector2Ar
 	segs.append([top, top - Vector2(0, h * 0.06)])
 	for sgm in segs:
 		for piece in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([sgm[0], sgm[1]]), clip):
-			ci.draw_polyline(piece, c, lw, true)
+			_f(ci).draw_polyline(piece, c, lw, true)
 	return tips
 
 
@@ -884,7 +973,7 @@ const SCENES := {
 static func backdrop(ci: CanvasItem, rect: Rect2, clip: PackedVector2Array, sun_c: Vector2, sun_r: float, sun_col: Color, seed_v := 7, opt := {}, red := UI.RED) -> void:
 	## Dusk sky: the sun with a soft glow, a far skyline (or hills, or nothing),
 	## low mist, the ground, and on some pictures a pylon with hanging cables.
-	ci.draw_colored_polygon(clip, UI.SKY)
+	tri(ci, clip, UI.SKY)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
 	var w := rect.size.x
@@ -907,24 +996,13 @@ static func backdrop(ci: CanvasItem, rect: Rect2, clip: PackedVector2Array, sun_
 	var base_y := h - gh
 	var hero := w >= 220.0   # small thumbnails stay simple; big pictures get the detail
 	if hero:
-		# Thin cloud bands drifting across the sun, low in the sky.
-		for k in (2 if opt.get("clouds", false) else 0):   # off by default: thin bands read as stray bars
-			var cy := sun_c.y + sun_r * (0.25 + 0.32 * k)
-			# Short, soft wisps well inside the sun's face: long full-width
-			# bands read as stray bars running to the edge of the picture.
-			var cw := sun_r * (1.0 - k * 0.35)
-			var cx := sun_c.x - cw * (0.62 - 0.2 * k)
-			var ch := maxf(2.0, h * 0.012)
-			var band := UI.rounded_rect_poly(Rect2(cx, cy, cw, ch), ch * 0.5)
-			for piece in Geometry2D.intersect_polygons(band, UI.circle_poly(sun_c, sun_r * 0.92, 96)):
-				_fill(ci, piece, clip, Color(UI.SKY, 0.6))
 		# A few birds far off.
 		for k in 3:
 			var bp := o + Vector2(w * rng.randf_range(0.1, 0.6), h * rng.randf_range(0.1, 0.32))
 			var bs := h * rng.randf_range(0.012, 0.02)
 			var bird := PackedVector2Array([bp + Vector2(-bs * 1.6, -bs * 0.6), bp, bp + Vector2(bs * 1.6, -bs * 0.6)])
 			for piece in Geometry2D.intersect_polyline_with_polygon(bird, clip):
-				ci.draw_polyline(piece, Color(UI.INK, 0.7), 1.2, true)
+				_f(ci).draw_polyline(piece, Color(UI.INK, 0.7), 1.2, true)
 	match sky:
 		"hills":
 			for layer in 2:
@@ -1008,7 +1086,7 @@ static func backdrop(ci: CanvasItem, rect: Rect2, clip: PackedVector2Array, sun_
 			_fill(ci, UI.rect_poly(rr), clip, UI.INK)
 			var lx := 6.0
 			while lx < w:
-				ci.draw_rect(Rect2(o + Vector2(lx, h - h * 0.05), Vector2(3, 1.5)), Color(UI.FLASH, 0.55), true)
+				quad(ci, Rect2(o + Vector2(lx, h - h * 0.05), Vector2(3, 1.5)), Color(UI.FLASH, 0.55))
 				lx += w * 0.06
 	if not bool(opt.get("pylon", true)) or w < 220.0:
 		return
@@ -1107,7 +1185,9 @@ class Scene extends Control:
 	func _draw() -> void:
 		if size.x < 20.0 or size.y < 20.0:
 			return
+		Art.begin(self)   # the whole picture in one draw call
 		Art.draw_scene(self, Rect2(Vector2.ZERO, size), kind, radius, 0.0, lit, seed_id, muted)
+		Art.finish(self)
 
 
 class Life extends Control:

@@ -21,10 +21,12 @@ void fragment() {
 	vec2 step_px = SCREEN_PIXEL_SIZE * blur * 0.5;
 	vec3 acc = vec3(0.0);
 	float wsum = 0.0;
-	for (int x = -3; x <= 3; x++) {
-		for (int y = -3; y <= 3; y++) {
-			float w = exp(-float(x * x + y * y) / 6.0);
-			acc += texture(screen_tex, SCREEN_UV + vec2(float(x), float(y)) * step_px).rgb * w;
+	// 5 x 5 taps spaced 1.5 apart cover the same blur as the old 7 x 7 (1.3:
+	// 25 screen samples a pixel instead of 49, same look).
+	for (int x = -2; x <= 2; x++) {
+		for (int y = -2; y <= 2; y++) {
+			float w = exp(-float(x * x + y * y) * 2.25 / 6.0);
+			acc += texture(screen_tex, SCREEN_UV + vec2(float(x), float(y)) * step_px * 1.5).rgb * w;
 			wsum += w;
 		}
 	}
