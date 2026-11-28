@@ -3,7 +3,10 @@ extends Page
 ## Pick a kind of company to open. Names are picked for you (no keyboard needed).
 
 var _cash: Label
-var _grid: GridContainer
+var _grid: GridContainer        # can open now
+var _grid_lock: GridContainer   # not yet
+var _can_head: Label
+var _lock_head: Label
 var _owned_row: Row
 var _owned_list: Label
 var _owned_open := false
@@ -19,12 +22,14 @@ func build() -> void:
 	# Cash is in the pill at the top; this line only shows when nothing is left.
 	_cash = UI.label("You own every kind of company.", 15, UI.SUB)
 	body.add_child(_cash)
-	_grid = GridContainer.new()
-	_grid.columns = 3 if Kit.landscape else 2   # the wider landscape column fits three tiles
 	Kit.layout_changed.connect(_on_layout)
-	_grid.add_theme_constant_override("h_separation", 8)
-	_grid.add_theme_constant_override("v_separation", 8)
-	body.add_child(_grid)
+	# Two groups with a heading each: what you can open now, then the rest.
+	_can_head = UI.label("Can open", 17, UI.TEXT, true)
+	body.add_child(_can_head)
+	_grid = _new_grid()
+	_lock_head = UI.label("Not yet", 17, UI.TEXT, true)
+	body.add_child(_lock_head)
+	_grid_lock = _new_grid()
 	for b in Game.businesses():
 		var id: String = b["id"]
 		var t := Button.new()
@@ -42,7 +47,7 @@ func build() -> void:
 		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lk.add_child(Icon.new("lock", UI.TEXT, 16.0))
 		t.add_child(lk)
-		var n := UI.label(b["name"], 17)
+		var n := UI.label(b["name"], 17, UI.TEXT, true)
 		var c := UI.label(Game.money_short(float(b["cost"])), 13, UI.SUB)
 		t.add_child(n)
 		t.add_child(c)
@@ -53,7 +58,7 @@ func build() -> void:
 			c.position = Vector2(12, 102))
 		t.pressed.connect(func(): _pick(id))
 		Kit.press_fx(t)
-		_grid.add_child(t)
+		_grid_lock.add_child(t)
 		_tiles[id] = [t, n, c, sc, lk]
 		_name_index[id] = 0
 	# Owned kinds fold into one line, so the grid only shows what's left to open.
@@ -82,8 +87,25 @@ func refresh() -> void:
 		var ka := _rank(a)
 		var kb := _rank(b)
 		return ka < kb if ka != kb else float(a["cost"]) < float(b["cost"]))
+	var n_can := 0
+	var n_lock := 0
 	for i in range(order.size()):
-		_grid.move_child(_tiles[order[i]["id"]][0], i)
+		var tid: String = order[i]["id"]
+		var tile: Button = _tiles[tid][0]
+		var want: GridContainer = _grid if Game.cash >= float(order[i]["cost"]) else _grid_lock
+		if tile.get_parent() != want:
+			tile.get_parent().remove_child(tile)
+			want.add_child(tile)
+		want.move_child(tile, -1)
+		if not Game.owns(tid):
+			if want == _grid:
+				n_can += 1
+			else:
+				n_lock += 1
+	_can_head.visible = n_can > 0
+	_grid.visible = n_can > 0
+	_lock_head.visible = n_lock > 0
+	_grid_lock.visible = n_lock > 0
 	var owned_names: Array = []
 	for b in Game.businesses():
 		if Game.owns(b["id"]):
@@ -155,6 +177,16 @@ func _rank(b: Dictionary) -> int:
 	return 0 if Game.cash >= float(b["cost"]) else 1
 
 
+func _new_grid() -> GridContainer:
+	var gr := GridContainer.new()
+	gr.columns = 3 if Kit.landscape else 2   # the wider landscape column fits three tiles
+	gr.add_theme_constant_override("h_separation", 8)
+	gr.add_theme_constant_override("v_separation", 8)
+	body.add_child(gr)
+	return gr
+
+
 func _on_layout(land: bool) -> void:
-	if _grid != null:
-		_grid.columns = 3 if land else 2
+	for gr in [_grid, _grid_lock]:
+		if gr != null:
+			gr.columns = 3 if land else 2

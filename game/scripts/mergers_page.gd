@@ -3,7 +3,7 @@ extends Page
 ## Join companies into bigger groups for lasting income bonuses.
 ## Only the next one is open; the rest fold into one row each.
 
-var _cards: Array = []  # [m, row, panel, need_rows, button, chip]
+var _cards: Array = []  # [m, row, panel, need_rows, button, chip, reason]
 var _open = null  # merger id shown open; null = the next one not merged
 
 
@@ -12,7 +12,9 @@ func _init() -> void:
 
 
 func build() -> void:
-	body.add_child(UI.label("Join companies for bonus income", 15, UI.SUB))
+	var intro := UI.label("Join companies for bonus income. Merge once: the bonus lasts for good.", 15, UI.SUB)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(intro)
 	for m in Data.MERGERS:
 		var id: String = m["id"]
 		var c := card()
@@ -50,7 +52,12 @@ func build() -> void:
 			rows.append([n, tick, l, have])
 		var btn := button("Merge", true, func(): _merge(id))
 		p.add_child(btn)
-		_cards.append([m, row, p.get_parent(), rows, btn, chip])
+		# Why it can't merge yet, right under the button (never a silent grey).
+		var reason := UI.label("", 13, UI.SUB)
+		reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		p.add_child(reason)
+		_cards.append([m, row, p.get_parent(), rows, btn, chip, reason])
 
 
 func _effect(m: Dictionary) -> String:
@@ -117,6 +124,21 @@ func refresh() -> void:
 		btn.visible = not done
 		btn.text = "Merge · " + Game.money_short(float(m["cost"]))
 		Page.set_enabled(btn, Game.merger_ready(m) and Game.cash >= float(m["cost"]))
+		var reason: Label = entry[6]
+		reason.text = _reason(m) if not done else ""
+		reason.visible = reason.text != ""
+
+
+func _reason(m: Dictionary) -> String:
+	## The first thing still missing, in plain words, or the cash still needed.
+	for n in m["needs"]:
+		if not Game.need_status(n)[0]:
+			var t := _need(n)
+			return "Needs %s: %s" % [t[0], t[1]]
+	if Game.cash < float(m["cost"]):
+		var wait := Game.eta(float(m["cost"]))
+		return "Need %s more" % Game.money_short(float(m["cost"]) - Game.cash) + ("" if wait == "" else " · afford in " + wait)
+	return ""
 
 
 func _merge(id: String) -> void:
@@ -130,8 +152,9 @@ func _merge(id: String) -> void:
 		for x in Data.MERGERS:
 			if x["id"] == id:
 				m = x
-		if Game.merger_ready(m):
-			Kit.toast("Need %s more" % Game.money_short(float(m["cost"]) - Game.cash))
+		var why := _reason(m)
+		if why != "":
+			Kit.toast(why)
 
 
 class Tick extends Control:

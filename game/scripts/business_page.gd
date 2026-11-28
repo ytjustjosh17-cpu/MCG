@@ -6,7 +6,7 @@ var _income: CountLabel
 var _income_row: HBoxContainer
 var _boost: Row
 var _count: Label
-var _list: VBoxContainer
+var _list: GridContainer
 var _cards := {}
 var _empty: Control
 var _actions: HBoxContainer
@@ -18,15 +18,51 @@ signal deal_open
 var _boost_card: Control
 
 
+var _head: HBoxContainer      # income (left) and, sideways, New and More (right)
+var _income_box: VBoxContainer
+
+
 func _init() -> void:
 	super("Business")
+	wide = true   # landscape: companies in two columns across the width
+
+
+func _ready() -> void:
+	super()
+	Kit.layout_changed.connect(func(_l: bool): _arrange())
+	_arrange()
+
+
+func _arrange() -> void:
+	## Portrait: income, boost, New/More, then one column of companies.
+	## Landscape: income with New/More beside it, and companies two across.
+	if _head == null:
+		return
+	var land := Kit.landscape
+	if land and _actions.get_parent() != _head:
+		_actions.get_parent().remove_child(_actions)
+		_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_head.add_child(_actions)
+	elif not land and _actions.get_parent() == _head:
+		_head.remove_child(_actions)
+		body.add_child(_actions)
+		body.move_child(_actions, _boost_card.get_index() + 1)
+	_list.columns = 2 if land else 1
 
 
 func build() -> void:
-	# Income: big Tanker number, small "/h" in Switzer beside it.
+	# Income: a small caption, then the big Tanker number with "/h" beside it.
+	_head = HBoxContainer.new()
+	_head.add_theme_constant_override("separation", 24)
+	body.add_child(_head)
+	_income_box = VBoxContainer.new()
+	_income_box.add_theme_constant_override("separation", 0)
+	_head.add_child(_income_box)
+	_income_box.add_child(UI.label("Income", 13, UI.SUB))
 	_income_row = HBoxContainer.new()
 	_income_row.add_theme_constant_override("separation", 6)
-	body.add_child(_income_row)
+	_income_box.add_child(_income_row)
 	_income = CountLabel.new(Game.money_short)
 	_income.add_theme_font_size_override("font_size", 28)   # 28, so it doesn't fight the cash pill
 	_income.add_theme_font_override("font", UI.DISPLAY)
@@ -38,7 +74,7 @@ func build() -> void:
 	var c := card()
 	_boost_card = c.get_parent()
 	_boost = Row.new("bolt", "", false)
-	(_boost.lead as Icon).set_style(UI.RED)
+	(_boost.lead as Icon).set_style(UI.TEXT)   # one red per screen: the tab already has it
 	_boost.pressed.connect(_on_boost)
 	c.add_child(_boost)
 	# One row of actions: New, and everything else in a drop-down.
@@ -63,8 +99,10 @@ func build() -> void:
 	dc.add_child(_deal_row)
 	_deal_card = dc.get_parent()
 	_count = section("My companies")
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", 12)
+	_list = GridContainer.new()
+	_list.columns = 1
+	_list.add_theme_constant_override("h_separation", 12)
+	_list.add_theme_constant_override("v_separation", 12)
 	body.add_child(_list)
 	# Empty state: one clear way forward.
 	var first: Dictionary = Data.BUSINESSES[0]
@@ -77,6 +115,7 @@ func build() -> void:
 	var ec := card(_list)
 	ec.add_child(er)
 	_empty = ec.get_parent()
+	(_empty as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func refresh() -> void:
@@ -85,25 +124,29 @@ func refresh() -> void:
 	_income.set_value(Game.business_per_hour())
 	var has := Game.companies() > 0
 	_boost_card.visible = has
-	_income_row.visible = has
+	_head.visible = has
 	_actions.visible = has
 	_count.get_parent().visible = has
 	if Game.ibost_active():
-		_boost.set_texts("×2 on", "", Game.clock(Game.ibost_left()))
+		_boost.set_texts("×2 income on", "", "")
+		plain_value(_boost, Game.clock(Game.ibost_left()) + " left", UI.TEXT)
 	elif Game.ibost_ready():
-		_boost.set_texts("×2 income · 4 h", "", "Start")
+		_boost.set_texts("×2 income", "4 hours, then it rests", "")
+		price_pill(_boost, "Start", false)   # a quiet pill: the action, not a second primary
 	else:
-		_boost.set_texts("×2 income", "", "Ready in " + Game.clock(Game.ibost_cooldown_left()))
-	_boost.value_l.add_theme_color_override("font_color", UI.TEXT)
+		_boost.set_texts("×2 income", "", "")
+		plain_value(_boost, "Ready in " + Game.clock(Game.ibost_cooldown_left()))
 	_count.text = "%d of %d" % [Game.companies(), Game.businesses().size()]
 	_deal_card.visible = not Game.deal.is_empty()   # deals wait here, never pop up
 	if _deal_card.visible:
 		_deal_row.set_texts(String(Game.deal.get("title", "Deal")), String(Game.deal.get("text", "")))
+		plain_value(_deal_row, "Deal", UI.TEXT)
 	_empty.visible = not has
 	for b in Game.businesses():
 		var id: String = b["id"]
 		if Game.owns(id) and not _cards.has(id):
 			var bc := BizCard.new(id)
+			bc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bc.pressed.connect(func():
 				Kit.tick()
 				push_page.emit(BusinessDetail.new(id)))
@@ -274,15 +317,10 @@ static func unit_gain(id: String, n: int) -> float:
 	return after
 
 
-static func how_far(need: float, have: float, what := "net worth") -> String:
-	## "Needs £1.5K net worth · you're at £900".
-	return "Needs %s %s · you're at %s" % [Game.money_short(need), what, Game.money_short(maxf(0.0, have))]
-
-
 class BizCard extends Button:
 	## One compact row: picture, name and status, income, and a thin bar
-	## (units filled, or time left on an expansion). "Can buy" / "Can expand"
-	## under the income says when there is something to do here.
+	## (units filled, or time left on an expansion). "Can expand" under the
+	## income says when a bigger step is ready; "Well kept" shows the bonus.
 	const ART_W := 72.0
 	const ART_H := 56.0
 	var id := ""
@@ -373,7 +411,7 @@ class BizCard extends Button:
 			_hint.text = ""
 		else:
 			_status.text = "Stage %d · %d/%d %s" % [s["stage"], units, cap, unit_word]
-			_hint.text = "Can buy" if Game.cash >= Game.unit_price(id) else ""
+			_hint.text = ""   # the bar already says there's room; words only for bigger news
 		if _hint.text == "" and Game.well_kept(id) > 0.0:
 			_hint.text = "Well kept +%d%%" % int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))   # 1.3: a reward, never a warning
 		# The bar glides to its new length instead of jumping.
