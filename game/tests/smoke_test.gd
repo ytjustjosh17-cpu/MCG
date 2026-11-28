@@ -1232,6 +1232,7 @@ func _run() -> void:
 	_check(RecordsPage.value_text(3.0, "days") == "3 days" and RivalsPage.worth_text(1353325.0) == "£1,353,325", "records and rivals text")
 	game.sim_time = -1.0
 	game.reset_game(true)
+	await _test_v13(game)
 	# Money stress test (1.2): a long frame pays at most 1 s; bad numbers do nothing.
 	game.reset_game(true)
 	game.cash = 1.0e6
@@ -1366,3 +1367,128 @@ func _run() -> void:
 	game.reset_game()
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
+
+
+func _test_v13(game) -> void:
+	## 1.3: models, wear (a bonus, never a penalty), service, twists, jobs, old saves.
+	game.restore_guard = false
+	game.sim_time = 1.9e9
+	game._tz_bias_min = 0
+	game.cash = 1.0e9
+	game.open_business("shop", "Shop")
+	game.biz["shop"]["stage"] = 3   # room for 10 + 1 more
+	game.buy_units("shop", 9)
+	game.open_business("taxi", "Taxi")
+	game.buy_units("taxi", 3)
+	game.hire_manager("taxi")
+	game._check_achievements()
+	game.claim_all()
+	game.recalc()
+	# Old saves: a 1.2 (v19) backup code restores on 1.3.
+	var d12 = JSON.parse_string(JSON.stringify(game.to_dict()))
+	d12["version"] = 19
+	for bid in d12["biz"].keys():
+		for k in ["mb", "mp", "model", "cond", "tw", "night", "tw_at", "restock_at", "job", "job_n"]:
+			d12["biz"][bid].erase(k)
+	for bid in game.biz.keys():
+		game.biz[bid]["cond"] = 0.0   # condition 0 = exactly 1.2's pay
+	game.recalc()
+	var pre_inc: float = game.income_per_hour
+	var pre_cash: float = game.cash
+	var pre_nw: float = game.net_worth()
+	var pre_inv: float = float(game.biz["shop"]["invested"])
+	var pre_sell: float = game.sell_price("taxi")
+	var raw := JSON.stringify(d12).to_utf8_buffer()
+	var code12: String = game.BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
+	_check(game.restore_code(code12), "1.3: a 1.2 backup code restores")
+	_check(game.model_counts("shop") == [0, 10, 0] and game.model_counts("taxi") == [0, 4, 0] and game.twist_mode("shop") == "auto" and not game.night_on("taxi") and game.job("shipping").is_empty(), "1.3: old units become Standard, twists Auto, no jobs")
+	_check(absf(game.condition("shop") - 1.0) < 1e-9 and absf(game.income_per_hour / pre_inc - (1.0 + Data.WELL_KEPT)) < 1e-6, "1.3: old saves earn 1.2's pay x%.2f (well kept) (%s vs %s)" % [1.0 + Data.WELL_KEPT, game.income_per_hour, pre_inc])
+	_check(absf(game.cash - pre_cash) < 0.01 and absf(game.net_worth() - pre_nw) < 1.0 and absf(float(game.biz["shop"]["invested"]) - pre_inv) < 0.01 and absf(game.sell_price("taxi") - pre_sell) < 0.01 and int(game.biz["taxi"]["stage"]) == 1 and int(game.biz["shop"]["stage"]) == 3 and game.has_manager("taxi"), "1.3: cash, worth, invested, sell value, stages and managers unchanged (cash %s/%s worth %s/%s inv %s/%s sell %s/%s)" % [game.cash, pre_cash, game.net_worth(), pre_nw, game.biz["shop"]["invested"], pre_inv, game.sell_price("taxi"), pre_sell])
+	_check(absf(game.base_income() - pre_inc) < pre_inc * 1e-6, "1.3: base income (loans, caps, bets) ignores the new bonus (%s vs %s)" % [game.base_income(), pre_inc])
+	# Model counts reloaded as floats still count as whole units.
+	game.biz["shop"]["mb"] = 2.0
+	game.biz["shop"]["mp"] = 1.0
+	_check(game.model_counts("shop") == [2, 7, 1], "1.3: model counts saved as floats compare as ints (%s)" % str(game.model_counts("shop")))
+	game.biz["shop"]["mb"] = 0
+	game.biz["shop"]["mp"] = 0
+	# Models: Budget costs half and earns 0.6; buying records the model.
+	game.set_model("shop", 0)
+	var base_p: float = Data.unit_price(Data.business("shop"), int(game.biz["shop"]["units"]) - 1)
+	_check(absf(game.unit_price("shop") - base_p * 0.5) < 0.01, "1.3: a Budget unit costs half")
+	game.buy_unit("shop")
+	_check(game.model_counts("shop") == [1, 10, 0] and absf(game.units_eff("shop") - 10.6) < 1e-6, "1.3: buying records the model (Budget counts 0.6)")
+	game.set_model("shop", 1)
+	# Wear: Standard loses about 8% a day; away wear is capped like income.
+	game.biz["shop"]["cond"] = 1.0
+	game._wear(86400.0)
+	var w1: float = 1.0 - game.condition("shop")
+	_check(absf(w1 - (0.08 * 10.0 + 0.12) / 11.0) < 1e-6, "1.3: a day wears by the model mix (%.4f)" % w1)
+	game.biz["shop"]["cond"] = 1.0
+	game.apply_offline(3.0 * 86400.0)
+	_check(1.0 - game.condition("shop") <= 0.13 * game.offline_cap_h() / 24.0 + 1e-6, "1.3: three days away wear only the capped hours")
+	# Service: half an hour of plain income from 75%, back to 100%.
+	game.biz["shop"]["cond"] = 0.75
+	var sc: float = game.service_cost("shop")
+	_check(absf(sc - game.biz_income("shop", false) * 0.5) < 0.01, "1.3: service from 75%% costs half an hour (%s)" % game.money_short(sc))
+	var c_sv: float = game.cash
+	_check(game.service("shop") and absf(game.condition("shop") - 1.0) < 1e-9 and absf(c_sv - game.cash - sc) < 0.01, "1.3: service pays once and restores 100%")
+	_check(not game.service("shop"), "1.3: a company at 100% needs no service")
+	# Managers service under 75%.
+	game.biz["taxi"]["cond"] = 0.70
+	game._wear(1.0)
+	_check(game.condition("taxi") > 0.99, "1.3: a manager services under 75%")
+	# Ignoring never pays less than 1.2.
+	game.biz["shop"]["cond"] = 0.0
+	_check(absf(game.cond_factor("shop") - 1.0) < 1e-9, "1.3: fully worn earns exactly 1.2's pay, never less")
+	game.biz["shop"]["cond"] = 1.0
+	# Twists: Auto is exactly 1.0; choices pay at their times; a 12 h lock.
+	for tid in ["shop", "taxi"]:
+		_check(absf(game.twist_mult(tid) - 1.0) < 1e-9, "1.3: %s on Auto pays exactly 1.0" % tid)
+	var sat_noon := float(Time.get_unix_time_from_datetime_dict({"year": 2026, "month": 11, "day": 28, "hour": 12, "minute": 0, "second": 0}))
+	var mon_noon := sat_noon + 2.0 * 86400.0
+	_check(game.set_twist("shop", "seasonal"), "1.3: pick a shop focus")
+	game._tw_at = sat_noon
+	var m_sat: float = game.twist_mult("shop")
+	game._tw_at = mon_noon
+	var m_mon: float = game.twist_mult("shop")
+	game._tw_at = -1.0
+	_check(absf(m_sat - 1.30) < 1e-9 and absf(m_mon - 0.95) < 1e-9, "1.3: Seasonal +30%% at weekends, -5%% weekdays (%.2f, %.2f)" % [m_sat, m_mon])
+	_check(not game.set_twist("shop", "snacks") and game.twist_lock_left("shop") > 0.0, "1.3: a focus can't change again within 12 h")
+	game.sim_time += Data.TWIST_LOCK_S + 1.0
+	_check(game.set_twist("shop", "gadgets") and absf(game.twist_mult("shop") - 1.0) < 1e-9, "1.3: Gadgets pay nothing extra until restocked")
+	game.restock("shop")
+	_check(absf(game.twist_mult("shop") - 1.25) < 1e-9, "1.3: a restock gives Gadgets +25%")
+	game.sim_time += Data.RESTOCK_S + 1.0
+	_check(absf(game.twist_mult("shop") - 1.0) < 1e-9, "1.3: the restock bonus ends after a day")
+	_check(game.set_night("taxi", true), "1.3: night shift on")
+	game._tw_at = sat_noon - 15.0 * 3600.0   # 9 pm Friday
+	var m_night: float = game.twist_mult("taxi")
+	game._tw_at = sat_noon
+	var m_day: float = game.twist_mult("taxi")
+	game._tw_at = -1.0
+	_check(absf(m_night - 1.20) < 1e-9 and absf(m_day - 1.0) < 1e-9 and game.wear_per_day("taxi") > 0.08 * 1.4, "1.3: night shift +20%% at night only, wears faster (%.2f, %.2f)" % [m_night, m_day])
+	# Jobs: shipping contracts pay once, into the claim list, never early.
+	game.open_business("shipping", "Ships")
+	game.open_business("construction", "Build")
+	game.recalc()
+	var offers: Array = game.job_offers("shipping")
+	_check(offers.size() == 3 and JSON.stringify(offers) == JSON.stringify(game.job_offers("shipping")), "1.3: three shipping offers, the same on every look")
+	var want_pay: float = game.job_pay("shipping", offers[0])
+	_check(game.start_job("shipping", 0) and not game.start_job("shipping", 1), "1.3: one contract at a time")
+	var jn: int = game.rewards.size()
+	game.sim_time += 3600.0
+	game._tick_jobs()
+	_check(game.rewards.size() == jn, "1.3: a contract doesn't pay before it arrives")
+	game.sim_time -= 6.0 * 3600.0
+	game._tick_jobs()
+	_check(game.rewards.size() == jn and game.job_left("shipping") > 0.0, "1.3: setting the clock back doesn't finish a contract")
+	game.sim_time += 9.0 * 3600.0
+	game._tick_jobs()
+	game._tick_jobs()
+	_check(game.rewards.size() == jn + 1 and game.job("shipping").is_empty(), "1.3: a finished contract pays once")
+	var jkey := String(game.rewards[game.rewards.size() - 1]["key"])
+	_check(absf(game.claim(jkey) - want_pay) < 0.01 and game.claim(jkey) == 0.0, "1.3: its pay is fixed when taken and claimed once")
+	_check(game.start_job("construction", 2) and game.job_left("construction") > 47.0 * 3600.0, "1.3: a tower takes 48 h")
+	game.sim_time = -1.0
+	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
+	game.reset_game(true)

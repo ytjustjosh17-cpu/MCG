@@ -15,7 +15,7 @@ signal auto_tapped(count: int, amount: float)
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
-const SAVE_VERSION := 19
+const SAVE_VERSION := 20
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -475,15 +475,19 @@ func global_mult() -> float:
 	return m
 
 
-func biz_income(id: String) -> float:
+func biz_income(id: String, extras := true) -> float:
+	## extras false: the plain income (no condition bonus, twist or x2
+	## boost), used for base income, service costs and job pay.
 	if not biz.has(id):
 		return 0.0
 	var b := Data.business(id)
 	var s: Dictionary = biz[id]
-	var v := float(s["units"]) * float(b["unit_income"]) * pow(float(b["stage_mult"]), int(s["stage"]) - 1)
+	var v := units_eff(id) * float(b["unit_income"]) * pow(float(b["stage_mult"]), int(s["stage"]) - 1)
 	v *= 1.0 + Data.BIZ_UP_STEP * float(s.get("ups", 0))
+	if extras:
+		v *= cond_factor(id) * twist_mult(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored)
 	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all"))
-	if ibost_active():
+	if extras and ibost_active():
 		v *= 2.0
 	if s.get("manager", false) and not s.get("mgr_off", false) and int(s["stage"]) < Data.MAX_STAGE:
 		v *= 1.0 - manager_cut()  # no cut once fully expanded
@@ -543,9 +547,367 @@ func sell_business(id: String) -> float:
 	return v
 
 
+# ==== 1.3: models, wear, service, twists and jobs ===========================
+# All of it lives inside biz[id] (mb/mp model counts, model, cond, tw, night,
+# restock_at, job, job_n), so it resets with the company on a rebirth.
+# Defaults (Standard, 100%, Auto, no job) earn exactly what 1.2 did.
+
+func model_of(id: String) -> int:
+	## The model new units are bought as: 0 Budget, 1 Standard, 2 Premium.
+	return clampi(int(biz[id].get("model", 1)), 0, 2) if biz.has(id) else 1
+
+
+func set_model(id: String, m: int) -> void:
+	if biz.has(id):
+		biz[id]["model"] = clampi(m, 0, 2)
+		_mark()
+
+
+func model_name(id: String, m: int) -> String:
+	var names: Array = Data.MODEL_NAMES.get(id, Data.MODEL_KEYS)
+	return String(names[clampi(m, 0, 2)])
+
+
+func model_counts(id: String) -> Array:
+	## [budget, standard, premium] units.
+	if not biz.has(id):
+		return [0, 0, 0]
+	var s: Dictionary = biz[id]
+	var mb := int(s.get("mb", 0))
+	var mp := int(s.get("mp", 0))
+	return [mb, maxi(0, int(s["units"]) - mb - mp), mp]
+
+
+func units_eff(id: String) -> float:
+	## Units weighted by model income (a Premium counts as 1.8 Standards).
+	var c := model_counts(id)
+	return float(c[0]) * float(Data.MODELS[0][1]) + float(c[1]) + float(c[2]) * float(Data.MODELS[2][1])
+
+
+func _drop_unit(id: String) -> void:
+	## One unit leaves (a buyer deal): a Standard if there is one.
+	var s: Dictionary = biz[id]
+	var c := model_counts(id)
+	if c[1] <= 0:
+		if c[0] > 0:
+			s["mb"] = c[0] - 1
+		elif c[2] > 0:
+			s["mp"] = c[2] - 1
+	s["units"] = maxi(1, int(s["units"]) - 1)
+
+
+func condition(id: String) -> float:
+	return clampf(float(biz[id].get("cond", 1.0)), 0.0, 1.0) if biz.has(id) else 1.0
+
+
+func cond_factor(id: String) -> float:
+	## A bonus, never a penalty: +10% at 100%, fading to exactly 1.2's pay at 0%.
+	return 1.0 + Data.WELL_KEPT * condition(id)
+
+
+func wear_per_day(id: String) -> float:
+	## Condition lost a day: the model mix, sped up by night shifts or electronics.
+	if not biz.has(id):
+		return 0.0
+	var c := model_counts(id)
+	var n := float(c[0] + c[1] + c[2])
+	if n <= 0.0:
+		return 0.0
+	var w := (float(c[0]) * float(Data.MODELS[0][2]) + float(c[1]) * float(Data.MODELS[1][2]) + float(c[2]) * float(Data.MODELS[2][2])) / n
+	if id == "taxi" and night_on(id):
+		w *= Data.NIGHT_WEAR
+	if id == "factory" and twist_mode(id) == "electronics":
+		w *= Data.ELEC_WEAR
+	return w
+
+
+func _add_condition_for_new(id: String) -> void:
+	## A new unit arrives at 100%, lifting the company's average a little.
+	var s: Dictionary = biz[id]
+	var n := float(s["units"])
+	s["cond"] = (condition(id) * n + 1.0) / (n + 1.0)
+
+
+var _wear_sig := -1.0
+
+
+func _wear(dt: float) -> void:
+	## Wears every company for dt seconds; managers service under 75%.
+	if dt <= 0.0:
+		return
+	var sig := 0.0
+	for id in biz.keys():
+		var c := condition(id)
+		biz[id]["cond"] = maxf(0.0, c - wear_per_day(id) * dt / 86400.0)
+		if manager_on(id) and condition(id) < Data.SERVICE_AT:
+			service(id, true)
+		sig += cond_factor(id)
+	# The bonus fades slowly: recalc only when it has moved a little.
+	if absf(sig - _wear_sig) > 0.0005:
+		_wear_sig = sig
+		recalc()
+
+
+func service_cost(id: String) -> float:
+	## Half an hour of the company's plain income from 75%; it pays for
+	## itself in the bonus it brings back within a couple of days.
+	if not biz.has(id) or condition(id) >= 0.999:
+		return 0.0
+	return biz_income(id, false) * Data.SERVICE_H * (1.0 - condition(id))
+
+
+func service(id: String, by_manager := false) -> bool:
+	var cost := service_cost(id)
+	if cost <= 0.0 or cash < cost:
+		return false
+	cash -= cost
+	biz[id]["cond"] = 1.0
+	_bump("services")
+	if not by_manager:
+		_save_soon = true
+		GameLog.info("biz", "Serviced %s for %s" % [id, money(cost)])
+	recalc()
+	return true
+
+
+func needs_service() -> Array:
+	## Companies under 75%, most worn first.
+	var out: Array = []
+	for id in biz.keys():
+		if condition(id) < Data.SERVICE_AT:
+			out.append(id)
+	out.sort_custom(func(a, b): return condition(a) < condition(b))
+	return out
+
+
+func service_all_cost() -> float:
+	var t := 0.0
+	for id in needs_service():
+		t += service_cost(id)
+	return t
+
+
+func service_all() -> int:
+	## One tap services every company under 75% that cash covers.
+	var n := 0
+	for id in needs_service():
+		if service(id):
+			n += 1
+	return n
+
+
+# ---- twists (first six businesses) -----------------------------------------
+
+func twist_mode(id: String) -> String:
+	return String(biz[id].get("tw", "auto")) if biz.has(id) else "auto"
+
+
+func twist_lock_left(id: String) -> float:
+	## A focus, pitch or night shift can change once every 12 h, so the best
+	## play is a sensible pick, not re-picking by the clock.
+	if not biz.has(id):
+		return 0.0
+	var at := float(biz[id].get("tw_at", 0.0))
+	return maxf(0.0, at + Data.TWIST_LOCK_S - maxf(now(), float(counters.get("clock_seen", 0.0))))
+
+
+func _twist_changed(id: String) -> void:
+	biz[id]["tw_at"] = maxf(now(), float(counters.get("clock_seen", 0.0)))
+	_save_soon = true
+	recalc()
+
+
+func set_twist(id: String, key: String) -> bool:
+	if not biz.has(id) or not Data.TWISTS.has(id) or key == twist_mode(id) or twist_lock_left(id) > 0.0:
+		return false
+	for t in Data.TWISTS[id]:
+		if String(t[0]) == key:
+			biz[id]["tw"] = key
+			_twist_changed(id)
+			return true
+	return false
+
+
+func night_on(id: String) -> bool:
+	return biz.has(id) and bool(biz[id].get("night", false))
+
+
+func set_night(id: String, on: bool) -> bool:
+	if not biz.has(id) or on == night_on(id) or twist_lock_left(id) > 0.0:
+		return false
+	biz[id]["night"] = on
+	_twist_changed(id)
+	return true
+
+
+func restock(id: String) -> void:
+	## Gadgets: one tap keeps the +25% going for a day.
+	if biz.has(id):
+		biz[id]["restock_at"] = maxf(now(), float(counters.get("clock_seen", 0.0)))
+		_save_soon = true
+		recalc()
+
+
+func restock_left(id: String) -> float:
+	if not biz.has(id):
+		return 0.0
+	return maxf(0.0, float(biz[id].get("restock_at", 0.0)) + Data.RESTOCK_S - _tw_now())
+
+
+var _tw_at := -1.0   # set while pricing time away, so twists use that moment
+
+
+func _tw_now() -> float:
+	return _tw_at if _tw_at >= 0.0 else now()
+
+
+func local_hour() -> float:
+	return fmod(_tw_now() + float(_tz_bias_min) * 60.0, 86400.0) / 3600.0
+
+
+func local_weekday() -> int:
+	## 0 Sunday ... 6 Saturday (1 Jan 1970 was a Thursday).
+	return (int(floor((_tw_now() + float(_tz_bias_min) * 60.0) / 86400.0)) + 4) % 7
+
+
+func twist_avg(id: String, t0: float, t1: float) -> float:
+	## The twist's average pay over a stretch of time (time away is priced
+	## by when it happened, not by the moment you come back).
+	if t1 <= t0:
+		return twist_mult(id)
+	var n := clampi(int((t1 - t0) / 900.0), 1, 96)
+	var sum := 0.0
+	for k in n:
+		_tw_at = t0 + (t1 - t0) * (float(k) + 0.5) / float(n)
+		sum += twist_mult(id)
+	_tw_at = -1.0
+	return sum / float(n)
+
+
+func twist_mult(id: String) -> float:
+	## The twist's pay now. Auto (the default) is always exactly 1.0.
+	if not biz.has(id):
+		return 1.0
+	var wd := local_weekday()
+	var h := local_hour()
+	match id:
+		"shop":
+			match twist_mode(id):
+				"snacks":
+					return 1.10
+				"gadgets":
+					return 1.25 if restock_left(id) > 0.0 else 1.0
+				"seasonal":
+					return 1.30 if wd == 0 or wd == 6 else 0.95
+		"food":
+			match twist_mode(id):
+				"offices":
+					return 1.30 if wd >= 1 and wd <= 5 and h >= 11.0 and h < 15.0 else 0.95
+				"market":
+					return 1.10
+				"festival":
+					return 1.40 if wd == 5 or wd == 6 or wd == 0 else 0.90
+		"taxi":
+			if night_on(id) and (h >= 20.0 or h < 6.0):
+				return Data.NIGHT_MULT
+		"factory":
+			match twist_mode(id):
+				"parts":
+					return 1.10
+				"electronics":
+					return 1.25
+	return 1.0
+
+
+var _twist_hour := -1
+
+
+func _twist_clock() -> void:
+	## Twists change with the local hour and day: recalc when the hour turns.
+	var hw := int(floor(_local_now() / 3600.0))
+	if hw != _twist_hour:
+		_twist_hour = hw
+		recalc()
+
+
+# ---- jobs: shipping contracts and construction projects ---------------------
+
+func job(id: String) -> Dictionary:
+	return biz[id].get("job", {}) if biz.has(id) and typeof(biz[id].get("job")) == TYPE_DICTIONARY else {}
+
+
+func job_offers(id: String) -> Array:
+	## Shipping: three contracts that change every 6 h (seeded, so a reload or
+	## restore shows the same ones). Construction: the same three projects.
+	if not biz.has(id) or not Data.JOBS.has(id):
+		return []
+	var kinds: Array = Data.JOBS[id]
+	var out: Array = []
+	if id == "construction":
+		for k in kinds:
+			out.append({"key": k[0], "name": k[1], "h": float(k[2]), "pay_h": float(k[3])})
+		return out
+	var w := int(floor(maxf(now(), float(counters.get("clock_seen", 0.0))) / Data.OFFERS_EVERY_S))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("ship:%d:%d" % [int(started_at), w])
+	for i in 3:
+		var k: Array = kinds[i]
+		var cargo: String = Data.CARGO[rng.randi() % Data.CARGO.size()]
+		var f := rng.randf_range(0.9, 1.15)
+		out.append({"key": k[0], "name": "%s · %s" % [k[1], cargo], "h": float(k[2]), "pay_h": float(k[3]) * f})
+	return out
+
+
+func job_pay(id: String, offer: Dictionary) -> float:
+	## Fixed when the job is taken, from the company's plain income.
+	return biz_income(id, false) * float(offer["pay_h"])
+
+
+func start_job(id: String, i: int) -> bool:
+	## Takes offer i. One job at a time; it pays into the claim list when done.
+	var offers := job_offers(id)
+	if not job(id).is_empty() or i < 0 or i >= offers.size():
+		return false
+	var o: Dictionary = offers[i]
+	var pay := job_pay(id, o)
+	if pay <= 0.0:
+		return false
+	# Start from the latest time the game has seen (a clock set back can't
+	# make a job end early), like fixed terms.
+	var t := maxf(now(), float(counters.get("clock_seen", 0.0)))
+	var n := int(biz[id].get("job_n", 0)) + 1
+	biz[id]["job_n"] = n
+	biz[id]["job"] = {"key": o["key"], "name": o["name"], "start": t, "ends": t + float(o["h"]) * 3600.0, "pay": pay, "n": n}
+	_save_soon = true
+	GameLog.info("biz", "%s job started: %s, pays %s" % [id, String(o["name"]), money(pay)])
+	_mark()
+	return true
+
+
+func job_left(id: String) -> float:
+	var j := job(id)
+	return maxf(0.0, float(j.get("ends", 0.0)) - now()) if not j.is_empty() else 0.0
+
+
+func _tick_jobs() -> void:
+	var t := now()
+	counters["clock_seen"] = maxf(float(counters.get("clock_seen", 0.0)), t)
+	for id in biz.keys():
+		var j := job(id)
+		if j.is_empty() or t < float(j["ends"]):
+			continue
+		biz[id].erase("job")
+		_bump("jobs_done")
+		add_reward("job:%s:%d:%d" % [id, int(started_at), int(j.get("n", 0))], "job", "%s done" % String(j["name"]).get_slice(" · ", 0), float(j["pay"]))
+
+
 func _managers_work() -> void:
 	## Managers start the next expansion as soon as a company is full and
-	## there's cash for it. They never buy units.
+	## there's cash for it. They never buy units. (1.3: they also restock
+	## Gadgets; servicing happens as companies wear.)
+	for id in biz.keys():
+		if manager_on(id) and id == "shop" and twist_mode(id) == "gadgets" and restock_left(id) < 4.0 * 3600.0:
+			restock(id)
 	for id in biz.keys():
 		if manager_on(id) and int(biz[id]["units"]) >= capacity(id) and can_expand(id):
 			start_expansion(id)
@@ -608,8 +970,8 @@ func accept_deal() -> bool:
 		match d["kind"]:
 			"buyer":
 				if int(biz[id]["units"]) >= 2:
-					biz[id]["units"] = int(biz[id]["units"]) - 1
 					biz[id]["invested"] = maxf(0.0, float(biz[id]["invested"]) - unit_price(id))
+					_drop_unit(id)
 					_pay(float(d["value"]))
 					ok = true
 			"supplier":
@@ -729,7 +1091,12 @@ func open_business(id: String, name: String) -> bool:
 
 
 func unit_price(id: String) -> float:
-	return Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1) if biz.has(id) else 0.0
+	## The next unit of the company's chosen model (Budget x0.55, Premium x1.8).
+	return Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1) * _model_price(id) if biz.has(id) else 0.0
+
+
+func _model_price(id: String) -> float:
+	return float(Data.MODELS[model_of(id)][0])
 
 
 func bulk_count(id: String, want: int) -> int:
@@ -743,7 +1110,7 @@ func bulk_count(id: String, want: int) -> int:
 	var n := 0
 	var total := 0.0
 	while n < room:
-		var p := Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1 + n)
+		var p := Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1 + n) * _model_price(id)
 		if total + p > cash:
 			break
 		total += p
@@ -757,7 +1124,7 @@ func bulk_cost(id: String, n: int) -> float:
 		return 0.0
 	var total := 0.0
 	for k in n:
-		total += Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1 + k)
+		total += Data.unit_price(Data.business(id), int(biz[id]["units"]) - 1 + k) * _model_price(id)
 	return total
 
 
@@ -784,7 +1151,13 @@ func buy_unit(id: String, do_recalc := true) -> bool:
 	if cash < p:
 		return false
 	cash -= p
+	_add_condition_for_new(id)
 	s["units"] = int(s["units"]) + 1
+	match model_of(id):
+		0:
+			s["mb"] = int(s.get("mb", 0)) + 1
+		2:
+			s["mp"] = int(s.get("mp", 0)) + 1
 	s["invested"] = float(s["invested"]) + p
 	_bump("units_bought")
 	_task_progress("units", 1)
@@ -1932,11 +2305,13 @@ func recalc() -> void:
 	_gm_live = -1.0
 	_gm_live = global_mult()
 	var b := 0.0
+	var plain := 0.0
 	for id in biz.keys():
 		b += biz_income(id)
+		plain += biz_income(id, false)
 	var d := dividends_per_hour()
 	var r := rent_per_hour()
-	_income_parts = {"biz": b, "div": d, "rent": r}
+	_income_parts = {"biz": b, "div": d, "rent": r, "plain": plain}
 	income_per_hour = b + d + r
 	_gm_live = -1.0
 	_mark()
@@ -2543,7 +2918,10 @@ func advance(dt: float, earn_income := true) -> void:
 	if not (dt > 0.0):
 		return  # clock went backwards (or NaN): never undo progress
 	_pay_out()
+	_tick_jobs()
+	_twist_clock()
 	if earn_income:
+		_wear(dt)
 		_managers_work()
 		var flow := income_per_hour - float(_income_parts.get("div", 0.0))   # dividends come on the hour
 		if flow > 0.0:
@@ -2673,6 +3051,13 @@ func apply_offline(seconds: float) -> void:
 	recalc()
 	var base := income_per_hour
 	var biz_base := business_per_hour()
+	# 1.3: time-window twists (weekend, lunch, night) pay by when the time
+	# away happened, not by the rate at the moment you come back.
+	var t_left := now() - s
+	for id in biz.keys():
+		var cur := twist_mult(id)
+		if cur > 0.0:
+			base += biz_income(id) * (twist_avg(id, t_left, t_left + capped) / cur - 1.0)
 	ibost_until = keep_ib
 	var gained := (base - dividends_per_hour()) * capped / 3600.0 + biz_base * ib_part / 3600.0   # dividends: paid by the hour
 	var exp0 := int(counters.get("expansions", 0))
@@ -2683,6 +3068,7 @@ func apply_offline(seconds: float) -> void:
 	_in_offline = true
 	advance(s, false)
 	_in_offline = false
+	_wear(capped)   # 1.3: companies wear for the capped time only
 	recalc()
 	_earn(gained)
 	_accrue(capped)
@@ -3263,6 +3649,21 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# defaults, so they need nothing here.)
 		d["season"] = d.get("season", {})
 		v = 19
+	if v < 20:
+		# v20 (1.3): every unit you own becomes a Standard model, brand new
+		# (100%), with every twist on Auto: exactly 1.2's pay, plus the new
+		# well-kept bonus until it wears off.
+		var bz = d.get("biz", {})
+		if typeof(bz) == TYPE_DICTIONARY:
+			for id in bz.keys():
+				if typeof(bz[id]) == TYPE_DICTIONARY:
+					bz[id]["mb"] = 0
+					bz[id]["mp"] = 0
+					bz[id]["model"] = 1
+					bz[id]["cond"] = 1.0
+					bz[id]["tw"] = "auto"
+					bz[id]["night"] = false
+		v = 20
 	d["version"] = v
 	return d
 
@@ -3548,8 +3949,14 @@ func path_cost(id: String) -> int:
 
 
 func base_income() -> float:
-	## Hourly income without short boosts (the x2 income boost).
-	return income_per_hour / (2.0 if ibost_active() else 1.0)
+	## Hourly income without short boosts (the x2 income boost) or 1.3's
+	## well-kept bonus and twists, so loan limits, caps, bets and rewards
+	## don't move with them.
+	var dr := float(_income_parts.get("div", 0.0)) + float(_income_parts.get("rent", 0.0))
+	var full := float(_income_parts.get("biz", 0.0)) + dr
+	if not _income_parts.has("plain") or full <= 0.0:
+		return income_per_hour / (2.0 if ibost_active() else 1.0)
+	return income_per_hour * (float(_income_parts["plain"]) + dr) / full
 
 
 func casino_max_bet() -> float:

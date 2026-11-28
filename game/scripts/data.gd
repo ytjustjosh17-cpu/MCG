@@ -448,6 +448,54 @@ static func coin(sym: String) -> Array:
 	return []
 
 
+# ---- 1.3: models and wear --------------------------------------------------
+# Every unit is a Budget, Standard or Premium model. Budget pays back best
+# per £ but wears fastest; Premium earns most per slot but pays back slower
+# and wears slowest. [price x, income x, wear a day]
+const MODELS := [[0.5, 0.6, 0.12], [1.0, 1.0, 0.08], [2.0, 1.7, 0.05]]
+const MODEL_KEYS := ["Budget", "Standard", "Premium"]
+const MODEL_NAMES := {
+	"shop": ["Kiosk", "Corner shop", "Superstore"], "food": ["Cart", "Van", "Kitchen truck"],
+	"taxi": ["Hatchback", "Saloon", "Executive EV"], "shipping": ["Van", "Rigid lorry", "Articulated"],
+	"factory": ["Manual line", "Semi-auto", "Robot line"], "construction": ["Small crew", "Builders", "Heavy plant"],
+	"dealer": ["Used lot", "Main dealer", "Luxury showroom"], "gym": ["Studio", "Gym", "Premium club"],
+	"it": ["Juniors", "Mixed team", "Seniors"], "hotel": ["Standard", "Suites", "Penthouse"],
+	"tv": ["Local", "National", "Premium channel"], "bank": ["Branch", "City branch", "Private bank"],
+	"sports": ["Youth", "Pros", "Stars"], "mining": ["Pit", "Shaft", "Deep mine"],
+	"oil": ["Onshore well", "Platform", "Deepwater rig"], "airline": ["Regional jet", "Airliner", "Wide-body"],
+	"space": ["Small rocket", "Medium", "Heavy reusable"], "fusion": ["Test reactor", "Plant", "Star core"],
+	"orbital": ["Small dock", "Yard", "Mega dock"],
+}
+# Condition is a bonus, never a penalty: a well-kept company earns up to
+# +10% (at 100%), fading to exactly 1.2's pay at 0%. Ignoring it costs nothing.
+const WELL_KEPT := 0.10
+const SERVICE_AT := 0.75     # "Service all" shows, and managers service, below this
+const SERVICE_H := 2.0       # hours of the company's plain income for a full 0-100% service (0.5 h from 75%)
+const TWIST_LOCK_S := 43200.0   # a focus, pitch or night shift can change once every 12 h
+# ---- 1.3: twists for the first six (Auto = exactly 1.2's pay) ---------------
+# [key, label, short note]
+const TWISTS := {
+	"shop": [["auto", "Auto", "Normal pay"], ["snacks", "Snacks", "+10% always"],
+		["gadgets", "Gadgets", "+25% for a day after a restock"], ["seasonal", "Seasonal", "+30% at weekends, -5% weekdays"]],
+	"food": [["auto", "Auto", "Normal pay"], ["offices", "Offices", "+30% weekday lunch, -5% otherwise"],
+		["market", "Market", "+10% always"], ["festival", "Festival", "+40% Fri to Sun, -10% otherwise"]],
+	"factory": [["auto", "Auto", "Normal pay"], ["parts", "Parts", "+10% always"],
+		["electronics", "Electronics", "+25%, wears faster"]],
+}
+const NIGHT_MULT := 1.20     # taxi night shift: pay 8pm to 6am
+const NIGHT_WEAR := 1.5      # ...and wear while it is on
+const ELEC_WEAR := 1.6       # factory electronics wear
+const RESTOCK_S := 86400.0   # gadgets pay their bonus this long after a restock
+# Shipping contracts and construction projects: [key, name, hours, pay in
+# hours of the company's plain income]. About +15% to +20% of the company for
+# a player who always has one running; nothing lost if ignored.
+const JOBS := {
+	"shipping": [["short", "Local drop", 2.0, 0.4], ["mid", "Regional run", 6.0, 1.1], ["long", "Long haul", 12.0, 2.0]],
+	"construction": [["house", "House", 4.0, 0.7], ["offices", "Offices", 12.0, 2.0], ["tower", "Tower", 48.0, 7.5]],
+}
+const OFFERS_EVERY_S := 21600.0   # shipping offers refresh every 6 h
+const CARGO := ["Furniture", "Fresh food", "Steel", "Electronics", "Books", "Paper", "Machinery", "Clothes", "Timber", "Glass"]
+
 # Company upgrade paths (1.2): five named steps per company, each +25% to
 # that company's income (+6% each, 1.2 robot-tuned). Step k (0-based) opens at stage 2k + 2. Made-up names.
 const BIZ_UP_STEP := 0.06
