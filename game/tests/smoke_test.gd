@@ -1433,6 +1433,11 @@ func _test_v13(game) -> void:
 	var c_sv: float = game.cash
 	_check(game.service("shop") and absf(game.condition("shop") - 1.0) < 1e-9 and absf(c_sv - game.cash - sc) < 0.01, "1.3: service pays once and restores 100%")
 	_check(not game.service("shop"), "1.3: a company at 100% needs no service")
+	game.open_business("food", "Never Serviced")
+	game.biz["food"]["cond"] = 0.1
+	_check(not game.needs_service().has("food"), "1.3: a company never serviced is never flagged (no nag for ignorers)")
+	game.biz["shop"]["cond"] = 0.8
+	_check(game.needs_service().has("shop"), "1.3: a serviced company whose bonus fades is flagged")
 	# Only a Service tap earns the bonus: managers don't, and a new company
 	# starts at 75% (plain 1.2 pay) so ignoring never speeds anyone up.
 	game.biz["taxi"]["cond"] = 0.70

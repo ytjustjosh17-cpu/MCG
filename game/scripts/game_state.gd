@@ -690,6 +690,7 @@ func service(id: String, by_manager := false) -> bool:
 		return false
 	cash -= cost
 	biz[id]["cond"] = 1.0
+	biz[id]["svc"] = true   # serviced at least once: only these are ever flagged as fading
 	_bump("services")
 	if not by_manager:
 		_save_soon = true
@@ -699,10 +700,12 @@ func service(id: String, by_manager := false) -> bool:
 
 
 func needs_service() -> Array:
-	## Companies under 75%, most worn first.
+	## Companies whose well-kept bonus is fading (under half left), most worn
+	## first. Only ones you've serviced before: a player who never services
+	## is never nagged (ignoring the feature must cost nothing, not even a nag).
 	var out: Array = []
 	for id in biz.keys():
-		if condition(id) < Data.SERVICE_AT:
+		if bool(biz[id].get("svc", false)) and well_kept(id) < 0.5:
 			out.append(id)
 	out.sort_custom(func(a, b): return condition(a) < condition(b))
 	return out
@@ -3868,6 +3871,7 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 					bz[id]["mp"] = 0
 					bz[id]["model"] = 1
 					bz[id]["cond"] = 1.0
+					bz[id]["svc"] = true   # migrated companies start with the bonus
 					bz[id]["tw"] = "auto"
 					bz[id]["night"] = false
 		v = 20
