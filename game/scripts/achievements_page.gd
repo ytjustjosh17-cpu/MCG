@@ -162,7 +162,8 @@ static func why(grp: Dictionary) -> String:
 	var m := String(grp["metric"])
 	if m == "suns":
 		var cap := Game.sun_per_day()
-		return "%d/%d suns so far today" % [mini(suns_today(), cap), cap]   # the daily cap, in sight
+		var n := mini(suns_today(), cap)   # the daily cap, in sight
+		return ("%d/%d today, more tomorrow" % [n, cap]) if n >= cap else ("%d/%d suns so far today" % [n, cap])
 	if m in NEEDS_BIZ and Game.biz.is_empty():
 		return "Start a company first"
 	if Game.metric(m) > 0.0:

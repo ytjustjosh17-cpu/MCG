@@ -32,12 +32,14 @@ func build() -> void:
 	_run_l = section("This run", " ")
 	var rc := card()
 	for i in range(run_lines().size()):
+		var sep: Control = null
 		if i > 0:
 			separator(rc, 16)
+			sep = rc.get_child(rc.get_child_count() - 1)
 		var rr := Row.new("", "", false)
 		rr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rc.add_child(rr)
-		_run_rows.append(rr)
+		_run_rows.append([sep, rr])
 	section("All time")
 	var lc := card()
 	var recs: Array = Game.records()
@@ -67,7 +69,10 @@ func refresh() -> void:
 	var lines := run_lines()
 	for i in range(mini(_run_rows.size(), lines.size())):
 		var ln: Array = lines[i]
-		var rr: Row = _run_rows[i]
+		var rr: Row = _run_rows[i][1]
+		rr.visible = bool(ln[4])
+		if _run_rows[i][0] != null:
+			(_run_rows[i][0] as Control).visible = rr.visible
 		rr.set_texts(String(ln[0]), String(ln[1]), String(ln[2]))
 		rr.value_l.add_theme_color_override("font_color", UI.TEXT if bool(ln[3]) else UI.SUB)
 	for i in range(_rows.size()):
@@ -93,22 +98,38 @@ static func run_title() -> String:
 	return "Run %d · day %d" % [Game.rebirths() + 1, day]
 
 
+static func run_top() -> float:
+	## The highest net worth this run (history is cleared at each rebirth).
+	var top := Game.net_worth()
+	for p in Game.history:
+		if (p as Array).size() > 1:
+			top = maxf(top, float(p[1]))
+	return top
+
+
 static func run_lines() -> Array:
-	## [title, sub, value, reached] for each This run row. Times are from the
-	## start of the run (counters run_1b_s, run_10b_s), with the fastest of
-	## any run under them (best_1b_s, best_10b_s); then the best day.
+	## [title, sub, value, reached, shown] for each This run row. Times are
+	## from the start of the run (counters run_1b_s, run_10b_s), with the
+	## fastest of any run under them (best_1b_s, best_10b_s); then the best
+	## day (run_best_day). "Not yet" only when this run really hasn't got
+	## there; a mark passed before its time was kept says "Reached".
 	var c := Game.counters
+	var top := run_top()
 	var out: Array = []
 	for t in [[1e9, "1b"], [1e10, "10b"]]:
 		var v := float(c.get("run_%s_s" % t[1], 0.0))
 		var best := float(c.get("best_%s_s" % t[1], 0.0))
+		var reached := v > 0.0 or top >= float(t[0])
+		var val := span_text(v) if v > 0.0 else ("Reached" if reached else "Not yet")
 		out.append(["Time to %s" % Game.money_short(float(t[0])), ("Fastest ever %s" % span_text(best)) if best > 0.0 else "",
-			span_text(v) if v > 0.0 else "Not yet", v > 0.0])
+			val, reached, true])
 	var day_best := float(c.get("best_day", 0.0))
 	# Before a first rebirth this run is every run, so the all-time day counts.
+	# After one, the row waits until the game keeps this run's best day.
+	var known := c.has("run_best_day") or Game.rebirths() == 0
 	var day := float(c.get("run_best_day", day_best if Game.rebirths() == 0 else 0.0))
 	out.append(["Best day", ("Best ever %s" % Game.money_short(day_best)) if day_best > 0.0 else "",
-		Game.money_short(day) if day > 0.0 else "Not yet", day > 0.0])
+		Game.money_short(day) if day > 0.0 else "Not yet", day > 0.0, known])
 	return out
 
 

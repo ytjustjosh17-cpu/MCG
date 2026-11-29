@@ -301,14 +301,14 @@ func refresh() -> void:
 		_ach_row.set_texts("Achievements", na_txt if na_txt != "" else "All done", "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()
-	var sub := ("Ready: +%s rebirth points" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
+	var sub := ("Ready: +%s points" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
 	var bank_sub := "Save and borrow"
 	if not Game.loan().is_empty():
 		bank_sub = "Loan: %s left" % Game.money_short(Game.loan_owed())
 	elif Game.savings() > 0.0:
 		bank_sub = "+%s an hour" % Game.money_short(Game.savings_per_hour())
 	_bank_row.set_texts("Bank", bank_sub, Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
-	_reb_row.set_texts("Rebirth", sub, ("%s RBP" % Game.group(free)) if free > 0 else "")
+	_reb_row.set_texts("Rebirth", sub, ("%s to spend" % Game.group(free)) if free > 0 else "")
 	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())
 	_rival_row.set_texts("Rivals", rt[0], rt[1])
 	_rec_row.set_texts("Records", "This run and all-time bests")
