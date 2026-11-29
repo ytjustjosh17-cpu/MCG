@@ -204,7 +204,7 @@ func _on_report() -> void:
 
 func _on_backup_menu() -> void:
 	Kit.tick()
-	Kit.pick("Backup", [["copy", "Copy code"], ["paste", "Paste code"]], "", func(v):
+	Kit.pick("Backup", [["copy", "Copy code", Icon.new("copy", UI.TEXT, 22.0)], ["paste", "Paste code", Icon.new("download", UI.TEXT, 22.0)]], "", func(v):
 		if v == "copy":
 			_on_backup()
 		else:

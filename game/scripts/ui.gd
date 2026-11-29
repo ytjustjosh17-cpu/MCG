@@ -96,10 +96,24 @@ static func primary_btn(text: String) -> Button:
 
 
 static func secondary_btn(text: String) -> Button:
-	## A second action: RAISED fill, TEXT label, 48 px.
-	var b := pill(text, RAISED, TEXT, 17, 24)
+	## A second action: no fill, a 1 px RAISED edge, TEXT label, 48 px. Only the
+	## primary is a solid shape, so a pair never reads as two equal pills.
+	var b := pill(text, Color(0, 0, 0, 0), TEXT, 17, 24)
+	paint_outline(b, TEXT, 24)
 	b.custom_minimum_size = Vector2(0, BTN_H)
 	return b
+
+
+static func paint_outline(b: Button, fg: Color = TEXT, radius := 24) -> void:
+	## The secondary look for any button: no fill, a 1 px edge in RAISED (the
+	## surface colour of the controls), and a RAISED wash while pressed.
+	paint(b, Color(0, 0, 0, 0), fg, radius, RAISED)
+
+
+static func paint_off(b: Button, radius := 24) -> void:
+	## Not available yet: the fill steps back, the label stays readable (SUB at
+	## full strength), so the button still says what it would do.
+	paint(b, Color(RAISED, 0.5), SUB, radius)
 
 
 static func text_btn(text: String, color: Color = SUB) -> Button:
@@ -155,17 +169,21 @@ static func pill(text: String, bg: Color, fg: Color, size := 17, radius := 22) -
 	return b
 
 
-static func paint(b: Button, bg: Color, fg: Color, radius := 22) -> void:
+static func paint(b: Button, bg: Color, fg: Color, radius := 22, edge := Color(0, 0, 0, 0)) -> void:
+	## `edge` draws a 1 px border (the outline look, see paint_outline).
 	# Repainting the same look makes 5 styleboxes and re-measures the
 	# button: skip it when nothing changed (pages repaint often).
-	var key := [bg, fg, radius]
+	var key := [bg, fg, radius, edge]
 	if b.get_meta("ui_paint", []) == key:
 		return
 	b.set_meta("ui_paint", key)
-	b.add_theme_stylebox_override("normal", box(bg, radius, 16))
-	b.add_theme_stylebox_override("hover", box(bg, radius, 16))
-	b.add_theme_stylebox_override("pressed", box(bg.lerp(Color.BLACK, 0.15), radius, 16))
-	b.add_theme_stylebox_override("disabled", box(bg, radius, 16))
+	var down := bg.lerp(Color.BLACK, 0.15) if bg.a > 0.0 or edge.a == 0.0 else Color(edge, 0.6)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := box(down if st == "pressed" else bg, radius, 16)
+		if edge.a > 0.0:
+			sb.set_border_width_all(1)
+			sb.border_color = edge
+		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		b.add_theme_color_override(k, fg)

@@ -27,6 +27,7 @@ var _upd_card: PanelContainer
 var _upd_title: Label
 var _upd_btn: Button
 var _upd_bar: ProgressBar
+var _upd_dot: Panel
 
 
 func _init() -> void:
@@ -74,34 +75,61 @@ func build() -> void:
 	pin_left(rk)
 	pin_left(_chart)
 
-	# Update: a slim card row when a new version is out; red only on its button.
+	# Update: one line when a new version is out. A small red dot says it
+	# waits; the word on the right is the action, and the whole line taps.
 	_upd_card = PanelContainer.new()
 	_upd_card.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
 	body.add_child(_upd_card)
-	var up := padded(_upd_card, 16, 8)
+	var uv := VBoxContainer.new()
+	uv.add_theme_constant_override("separation", 0)
+	_upd_card.add_child(uv)
+	_upd_btn = Button.new()
+	_upd_btn.text = "Update"
+	_upd_btn.focus_mode = Control.FOCUS_NONE
+	_upd_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_upd_btn.custom_minimum_size = Vector2(0, UI.ROW_H)
+	_upd_btn.add_theme_font_override("font", UI.SEMI)
+	_upd_btn.add_theme_font_size_override("font_size", 17)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
+		_upd_btn.add_theme_color_override(k, UI.TEXT)
+	var idle := UI.box(Color(0, 0, 0, 0), 16, 16)
+	var down := UI.box(Color(UI.RAISED, 0.6), 16, 16)
+	for st in ["normal", "hover", "focus", "disabled"]:
+		_upd_btn.add_theme_stylebox_override(st, idle)
+	_upd_btn.add_theme_stylebox_override("pressed", down)
+	_upd_btn.pressed.connect(_on_update_pressed)
+	uv.add_child(_upd_btn)
 	var uh := HBoxContainer.new()
-	uh.add_theme_constant_override("separation", 12)
-	up.add_child(uh)
-	var ui := Icon.new("update", UI.TEXT, 22.0)
-	ui.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	uh.add_child(ui)
-	_upd_title = UI.label("", 17, UI.TEXT, true)
+	uh.add_theme_constant_override("separation", 10)
+	uh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	uh.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	uh.offset_left = 16.0
+	uh.offset_right = -170.0   # leaves the action word ("Downloading 42%") its room
+	_upd_btn.add_child(uh)
+	_upd_dot = Panel.new()
+	_upd_dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 4))
+	_upd_dot.custom_minimum_size = Vector2(8, 8)
+	_upd_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_upd_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	uh.add_child(_upd_dot)
+	_upd_title = UI.label("", 17, UI.TEXT)
 	_upd_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_upd_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_upd_title.clip_text = true
 	_upd_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	uh.add_child(_upd_title)
-	_upd_btn = UI.pill("Update", UI.RED, UI.INK, 17, 24)
-	_upd_btn.custom_minimum_size = Vector2(112, 48)
-	_upd_btn.pressed.connect(_on_update_pressed)
-	Kit.press_fx(_upd_btn)
-	uh.add_child(_upd_btn)
+	var bm := MarginContainer.new()
+	for side in ["left", "right"]:
+		bm.add_theme_constant_override("margin_" + side, 16)
+	bm.add_theme_constant_override("margin_bottom", 12)
+	uv.add_child(bm)
 	_upd_bar = ProgressBar.new()
 	_upd_bar.show_percentage = false
 	_upd_bar.custom_minimum_size = Vector2(0, 4)
 	_upd_bar.max_value = 1.0
 	_upd_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 2))
 	_upd_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 2))
-	up.add_child(_upd_bar)
+	bm.add_child(_upd_bar)
 	Updater.state_changed.connect(_refresh_update)
 	_refresh_update()
 
@@ -279,8 +307,10 @@ func _refresh_update() -> void:
 	_upd_card.visible = show
 	if not show:
 		return
-	_upd_bar.visible = Updater.state == Updater.State.DOWNLOADING
+	_upd_bar.get_parent().visible = Updater.state == Updater.State.DOWNLOADING
 	_upd_bar.value = Updater.progress
+	# The dot only while something waits for a tap (not mid-download).
+	_upd_dot.visible = Updater.state != Updater.State.DOWNLOADING and Updater.state != Updater.State.INSTALLING
 	# Short words: the button is compact, the title says what is happening.
 	match Updater.state:
 		Updater.State.DOWNLOADING:
@@ -313,7 +343,7 @@ static func _show_whats_new() -> void:
 	Game.ui["seen_new"] = Data.RELEASE
 	# One short line each, no bullets (easier to read). On a short landscape
 	# screen the text scrolls and the button stays pinned in view (Kit).
-	Kit.sheet("What's new in %s" % Data.RELEASE, "\n".join(Data.WHATS_NEW), [{"text": "Nice", "style": "primary"}])
+	Kit.sheet("What's new in %s" % Data.RELEASE, "\n".join(Data.WHATS_NEW), [{"text": "Close", "style": "primary"}])
 
 
 

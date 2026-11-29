@@ -1,26 +1,52 @@
 class_name Segmented
 extends PanelContainer
-## iOS-style segmented control.
+## A row of choices. Three looks, picked when it is made:
+##   Segmented.new(labels)          "fill": iOS-style segments on a panel. Keep
+##                                  this for choices inside a sheet.
+##   Segmented.new(labels, "tabs")  page tabs: the words alone, the chosen one
+##                                  in TEXT with a 2 px bar under it, and one
+##                                  hairline under the whole row.
+##   Segmented.new(labels, "bare")  a quiet range picker (chart 1D / 1W / All):
+##                                  small words, a short bar under the chosen.
+## Every look keeps 48 px tap targets, `index`, `select()` and `changed`.
 
 signal changed(index: int)
 
+const BAR_H := 2.0
+
 var _buttons: Array = []
 var index := 0
+var look := "fill"
 
 
-func _init(labels: Array) -> void:
-	add_theme_stylebox_override("panel", UI.box(UI.PANEL, 10, 2, 2))
-	custom_minimum_size = Vector2(0, 52)
+func _init(labels: Array, style := "fill") -> void:
+	look = style
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 2)
 	add_child(h)
+	if look == "fill":
+		add_theme_stylebox_override("panel", UI.box(UI.PANEL, 10, 2, 2))
+		custom_minimum_size = Vector2(0, 52)
+		h.add_theme_constant_override("separation", 2)
+	else:
+		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		custom_minimum_size = Vector2(0, 48)
+		h.add_theme_constant_override("separation", 24 if look == "tabs" else 8)
+		if look == "bare":
+			h.alignment = BoxContainer.ALIGNMENT_CENTER
 	for i in range(labels.size()):
 		var b := Button.new()
 		b.text = labels[i]
 		b.focus_mode = Control.FOCUS_NONE
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 14)
 		b.custom_minimum_size = Vector2(0, 48)
+		match look:
+			"fill":
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.add_theme_font_size_override("font_size", 14)
+			"tabs":
+				b.add_theme_font_size_override("font_size", 17)
+			_:
+				b.custom_minimum_size.x = 48
+				b.add_theme_font_size_override("font_size", 15)
 		b.pressed.connect(func(): select(i, true))
 		h.add_child(b)
 		_buttons.append(b)
@@ -32,12 +58,42 @@ func select(i: int, emit := false) -> void:
 	for k in range(_buttons.size()):
 		var b: Button = _buttons[k]
 		var on := k == i
-		var bg: StyleBox = UI.box(UI.RAISED, 8) if on else StyleBoxEmpty.new()
+		var bg: StyleBox
+		if look == "fill":
+			bg = UI.box(UI.RAISED, 8) if on else StyleBoxEmpty.new()
+		else:
+			bg = StyleBoxEmpty.new()
 		for st in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(st, bg)
 		b.add_theme_font_override("font", UI.SEMI if on else UI.REG)
 		for k2 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(k2, UI.TEXT if on else UI.SUB)
+	queue_redraw()
 	if emit:
 		Kit.tick(5)
 		changed.emit(i)
+
+
+func _draw() -> void:
+	if look == "fill" or _buttons.is_empty():
+		return
+	if look == "tabs":
+		draw_rect(Rect2(0, size.y - 1.0, size.x, 1.0), UI.RAISED)
+	var b: Button = _buttons[clampi(index, 0, _buttons.size() - 1)]
+	var r := b.get_global_rect()
+	var x := r.position.x - get_global_rect().position.x
+	var w := r.size.x
+	if look == "bare":
+		x += w * 0.5 - 8.0
+		w = 16.0
+	else:
+		# Under the word itself, not the whole tap target.
+		var tw := b.get_theme_font("font").get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+		x += (w - tw) * 0.5
+		w = tw
+	draw_rect(Rect2(x, size.y - BAR_H - (0.0 if look == "tabs" else 6.0), w, BAR_H), UI.TEXT)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_SORT_CHILDREN:
+		queue_redraw()

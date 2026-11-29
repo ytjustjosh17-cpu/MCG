@@ -211,6 +211,9 @@ func press_fx(c: Control) -> void:
 # ---- buttons used inside overlays ------------------------------------------
 
 func _action_button(a: Dictionary, height := 52) -> Button:
+	## Styles: "primary" (the one solid shape), "secondary" (1 px outline, no
+	## fill), "plain" (just the word). A "disabled" action keeps a readable
+	## SUB label; only its fill steps back.
 	var style: String = a.get("style", "primary")
 	var b: Button
 	match style:
@@ -219,11 +222,91 @@ func _action_button(a: Dictionary, height := 52) -> Button:
 		"plain":
 			b = UI.pill(a["text"], Color(0, 0, 0, 0), UI.SUB, 17, height / 2)
 		_:
-			b = UI.pill(a["text"], UI.RAISED, UI.TEXT, 17, height / 2)
+			b = UI.pill(a["text"], Color(0, 0, 0, 0), UI.TEXT, 17, height / 2)
+			UI.paint_outline(b, UI.TEXT, height / 2)
 	b.custom_minimum_size = Vector2(0, height)
 	b.disabled = a.get("disabled", false)
+	if b.disabled and style != "plain":
+		UI.paint_off(b, height / 2)
 	press_fx(b)
 	return b
+
+
+const LIST_ROW_H := 52.0
+
+
+func list_row(text: String, value := "", lead: Control = null, chosen := false) -> Button:
+	## One line of a list inside a sheet: the label on the left, its amount or
+	## state on the right, an optional picture (a logo) in front, and a bare
+	## tick on the chosen line. No fill: lines are split by hairlines (see
+	## list_block). It stays a Button whose text is the label.
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.custom_minimum_size = Vector2(0, LIST_ROW_H)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_override("font", UI.SEMI if chosen else UI.REG)
+	b.add_theme_font_size_override("font_size", 17)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
+		b.add_theme_color_override(k, UI.TEXT)
+	var left := 4.0
+	if lead != null:
+		lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ls := lead.custom_minimum_size
+		lead.position = Vector2(4.0, (LIST_ROW_H - ls.y) / 2.0)
+		lead.size = ls
+		b.add_child(lead)
+		left = 4.0 + ls.x + 12.0
+	var right := 4.0
+	if chosen:
+		var m := Mark.new(20.0, UI.TEXT)
+		m.anchor_left = 1.0
+		m.anchor_right = 1.0
+		m.offset_left = -24.0
+		m.offset_right = -4.0
+		m.offset_top = (LIST_ROW_H - 20.0) / 2.0
+		m.offset_bottom = m.offset_top + 20.0
+		b.add_child(m)
+		right += 28.0
+	if value != "":
+		var v := UI.label(value, 17, UI.TEXT if not chosen else UI.SUB, true)
+		v.name = "Value"
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		v.anchor_left = 0.0
+		v.anchor_right = 1.0
+		v.anchor_bottom = 1.0
+		v.offset_right = -right
+		b.add_child(v)
+		right += v.get_minimum_size().x + 16.0
+	var idle := UI.box(Color(0, 0, 0, 0), 12)
+	idle.content_margin_left = left
+	idle.content_margin_right = right
+	var down := UI.box(Color(UI.RAISED, 0.6), 12)
+	down.content_margin_left = left
+	down.content_margin_right = right
+	for st in ["normal", "hover", "disabled", "focus"]:
+		b.add_theme_stylebox_override(st, idle)
+	b.add_theme_stylebox_override("pressed", down)
+	return b
+
+
+static func list_block(rows: Array) -> VBoxContainer:
+	## Rows stacked with a hairline between them (the Head office list look).
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 0)
+	for i in range(rows.size()):
+		if i > 0:
+			var line := ColorRect.new()
+			line.color = UI.RAISED
+			line.custom_minimum_size = Vector2(0, 1)
+			line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			box.add_child(line)
+		box.add_child(rows[i])
+	return box
 
 
 # ---- bottom sheet -----------------------------------------------------------
@@ -293,9 +376,26 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 			root.queue_free()
 			if after.is_valid():
 				after.call())
-	for a in actions:
-		var b := _action_button(a)
-		b.custom_minimum_size.x = w - pad * 2
+	var rows: Array = []   # "row" actions waiting to be set as one list
+	for i in range(actions.size() + 1):
+		var a: Dictionary = actions[i] if i < actions.size() else {}
+		var is_row: bool = String(a.get("style", "")) == "row"
+		if not rows.is_empty() and not is_row:
+			# A list of choices scrolls with the card; only the buttons after it pin.
+			var blk := list_block(rows)
+			blk.custom_minimum_size.x = w - pad * 2
+			col.add_child(blk)
+			rows = []
+		if a.is_empty():
+			break
+		var b: Button
+		if is_row:
+			b = list_row(String(a["text"]), String(a.get("value", "")), a.get("lead", null), bool(a.get("chosen", false)))
+			b.disabled = a.get("disabled", false)
+			rows.append(b)
+		else:
+			b = _action_button(a)
+			b.custom_minimum_size.x = w - pad * 2
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
 		b.pressed.connect(func():
@@ -308,8 +408,9 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				close.call()
 				if cb.is_valid():
 					cb.call())
-		col.add_child(b)
-		buttons.append(b)
+		if not is_row:
+			col.add_child(b)
+			buttons.append(b)
 	panel.size = Vector2(w, 10)
 	panel.position = Vector2((scr.x - w) * 0.5, scr.y * 0.4)
 	panel.modulate.a = 0.0
@@ -679,9 +780,8 @@ func _next_celebration() -> void:
 	col.position = Vector2(20, 20)
 	col.size = Vector2(w - 40, 170)
 	card.add_child(col)
-	var ic := Icon.new("check", UI.RED, 44.0)
+	var ic := Mark.new(40.0, UI.TEXT, 3.5)   # a bare tick: the confetti carries the colour
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	ic.set_style(UI.RED, true)
 	col.add_child(ic)
 	var t := UI.label(item[0], 15, UI.SUB)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -729,18 +829,23 @@ func _next_celebration() -> void:
 # ---- drop-down picker -------------------------------------------------------
 
 func pick(title: String, options: Array, current, on_pick: Callable, body := "") -> void:
-	## A simple drop-down: a sheet listing the choices, the current one lit.
-	## options: [[value, label], ...]
+	## A drop-down: a sheet listing the choices as lines, a tick on the current
+	## one. options: [[value, label, lead (optional Control, e.g. a logo),
+	## value text on the right (optional)], ...]
 	var actions: Array = []
 	for o in options:
 		var v = o[0]
-		actions.append({"text": String(o[1]), "style": "primary" if v == current else "secondary", "call": func(): on_pick.call(v)})
+		var lead: Control = o[2] if o.size() > 2 and o[2] is Control else null
+		var right: String = String(o[3]) if o.size() > 3 else ""
+		actions.append({"text": String(o[1]), "style": "row", "value": right, "lead": lead,
+			"chosen": typeof(v) == typeof(current) and v == current, "call": func(): on_pick.call(v)})
 	actions.append({"text": "Close", "style": "plain"})   # a clear way out, near the thumb
 	sheet(title, body, actions)
 
 
 static func drop_pill(text: String) -> Button:
-	## The button that opens a drop-down: label plus a small down arrow.
-	var b := UI.pill(text + "  ▾", UI.PANEL, UI.TEXT, 15, 24)
+	## The button that opens a drop-down: the label and a small down arrow,
+	## no fill (a filter is not a badge). On a card, callers may paint it.
+	var b := UI.pill(text + "  ▾", Color(0, 0, 0, 0), UI.TEXT, 15, 24)
 	b.custom_minimum_size = Vector2(0, 48)
 	return b

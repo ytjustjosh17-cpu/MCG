@@ -47,7 +47,6 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_tasks = IconButton.new("list", 48.0)
-	_tasks.fill = UI.RAISED   # a live control, not a dim disc
 	_tasks.tooltip_text = "Goals"
 	_tasks.pressed.connect(_show_tasks)
 	add_child(_tasks)
@@ -128,7 +127,6 @@ func _ready() -> void:
 	# 1.3: Spend smart: one tap spends a share of cash on the best buys.
 	_spend = IconButton.new("coins", 48.0)
 	_spend.name = "SpendSmart"
-	_spend.fill = UI.RAISED
 	_spend.tooltip_text = "Spend smart"
 	_spend.pressed.connect(_on_spend)
 	add_child(_spend)
@@ -376,9 +374,10 @@ func _on_spend() -> void:
 		Kit.toast("No cash to spend yet")
 		return
 	var acts: Array = []
-	for f in [[0.25, "Spend a quarter"], [0.5, "Spend half"], [1.0, "Spend it all"]]:
+	# Three lines, the amount each would spend on the right (no stack of pills).
+	for f in [[0.25, "A quarter"], [0.5, "Half"], [1.0, "All of it"]]:
 		var frac: float = f[0]
-		acts.append({"text": "%s · %s" % [String(f[1]), Game.money_short(Game.cash * frac)], "style": "secondary", "call": func(): _do_spend(frac)})
+		acts.append({"text": String(f[1]), "value": Game.money_short(Game.cash * frac), "style": "row", "call": func(): _do_spend(frac)})
 	acts.append({"text": "Close", "style": "plain"})
 	Kit.sheet("Spend smart", "Buys the best-value company upgrades.", acts)
 
