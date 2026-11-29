@@ -351,7 +351,7 @@ func _milestones() -> void:
 func _maybe_rebirth() -> void:
 	## Rebirths by the chosen policy, then spends RBP on the tree.
 	var pend: int = g.rebirth_pending()
-	if pend <= 0 or policy == "never":
+	if pend <= 0 or policy == "never" or not g.can_rebirth():
 		return
 	var earned := int(g.rebirth.get("earned", 0))
 	var go := false
@@ -431,6 +431,20 @@ func _run() -> void:
 			sessions = [[7.0, 1800.0], [10.0, 1800.0], [13.0, 1800.0], [16.0, 1800.0], [19.0, 1800.0], [22.0, 1800.0]]
 		"alarm":   # every 4 hours round the clock, 10 minutes each (an alarm at night)
 			sessions = [[2.0, 600.0], [6.0, 600.0], [10.0, 600.0], [14.0, 600.0], [18.0, 600.0], [22.0, 600.0]]
+	# SIM_SESS: your own visits as "hour:seconds,hour:seconds,...". SIM_CHASE=N:
+	# the boost-chaser, a 1-minute visit every N minutes from 7am to 10pm.
+	if OS.get_environment("SIM_SESS") != "":
+		sessions = []
+		for part in OS.get_environment("SIM_SESS").split(","):
+			var kv := part.split(":")
+			sessions.append([float(kv[0]), float(kv[1])])
+	if OS.get_environment("SIM_CHASE") != "":
+		sessions = []
+		var every := float(OS.get_environment("SIM_CHASE")) / 60.0
+		var hc := 7.0
+		while hc < 22.0:
+			sessions.append([hc, 60.0])
+			hc += every
 	var ten_b := false
 	var t_prev: float = g.sim_time
 	print("Robot player: 4 sessions a day, about 15 minutes of play")
@@ -458,6 +472,14 @@ func _run() -> void:
 			day + 1, g.money_short(g.net_worth()), g.money_short(g.income_per_hour), g.biz.size(),
 			_stages(), g.props_owned(), g.items.size(), g.mergers.size(), g.completion() * 100.0,
 			g.rigs_total(), g.mining_value_per_hour() / maxf(1.0, g.income_per_hour) * 100.0])
+		# SIM_PARTS=1: where income comes from each day, and the best dividend yield.
+		if OS.get_environment("SIM_PARTS") == "1":
+			var best_y := 0.0
+			for st in Data.STOCKS:
+				best_y = maxf(best_y, g.dividend_rate(st[0]) * 24.0 / maxf(g.price(st[0]), 1e-9))
+			print("PARTS day %2d  biz %s  div %s  rent %s  shares %s  best yield %.1f%% a day" % [day + 1,
+				g.money_short(float(g._income_parts.get("biz", 0.0))), g.money_short(float(g._income_parts.get("div", 0.0))),
+				g.money_short(float(g._income_parts.get("rent", 0.0))), g.money_short(g.book_value(g.shares)), best_y * 100.0])
 	if OS.get_environment("SIM_GAMBLE") == "1":
 		print("Gambler net from the casino: %s" % g.money_short(gamble_net))
 		print("Gambler jackpots: %d, worth %s, %d bets counted" % [gamble_jackpots, g.money_short(gamble_jp_total), int(g.counters.get("jp_n", 0))])

@@ -263,6 +263,7 @@ const JP_TRIM := 0.02
 const JP_CHANCE := 1.0 / 12000.0
 const JP_SEED_H := 24.0
 const JP_CAP_H := 72.0            # ...nor pays more than this (about 3 days)
+const JP_MIN_FRAC := 0.01         # only bets of at least 1% of the max bet roll for it
 # Auto clicker (Earn): [cost, seconds between taps]. Each auto tap is worth
 # half a normal tap, and it only runs while you play (pauses after
 # AUTO_IDLE_S without a touch), so leaving the phone on can't farm money.
@@ -276,8 +277,13 @@ const TAP_HEAT_MAX := 1200.0     # tap "heat" before taps tire (about 4 min at 7
 const TAP_HEAT_COOL := 1.0       # heat lost per second (1.2: was 2; a bot at 2 taps a second never tired)
 const TAP_TIRED_MULT := 0.1      # tired taps pay a tenth (1.2: was a quarter)
 const AUTO_IDLE_S := 120.0
+# Waiting times (Game.afford_text): while companies earn less in an hour than
+# TAP_BEATS_S seconds of steady tapping, a wait is given as tapping time at
+# TAP_PACE taps a second (no combo, crits or boost, so it is never optimistic).
+const TAP_PACE := 2.0
+const TAP_BEATS_S := 120.0
 # Free daily wheel in the casino: [kind, minutes of income, weight].
-# Average about 20 minutes of income a day, so it's a treat, not a shortcut.
+# Average about 26 minutes of income a day (2,610 / 100), so it's a treat, not a shortcut.
 const WHEEL := [
 	["cash", 5.0, 22], ["chips", 10.0, 18], ["cash", 10.0, 16], ["chips", 20.0, 12],
 	["cash", 20.0, 12], ["chips", 45.0, 8], ["cash", 60.0, 7], ["cash", 180.0, 5],
@@ -299,10 +305,11 @@ const LOAN_EVERY_H := 4.0         # one every 4 hours
 # is capped at TERM_CAP_H hours of base income.
 const TERMS := [[1, 0.20], [3, 0.66], [7, 1.70]]   # days, total interest
 const TERM_CAP_H := 24.0
-const TERM_CAP_MIN := 10000.0
+const TERM_CAP_MIN := 1000.0     # 1.3.x: was £10K, which early on let a day of locking pay about half a day of income
 const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you locked
 const REBIRTH_MIN := 1.0e10          # net worth needed to rebirth (gives 10 RBP)
 const RBP_SOFT_CAP := 1000.0         # past this a rebirth's RBP grows much more slowly (1.2)
+const RBP_MAX := 1.0e15              # a rebirth never gives more (only an edited save gets near it)
 const SUN_PER_DAY := 4                # never more than this a day
 # What a caught sun gives: chance of a cash prize, else a short buff (1.1).
 const SUN_CASH_CHANCE := 0.5
@@ -321,6 +328,12 @@ const DAYS_REWARD_MIN := 500.0
 # Come back (1.3.x): rewards only, never a loss for missing a day.
 const DAILY_REWARD_H := 1.25      # each daily goal pays this many hours of income (was 1.5)
 const DAILY_REWARD_MIN := 1000.0
+# "Earn £X" goals: this many hours of income when the list is made (at least the floor).
+# A rebirth sets an unfinished one again from the new, lower income.
+const EARN_GOAL_DAILY_H := 6.0
+const EARN_GOAL_DAILY_MIN := 5000.0
+const EARN_GOAL_WEEKLY_H := 30.0
+const EARN_GOAL_WEEKLY_MIN := 50000.0
 # Rewards calendar: seven boxes, one filled by the first open of each new
 # day. A missed day just waits (the next open fills the next box). Minutes of
 # income (fixed when the box fills); "rush" starts a Rush when claimed. Box 7
@@ -355,7 +368,7 @@ const STUCK_PER_VISIT := 24.0
 const VISITS_KEEP := 30
 # Net worth rank titles (1.2), shown on Profile.
 const RANKS := [[0.0, "Corner trader"], [1.0e5, "Local name"], [1.0e7, "Town grandee"], [1.0e9, "City mover"],
-	[1.0e11, "Regional power"], [1.0e13, "National name"], [1.0e15, "Tycoon"], [1.0e18, "Old money"]]
+	[1.0e11, "Regional power"], [1.0e13, "National name"], [1.0e15, "Tycoon"], [1.0e18, "Old money"], [1.0e20, "Dynasty"]]
 # Medal names (1.2): achievements grouped by what they measure.
 const MEDALS := {"taps": "Tapper", "worth": "Fortune", "biz": "Owner", "expansions": "Builder", "full50": "Full house",
 	"managers": "Boss", "synergies": "Partner", "upgrades": "Head office", "mergers": "Mergers", "deals": "Deal maker",
@@ -363,6 +376,20 @@ const MEDALS := {"taps": "Tapper", "worth": "Fortune", "biz": "Owner", "expansio
 	"crypto_profit": "Crypto", "dividends": "Dividends", "stake_earned": "Locked coins", "collections": "Collector",
 	"home": "Homes", "level": "Level", "boosts": "Booster"}
 const SHOWCASE_MAX := 4
+# How to earn each kind of achievement, in a few plain words (by its measure).
+# %d in the suns line is the number of golden suns a day (Game.ach_how fills it).
+const ACH_HOW := {
+	"taps": "Tap the tower", "worth": "Grow your net worth", "biz": "Open companies",
+	"expansions": "Expand a company once its units are full", "full50": "Fill a company: every stage, every unit",
+	"managers": "Hire managers for your companies", "synergies": "Buy synergies on a company's page",
+	"upgrades": "Buy Head office upgrades", "mergers": "Merge companies", "deals": "Take deals on Business",
+	"rivals": "Pass rivals by growing your net worth", "goals": "Finish daily and weekly goals",
+	"suns": "Catch golden suns (up to %d a day)", "props": "Buy property on Invest",
+	"shares": "Own shares worth this much", "crypto_profit": "Sell a coin for more than you paid",
+	"dividends": "Own shares: they pay every hour", "stake_earned": "Lock coins on Invest to earn more coins",
+	"collections": "Buy every item in a collection", "home": "Move to a better home",
+	"level": "Level up on Earn", "boosts": "Use the tap boost on Earn",
+}
 const RUSH_S := 600.0                # +1× income for 10 minutes, only while playing
 const CRIT_BASE := 0.04              # chance of a critical tap, +0.2% per level
 const CRIT_PER_LEVEL := 0.002
@@ -408,6 +435,13 @@ const RIVALS := [ # name, what they run, net worth (uneven on purpose: real fort
 	["Halcyon Partners", "Funds", 2241934478877925.0],
 	["The Red Crown", "Unknown", 5911170892946142.0],
 	["Aurelia Stone", "Solar power", 15029931224987818.0],
+	# 1.3.x: more above the old top, so the late game still has someone to pass.
+	["Isadora Fell", "Fusion power", 41308873566102931.0],
+	["The Vantmoor Trust", "Land", 113752069310448571.0],
+	["Casimir Oduya", "Orbital yards", 307445122894360217.0],
+	["Persephone Lark", "Deep sea", 861290556137022894.0],
+	["Ninefold House", "Old trade", 2374410982635178211.0],
+	["Elowen Marr", "Nobody knows", 6918820554772311968.0],
 ]
 
 # ---- collections -------------------------------------------------------

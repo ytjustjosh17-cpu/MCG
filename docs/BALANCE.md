@@ -12,20 +12,22 @@ Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a 
 | Milestone | Target day | Last measured |
 |---|---|---|
 | First company | under 0.5 | 0.3 |
-| £10B net worth | 14 to 16 | 14.9 to 15.9 |
-| 25% complete | 6 to 10 | 6.9 to 7.8 |
+| £10B net worth | 14 to 16 | 15.3 to 15.5 |
+| 25% complete | 6 to 10 | 6.9 to 8.8 |
 | 50% complete | 12 to 16 | 13.3 to 13.8 |
-| 75% complete | 19 to 25 | 21.3 to 21.8 |
-| 90% complete | 23 to 30 | 24.5 to 25.3 |
-| All 6 mergers | 35 to 50 | 40.3 |
-| All 17 companies | 35 to 45 | 36.3 to 36.8 |
+| 75% complete | 19 to 25 | 20.5 to 21.3 |
+| 90% complete | 23 to 30 | 24.8 to 25.8 |
+| All 6 mergers | 35 to 50 | 24.3 to 25.3 (see below) |
+| All 17 companies | 35 to 45 | 22.8 to 23.5 (see below) |
+
+Last measured: the 1.3.x fix wave, seeds 1 and 2, 50 days. All 6 mergers and all 17 companies already came before their ranges before that change (day 24.3 and 22.9 on seed 1): the ranges are from before £10B moved to 14 to 16 days. An open question for the owner.
 
 A change that moves any milestone outside its range needs a reason, written in the commit message. Earlier than the range is not allowed (the game must never get easier); later is fine with a reason.
 
 1.2 batch 3 (season, upgrade paths, fixed terms, days played), measured on seeds 1234, 99, 7 and the greedy robot: 90% day 28.3, 27.3, 27.8, greedy 28.3, rate+gamble+loan 27.3 (before: 29.3, 29.3). Each feature was tuned down until no seed landed before day 27:
 - Weekly season bar: daily goal +10 points, weekly +25, golden sun +2, the day's first tap +5. Milestones 30 (1 h of income), 70 (Rush), 120 (2 h), 180 (Frenzy), 250 (4 h). Cash is fixed when reached and waits in the claim list. At 2/4/8 h it cost about half a day.
 - Company upgrade paths: five named steps per company, +6% of its income each, opening at stages 2/4/6/8/10. Price = the extra income x the slower of 90 h and 1.5 x a unit's payback at that stage, so a step never beats a unit. At +25% / 30 h the robot finished at day 24.3; at +10% / 60 h, 26.3 to 27.8 with the rest. The spend counts in `invested` (net worth and the sell price), like units.
-- Fixed terms: 1 / 3 / 7 days at 20% / 66% / 170% (raised so locking beats dividends: the best share pays about 5% a day). You cannot open one while a loan runs, so borrowing to lock never pays. At most a day of base income locked, so a term adds at most about a fifth of a day's income per day. Robot with these rates (rate rebirths, 60 days): 90% day 28.8 and 29.5 (seeds 1234, 99), greedy 28.8 (was 29.3). Terms run on the wall clock (a forward-set clock can win only a few hours of income); a clock set back never pays early. Breaking early returns 95%, no interest. The robot locks 7 days when cash is four times the room left.
+- Fixed terms: 1 / 3 / 7 days at 20% / 66% / 170% (raised so locking beats dividends: the best share pays about 5% a day). You cannot open one while a loan runs, so borrowing to lock never pays. At most a day of base income locked (floor `TERM_CAP_MIN` £1K since 1.3.x; it was £10K, which early on let a 1-day chain pay about half a day of income a day), so a term adds at most about a fifth of a day's income per day. Robot with these rates (rate rebirths, 60 days): 90% day 28.8 and 29.5 (seeds 1234, 99), greedy 28.8 (was 29.3). Terms run on the wall clock (a forward-set clock can win only a few hours of income); a clock set back never pays early. Breaking early returns 95%, no interest. The robot locks 7 days when cash is four times the room left.
 - Days played: milestones at 7/14/30/60/100/200 days pay about an hour of income (a streak gift's size). Never resets.
 
 1.2 earnings boost (owner: "it seems slow to make money"): companies earn 6% more (`INCOME_SCALE` 0.85), and taps in a row pay up to x2 (`combo_mult`: from a 10 combo to x2 at 100, then flat; real taps only, never the auto clicker). The targets moved about a fifth earlier on purpose: 90% at about a month instead of five weeks. A flat x2.5 combo with a bigger tap share put 90% at day 19, far too quick.
@@ -54,11 +56,11 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 
 | Source | Rule | Lever |
 |---|---|---|
-| Tapping | `tap_base(level) + 0.12% of income per hour` per tap (base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s every 10 min | `tap_value()` |
+| Tapping | `tap_base(level) + 0.12% of income per hour` per tap (base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, then an hour's wait (1.3.x: was 10 min, see the boost-chaser below) | `tap_value()` |
 | Companies | units × unit income × stage multiplier × merger × global bonus | `BUSINESSES`, `stage_mult` |
 | Expansions | real-time timers, doubling each stage, max 48 h | `expansion_minutes()` |
 | Property | 2.2% of price per hour, improvements add more | `RENT_PER_H`, `IMPROVEMENTS` |
-| Shares | dividends paid once an hour on the hour at a set rate per share (1% to 5% of the base price a day, by the company's yield; `Data.div_yield_day()`, plus bonuses), not tied to the live price; time away pays missed hours up to the away cap; prices drift slowly back to a fair value; news moves them at once. Robot with 1% to 5% a day: 90% day 37.8 and 36.3 (seeds 1234, 99), was 36.9 and 35.3 | `dividend_rate()`, `_pay_dividends()` |
+| Shares | dividends paid once an hour on the hour at a set rate per share (1% to 5% a day, by the company's yield; `Data.div_yield_day()`, plus bonuses) of the base price, or of the live price when that is lower (1.3.x: a share bought in a dip used to pay up to double); `dividend_rate_day()` is the % a day shown; time away pays missed hours up to the away cap; prices drift slowly back to a fair value; news moves them at once. Robot with 1% to 5% a day: 90% day 37.8 and 36.3 (seeds 1234, 99), was 36.9 and 35.3 | `dividend_rate()`, `_pay_dividends()` |
 | Crypto | random walk with boom and bust phases (no pull home), staking (24 h lock, capped) | `COINS`, `STAKE_CAP` |
 | Converting coins | sell at the usual 0.5% spread, then buy the other coin; nothing gained, so no loop | `convert_coin()` |
 | Mining | one pool of miners mining one coin you choose (switch free, any time); a miner earns 4% of its price an hour in £ for any coin (pays back in about a day), capped at a quarter of company income (never under £2K/h, 1.2) because a buy-by-payback player let mining outrun companies; each miner costs ×1.7 more, 40 max, which keeps mining to roughly 10 to 25% of income | `RIG_*`, `MINE_*` |
@@ -66,26 +68,26 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Auto clicker | 5 levels (£5K, £40K, £500K, £10M, £300M; cut hard in 1.2 as it only taps while you play: robot 90% day 28.9 / 29.3, greedy 28.8, unchanged): a tap every 2, 1.5, 1, 0.75, 0.5 s, each worth half a tap (no big taps or Frenzy); only while playing, pauses 2 min after the last touch; reset by rebirth | `AUTO_LEVELS`, `auto_tick()` |
 | Selling a company | half its value (value = 60% of what was spent), so always a loss; not while expanding | `sell_business()` |
 | Managers | can be switched off (no expanding, no cut) and on again | `set_manager_on()` |
-| Bank savings | 0.2% an hour, capped at 5% of base income (floor £100/h); reset by rebirth | `BANK_*`, `savings_per_hour()` |
+| Bank savings | 0.2% an hour, capped at 5% of base income (floor £100/h), so only the first 25 hours of base income saved earn the full rate; reset by rebirth | `BANK_*`, `savings_per_hour()`, `savings_rate_now()` |
 | Loans | up to 6 h of base income (min £5K), 125% back in 5 payments every 4 h; cash can go below zero (nothing can be bought then); owing counts against net worth; reset by rebirth. Borrower robot 90% day 36.3 vs 36.9 | `LOAN_*`, `take_loan()`, `_bank_tick()` |
-| Daily wheel | once a day with the casino open: 5 to 180 minutes of income in cash or chips, about 20 on average | `WHEEL`, `spin_wheel()` |
+| Daily wheel | once a day with the casino open: 5 to 180 minutes of income in cash or chips, about 26 on average (2,610 weighted minutes / 100); a rebirth keeps the day's spin used | `WHEEL`, `spin_wheel()` |
 | Golden sun | cash, Frenzy (taps ×5 for 20 s, not on top of ×3) or Rush (×2 income for 10 min, only while open) | `SUN_*`, `FRENZY_*`, `RUSH_S` |
 | Crits | 4% + 0.2% per level, ×5 | `CRIT_*` |
 | Time away | full income, capped at 8 hours (up to 14 with Away time, plus the tree) | `OFFLINE_CAP_H`, `offline_cap_h()` |
 | Goals | daily: 1.25 h of income each (12 kinds, only ones you can do now); weekly: 3 h each; monthly: 6 h each (three a month, one always "Play on 12 days"); waits to be claimed, amount fixed when earned | `daily_reward()`, `weekly_reward()`, `monthly_reward()`, `claim()` |
-| Achievements | 1 h of income each | `_check_achievements()` |
+| Achievements | 1 h of income each (1.3.x: worth medals now go to £100Qi, 86 in all) | `_check_achievements()` |
 | Rewards calendar | seven boxes, one filled by the first open of each new day: 15, 20, 30 min of income, a Rush, 45, 60, 120 min (about 42 min a day). A missed day just waits. Took the streak gift's place (0.15 h × days in a row, max 7, reset by a missed day); the streak is now a record only | `CAL_REWARDS`, `_fill_calendar()` |
 | Deals | small, every 12 to 25 minutes of play (time away doesn't count); never pop up, they wait on the Business tab; no buyer deal at a milestone count | `roll_deal()`, `DEAL_EVERY_MIN` |
 | Collections, homes, mergers | permanent multipliers | `bonus`, `HOME_BONUS`, `mult` |
 | Unit milestones | 5, 25, 50 units of one company: ×1.1, ×1.15, ×1.25 | `MILESTONES` |
 | Synergies | one-off buys: a company at stage N lifts another by 20 to 30% | `SYNERGIES` |
-| Achievements | +0.2% income each, capped at +15% (reached near the last ones) | `ACH_BONUS`, `ACH_BONUS_CAP` |
+| Achievements | +0.2% income each, capped at +15% (reached at 75 of 86) | `ACH_BONUS`, `ACH_BONUS_CAP` |
 | Overall dial | all company income × 0.80, set so the 1.1 bonuses keep the pace | `INCOME_SCALE` |
 
 ## Guard rails (keep these true)
 
 1. Trading must not beat owning companies. `tests/market_test.gd` measures it: the average return 6, 24 and 72 hours after crash news, pump news and big dips must stay close to the normal return (limits 3%, 5%, 8%). A pull back to a home price made dips bounce by 12%, so coins no longer have one. Random moves go into the fair price itself (a random walk) and the price follows it, so dips are not promises of a bounce. Coin news shifts the coin's long-run anchor too. Re-run the exploit persona after any market change.
-2. After any casino bet, no backup saved before that bet can be restored into the same game, with no time allowance (`_guard_strict()`).
+2. After any casino bet, no backup saved before that bet can be restored into the same game, with no time allowance (`_guard_strict()`). The same after any trade (shares, coins or property bought or sold, `_guard_trade()`), so a code can't undo a trade that went badly; the automatic dividend buy doesn't count. A backup code never holds a casino round in play or the jackpot salt.
 2. Restoring a backup never passes time (so it can't re-roll the market), and a backup can't rewind the game it came from (`user://restore_guard.json`, kept through a reset). Otherwise backup-gamble-restore was a free undo worth +40 to 80% a day.
 3. Time away is worked out without the ×2 boost, then only the boosted hours are added back.
 4. Selling a unit to a buyer pays a little under what rebuying costs.
@@ -126,13 +128,14 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 - Payback, measured by `tests/casino_test.gd` on every build: slots 95.5 to 95.8% exactly from the reel strips (bonus buys about 93%), roulette 97.3% (every bet type, all 37 numbers), blackjack 99.3% with perfect basic strategy over 300k hands. The shoe is a fresh six decks every hand, so counting cards can't win.
 - Every bet and every payout is saved the moment it happens, before any animation, so closing the app can't undo a loss. A backup can't rewind the game either (restore guard).
 - Gambler robot (`SIM_GAMBLE=1`): 40 max-bet spins on Iron Vault (the wildest machine) every session, free spins played out. 90% complete on day 37.5, 38.8, 38.3 and 39.3 (seeds 7, 99, 2024, 5) against 38.5 without gambling. The luckiest seed won £3.8T in all and still finished on day 38.8, so a lucky streak can't skip weeks.
-- Jackpot (every game but blackjack and video poker, which pay back about 99% already): the pot is kept in hours of base income (`casino.pot_h`), so it keeps pace with the empire. It starts at `JP_SEED_H` (24 h, never under £100K), each bet adds bet / max bet x 6 min x `JP_SHARE` (0.5%), so a max bet adds 0.0005 h and small bets at the £500 floor can't pump it, and it stops at `JP_CAP_H` (72 h). Chance `JP_CHANCE` 1 in 12,000 bets. A bet wins pot x (bet / max bet), so a max bet empties it back to the seed. Wins in jackpot games pay `JP_TRIM` (2%) less; the Crash and Tower cash-out buttons show the real figure (`casino_net`) and every info sheet says so. Return = base x 0.98 + jackpot share, measured in `smoke_test` with the real pot: a 96.7% game returns 96.8% over 2,320 max bets (the robot's 90 days) and 97.3% over 24,000; a 98.3% game 98.4% to 98.8%; a 99% game (Tower's best mode) 99.1% to 99.5%. Normal play stays near the seed: the robot's pot was 25.2 h after 90 days, so a max-bet jackpot is about a day of income and 3 days is a ceiling. Average pot over 24,000 max bets: 30 h of income. The roll is seeded by the game start, a bet counter (`counters.jp_n`) and a salt re-rolled on every backup restore (`casino.jp_salt`, so a restored code cannot replay known rolls), decided when the bet is taken and saved with it, so closing the app can't re-roll it. A won jackpot (`casino.jp_due`) is paid past the 24 h cap when the round ends, or when the lobby opens. The pot goes back to the seed on a rebirth.
+- Jackpot (every game but blackjack and video poker, which pay back about 99% already): the pot is kept in hours of base income (`casino.pot_h`), so it keeps pace with the empire. It starts at `JP_SEED_H` (24 h, never under £100K), each bet adds bet / max bet x 6 min x `JP_SHARE` (0.5%), so a max bet adds 0.0005 h and small bets at the £500 floor can't pump it, and it stops at `JP_CAP_H` (72 h). Chance `JP_CHANCE` 1 in 12,000 bets. A bet wins pot x (bet / max bet), so a max bet empties it back to the seed. Wins in jackpot games pay `JP_TRIM` (2%) less; the Crash and Tower cash-out buttons show the real figure (`casino_net`) and every info sheet says so. Return = base x 0.98 + jackpot share, measured in `smoke_test` with the real pot: a 96.7% game returns 96.8% over 2,320 max bets (the robot's 90 days) and 97.3% over 24,000; a 98.3% game 98.4% to 98.8%; a 99% game (Tower's best mode) 99.1% to 99.5%. Normal play stays near the seed: the robot's pot was 25.2 h after 90 days, so a max-bet jackpot is about a day of income and 3 days is a ceiling. Average pot over 24,000 max bets: 30 h of income. The roll is seeded by the game start, a bet counter (`counters.jp_n`) and a secret salt (`casino.jp_salt`: set on the first bet, never 0, never in a backup code, re-rolled on every restore, kept through a rebirth), so nobody can work out which bet wins. Only bets of at least 1% of the max bet (`JP_MIN_FRAC`) roll or move the counter, so penny bets can't walk it to a winning roll. The roll is decided when the bet is taken and saved with it, so closing the app can't re-roll it. A won jackpot (`casino.jp_due`) is paid past the 24 h cap when the round ends, or when the lobby opens. The pot goes back to the seed on a rebirth.
 - Jackpot robot (seed 1234, rate rebirths, gambler and loan, 90 days): 90% on day 28.3 and 80.5 (run 2) before and after. The gambler made 2,320 bets, so no jackpot. Luckiest persona (`SIM_JP=1`, a jackpot every 10th session: 6 jackpots worth £2.5Qa, about 30 times normal luck): still 28.3 and 80.5. The casino can't skip weeks.
 
 ## Rebirth and the RBP tree
 
 - Rebirth from £10B net worth. RBP = 10 × cube root of (net worth ÷ £10B), +RBP nodes up to +50%. So £10B gives 10, £10T 100, £10Qa 1,000. Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400.
-- Rebirth clears money and assets (`REBIRTH_RESET`), including rewards not yet claimed, the waiting deal and the daily gift, so nothing is carried into a new run. It keeps the market, achievements, stats, settings, goal and streak timers and the tree (`REBIRTH_KEEP`).
+- Rebirth clears money and assets (`REBIRTH_RESET`), including rewards not yet claimed, the waiting deal and the daily gift, so nothing is carried into a new run. It keeps the market, achievements, stats, settings, goal and streak timers and the tree (`REBIRTH_KEEP`). An unfinished "Earn £X" goal is set again from the new income (`_redo_earn_goals()`), and the day's wheel spin stays used.
+- Once the whole tree is owned (`tree_complete()`), there is no rebirth (`can_rebirth()` is false): it would wipe the run for nothing. RBP is clamped before it becomes a whole number, so an edited huge net worth can't wrap below zero.
 - The tree: 229 nodes since 1.2 (a 9-node deep path on every branch, ~19,000 RBP in all); before that 157 nodes plus Sol (8 branches, a ring of gates, 8 bridges, 24 notables, 16 keystones, 5 unlocks), 7,509 RBP in all.
 - Unlock nodes (gold stars, 3 slots still free for future unlocks): Sol Casino 6, High tables 20, Island estates 45 (3 properties £50B to £160B), Relic hunters 50 (a 7th collection, £2B to £2T, +8% when complete), Frontier 60 (Fusion plant £1.5T and Orbital yards £20T, about 2% of price an hour per unit like Space launch). Their content is never counted in completion % or achievements (`businesses()`, `property_count()`, `collections()` are the lists in play; completion uses the base lists). Cost = 3 × 1.32^(depth - 1), notables ×2, keystones ×4. Effects of one stat add up (never multiply each other). The tree is not part of completion %, so the pace targets above are for the first run.
 - Guard rails it moves: away cap up to +7.25 h, one more golden sun a day (so 6 at most with Head office), big taps ×10 with Thunder taps, managers' cut 0 with Loyal staff.
@@ -149,10 +152,28 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 
 ## Open questions for the owner
 
+- 1.3.x: dividends compound. The robot reinvests and, from about day 35, its dividends pass its company income (day 45: £67T an hour against £27T), growing about 15% a day. Paying on the lower of base and live price cut that from £407T (yield up to 32% a day) but the curve is still a curve. A taper (yield falls once shares are worth more than some hours of company income) would end it; not done, as it is after £10B and after 90%.
+- Tap levels: from about level 11 a level costs 60,000 times or more what it adds a tap (min-maxer). The owner chose to keep tapping as it is; no hint yet.
+- The auto clicker never tires (it needs a touch every 2 minutes). Kept as it is (owner).
+
 - 1.2: the rate robot waits until day 208 for its first rebirth and then buys 80% of the tree at once. A steeper cap or dearer deep nodes would spread the tree over more rebirths; not changed yet.
 
 - After the whole tree (around day 163 for the robot) RBP has nothing to buy. Options: repeatable nodes, a second tree ring.
 - The once-a-day player loses a lot to the 8-hour cap. Options: raise it, or pay a smaller rate beyond it.
+
+## Time to £10B by how you play (1.3.x)
+
+Seed 1, every 1.3.x change in (fix wave, below):
+
+| How you play | Day net worth reaches £10B |
+|---|---|
+| a 1-minute visit every 11 minutes, 7am to 10pm (`SIM_CHASE=11`) | 5.4 |
+| six 30-minute visits (`heavy`) | 6.3 |
+| six 10-minute visits (`six`) | 7.4 |
+| every 4 hours round the clock (`alarm`) | 7.6 |
+| a 1-minute visit every 30 minutes (`SIM_CHASE=30`) | 8.8 |
+| four short visits (normal robot) | 15.3 to 15.5 |
+| one 15-minute visit a day (`once`) | 30.8 |
 
 ## Time to £10B (1.2, corrected robot)
 
@@ -229,3 +250,42 @@ Robot, before and after (seeds 1 and 2; £10B day):
 | Alarm (every 4 h) | 7.59 | 7.59 |
 
 The normal player is unchanged. Once-a-day players gain most (about 8% more by day 30; they are away longest, so Away time helps them most), still about a month to £10B.
+
+## 1.3.x fix wave (play-tester findings)
+
+What changed for money, all checked with the robot before and after:
+- Tap boost: an hour between boosts (`BOOST_COOLDOWN_S` 3,600, was 600; still x3 for 60 s). A 1-minute visit every 11 minutes reached £10B on day 2.8. Tried 30 minutes (5-minute chaser 4.7, 30-minute chaser 7.7) and 45 minutes with a 90 s boost (normal robot on day 13.8: too quick). The robot's normal visits are hours apart, so they never see the change.
+- Dividends: paid on the base price, or the live price when lower, so a dip no longer pays up to double.
+- Fixed terms: floor £1K (was £10K).
+- Miner preview: `miner_gain()` priced the miner after the one you buy (1.7 times too high). The robot buys miners from this preview, so it now buys a few fewer.
+- Late ladders: four more worth medals (£10Qa to £100Qi), six more rivals and the rank Dynasty (£100Qi). The achievement bonus cap (+15%) is unchanged; each medal still pays 1 h of income when won, and the extra medals make each one count a little less in completion %.
+
+Robot, £10B day (seed 1 unless named):
+
+| Player | Before | After |
+|---|---|---|
+| Normal, seed 1 | 15.34 | 15.52 |
+| Normal, seed 2 | 14.94 | 15.34 |
+| Once a day | 30.80 | 30.80 |
+| Six 10-minute visits | 7.42 | 7.42 |
+| Six 30-minute visits (`heavy`) | 6.31 | 6.31 |
+| Every 4 hours (`alarm`) | 7.59 | 7.59 |
+| Greedy miner | 15.94 | 15.75 |
+| Boost-chaser, 1 min every 11 min | 2.78 | 5.44 |
+| Boost-chaser, 1 min every 30 min | 5.79 | 8.81 |
+
+Normal seed 1, 50 days: 90% complete day 24.8 before, 25.8 after (seed 2 after: 24.8). Rate-rebirth robot (120 days): first rebirth day 79.3 (+2,500 RBP) before, day 58.3 (+1,356) after, because late net worth grows more slowly.
+
+Dividends an hour, normal seed 1 (`SIM_PARTS=1`; best share yield a day in brackets):
+
+| Day | Before | After |
+|---|---|---|
+| 25 | £1.79B (20%) | £287M (7%) |
+| 30 | £686B (21%) | £230B (15%) |
+| 35 | £8.25T (32%) | £3.4T (15%) |
+| 40 | £92.9T (26%) | £22.6T (15%) |
+| 45 | £407T (22%) | £66.6T (15%) |
+
+Company income is about the same (£26T to £27T an hour at day 45), so after day 35 dividends still grow past it (see the open questions).
+
+New robot switches: `SIM_CHASE=N` (a 1-minute visit every N minutes, 7am to 10pm), `SIM_SESS="hour:seconds,..."` (your own visits), `SIM_PARTS=1` (income parts and best dividend yield each day).

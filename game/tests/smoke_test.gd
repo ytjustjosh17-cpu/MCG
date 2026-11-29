@@ -1371,8 +1371,8 @@ func _run() -> void:
 	game.recalc()
 	var t0: float = game.now()
 	game.sim_time = t0
-	game.open_term(1, 1000.0)
-	game.open_term(3, 1000.0)
+	game.open_term(1, 500.0)
+	game.open_term(3, 500.0)
 	game.sim_time = t0 + 4.0 * 86400.0
 	game._tick_terms()
 	var term_keys := 0
@@ -1743,6 +1743,7 @@ func _test_v13(game) -> void:
 	game._wear(NAN)
 	_check(is_finite(game.condition("shop")) and game.condition("shop") == cond_n and is_finite(game.twist_avg("shop", NAN, 1.0)), "1.3: NaN time never wears or breaks a twist")
 	_comeback(game)
+	_fixwave(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
@@ -1865,7 +1866,10 @@ func _comeback(game) -> void:
 	_check(String(ns3["kind"]) == "ready" and String(ns3["text"]).begins_with("Collect"), "next step: a waiting reward comes first (%s)" % ns3["text"])
 	game.claim_all()
 	# Stuck: the next buy is days away and a company is worn: suggest a service.
+	# (Level 1 and a full shop, so even tapping can't reach the next buy soon.)
 	game.biz["shop"]["cond"] = 0.6
+	game.level = 1
+	game.biz["shop"]["units"] = game.capacity("shop")
 	game.recalc()
 	game.cash = game.service_cost("shop") + 1.0
 	game.income_per_hour = 1.0
@@ -1971,3 +1975,228 @@ func _comeback(game) -> void:
 	var rb_got: int = game.do_rebirth()
 	_check(rb_got > 0 and game.calendar == cal_keep and game.monthly == mon_keep and game.visits.size() == vis_n and game.away_lv == 0, "rebirth keeps the calendar, monthly goals and visit notes; Away time resets")
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
+
+
+func _decode(code: String) -> Dictionary:
+	## A backup code's data, as restore_code reads it (tests: what a code holds).
+	var parts := code.substr(5).split(":", false, 1)
+	var raw := Marshalls.base64_to_raw(parts[1]).decompress(int(parts[0]), FileAccess.COMPRESSION_GZIP)
+	var d = JSON.parse_string(raw.get_string_from_utf8())
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+
+func _fixwave(game) -> void:
+	## 1.3.x fix wave: backup secrets, trade guard, honest previews and rates,
+	## rebirth goals, the term floor, tapping waits, late ladders, hints.
+	game.sim_time = -1.0
+	game.restore_guard = false
+	game.reset_game(true)
+	# 1. A backup code holds no casino round in play and no jackpot salt.
+	game.grant_node("u_casino")
+	game.cash = 1.0e6
+	game.buy_chips(5000.0)
+	game.ui["tower_round"] = {"layout": [1, 2, 3], "bet": 500.0}
+	game.ui["crash_round"] = {"crash": 1.68}
+	game.casino["jp_salt"] = 12345.0
+	var bd := _decode(game.backup_code())
+	_check(not (bd["ui"] as Dictionary).has("tower_round") and not (bd["ui"] as Dictionary).has("crash_round") and not (bd["casino"] as Dictionary).has("jp_salt"), "a backup code leaves out casino rounds in play and the jackpot salt")
+	_check(game.ui.has("tower_round") and game.ui.has("crash_round") and int(game.casino["jp_salt"]) == 12345, "making a code leaves the live round and salt alone")
+	_check(game.restore_code(game.backup_code()) and int(game.casino.get("jp_salt", 0.0)) != 0 and int(game.casino.get("jp_salt", 0.0)) != 12345 and game.ui.has("tower_round"), "a restore gives a fresh salt and keeps the live round")
+	game.ui.erase("tower_round")
+	game.ui.erase("crash_round")
+	# Only bets of at least 1% of the max bet roll for the jackpot; the salt is never 0.
+	game.casino["jp_salt"] = 0.0
+	var jn0 := int(game.counters.get("jp_n", 0))
+	var tiny: float = game.jackpot_min_bet() * 0.5
+	_check(is_equal_approx(game.jackpot_min_bet(), game.casino_max_bet() * Data.JP_MIN_FRAC) and Data.JP_MIN_FRAC >= 0.01, "the jackpot's smallest bet is 1% of the max bet")
+	_check(game.casino_stake(tiny) and int(game.counters.get("jp_n", 0)) == jn0, "a bet under 1% of the max bet doesn't count towards the jackpot rolls")
+	_check(game.casino_stake(game.jackpot_min_bet()) and int(game.counters.get("jp_n", 0)) == jn0 + 1 and int(game.casino.get("jp_salt", 0.0)) != 0, "a 1% bet counts, and the rolls get a secret salt")
+	# 2. Restore as undo: a code from before a trade can't come back into this game.
+	game.reset_game(true)
+	game.restore_guard = true
+	game.cash = 1.0e6
+	game.save_game()
+	var tcode: String = game.backup_code()
+	var tk := str(int(game.started_at)) + "t"
+	game._guard_load()
+	game._guard.erase(tk)
+	game.buy_asset("share", "NRV", 1000.0, false)   # the automatic dividend buy isn't a trade
+	_check(not game._guard.has(tk), "the dividend reinvest buy doesn't mark a trade")
+	_check(game.buy_asset("share", "NRV", 1000.0) and game._guard.has(tk), "buying shares marks a trade")
+	_check(not game.restore_code(tcode) and game.restore_error == "This code is from before your last trade. Use a newer one.", "a code from before a trade is refused (%s)" % game.restore_error)
+	game.save_game()
+	var tcode2: String = game.backup_code()
+	_check(game.restore_code(tcode2), "a code made after the trade still restores")
+	for k in ["t", "!", ""]:
+		game._guard.erase(str(int(game.started_at)) + k)
+	game._guard_write()
+	game.restore_guard = false
+	# 3. Miner preview: what the next miner adds is what it really adds.
+	game.reset_game(true)
+	game.cash = 1.0e9
+	game.open_business("shop", "Miner Shop")
+	game.biz["shop"]["stage"] = Data.MAX_STAGE   # a big shop, so the mining cap doesn't hide the miners
+	game.biz["shop"]["units"] = game.capacity("shop")
+	game.recalc()
+	var mine_ok: bool = not game.mining_capped()
+	var mine_txt := ""
+	for mi in 5:
+		var pre: float = game.miner_gain()
+		var mv0: float = game.mining_value_per_hour()
+		game.buy_miner()
+		var real_gain: float = game.mining_value_per_hour() - mv0
+		if absf(pre - real_gain) > maxf(0.01, real_gain * 1e-6):
+			mine_ok = false
+		mine_txt += "%.0f/%.0f " % [pre, real_gain]
+	_check(mine_ok and game.rigs_total() == 5 and not game.mining_capped(), "miner preview gain = real gain of the next miner (%s)" % mine_txt)
+	# 4. After a rebirth: "Earn £X" goals start again from the new income;
+	# the day's wheel spin stays used; RBP can't overflow.
+	game.reset_game(true)
+	game.grant_node("u_casino")
+	game.cash = 2.0e10
+	game.open_business("shop", "Rebirth Shop")
+	game.recalc()
+	game.income_per_hour = 1.0e9
+	game.weekly = {"week": game._week(), "tasks": [{"id": "earn", "text": "Earn £30B", "goal": 3.0e10, "progress": 1.0e9, "done": false, "money": true}]}
+	game.daily = {"day": game._today(), "tasks": [{"id": "earn", "text": "Earn £6B", "goal": 6.0e9, "progress": 0.0, "done": false, "money": true}]}
+	game.spin_wheel()
+	var wday := int(game.casino.get("wheel_day", -1))
+	_check(game.do_rebirth() > 0, "rebirth for the goal checks")
+	var wt: Dictionary = game.weekly["tasks"][0]
+	var dt: Dictionary = game.daily["tasks"][0]
+	var want_w: float = maxf(Data.EARN_GOAL_WEEKLY_MIN, game.income_per_hour * Data.EARN_GOAL_WEEKLY_H)
+	_check(absf(float(wt["goal"]) - want_w) < 0.01 and float(wt["progress"]) == 0.0 and String(wt["text"]) == "Earn %s" % game.money_short(want_w), "after a rebirth the weekly Earn goal is set from the new income (%s)" % wt["text"])
+	_check(float(dt["goal"]) < 6.0e9 and String(dt["text"]).begins_with("Earn "), "and the daily one too (%s)" % dt["text"])
+	_check(wday == game._today() and int(game.casino.get("wheel_day", -1)) == wday and not game.wheel_ready(), "a rebirth keeps the day's wheel spin used (no second spin)")
+	_check(game.rbp_for(1.0e300) > 0 and game.rbp_for(INF) > 0 and game.rbp_for(1.0e300) <= int(Data.RBP_MAX) and game.rbp_for(NAN) == 0, "RBP never wraps below zero on a huge net worth (%d)" % game.rbp_for(1.0e300))
+	# 5. Tree complete: a rebirth would give nothing, so it isn't offered.
+	game.cash = 1.0e13
+	game.recalc()
+	_check(game.can_rebirth() and not game.tree_complete(), "can rebirth with £10T and an open tree")
+	for n in RebirthTree.nodes():
+		if String(n["id"]) != "core":
+			game.rebirth["nodes"][String(n["id"])] = true
+	game._rb_cache = {}
+	game.recalc()
+	_check(game.tree_complete() and not game.can_rebirth() and game.do_rebirth() == 0, "with the whole tree owned there is no rebirth")
+	game._ns_at = -1.0e18
+	_check(String(game.next_step()["kind"]) != "rebirth", "next step never says rebirth with the tree complete")
+	# 6. Term cap: about a day of base income early on (floor £1K, was £10K).
+	game.reset_game(true)
+	game.cash = 1.0e6
+	game.open_business("shop", "Term Shop")
+	game.recalc()
+	_check(Data.TERM_CAP_MIN <= 1000.0 and is_equal_approx(game.term_cap(), maxf(Data.TERM_CAP_MIN, game.base_income() * Data.TERM_CAP_H)), "the term cap is a day of base income (floor %s): %s" % [game.money_short(Data.TERM_CAP_MIN), game.money_short(game.term_cap())])
+	# 7. Waits early on count tapping when it beats company income.
+	game.cash = 0.0
+	game.recalc()
+	_check(game.tapping_beats_income(), "day 1: two minutes of tapping beat an hour of the shop")
+	var need: float = game.tap_pace_per_s() * 200.0
+	var plan: Dictionary = game.afford_plan(need)
+	var want_s: float = need / (game.tap_pace_per_s() + game.income_per_hour / 3600.0)
+	_check(bool(plan["tap"]) and absf(float(plan["s"]) - want_s) < 0.01 and game.afford_text(need) == "~%d min of tapping" % int(ceil(want_s / 60.0)) and game.eta(need) == game.afford_text(need), "a day-1 wait is tapping time (%s)" % game.afford_text(need))
+	var far: float = game.tap_pace_per_s() * game.tap_fresh_s() * 3.0
+	_check(not game.afford_text(far).contains("tapping"), "never promises more tapping than a hand lasts (%s)" % game.afford_text(far))
+	game.income_per_hour = 1.0e9
+	_check(not game.tapping_beats_income() and game.afford_text(game.income_per_hour * 3.0) == "~3 h", "with real income the wait is income time (%s)" % game.afford_text(game.income_per_hour * 3.0))
+	game.recalc()
+	# 8. Opening a company: the preview is what one unit really pays.
+	game.cash = 1.0e9
+	game.home = 2
+	game.recalc()
+	var oid := ""
+	for b in game.businesses():
+		if not game.biz.has(b["id"]):
+			oid = String(b["id"])
+			break
+	var o_pre: float = game.open_income_preview(oid)
+	game.open_business(oid, "Preview Co")
+	game.recalc()
+	_check(o_pre > 0.0 and absf(o_pre - game.biz_income(oid)) < maxf(0.001, o_pre * 1e-9) and not is_equal_approx(o_pre, float(Data.business(oid)["unit_income"]) * game.global_mult()), "open preview = what the company pays once open (%s vs %s)" % [game.money(o_pre), game.money(game.biz_income(oid))])
+	# 9. Rates shown are the rates paid.
+	game.deposit(game.cash * 0.5)
+	var sr: Dictionary = game.savings_rate_now()
+	var sav0: float = game.savings()
+	game._bank_tick(3600.0)
+	_check(absf(game.savings() - sav0 - float(sr["per_h"])) < 0.01 and bool(sr["capped"]) and absf(float(sr["full_rate_up_to"]) * Data.BANK_RATE_H - float(sr["per_h"])) < 0.01, "savings: shown per hour = paid, full rate up to %s" % game.money_short(float(sr["full_rate_up_to"])))
+	game.withdraw(game.savings())
+	game.buy_asset("coin", "SOL", 50000.0)
+	var sol_q: float = game.holding(game.coins, "SOL")
+	var shown_day: float = game.stake_rate_day("SOL", sol_q)
+	game.stake("SOL", 1.0)
+	var st0: float = game.staked("SOL")
+	game._accrue(3600.0)
+	var paid_day: float = (game.staked("SOL") - st0) / st0 * 24.0 * 100.0
+	_check(shown_day < game.stake_rate("SOL") * 2400.0 and absf(shown_day - paid_day) < shown_day * 0.01 and absf(game.stake_rate_day("SOL") - shown_day) < shown_day * 0.001, "staking: the real rate a day after the cap is what's paid (%.3f%% vs %.3f%%)" % [shown_day, paid_day])
+	game.buy_asset("share", "NRV", 50000.0)
+	var nrv: Array = game._stock("NRV")
+	var dr_day: float = game.dividend_rate_day("NRV")
+	_check(absf(dr_day - game.dividend_rate("NRV") * 24.0 / game.price("NRV") * 100.0) < 1e-9 and absf(game.dividends_per_hour() - game.holding(game.shares, "NRV") * game.dividend_rate("NRV")) < 1e-6, "dividends: the rate a day shown is the rate paid (%.2f%%)" % dr_day)
+	var p_keep: float = game.price("NRV")
+	game.prices["NRV"] = float(nrv[2]) * 0.5
+	var dip_day: float = game.dividend_rate_day("NRV")
+	game.prices["NRV"] = float(nrv[2])
+	var base_day: float = game.dividend_rate_day("NRV")
+	game.prices["NRV"] = p_keep
+	_check(absf(dip_day - base_day) < base_day * 1e-6, "a share bought in a dip pays its usual yield, not double (%.2f%% vs %.2f%%)" % [dip_day, base_day])
+	# 10. Late ladders: more medals, rivals and a rank above Old money, no more income.
+	var top_worth := 0.0
+	for a in game.achievements():
+		if String(a["m"]) == "worth":
+			top_worth = maxf(top_worth, float(a["goal"]))
+	_check(top_worth >= 1.0e18 and float(Data.RANKS[-1][0]) > 1.0e18 and String(Data.RANKS[-2][1]) == "Old money" and float(Data.RIVALS[-1][2]) > 1.0e18, "late ladders go past £1Qi (medal %s, rank %s)" % [game.money_short(top_worth), Data.RANKS[-1][1]])
+	var riv_sorted := true
+	for ri in range(1, Data.RIVALS.size()):
+		if float(Data.RIVALS[ri][2]) <= float(Data.RIVALS[ri - 1][2]):
+			riv_sorted = false
+	_check(riv_sorted, "rivals stay in order of fortune")
+	for a in game.achievements():
+		game.achieved[a["id"]] = true
+	_check(is_equal_approx(game.ach_bonus(), Data.ACH_BONUS_CAP), "every achievement still gives at most +15% income")
+	game.achieved = {}
+	# 11. Every kind of achievement says how to earn it; suns name the daily limit.
+	var no_how: Array = []
+	for a in game.achievements():
+		if game.ach_how(String(a["m"])) == "":
+			no_how.append(a["m"])
+	_check(no_how.is_empty() and game.ach_how("suns").contains(str(game.sun_per_day())) and game.ach_how("crypto_profit") == "Sell a coin for more than you paid" and game.next_achievement().has("how"), "achievements say how to earn them (%s) %s" % [game.ach_how("suns"), str(no_how)])
+	# 12. The wheel pays about 26 minutes of income on average (as BALANCE.md says).
+	var w_tot := 0.0
+	var w_min := 0.0
+	for w in Data.WHEEL:
+		w_tot += float(w[2])
+		w_min += float(w[1]) * float(w[2])
+	_check(absf(w_min / w_tot - 26.0) < 0.5, "the wheel averages about 26 minutes (%.1f)" % (w_min / w_tot))
+	# Run records (for Records): time to £1B and £10B this run and best ever,
+	# this run's best day, golden suns caught today.
+	game.reset_game(true)
+	game.sim_time = 2.0e9
+	game.started_at = game.sim_time
+	game.counters.erase("run_started")
+	game.sim_time += 3600.0
+	game.cash = 2.0e9
+	game._check_achievements()
+	_check(is_equal_approx(float(game.counters.get("run_1b_s", -1.0)), 3600.0) and not game.counters.has("run_10b_s") and is_equal_approx(float(game.counters.get("best_1b_s", -1.0)), 3600.0), "run records: £1B an hour into the run")
+	game.sim_time += 3600.0
+	game.cash = 2.0e10
+	game._check_achievements()
+	game._day_add(500.0)
+	_check(is_equal_approx(float(game.counters.get("run_10b_s", -1.0)), 7200.0) and float(game.counters.get("run_best_day", 0.0)) >= 500.0, "run records: £10B two hours in, and this run's best day")
+	game.do_rebirth()
+	_check(not game.counters.has("run_1b_s") and not game.counters.has("run_10b_s") and float(game.counters["run_best_day"]) == 0.0 and is_equal_approx(game.run_start(), game.sim_time) and is_equal_approx(float(game.counters["best_10b_s"]), 7200.0), "a rebirth starts the run times again; the bests stay")
+	game.sim_time += 1800.0
+	game.cash = 2.0e10
+	game._check_achievements()
+	_check(is_equal_approx(float(game.counters["run_10b_s"]), 1800.0) and is_equal_approx(float(game.counters["best_10b_s"]), 1800.0) and is_equal_approx(float(game.counters["best_1b_s"]), 1800.0), "a quicker run sets a new best")
+	var sun0: int = game.suns_caught_today()
+	game.catch_sun()
+	_check(game.suns_caught_today() == sun0 + 1 and game.medal_how("suns") == game.ach_how("suns"), "golden suns caught today are counted")
+	var t_names := ""
+	for a in game.achievements():
+		if String(a["id"]) == "worth_6" or String(a["id"]) == "stake_3":
+			t_names += String(a["title"]) + "; "
+	_check(t_names.contains("Net worth £1M") and t_names.contains("£1K from locked coins"), "medal names say net worth and locked coins (%s)" % t_names)
+	game.sim_time = -1.0
+	# A. The tap boost waits long enough that tiny visits can't farm it.
+	_check(game.BOOST_COOLDOWN_S >= 1800.0 and game.BOOST_COOLDOWN_S <= 3600.0, "the tap boost's wait is 30 to 60 minutes (%d min)" % int(game.BOOST_COOLDOWN_S / 60.0))
+	game.reset_game(true)
