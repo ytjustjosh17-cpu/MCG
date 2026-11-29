@@ -461,6 +461,30 @@ func _run() -> void:
 	_check(not game.restore_code(code.substr(0, code.length() - 40)), "cut-off code refused")
 	_check(not game.restore_code("SOL1:999999999:AAAA"), "fake size refused")
 	_check(game.cash == 1.0, "failed restore changes nothing")
+	# Codes with a damaged record are refused before anything is written.
+	var good: Dictionary = game.to_dict()
+	var bad_cases := []
+	var bd1: Dictionary = good.duplicate(true)
+	if not bd1["biz"].is_empty():
+		bd1["biz"][bd1["biz"].keys()[0]]["stage"] = 1.0e9
+		bad_cases.append(bd1)
+	var bd2: Dictionary = good.duplicate(true)
+	bd2["version"] = 1.0e30
+	bad_cases.append(bd2)
+	var bd3: Dictionary = good.duplicate(true)
+	bd3["cash"] = 1.0e300
+	bad_cases.append(bd3)
+	var bd4: Dictionary = good.duplicate(true)
+	bd4["shares"]["NRV"] = {}
+	bad_cases.append(bd4)
+	var bd5: Dictionary = good.duplicate(true)
+	bd5["rebirth"]["nodes"] = []
+	bad_cases.append(bd5)
+	var bad_refused := 0
+	for bc in bad_cases:
+		if game.save_problem(bc) != "":
+			bad_refused += 1
+	_check(bad_refused == bad_cases.size() and game.save_problem(good) == "", "damaged records in a code are refused, a good one passes (%d/%d)" % [bad_refused, bad_cases.size()])
 	game.restore_guard = false   # these tests restore into the same game on purpose
 	_check(game.restore_code(code), "backup restores")
 	_check(absf(game.cash - keep_cash) <= maxf(1.0, keep_cash * 1e-6) and game.props_owned() == keep_props and absf(game.staked("XRP") - keep_staked) <= keep_staked * 1e-6, "restore brings back cash, property and staking (%.2f/%.2f %d/%d %.6f/%.6f)" % [game.cash, keep_cash, game.props_owned(), keep_props, game.staked("XRP"), keep_staked])
@@ -1303,6 +1327,28 @@ func _run() -> void:
 	game.save_game()
 	var wj = JSON.parse_string(FileAccess.get_file_as_string(game.WIDGET_PATH))
 	_check(typeof(wj) == TYPE_DICTIONARY and String(wj.get("rate", "")) == game.money_short(game.base_income()) and String(wj.get("rate_short", "")).begins_with("£") and String(wj.get("rate_short", "")).length() <= String(wj["rate"]).length(), "save writes the widget's income an hour (%s)" % str(wj))
+
+	# 1.3: flicking the clock back and forward can't pay the same hours twice.
+	game.reset_game(true)
+	game.cash = 1.0e6
+	game.open_business("shop", "Clock Shop")
+	game.recalc()
+	var ct0 := 1.9e9
+	game.sim_time = ct0
+	game.counters["clock_seen"] = ct0
+	var c_clock: float = game.cash
+	for flick in 4:
+		game._paused_at = game.sim_time
+		game.sim_time = ct0 + 8.0 * 3600.0
+		game._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		game._tick_jobs()
+		game._paused_at = game.sim_time
+		game.sim_time = ct0
+		game._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		game._tick_jobs()
+	var paid_h: float = (game.cash - c_clock) / maxf(1.0, game.income_per_hour)
+	_check(paid_h < 9.5, "clock flicked 4 times pays at most one stretch away (%.1f h)" % paid_h)
+	game.sim_time = -1.0
 
 	# Exploit regressions (1.2 play-test).
 	_check(not TowerMath.is_safe([[1.0, 2.0]], 0, 1) and TowerMath.is_safe([[1.0, 2.0]], 0, 0), "tower: a saved (float) layout still knows its bad boxes")

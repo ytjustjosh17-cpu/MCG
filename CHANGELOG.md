@@ -23,7 +23,8 @@
 - **Safer.** Updates check the download's fingerprint before installing;
   broken backup codes are refused instead of loaded; the problem report no
   longer includes your phone model.
-- **Fixes.** No free money from shares, restock, manager pay or jobs set
+- **Fixes.** No free money from shares, restock, manager pay, flicking the
+  clock back and forth, or jobs set
   ahead with the clock; old saves are never nagged to service.
 - **Models for every company.** Pick Budget, Standard or Premium for new
   units, each with its own name (a Hatchback, Saloon or Executive EV for

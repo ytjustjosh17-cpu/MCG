@@ -955,12 +955,16 @@ func job_left(id: String) -> float:
 
 func _tick_jobs() -> void:
 	var t := now()
-	counters["clock_seen"] = maxf(float(counters.get("clock_seen", 0.0)), t)
+	var cs_old := float(counters.get("clock_seen", 0.0))
+	counters["clock_seen"] = maxf(cs_old, t)
 	# A job's clock runs like income: one absence (or a clock set forward)
 	# counts for at most the away cap, and a clock set back never makes the
-	# wait longer than the job itself.
+	# wait longer than the job itself. Time the game has already seen (a clock
+	# set back, then forward again) never counts twice.
 	var seen := float(counters.get("jobs_seen", t))
-	var excess := maxf(0.0, (t - seen) - offline_cap_h() * 3600.0)
+	var reseen := clampf(cs_old - seen, 0.0, maxf(0.0, t - seen))
+	var fresh := maxf(0.0, t - maxf(seen, cs_old))
+	var excess := reseen + maxf(0.0, fresh - offline_cap_h() * 3600.0)
 	counters["jobs_seen"] = t
 	for id in biz.keys():
 		var j := job(id)
@@ -3277,7 +3281,9 @@ func _notification(what: int) -> void:
 			Engine.max_fps = 60
 		NOTIFICATION_APPLICATION_RESUMED:
 			if _paused_at > 0.0:
-				apply_offline(now() - _paused_at)
+				# Only time past the latest moment already seen counts, so
+				# flicking the clock back and forward can't pay the same hours twice.
+				apply_offline(now() - maxf(_paused_at, float(counters.get("clock_seen", 0.0))))
 				_paused_at = 0.0
 				flush_changes()
 
@@ -3932,6 +3938,11 @@ func save_problem(d: Dictionary) -> String:
 		return "no version or cash"
 	if not _all_finite(d):
 		return "a number is not finite"
+	if _too_big(d):
+		return "a number is far too big"
+	var ver := float(d.get("version"))
+	if ver < 1.0 or ver > float(SAVE_VERSION):
+		return "unknown save version"
 	var lv := float(d.get("level", 1))
 	if lv < 1.0 or lv > 1000.0:
 		return "level out of range"
@@ -3942,7 +3953,53 @@ func save_problem(d: Dictionary) -> String:
 	for r in d.get("rewards", []):
 		if typeof(r) != TYPE_DICTIONARY:
 			return "a reward is not a record"
+		if typeof(r.get("key")) != TYPE_STRING or not _num(r.get("amount", 0.0)):
+			return "a reward has no key or amount"
+	# Each record must have the shape the game reads, so a bad code can't
+	# load and then fail (or wipe cash) on the next recalc.
+	for id in (d.get("biz", {}) as Dictionary).keys():
+		var b: Dictionary = d["biz"][id]
+		if not _num(b.get("stage")) or float(b["stage"]) < 1.0 or float(b["stage"]) > float(Data.MAX_STAGE):
+			return "company %s has a bad stage" % id
+		if not _num(b.get("units")) or float(b["units"]) < 0.0 or float(b["units"]) > 1.0e6:
+			return "company %s has a bad unit count" % id
+		if b.has("job") and typeof(b["job"]) != TYPE_DICTIONARY:
+			return "company %s has a bad job" % id
+		if typeof(b.get("job")) == TYPE_DICTIONARY and not (b["job"] as Dictionary).is_empty():
+			for f in ["start", "ends", "pay"]:
+				if not _num(b["job"].get(f)):
+					return "company %s has a bad job" % id
+	for k in ["shares", "coins"]:
+		for sym in (d.get(k, {}) as Dictionary).keys():
+			var h: Dictionary = d[k][sym]
+			if not _num(h.get("qty")) or float(h["qty"]) < 0.0 or not _num(h.get("cost", 0.0)):
+				return "%s %s has a bad amount" % [k, sym]
+	if typeof(d.get("bank", {})) == TYPE_DICTIONARY and (d.get("bank", {}) as Dictionary).has("loan") and typeof(d["bank"]["loan"]) != TYPE_DICTIONARY:
+		return "the loan is not a record"
+	if typeof(d.get("rebirth", {})) == TYPE_DICTIONARY and (d.get("rebirth", {}) as Dictionary).has("nodes") and typeof(d["rebirth"]["nodes"]) != TYPE_DICTIONARY:
+		return "the rebirth tree is not a record"
+	for po in d.get("payouts", []):
+		if typeof(po) != TYPE_DICTIONARY or not _num(po.get("amount")) or not _num(po.get("at")):
+			return "a payout is not a record"
 	return ""
+
+
+static func _too_big(v, depth := 0) -> bool:
+	## True when any number is beyond what a real game reaches (1e60).
+	if depth > 12:
+		return true
+	match typeof(v):
+		TYPE_FLOAT, TYPE_INT:
+			return absf(float(v)) > 1.0e60
+		TYPE_DICTIONARY:
+			for k in v.keys():
+				if _too_big(v[k], depth + 1):
+					return true
+		TYPE_ARRAY:
+			for x in v:
+				if _too_big(x, depth + 1):
+					return true
+	return false
 
 
 static func _field(d: Dictionary, k: String, def):
@@ -4265,7 +4322,7 @@ func load_game() -> void:
 	started_at = float(_field(d, "started_at", now()))
 	_init_market()
 	recalc()
-	apply_offline(now() - float(_field(d, "saved_at", now())))
+	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(counters.get("clock_seen", 0.0))))
 	if history.is_empty():
 		_record_history()
 	if not counters.has("rivals"):
