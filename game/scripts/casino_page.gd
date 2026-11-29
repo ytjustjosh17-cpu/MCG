@@ -151,7 +151,7 @@ func build() -> void:
 		if String(grp[0]) == "High tables":
 			_tables_lock = cap
 		_right.add_child(_games_block(true, grp[1]))
-	var fine := UI.label("Pays back is the share of every bet a game returns over time. The house keeps the rest.", 13, UI.SUB)
+	var fine := UI.label("Pays back is the share of every bet a game returns over time, for blackjack and video poker with the best play. The house keeps the rest.", 13, UI.SUB)
 	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(fine)
 	_apply_cols()
@@ -178,8 +178,8 @@ var _extra: VBoxContainer
 
 
 func _apply_cols() -> void:
-	## Portrait: one column. Landscape: wallet left (fixed), games right; the
-	## sign is left out sideways so the games are on the first screen.
+	## Portrait: one column. Landscape: sign and wallet left (fixed), games
+	## right, so the games are on the first screen.
 	if _cols == null:
 		return
 	_cols.vertical = not Kit.landscape
@@ -329,7 +329,8 @@ func _games_block(live: bool, ids: Array = []) -> VBoxContainer:
 		if String(gm[5]) == "tables":
 			_table_rows.append(b)
 		b.pressed.connect(_on_game.bind(gid))
-		Kit.press_fx(b)
+		if not b is Row:
+			Kit.press_fx(b)   # a row lights up when pressed instead, like the wheel row
 	if big.get_child_count() > 0:
 		box.add_child(big)
 		box.move_child(big, 0)
