@@ -74,7 +74,7 @@ Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 With every change a player can see, in the same commit:
 - A line in `CHANGELOG.md` (top section).
 - The doc for that area.
-- A fresh picture in `docs/screenshots/` if a README screen changed (no pop-ups in shot).
+- Fresh framed pictures in `docs/screenshots/readme/` if a README screen changed (`tools/frame_shots.py`, see TESTING.md; no pop-ups in shot).
 
 ## Releasing
 

@@ -2,29 +2,39 @@
 
 An idle tycoon game for Android that I made for my own phone. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. A normal run to £10B takes about two weeks.
 
-<p>
-  <img src="docs/screenshots/01c_earn_city.png" width="200" alt="Earn: the tower, your cash and the city your companies have built">
-  <img src="docs/screenshots/03_taxi.png" width="200" alt="A taxi company: income, stage, condition and the next expansion">
-  <img src="docs/screenshots/06_invest_shares.png" width="200" alt="Invest: your shares and the market">
-</p>
-<p>
-  <img src="docs/screenshots/36_casino.png" width="200" alt="The casino lobby with your chips and the games">
-  <img src="docs/screenshots/38_roulette.png" width="200" alt="Roulette with the whole number grid on screen">
-  <img src="docs/screenshots/33_rebirth_tree.png" width="200" alt="The rebirth tree">
-</p>
-<p>
-  <img src="docs/screenshots/03_taxi_landscape.png" width="610" alt="A company page with the phone turned sideways">
+<p align="center">
+  <img src="docs/screenshots/readme/hero.png" width="760" alt="Three screens of Sol: the tower on Earn, a taxi company, and the casino lobby">
 </p>
 
 ## What you do in it
 
 You start with one shop. Every company has units to buy, a stage to expand to, upgrades, and a choice of Budget, Standard or Premium units. Service a company now and then and it pays a bit more for a few days; leave it alone and it pays the same as ever. Six of the early companies have their own extra, such as a night shift for the taxis or delivery contracts for the lorries.
 
-There are 19 companies in all. Alongside them you can buy shares, property and coins (with miners), and there's a bank with savings, fixed terms and loans. Goals, golden suns, rivals and achievements keep things moving between visits.
+There are 19 companies in all. Alongside them you can buy shares, property and coins (with miners), and there's a bank with savings, fixed terms and loans. Daily, weekly and monthly goals, a rewards calendar, golden suns, rivals and achievements keep things moving between visits.
 
 Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 229 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 11 games, all played with chips you buy with in-game cash. Nothing in it costs real money.
 
 It works upright or sideways, and there's a home screen widget that shows your income an hour.
+
+## A closer look
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/readme/01c_earn_city.png" width="240" alt="Earn: the tower, your cash and the next step"><br><sub>Tap the tower, follow the next step</sub></td>
+    <td align="center"><img src="docs/screenshots/readme/03_taxi.png" width="240" alt="A taxi company: income, stage, condition and the next expansion"><br><sub>Grow each company</sub></td>
+    <td align="center"><img src="docs/screenshots/readme/15_goals.png" width="240" alt="Goals: the rewards calendar and today's goals"><br><sub>A gift for each day you play</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/readme/06_invest_shares.png" width="240" alt="Invest: your shares and the market"><br><sub>Shares, property and coins</sub></td>
+    <td align="center"><img src="docs/screenshots/readme/36_casino.png" width="240" alt="The casino lobby with your chips and the games"><br><sub>A casino with in-game chips</sub></td>
+    <td align="center"><img src="docs/screenshots/readme/33_rebirth_tree.png" width="240" alt="The rebirth tree"><br><sub>229 upgrades that stay</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/screenshots/readme/03_taxi_sideways.png" width="640" alt="A company page with the phone turned sideways"><br>
+  <sub>Every screen works sideways too</sub>
+</p>
 
 What changed recently is in [CHANGELOG.md](CHANGELOG.md).
 
