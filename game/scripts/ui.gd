@@ -74,8 +74,15 @@ static func _font(name: String, backup: String) -> Font:
 static func display(text: String, size: int, color: Color = TEXT) -> Label:
 	## Big numbers and page titles.
 	var l := label(text, size, color)
-	l.add_theme_font_override("font", DISPLAY)
+	l.add_theme_font_override("font", caps_font(text))
 	return l
+
+
+static func caps_font(text: String) -> Font:
+	## Tanker is all caps, so "£3Qi" would read "£3QI". Money with small
+	## letters (suffixes Qa, Qi, Sx...) uses Switzer Semibold instead; other
+	## display text (titles, game words) keeps Tanker.
+	return SEMI if text.contains("£") and text != text.to_upper() else DISPLAY
 
 
 # ---- shared spec (1.2 design pass): use these, don't invent new sizes ----

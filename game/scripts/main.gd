@@ -196,7 +196,7 @@ func push(p: Control) -> void:
 		return
 	_last_push_ms = now_ms
 	_content.add_child(p)
-	GameLog.info("ui", "Open %s" % _screen_name(p))
+	GameLog.info("ui", "Open %s" % (p.title if "title" in p else p.name))
 	Game.note_screen(_screen_name(p))
 	p.push_page.connect(push)
 	p.pop_page.connect(func(): _pop_from(p))
@@ -223,9 +223,12 @@ func push(p: Control) -> void:
 
 
 static func _screen_name(p: Control) -> String:
-	## A short name for the visit notes and the log: the page title.
-	var t = p.get("title")
-	return String(t) if t is String and String(t) != "" else String(p.name)
+	## The kind of page for the visit notes ("BusinessDetail", "BankPage"),
+	## never its title, so no company or coin names end up in the summary.
+	var sc: Script = p.get_script()
+	if sc != null and sc.get_global_name() != "":
+		return String(sc.get_global_name())
+	return String(p.name)
 
 
 func _play_after_build(t: Tween) -> void:
@@ -576,8 +579,14 @@ func _show_deal() -> void:
 
 static func whats_new_unseen() -> bool:
 	## A new release whose notes haven't been opened (Profile > What's new
-	## sets seen_new when opened).
-	return String(Game.ui.get("seen_new", "")) != Data.RELEASE
+	## sets seen_new when opened). A brand-new (or just reset) game has
+	## nothing to catch up on, so it is marked seen quietly.
+	if String(Game.ui.get("seen_new", "")) == Data.RELEASE:
+		return false
+	if Game.taps == 0 and Game.biz.is_empty():
+		Game.ui["seen_new"] = Data.RELEASE
+		return false
+	return true
 
 
 func _update_badges() -> void:

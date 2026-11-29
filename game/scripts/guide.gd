@@ -1,11 +1,12 @@
 class_name Guide
 extends Control
-## A short first-time guide: six steps, one short line each, a ring around
-## the thing to tap, and Skip always there. It never blocks taps: the ring
-## and card let touches through (only Skip takes them). Each step moves on
-## when the player does the thing. Progress lives in Game.ui.
-## On Earn it is a card above the action strip; on any other tab it shrinks
-## to one slim line in the fade above the tab bar, so it never covers rows.
+## A short first-time guide: six steps, one short line each, and a ring
+## around the thing to tap. It never blocks taps: the ring and card let
+## touches through (only Skip takes them). Each step moves on when the
+## player does the thing. Progress lives in Game.ui.
+## On Earn it is a card above the action strip, with Skip; on any other tab
+## it shrinks to one slim line (portrait: in the fade above the tab bar;
+## landscape: on the top row), so it never covers rows.
 
 const STEPS := [
 	# key, text (some steps say the amount to tap for: see _step_text), target

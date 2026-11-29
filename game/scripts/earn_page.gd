@@ -18,6 +18,7 @@ const NEXT_H := 48.0        # the next step line: one quiet line, a 48 px tap ar
 const GAP_LONG_S := 4.0 * 3600.0   # visits usually this far apart: a "long gap" player
 
 var _worth: CountLabel
+var _worth_font: Font = UI.DISPLAY
 var _rate: Label
 var _level_pill: Label
 var _lv_track: ColorRect
@@ -29,6 +30,8 @@ var _chips: VBoxContainer
 var _per_tap: Label
 var _energy: ColorRect      # tired taps: a thin bar in the /tap chip that refills as you rest
 var _energy_fill: ColorRect
+var _tired_peak := 0.0
+const TIRED_FLOOR := 30.0   # seconds of rest: the bar never jumps from empty to full
 var _buff_row: HBoxContainer
 var _frenzy: Label
 var _rush: Label
@@ -423,11 +426,18 @@ func _refresh() -> void:
 	if _worth == null or not is_visible_in_tree():
 		return   # nothing to update while another tab is showing
 	_dirty = false
+	var cf := UI.caps_font(Game.cash_text(Game.cash))
+	if cf != _worth_font:
+		# Huge sums ("£3Qi") swap to Switzer, which keeps small letters.
+		_worth_font = cf
+		_worth.add_theme_font_override("font", cf)
+		_worth.text = ""
+		_worth.set_value(Game.cash, true)
 	_worth.set_value(Game.cash)
 	var parts: Array = []
 	if Game.income_per_hour > 0.0:
 		parts.append("+%s /h" % Game.money_short(Game.income_per_hour))
-	parts.append("%s worth" % Game.money_short(Game.net_worth()))
+	parts.append("Net worth %s" % Game.money_short(Game.net_worth()))
 	_rate.text = "  ·  ".join(parts)
 	var maxed := Game.level >= Data.MAX_LEVEL
 	var prog := 1.0 if maxed else clampf(Game.level_progress(), 0.0, 1.0)
@@ -484,6 +494,8 @@ func _refresh_next() -> void:
 		var kind := String(st.get("kind", ""))
 		txt = String(st.get("text", ""))
 		target = String(st.get("target", ""))
+		if kind == "wait" and is_inf(float(st.get("wait_s", 0.0))):
+			target = ""   # no income yet ("Tap the tower to earn"): nothing to open
 		if kind == "ready":
 			# Red only when the strip has no red ring and the guide's ring
 			# isn't showing (one red per screen).
@@ -759,13 +771,12 @@ static func afford(cost: float) -> String:
 	return Game.eta(cost)
 
 
-static func tap_energy() -> float:
-	## 1 = fresh hands, 0 = tired. Taps tire after a long non-stop run and
-	## come back as you rest (Data.TAP_HEAT_MAX, TAP_HEAT_COOL).
-	if Game.has_method("tap_energy"):
-		return clampf(float(Game.call("tap_energy")), 0.0, 1.0)
+static func tap_excess() -> float:
+	## How far tap "heat" is over the tired line (0 = not tired). Heat cools
+	## Data.TAP_HEAT_COOL a second; past TAP_HEAT_MAX taps pay a tenth.
+	## Read from Game's own fields until it offers an accessor (see report).
 	var heat := maxf(0.0, Game._tap_heat - float(Time.get_ticks_msec() - Game._heat_ms) / 1000.0 * Data.TAP_HEAT_COOL)
-	return clampf(1.0 - heat / Data.TAP_HEAT_MAX, 0.0, 1.0)
+	return maxf(0.0, heat - Data.TAP_HEAT_MAX)
 
 
 func _tick() -> void:
@@ -773,14 +784,17 @@ func _tick() -> void:
 		return
 	var tired := Game.tap_tired()
 	_per_tap.text = Game.money_short(Game.tap_value() * _tap_mult() * (Data.TAP_TIRED_MULT if tired else 1.0)) + " /tap"
-	# Tired taps: the chip dims and the bar shows them coming back (no words).
-	var en := tap_energy()
-	var low := tired or en < 0.25
+	# Tired taps: the chip dims and a thin bar fills as they come back (no
+	# words). It fills from the most tired point since tiring to fresh again.
+	var ex := tap_excess() if tired else 0.0
+	if tired:
+		_tired_peak = maxf(maxf(_tired_peak, ex), TIRED_FLOOR)
+	else:
+		_tired_peak = 0.0
 	_per_tap.add_theme_color_override("font_color", UI.SUB if tired else UI.TEXT)
-	_energy.visible = low
-	if low:
-		_energy_fill.color = UI.SUB if tired else UI.TEXT
-		_energy_fill.size = Vector2(_energy.size.x * en, 3)
+	_energy.visible = tired
+	if tired:
+		_energy_fill.size = Vector2(_energy.size.x * clampf(1.0 - ex / _tired_peak, 0.0, 1.0), 3)
 	_frenzy.get_parent().visible = Game.frenzy_active()
 	if Game.frenzy_active():
 		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), Game.clock(Game.frenzy_until - Game.now())]

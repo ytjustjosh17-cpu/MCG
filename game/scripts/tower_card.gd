@@ -463,7 +463,7 @@ var _crit_ms := -10000
 func _spawn_float(pos: Vector2, v: float) -> void:
 	if Motion.reduced():
 		return  # no rising numbers with Reduce motion on
-	if Time.get_ticks_msec() - _crit_ms < 700:
+	if Time.get_ticks_msec() - _crit_ms < 400:
 		return  # the big tap number is showing: don't draw over it
 	var l := UI.label("+" + Game.money_short(v), 22, UI.TEXT, true)
 	# Dark outline: readable over lit windows and the red sun alike.
