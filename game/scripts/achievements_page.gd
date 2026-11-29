@@ -15,6 +15,33 @@ const KIND_ICON := {"taps": "earn", "boosts": "bolt", "level": "level", "worth":
 	"stake_earned": "lock", "collections": "diamond", "suns": "star", "goals": "list", "synergies": "sparkle",
 	"full50": "business", "upgrades": "gear"}
 const MONEY := ["worth", "shares", "crypto_profit", "dividends", "stake_earned"]
+## How to earn a medal whose name doesn't say it (Profile's "Next" line and the
+## medal rows). Game.medal_how(metric), if the game has one, comes first.
+const HOW := {
+	"crypto_profit": "Sell a coin for more than you paid",
+	"dividends": "Own shares that pay dividends",
+	"stake_earned": "Lock coins to earn more coins",
+	"collections": "Finish a set on the Items tab",
+	"mergers": "Merge companies on the Business tab",
+	"synergies": "Buy a synergy on a company page",
+	"managers": "Hire a manager on a company page",
+	"upgrades": "Buy upgrades in Head office",
+	"deals": "Take a deal when one comes",
+}
+## The same, short enough for a medal row beside its "0 / 10".
+const HOW_SHORT := {
+	"crypto_profit": "Sell a coin at a profit",
+	"dividends": "Own dividend shares",
+	"stake_earned": "Lock coins to earn",
+	"collections": "Finish an Items set",
+	"mergers": "Merge on Business tab",
+	"synergies": "Buy a synergy",
+	"managers": "Hire a manager",
+	"upgrades": "Buy in Head office",
+	"deals": "Take a deal",
+}
+## Medals that need a company before they can move.
+const NEEDS_BIZ := ["expansions", "managers", "synergies", "full50", "mergers"]
 
 static var _filter := "all"
 var _pill: Button
@@ -109,3 +136,43 @@ static func _progress(a: Dictionary) -> String:
 	if a["m"] in MONEY:
 		return "%s / %s" % [Game.money_short(have), Game.money_short(a["goal"])]
 	return "%s / %s" % [Game.group(int(have)), Game.group(int(a["goal"]))]
+
+
+static func how(metric: String) -> String:
+	## One plain line on how to earn this kind of medal ("" when its name says it).
+	if Game.has_method("medal_how"):
+		var s := String(Game.call("medal_how", metric))
+		if s != "":
+			return s
+	if metric == "suns":
+		return "Catch golden suns, up to %d a day" % Game.sun_per_day()
+	return String(HOW.get(metric, ""))
+
+
+static func suns_today() -> int:
+	## Golden suns that have come today (the daily cap counts these).
+	return Game.sun_count if Game.sun_day == Game._today() else 0
+
+
+static func why(grp: Dictionary) -> String:
+	## A short line in place of "next: ..." on a medal row: why it can't move
+	## yet, or how to start it. "" when the next tier's name says enough.
+	if int(grp["next"]) < 0:
+		return ""
+	var m := String(grp["metric"])
+	if m == "suns":
+		var cap := Game.sun_per_day()
+		return "%d/%d suns so far today" % [mini(suns_today(), cap), cap]   # the daily cap, in sight
+	if m in NEEDS_BIZ and Game.biz.is_empty():
+		return "Start a company first"
+	if Game.metric(m) > 0.0:
+		return ""
+	match m:
+		"crypto_profit", "stake_earned":
+			if Game.book_value(Game.coins) <= 0.0:
+				return "Buy a coin first"
+		"dividends":
+			if Game.book_value(Game.shares) <= 0.0:
+				return "Buy shares first"
+	return String(HOW_SHORT.get(m, ""))
+

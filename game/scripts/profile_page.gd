@@ -28,6 +28,7 @@ var _upd_title: Label
 var _upd_btn: Button
 var _upd_bar: ProgressBar
 var _upd_dot: Panel
+var _new_dot: Panel
 
 
 func _init() -> void:
@@ -219,7 +220,19 @@ func build() -> void:
 	separator(lc, 50)
 	var new_row := Row.new("info")
 	new_row.set_texts("What's new", "", "v" + Updater.current_version())
-	new_row.pressed.connect(_show_whats_new)
+	# A quiet red dot until this version's notes have been read (no toast).
+	_new_dot = Panel.new()
+	_new_dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 4))
+	_new_dot.custom_minimum_size = Vector2(8, 8)
+	_new_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_new_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	new_row.title_l.get_parent().add_child(_new_dot)
+	# The dot sits just after the words: the title keeps its own width.
+	new_row.title_l.size_flags_horizontal = Control.SIZE_FILL
+	new_row.title_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	new_row.pressed.connect(func():
+		_show_whats_new()
+		_new_dot.visible = false)
 	lc.add_child(new_row)
 	separator(lc, 50)
 	var set_row := _link(lc, "gear", func(): return SettingsPage.new())
@@ -239,6 +252,10 @@ func refresh() -> void:
 	if _fortune == null:
 		return
 	_fortune.set_value(Game.net_worth())
+	var ff := caps_font(Game.money_short(Game.net_worth()))
+	if _fortune.get_theme_font("font") != ff:
+		_fortune.add_theme_font_override("font", ff)
+	_new_dot.visible = whats_new_unseen()
 	_stats.text = "Lv %d  ·  %s taps" % [Game.level, Game.group(Game.taps)]
 	var rk: Dictionary = Game.rank_title()
 	_rank_l.text = String(rk["title"])
@@ -274,16 +291,17 @@ func refresh() -> void:
 		if (m[1] as Control).get_index() != i:
 			_money_box.move_child(m[1], i)
 	var na := Game.next_achievement()
+	var na_txt := next_medal_text(na)
 	var waiting := Game.unclaimed("ach")
 	var done_txt := "%d of %d done" % [Game.achieved.size(), Game.achievements().size()]
 	if waiting > 0:
 		# The thing to act on is the bright value on the right.
 		_ach_row.set_texts("Achievements", done_txt, "%d to claim" % waiting)
 	else:
-		_ach_row.set_texts("Achievements", ("Next: %s · %d%%" % [na["title"], int(float(na["progress"]) * 100.0)]) if not na.is_empty() else "All done", "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
+		_ach_row.set_texts("Achievements", na_txt if na_txt != "" else "All done", "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()
-	var sub := ("Ready: +%s RBP" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
+	var sub := ("Ready: +%s rebirth points" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
 	var bank_sub := "Save and borrow"
 	if not Game.loan().is_empty():
 		bank_sub = "Loan: %s left" % Game.money_short(Game.loan_owed())
@@ -291,13 +309,9 @@ func refresh() -> void:
 		bank_sub = "+%s an hour" % Game.money_short(Game.savings_per_hour())
 	_bank_row.set_texts("Bank", bank_sub, Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
 	_reb_row.set_texts("Rebirth", sub, ("%s RBP" % Game.group(free)) if free > 0 else "")
-	var nw_now := Game.net_worth()
-	var place := 1
-	for rv in Data.RIVALS:
-		if float(rv[2]) > nw_now:
-			place += 1
-	_rival_row.set_texts("Rivals", "%d passed" % Game.rivals_beaten(), "#%d of %d" % [place, Data.RIVALS.size() + 1])
-	_rec_row.set_texts("Records", "Your all-time bests")
+	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())
+	_rival_row.set_texts("Rivals", rt[0], rt[1])
+	_rec_row.set_texts("Records", "This run and all-time bests")
 
 
 func _refresh_update() -> void:
@@ -336,6 +350,50 @@ func _on_update_pressed() -> void:
 		Updater.state = Updater.State.AVAILABLE
 	Updater.start_update()
 	_refresh_update()
+
+
+static func whats_new_unseen() -> bool:
+	## True until this version's What's new has been opened (the same
+	## "seen_new" mark the old launch toast used).
+	return String(Game.ui.get("seen_new", "")) != Data.RELEASE
+
+
+static func caps_font(text: String) -> Font:
+	## The display face is all capitals, so £3Qi would read "£3QI". Numbers
+	## with a small letter (Qa, Qi, Sx, 1.2e18) use the body face instead.
+	return UI.SEMI if text != text.to_upper() else UI.DISPLAY
+
+
+static func rivals_text(nw: float, best: int) -> Array:
+	## [sub, value] for the Rivals line. Passed and place both come from this
+	## run's net worth, so "#31 of 31" never sits beside "30 passed".
+	var live := 0
+	for rv in Data.RIVALS:
+		if nw >= float(rv[2]):
+			live += 1
+	var place := Data.RIVALS.size() - live + 1
+	var sub := "%d passed" % live
+	if best > live:
+		sub = "%d passed · best ever %d" % [live, best]
+	return [sub, "#%d of %d" % [place, Data.RIVALS.size() + 1]]
+
+
+static func next_medal_text(na: Dictionary) -> String:
+	## "Next: £1M crypto profit · 40%", or how to get it when the bar can't
+	## say (0%), and the daily cap for golden suns ("Catch golden suns, up
+	## to 4 a day").
+	if na.is_empty():
+		return ""
+	var metric := ""
+	for a in Game.achievements():
+		if String(a["title"]) == String(na["title"]):
+			metric = String(a["m"])
+			break
+	var pct := int(float(na["progress"]) * 100.0)
+	var h := AchievementsPage.how(metric)
+	if h != "" and (pct < 1 or metric == "suns"):
+		return h   # an instruction reads on its own ("Next: " cut it to "...")
+	return "Next: %s · %d%%" % [na["title"], pct]
 
 
 static func _show_whats_new() -> void:

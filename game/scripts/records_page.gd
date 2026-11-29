@@ -1,8 +1,9 @@
 class_name RecordsPage
 extends Page
-## All-time bests, pushed from Profile. The richest you've been leads in big
-## type; the rest are one row each with the day it was set. Records live in
-## Game.counters, so they last through rebirths.
+## Bests, pushed from Profile. The highest net worth leads in big type; then
+## this run's times (so a new run has something to beat), then the all-time
+## rows with the day each was set. Records live in Game.counters, so they
+## last through rebirths; the run_* ones start again at each rebirth.
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -10,6 +11,8 @@ var _hero_v: Label
 var _hero_when: Label
 var _rows: Array = []
 var _days: Row
+var _run_l: Label
+var _run_rows: Array = []
 
 
 func _init() -> void:
@@ -25,6 +28,17 @@ func build() -> void:
 	hp.add_child(_hero_when)
 	_hero_v = UI.display("", 40, UI.TEXT)
 	hp.add_child(_hero_v)
+	# This run: times and the best day since the last rebirth.
+	_run_l = section("This run", " ")
+	var rc := card()
+	for i in range(run_lines().size()):
+		if i > 0:
+			separator(rc, 16)
+		var rr := Row.new("", "", false)
+		rr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rc.add_child(rr)
+		_run_rows.append(rr)
+	section("All time")
 	var lc := card()
 	var recs: Array = Game.records()
 	for i in range(1, recs.size()):
@@ -46,8 +60,16 @@ func refresh() -> void:
 		return
 	var recs: Array = Game.records()
 	_hero_v.text = Game.money_short(float(recs[0][1]))
+	_hero_v.add_theme_font_override("font", ProfilePage.caps_font(_hero_v.text))
 	var hw := when_text(float(recs[0][2]), "")
-	_hero_when.text = "Richest you've been" + ((" · " + hw.trim_prefix("Set ")) if hw != "" else "")
+	_hero_when.text = "Highest net worth" + ((" · " + hw.trim_prefix("Set ")) if hw != "" else "")
+	_run_l.text = run_title()
+	var lines := run_lines()
+	for i in range(mini(_run_rows.size(), lines.size())):
+		var ln: Array = lines[i]
+		var rr: Row = _run_rows[i]
+		rr.set_texts(String(ln[0]), String(ln[1]), String(ln[2]))
+		rr.value_l.add_theme_color_override("font_color", UI.TEXT if bool(ln[3]) else UI.SUB)
 	for i in range(_rows.size()):
 		var rec: Array = recs[i + 1]
 		var r: Row = _rows[i]
@@ -58,6 +80,46 @@ func refresh() -> void:
 		r.set_texts(str(rec[0]), sub, value_text(v, str(rec[3])) if v > 0.0 else "Not yet")
 		r.value_l.add_theme_color_override("font_color", UI.TEXT if v > 0.0 else UI.SUB)
 	_days.set_texts("Days played", "Counts every day you open the game", value_text(float(Game.days_played()), "days"))
+
+
+static func run_start() -> float:
+	## When this run began: the last rebirth, or the first day for run 1.
+	var t := float(Game.counters.get("run_started", 0.0))
+	return t if t > 0.0 else Game.started_at
+
+
+static func run_title() -> String:
+	var day := int(maxf(0.0, Game.now() - run_start()) / 86400.0) + 1
+	return "Run %d · day %d" % [Game.rebirths() + 1, day]
+
+
+static func run_lines() -> Array:
+	## [title, sub, value, reached] for each This run row. Times are from the
+	## start of the run (counters run_1b_s, run_10b_s), with the fastest of
+	## any run under them (best_1b_s, best_10b_s); then the best day.
+	var c := Game.counters
+	var out: Array = []
+	for t in [[1e9, "1b"], [1e10, "10b"]]:
+		var v := float(c.get("run_%s_s" % t[1], 0.0))
+		var best := float(c.get("best_%s_s" % t[1], 0.0))
+		out.append(["Time to %s" % Game.money_short(float(t[0])), ("Fastest ever %s" % span_text(best)) if best > 0.0 else "",
+			span_text(v) if v > 0.0 else "Not yet", v > 0.0])
+	var day_best := float(c.get("best_day", 0.0))
+	# Before a first rebirth this run is every run, so the all-time day counts.
+	var day := float(c.get("run_best_day", day_best if Game.rebirths() == 0 else 0.0))
+	out.append(["Best day", ("Best ever %s" % Game.money_short(day_best)) if day_best > 0.0 else "",
+		Game.money_short(day) if day > 0.0 else "Not yet", day > 0.0])
+	return out
+
+
+static func span_text(s: float) -> String:
+	## "3d 4h", "5h 20m", "40 min": how long something took.
+	var m := int(s / 60.0)
+	if m < 60:
+		return "%d min" % maxi(1, m)
+	if m < 1440:
+		return "%dh %02dm" % [m / 60, m % 60]
+	return "%dd %dh" % [m / 1440, (m % 1440) / 60]
 
 
 static func value_text(v: float, kind: String) -> String:

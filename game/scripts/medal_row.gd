@@ -64,7 +64,10 @@ func set_group(group: Dictionary) -> void:
 	var lvl := int(g["level"])
 	var nxt := int(g["next"])
 	var sub := "%d of %d" % [lvl, n]
-	if nxt >= 0:
+	var why := AchievementsPage.why(g)
+	if why != "":
+		sub += " · " + why   # how to get it, or why it can't move yet
+	elif nxt >= 0:
 		sub += " · next: " + String(tiers[nxt]["title"])
 	set_texts(String(g["title"]), sub, "" if not waiting().is_empty() else ("Done" if nxt < 0 else _progress()))
 	sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

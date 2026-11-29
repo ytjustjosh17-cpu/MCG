@@ -33,7 +33,7 @@ const STATS := [
 	["mined", "Mined"],
 	["staked", "Locked coins earned"],
 	["rebirths", "Rebirths"],
-	["rbp", "RBP earned"],
+	["rbp", "Rebirth points"],
 	["casino_bet", "Casino bets"],
 	["casino_net", "Casino result"],
 ]
