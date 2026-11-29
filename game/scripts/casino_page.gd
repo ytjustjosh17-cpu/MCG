@@ -7,17 +7,36 @@ extends Page
 const GAMES := [
 	# id, title, subtitle, page script, arg, gate ("slots" = Sol Casino, "tables" = High tables)
 	["forge", "Sun Forge", "Tumbling gems", "res://scripts/forge_page.gd", "forge", "slots"],
-	["classic", "Red Sun Classic", "Steady small wins", "res://scripts/slots_page.gd", "classic", "slots"],
-	["neon", "Neon Reef", "A balanced slot", "res://scripts/slots_page.gd", "neon", "slots"],
-	["vault", "Iron Vault", "Rare big wins", "res://scripts/slots_page.gd", "vault", "slots"],
-	["crash", "Crash", "Cash out in time", "res://scripts/crash_page.gd", "", "slots"],
+	["classic", "Red Sun Classic", "Steady wins", "res://scripts/slots_page.gd", "classic", "slots"],
+	["neon", "Neon Reef", "Medium wins", "res://scripts/slots_page.gd", "neon", "slots"],
+	["vault", "Iron Vault", "Rare, big wins", "res://scripts/slots_page.gd", "vault", "slots"],
+	["crash", "Crash", "Cash out before it crashes", "res://scripts/crash_page.gd", "", "slots"],
 	["plinko", "Plinko", "Drop a ball", "res://scripts/plinko_page.gd", "", "slots"],
-	["roulette", "Roulette", "One zero wheel", "res://scripts/roulette_page.gd", "", "tables"],
+	["roulette", "Roulette", "One zero", "res://scripts/roulette_page.gd", "", "tables"],
 	["blackjack", "Blackjack", "Beat the dealer", "res://scripts/blackjack_page.gd", "", "tables"],
 	["poker", "Video poker", "Jacks or better", "res://scripts/video_poker_page.gd", "", "tables"],
 	["races", "Races", "Back a car", "res://scripts/race_page.gd", "", "tables"],
 	["tower", "Tower", "Climb, then cash out", "res://scripts/tower_page.gd", "", "tables"],
 ]
+
+# What each game pays back over time, as its own info sheet says (the three
+# reel slots work theirs out from the reel strips: SlotMath.theoretical()).
+# Change a game's return and change it here too.
+const RETURN := {
+	"forge": 96.2, "classic": 95.8, "neon": 95.5, "vault": 95.7, "crash": 97.0, "plinko": 97.0,
+	"roulette": 97.3, "blackjack": 99.5, "poker": 99.5, "races": 95.0, "tower": 97.0,
+}
+# The two games outside the shared jackpot (their pages' in_jackpot() is false).
+const NO_JACKPOT := ["blackjack", "poker"]
+# The two games shown as big picture cards; the rest are list rows.
+const FEATURED := ["forge", "classic"]
+const FEATURE_ART := 104.0   # height of a big card's picture
+
+
+static func return_text(gid: String) -> String:
+	var r := float(RETURN.get(gid, 0.0))
+	return ("%d%%" % int(r)) if is_equal_approx(r, roundf(r)) else ("%.1f%%" % r)
+
 
 var _locked: VBoxContainer
 var _unlock: Button
@@ -35,18 +54,23 @@ func _init() -> void:
 
 func build() -> void:
 	wide = true   # landscape: wallet on the left, the games on the right
+	compact_title_land = true
 	var sign := CasinoArt.new("sign")
-	sign.custom_minimum_size = Vector2(0, 76)
+	sign.custom_minimum_size = Vector2(0, 124)
 	sign.clip_contents = true
+	_sign = sign
 	var sc := card()
 	sc.add_child(sign)
 	_sign_card = sc.get_parent() as Control
-	# The shared jackpot rides on the sign, in gold: the one figure of hope.
+	# The shared jackpot rides on the sign, in gold, on the board under the
+	# marquee: the one figure of hope.
 	_jp = UI.label("", 15, UI.GOLD, true)
 	_jp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_jp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_jp.offset_top = -24
-	_jp.offset_bottom = -4
+	_jp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_jp.anchor_left = 0.0
+	_jp.anchor_right = 1.0
+	_jp.anchor_top = CasinoArt.BOARD_TOP
+	_jp.anchor_bottom = CasinoArt.BOARD_BOTTOM
 	_jp.add_theme_color_override("font_outline_color", UI.INK)
 	_jp.add_theme_constant_override("outline_size", 6)
 	sign.add_child(_jp)
@@ -63,7 +87,7 @@ func build() -> void:
 	Kit.press_fx(_unlock)
 	_locked.add_child(_unlock)
 	_locked.add_child(UI.label("Inside: %d games and a free daily wheel" % GAMES.size(), 15, UI.TEXT, true))
-	var teaser := _games_grid(false)
+	var teaser := _games_block(false)
 	teaser.modulate.a = 0.5
 	_locked.add_child(teaser)
 	# Open: wallet and wheel (left in landscape), the games (right).
@@ -112,7 +136,8 @@ func build() -> void:
 	_recent = HBoxContainer.new()
 	_recent.add_theme_constant_override("separation", 10)
 	_right.add_child(_recent)
-	# The games, grouped the way they open.
+	# The games, grouped the way they open. Each group's header names the
+	# column on the right: what the game pays back over time.
 	for grp in GROUPS:
 		var hh := HBoxContainer.new()
 		hh.add_theme_constant_override("separation", 8)
@@ -120,13 +145,13 @@ func build() -> void:
 		var gl := UI.label(String(grp[0]), 17, UI.TEXT, true)
 		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hh.add_child(gl)
+		var cap := UI.label("Pays back", 13, UI.SUB)
+		cap.size_flags_vertical = Control.SIZE_SHRINK_END
+		hh.add_child(cap)
 		if String(grp[0]) == "High tables":
-			_tables_lock = UI.label("", 13, UI.SUB)
-			hh.add_child(_tables_lock)
-		var grid := _games_grid(true, grp[1])
-		_grids.append(grid)
-		_right.add_child(grid)
-	var fine := UI.label("The house keeps a small edge. Each game's info button shows its return.", 13, UI.SUB)
+			_tables_lock = cap
+		_right.add_child(_games_block(true, grp[1]))
+	var fine := UI.label("Pays back is the share of every bet a game returns over time. The house keeps the rest.", 13, UI.SUB)
 	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(fine)
 	_apply_cols()
@@ -144,7 +169,7 @@ var _recent_head: Label
 var _recent: HBoxContainer
 var _recent_sig := "-"
 var _tables_lock: Label
-var _grids: Array = []
+var _sign: Control
 var _cols: BoxContainer
 var _left: VBoxContainer
 var _right: VBoxContainer
@@ -160,10 +185,15 @@ func _apply_cols() -> void:
 	_cols.vertical = not Kit.landscape
 	_left.custom_minimum_size.x = 300.0 if Kit.landscape else 0.0
 	_left.size_flags_horizontal = Control.SIZE_FILL if Kit.landscape else Control.SIZE_EXPAND_FILL
+	# The sign tops the left column sideways, so the games still start on the
+	# first screen; upright it heads the page.
 	if _sign_card != null:
-		_sign_card.visible = not Kit.landscape
-	for g in _grids:
-		(g as GridContainer).columns = 3 if Kit.landscape else 2
+		var at: Control = _left if Kit.landscape else body
+		if _sign_card.get_parent() != at:
+			_sign_card.get_parent().remove_child(_sign_card)
+			at.add_child(_sign_card)
+			at.move_child(_sign_card, 0 if Kit.landscape else _locked.get_index())
+		_sign.custom_minimum_size.y = 112.0 if Kit.landscape else 124.0
 	var to: Control = _left if Kit.landscape else _open
 	if _extra.get_parent() != to:
 		_extra.get_parent().remove_child(_extra)
@@ -224,8 +254,7 @@ func _fit_chips() -> void:
 
 func _wallet() -> Control:
 	## One compact row for the money: your chips, then Buy chips and Cash out.
-	## (The jackpot rides on the sign; sideways, where the sign is hidden, it
-	## shows here as one gold line. Limits live in the stats row.)
+	## (The jackpot rides on the sign. Limits live in the stats row.)
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16, 16, 12))
 	var v := VBoxContainer.new()
@@ -267,95 +296,124 @@ func _wallet() -> Control:
 		TradeSheet.open("chips", "", "chips_out"))
 	Kit.press_fx(out)
 	top.add_child(out)
-	_jp_land = UI.label("", 15, UI.GOLD, true)
-	v.add_child(_jp_land)
 	return pc
 
 
-var _jp_land: Label
-
-
-func _games_grid(live: bool, ids: Array = []) -> GridContainer:
-	## The games as tiles, two across: each shows its picture, name and one
-	## short line. The whole tile is the button. A teaser grid (locked casino)
-	## takes no taps.
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 10)
-	g.add_theme_constant_override("v_separation", 10)
+func _games_block(live: bool, ids: Array = []) -> VBoxContainer:
+	## A group of games: the featured ones as big picture cards side by
+	## side, the rest as list rows in one card (like Items). The whole card or
+	## row is the button. A teaser (locked casino) takes no taps.
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var big := HBoxContainer.new()
+	big.add_theme_constant_override("separation", 10)
+	var list: VBoxContainer = null
 	for gm in GAMES:
-		if not ids.is_empty() and not ids.has(String(gm[0])):
-			continue
-		var t := Button.new()
-		t.focus_mode = Control.FOCUS_NONE
-		t.custom_minimum_size = Vector2(0, 124)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.add_theme_stylebox_override("normal", UI.box(UI.PANEL, 16))
-		t.add_theme_stylebox_override("hover", UI.box(UI.PANEL, 16))
-		t.add_theme_stylebox_override("pressed", UI.box(UI.RAISED, 16))
-		t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		t.add_theme_stylebox_override("disabled", UI.box(UI.PANEL, 16))
-		var m := MarginContainer.new()
-		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		for sd in ["left", "right", "top", "bottom"]:
-			m.add_theme_constant_override("margin_" + sd, 12)
-		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		t.add_child(m)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 2)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		m.add_child(v)
-		var ah := HBoxContainer.new()
-		ah.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(ah)
-		var art := CasinoArt.new(String(gm[0]), 48.0)
-		art.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		ah.add_child(art)
-		var asp := Control.new()
-		asp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		asp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ah.add_child(asp)
-		# One small fact per tile: the jackpot, or a high return.
-		var hi_ret := String(gm[0]) in ["blackjack", "poker"]
-		var badge := UI.label("99%" if hi_ret else "Jackpot", 13, UI.SUB if hi_ret else UI.GOLD, true)
-		badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ah.add_child(badge)
-		var sp := Control.new()
-		sp.custom_minimum_size = Vector2(0, 6)
-		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(sp)
-		var nm := UI.label(String(gm[1]), 15, UI.TEXT, true)
-		nm.clip_text = true
-		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nm.resized.connect(_fit_name.bind(nm, 15, String(gm[0])))
-		v.add_child(nm)
-		var sub := UI.label(String(gm[2]), 13, UI.SUB)
-		sub.clip_text = true
-		sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(sub)
-		g.add_child(t)
-		if not live:
-			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			continue
-		var path: String = gm[3]
-		var arg: String = gm[4]
-		var table: bool = gm[5] == "tables"
-		if table:
-			_table_rows.append(t)
 		var gid := String(gm[0])
-		t.pressed.connect(func():
-			Kit.tick()
-			if table and not Game.tables_open():
-				Kit.sheet("High tables", "Unlock High tables in the Rebirth tree (%d RBP)." % Game.path_cost("u_tables"), [
-					{"text": "Open the tree", "style": "primary", "call": func(): push_page.emit(RebirthPage.new())},
-					{"text": "Close", "style": "plain"}])
-				return
-			_open_game(gid, path, arg))
-		Kit.press_fx(t)
-	return g
+		if not ids.is_empty() and not ids.has(gid):
+			continue
+		var b: Button
+		if FEATURED.has(gid):
+			b = _feature_card(gm)
+			big.add_child(b)
+		else:
+			if list == null:
+				list = card(box)
+			else:
+				separator(list, 68)
+			b = _game_row(gm, live)
+			list.add_child(b)
+		if not live:
+			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			continue
+		if String(gm[5]) == "tables":
+			_table_rows.append(b)
+		b.pressed.connect(_on_game.bind(gid))
+		Kit.press_fx(b)
+	if big.get_child_count() > 0:
+		box.add_child(big)
+		box.move_child(big, 0)
+	return box
+
+
+func _game_row(gm: Array, live: bool) -> Row:
+	## One game as a list row: its small picture, name, one plain line about
+	## how it plays, and what it pays back.
+	var gid := String(gm[0])
+	var r := Row.new("", "", live)
+	r.set_lead(CasinoArt.new(gid, 40.0))
+	var sub := String(gm[2]) + (" · no jackpot" if NO_JACKPOT.has(gid) else "")
+	r.set_texts(String(gm[1]), sub, return_text(gid))
+	return r
+
+
+func _feature_card(gm: Array) -> Button:
+	## A featured game: its picture runs to the card's edges, like a
+	## company's, with the name and return underneath.
+	var gid := String(gm[0])
+	var t := Button.new()
+	t.focus_mode = Control.FOCUS_NONE
+	t.custom_minimum_size = Vector2(0, FEATURE_ART + 60.0)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t.add_theme_stylebox_override("normal", UI.box(UI.PANEL, 16))
+	t.add_theme_stylebox_override("hover", UI.box(UI.PANEL, 16))
+	t.add_theme_stylebox_override("pressed", UI.box(UI.RAISED, 16))
+	t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	t.add_theme_stylebox_override("disabled", UI.box(UI.PANEL, 16))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.add_child(v)
+	var art := CasinoArt.new(gid)
+	art.feature = true
+	art.clip_contents = true   # the scene is wider than the card: crop it at the edges
+	art.custom_minimum_size = Vector2(0, FEATURE_ART)
+	v.add_child(art)
+	var m := MarginContainer.new()
+	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	m.add_theme_constant_override("margin_left", 12)
+	m.add_theme_constant_override("margin_right", 12)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(m)
+	# The name on its own line (full width), then how it plays and its return.
+	var tv := VBoxContainer.new()
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 0)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(tv)
+	var nm := UI.label(String(gm[1]), 15, UI.TEXT, true)
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nm.resized.connect(_fit_name.bind(nm, 15, gid))
+	tv.add_child(nm)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.add_child(h)
+	var sub := UI.label(String(gm[2]), 13, UI.SUB)
+	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub.clip_text = true
+	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(sub)
+	var val := UI.label(return_text(gid), 15, UI.TEXT, true)
+	val.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(val)
+	return t
+
+
+func _on_game(gid: String) -> void:
+	Kit.tick()
+	var gm := _game(gid)
+	if String(gm[5]) == "tables" and not Game.tables_open():
+		Kit.sheet("High tables", "Unlock High tables in the Rebirth tree (%d RBP)." % Game.path_cost("u_tables"), [
+			{"text": "Open the tree", "style": "primary", "call": func(): push_page.emit(RebirthPage.new())},
+			{"text": "Close", "style": "plain"}])
+		return
+	_open_game(gid, String(gm[3]), String(gm[4]))
+
 
 func _open_game(gid: String, path: String, arg: String) -> void:
 	Game.casino_game = gid   # per-game stats
@@ -461,14 +519,16 @@ func refresh() -> void:
 		return
 	# Locked High tables: the cost once, on the header, not five dim tiles.
 	if _tables_lock != null:
-		_tables_lock.text = "" if Game.tables_open() else "Rebirth tree · %d RBP" % Game.path_cost("u_tables")
+		var tables := Game.tables_open()
+		_tables_lock.text = "Pays back" if tables else "Rebirth tree · %d RBP" % Game.path_cost("u_tables")
+		for r in _table_rows:
+			if r is Row:
+				(r as Row).set_locked(not tables)
 	# A jackpot won on a round that was walked away from is paid and shown here.
 	var left := Game.settle_jackpot()
 	if left > 0.0:
 		Kit.celebrate("Jackpot", "Won on your last round", "+" + Game.money_short(left))
 	_jp.text = "Jackpot " + Game.money_short(Game.jackpot_pot())
-	_jp_land.text = _jp.text
-	_jp_land.visible = Kit.landscape
 	_fit_chips()
 	_wheel_card.visible = Game.wheel_ready()
 	_wheel_row.set_texts("Daily wheel", "A free spin is ready", "Spin")
@@ -486,8 +546,12 @@ func _on_unlock() -> void:
 
 class CasinoArt extends Control:
 	## Small drawings for the casino: the sign, each slot machine, the wheel
-	## and a blackjack hand. kind: sign, classic, neon, vault, roulette, blackjack.
+	## and a blackjack hand. kind: sign or a game id. feature: the wide
+	## picture for a big card instead of the small tile.
+	const BOARD_TOP := 0.6      # the jackpot board on the sign, as parts of its height
+	const BOARD_BOTTOM := 0.8
 	var kind := "sign"
+	var feature := false
 	var _t := 0.0
 	var _acc := 0.0
 
@@ -513,71 +577,170 @@ class CasinoArt extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
+		if kind == "sign":
+			_draw_sign()
+			return
+		if feature:
+			_draw_feature()
+			return
+		# Every game thumbnail sits on a small bevelled tile.
+		var tr := Rect2(Vector2.ZERO, size)
+		draw_colored_polygon(UI.rounded_rect_poly(tr, 10.0), UI.SIDE)
+		draw_polyline(CasinoGame._top_edge(tr.grow(-1.0), 9.0), Color(UI.TEXT, 0.12), 1.0, true)
+		_thumb(size)
+
+	func _draw_sign() -> void:
+		## Night sky, the red sun behind a concrete casino, the marquee with
+		## chasing bulbs, and a dark board under it for the jackpot (a label
+		## the page lays over BOARD_TOP..BOARD_BOTTOM).
 		var s := size
-		if kind != "sign":
-			# Every game thumbnail sits on a small bevelled tile.
-			var tr := Rect2(Vector2.ZERO, s)
-			draw_colored_polygon(UI.rounded_rect_poly(tr, 10.0), UI.SIDE)
-			draw_polyline(CasinoGame._top_edge(tr.grow(-1.0), 9.0), Color(UI.TEXT, 0.12), 1.0, true)
+		draw_rect(Rect2(Vector2.ZERO, s), UI.SKY)
+		for k in 4:
+			draw_rect(Rect2(Vector2(0, s.y * 0.2 * float(k)), Vector2(s.x, s.y * 0.2)), Color(UI.HAZE, 0.06 * float(k)))
+		var sun := Vector2(s.x * 0.5, s.y * 0.36)
+		var sr := s.y * 0.3
+		draw_circle(sun, sr * 1.45, Color(UI.RED, 0.06))
+		draw_circle(sun, sr * 1.2, Color(UI.RED, 0.1))
+		draw_circle(sun, sr, UI.RED)
+		draw_rect(Rect2(Vector2(0, s.y * 0.86), Vector2(s.x, s.y * 0.14)), UI.FAR)
+		# The building: a concrete block, columns down its face.
+		var blk := Rect2(Vector2(s.x * 0.12, s.y * 0.44), Vector2(s.x * 0.76, s.y * 0.56))
+		draw_rect(Rect2(blk.position + Vector2(4, 4), blk.size), Color(UI.INK, 0.5))
+		draw_rect(blk, UI.SIDE)
+		draw_rect(Rect2(blk.position, Vector2(blk.size.x, 3)), UI.TRACK)
+		var cols := 8
+		for ci in cols + 1:
+			var cx := blk.position.x + 6.0 + (blk.size.x - 12.0) * float(ci) / float(cols)
+			draw_rect(Rect2(Vector2(cx - 2.0, blk.position.y + 6.0), Vector2(4.0, blk.size.y - 6.0)), UI.SIDE.lerp(UI.RAISED, 0.6))
+		# The jackpot board: a dark recess across the face.
+		var board := Rect2(Vector2(blk.position.x + 10.0, s.y * BOARD_TOP), Vector2(blk.size.x - 20.0, s.y * (BOARD_BOTTOM - BOARD_TOP)))
+		draw_rect(board, Color(UI.INK, 0.85))
+		draw_rect(Rect2(board.position, Vector2(board.size.x, 1.0)), Color(UI.GOLD, 0.25))
+		# Lit windows low on the face, either side of the doors.
+		var door := Rect2(Vector2(s.x * 0.5 - s.x * 0.07, s.y * 0.84), Vector2(s.x * 0.14, s.y * 0.16))
+		for wi in 6:
+			var side := -1.0 if wi < 3 else 1.0
+			var k := float(wi % 3)
+			var wx := s.x * 0.5 + side * (door.size.x * 0.5 + 14.0 + k * 22.0)
+			var lit := wi != 1 and wi != 5
+			draw_rect(Rect2(Vector2(wx - 6.0, s.y * 0.87), Vector2(12.0, 7.0)), Color(UI.GOLD, 0.55) if lit else UI.WINDOW)
+		# The marquee: a framed sign with chasing bulbs all round.
+		var mq := Rect2(Vector2(blk.position.x + 6.0, s.y * 0.2), Vector2(blk.size.x - 12.0, s.y * 0.32))
+		draw_rect(Rect2(mq.position + Vector2(3, 3), mq.size), Color(UI.INK, 0.5))
+		draw_rect(mq, UI.SIDE.lerp(UI.RAISED, 0.3))
+		draw_rect(mq.grow(-5.0), UI.INK)
+		var perim := 2.0 * (mq.size.x + mq.size.y)
+		var nb := int(perim / 12.0)
+		for i in nb:
+			var d := perim * float(i) / float(nb)
+			var bp := Vector2.ZERO
+			if d < mq.size.x:
+				bp = mq.position + Vector2(d, 2.5)
+			elif d < mq.size.x + mq.size.y:
+				bp = mq.position + Vector2(mq.size.x - 2.5, d - mq.size.x)
+			elif d < 2.0 * mq.size.x + mq.size.y:
+				bp = mq.position + Vector2(mq.size.x - (d - mq.size.x - mq.size.y), mq.size.y - 2.5)
+			else:
+				bp = mq.position + Vector2(2.5, mq.size.y - (d - 2.0 * mq.size.x - mq.size.y))
+			var on := fmod(_t * 3.0 + float(i) * 0.5, 2.0) < 1.2
+			if on:
+				draw_circle(bp, 3.2, Color(UI.GOLD, 0.25))
+			draw_circle(bp, 1.8, UI.GOLD if on else UI.TRACK)
+		# The name fills the marquee's inner panel, whatever the sign's size.
+		var f: Font = UI.DISPLAY
+		var fs := int(clampf((mq.size.y - 12.0) * 0.95, 12.0, 40.0))
+		var base := mq.position.y + mq.size.y * 0.5 + (f.get_ascent(fs) - f.get_descent(fs)) * 0.5
+		draw_string(f, Vector2(mq.position.x, base), "SOL CASINO", HORIZONTAL_ALIGNMENT_CENTER, mq.size.x, fs, UI.TEXT)
+		# The entrance: warm light through the doors, a canopy and a step.
+		draw_rect(Rect2(door.position - Vector2(4, 0), door.size + Vector2(8, 0)), Color(UI.GOLD, 0.12))
+		draw_rect(door, Color(UI.GOLD, 0.55))
+		draw_line(Vector2(door.get_center().x, door.position.y), Vector2(door.get_center().x, door.end.y), UI.SIDE, 2.0)
+		draw_rect(Rect2(Vector2(door.position.x - 8.0, door.position.y - 4.0), Vector2(door.size.x + 16.0, 4.0)), UI.TRACK)
+		draw_rect(Rect2(Vector2(door.position.x - 6.0, s.y - 3.0), Vector2(door.size.x + 12.0, 3.0)), UI.RAISED)
+		# Round the corners like every other picture card.
+		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, s)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, s), 16.0)):
+			if not Geometry2D.is_polygon_clockwise(piece):
+				draw_colored_polygon(piece, UI.BG)
+
+	func _draw_feature() -> void:
+		## A big card's picture: the game's own scene, full width, its top
+		## corners rounded to match the card (the page shows round them).
+		var s := size
 		match kind:
-			"sign":
-				# Night sky in soft bands, the red sun glowing behind the casino.
+			"forge":
+				# Inside the furnace: gems in rows over a low molten glow.
+				draw_rect(Rect2(Vector2.ZERO, s), UI.INK)
+				for k in 12:
+					var bh := s.y * 0.05 * float(k + 1)
+					draw_rect(Rect2(Vector2(0, s.y - bh), Vector2(s.x, bh)), Color(UI.RED, 0.02))
+				var rows := 3
+				var cell := (s.y - 12.0) / float(rows)
+				var ncol := int(floor((s.x - 4.0) / cell))
+				var x0 := (s.x - cell * float(ncol)) * 0.5
+				var seq := [6, 8, 0, 10, 3, 9, 1, 2, 4, 0, 3, 8, 7, 1, 6, 2, 9, 4, 10, 5]
+				for r in rows:
+					for c in ncol:
+						var sym: int = seq[(r * 7 + c * 3) % seq.size()]
+						var gc := Vector2(x0 + cell * (float(c) + 0.5), 6.0 + cell * (float(r) + 0.5))
+						ForgePage.ForgeGrid.draw_symbol(self, sym, 5, gc, cell * 1.05, 1.0, 1.0)
+			_:
+				# A row of machines under a quiet sun: this game's cabinet in
+				# front, two more either side.
 				draw_rect(Rect2(Vector2.ZERO, s), UI.SKY)
 				for k in 4:
 					draw_rect(Rect2(Vector2(0, s.y * 0.2 * float(k)), Vector2(s.x, s.y * 0.2)), Color(UI.HAZE, 0.06 * float(k)))
-				var sun := Vector2(s.x * 0.5, s.y * 0.48)
-				draw_circle(sun, s.y * 0.5, Color(UI.RED, 0.06))
-				draw_circle(sun, s.y * 0.43, Color(UI.RED, 0.1))
-				draw_circle(sun, s.y * 0.36, UI.RED)
-				draw_rect(Rect2(Vector2(0, s.y * 0.8), Vector2(s.x, s.y * 0.2)), UI.FAR)
-				# The building: a concrete block with columns and lit windows.
-				var blk := Rect2(Vector2(s.x * 0.12, s.y * 0.42), Vector2(s.x * 0.76, s.y * 0.58))
-				draw_rect(Rect2(blk.position + Vector2(4, 4), blk.size), Color(UI.INK, 0.5))
-				draw_rect(blk, UI.SIDE)
-				draw_rect(Rect2(blk.position, Vector2(blk.size.x, 3)), UI.TRACK)
-				var cols := 6
-				for ci in cols + 1:
-					var cx := blk.position.x + 6.0 + (blk.size.x - 12.0) * float(ci) / float(cols)
-					draw_rect(Rect2(Vector2(cx - 2.0, blk.position.y + s.y * 0.2), Vector2(4.0, blk.size.y - s.y * 0.2)), UI.SIDE.lerp(UI.RAISED, 0.6))
-				for wi in cols:
-					var wx := blk.position.x + 6.0 + (blk.size.x - 12.0) * (float(wi) + 0.5) / float(cols)
-					var lit := wi != 1 and wi != 4
-					draw_rect(Rect2(Vector2(wx - 5.0, blk.position.y + s.y * 0.24), Vector2(10.0, 7.0)), Color(UI.GOLD, 0.55) if lit else UI.WINDOW)
-				# The marquee: a framed sign with chasing bulbs all round.
-				var mq := Rect2(Vector2(blk.position.x + 8.0, blk.position.y - s.y * 0.06), Vector2(blk.size.x - 16.0, s.y * 0.22))
-				draw_rect(Rect2(mq.position + Vector2(3, 3), mq.size), Color(UI.INK, 0.5))
-				draw_rect(mq, UI.SIDE.lerp(UI.RAISED, 0.3))
-				draw_rect(mq.grow(-5.0), UI.INK)
-				var perim := 2.0 * (mq.size.x + mq.size.y)
-				var nb := int(perim / 12.0)
-				for i in nb:
-					var d := perim * float(i) / float(nb)
-					var bp := Vector2.ZERO
-					if d < mq.size.x:
-						bp = mq.position + Vector2(d, 2.5)
-					elif d < mq.size.x + mq.size.y:
-						bp = mq.position + Vector2(mq.size.x - 2.5, d - mq.size.x)
-					elif d < 2.0 * mq.size.x + mq.size.y:
-						bp = mq.position + Vector2(mq.size.x - (d - mq.size.x - mq.size.y), mq.size.y - 2.5)
-					else:
-						bp = mq.position + Vector2(2.5, mq.size.y - (d - 2.0 * mq.size.x - mq.size.y))
-					var on := fmod(_t * 3.0 + float(i) * 0.5, 2.0) < 1.2
-					if on:
-						draw_circle(bp, 3.2, Color(UI.GOLD, 0.25))
-					draw_circle(bp, 1.8, UI.GOLD if on else UI.TRACK)
-				var f: Font = UI.DISPLAY
-				draw_string(f, Vector2(mq.position.x, mq.position.y + mq.size.y * 0.74), "SOL CASINO", HORIZONTAL_ALIGNMENT_CENTER, mq.size.x, 28, UI.TEXT)
-				# The entrance: warm light through the doors, a canopy and two steps.
-				var door := Rect2(Vector2(s.x * 0.5 - s.x * 0.09, s.y * 0.8), Vector2(s.x * 0.18, s.y * 0.2))
-				draw_rect(Rect2(door.position - Vector2(4, 0), door.size + Vector2(8, 0)), Color(UI.GOLD, 0.12))
-				draw_rect(door, Color(UI.GOLD, 0.55))
-				draw_line(Vector2(door.get_center().x, door.position.y), Vector2(door.get_center().x, door.end.y), UI.SIDE, 2.0)
-				draw_rect(Rect2(Vector2(door.position.x - 10.0, door.position.y - 5.0), Vector2(door.size.x + 20.0, 5.0)), UI.TRACK)
-				draw_rect(Rect2(Vector2(door.position.x - 6.0, s.y - 4.0), Vector2(door.size.x + 12.0, 4.0)), UI.RAISED)
-				# Round the corners like every other picture card.
-				for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, s)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, s), 16.0)):
-					if not Geometry2D.is_polygon_clockwise(piece):
-						draw_colored_polygon(piece, UI.BG)
+				var sun := Vector2(s.x * 0.5, s.y * 0.42)
+				draw_circle(sun, s.y * 0.5, Color(Art.MUTED_RED, 0.12))
+				draw_circle(sun, s.y * 0.4, Art.MUTED_RED)
+				draw_rect(Rect2(Vector2(0, s.y * 0.88), Vector2(s.x, s.y * 0.12)), UI.FAR)
+				var side := s.y * 0.94
+				var small := side * 0.78
+				for e in [[-0.95, "neon"], [0.95, "vault"]]:
+					draw_set_transform(Vector2(s.x * 0.5 + float(e[0]) * side - small * 0.5, s.y - small), 0.0)
+					_thumb(Vector2(small, small), String(e[1]))
+				draw_set_transform(Vector2(s.x * 0.5 - side * 0.5, s.y - side), 0.0)
+				_thumb(Vector2(side, side))
+				draw_set_transform(Vector2.ZERO, 0.0)
+				draw_rect(Rect2(Vector2(0, s.y - 3.0), Vector2(s.x, 3.0)), UI.INK)
+		_round_top(s, 16.0)
+
+	func _round_top(s: Vector2, r: float) -> void:
+		## Paints the page background into the two top corners.
+		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, s)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, s + Vector2(0, r * 3.0)), r)):
+			if not Geometry2D.is_polygon_clockwise(piece):
+				draw_colored_polygon(piece, UI.BG)
+
+	func _card(at: Vector2, h: float, rot: float, rank: String, red: bool) -> void:
+		## A playing card drawn small enough to read: a white face, a big rank
+		## and a pip, in the suit's colour.
+		var w := h * 0.72
+		draw_set_transform(at, rot)
+		var r := Rect2(Vector2.ZERO, Vector2(w, h))
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(1.5, 2.0), r.size), w * 0.12), Color(UI.INK, 0.5))
+		draw_colored_polygon(UI.rounded_rect_poly(r, w * 0.12), UI.TEXT)
+		var col: Color = UI.ROUL_RED if red else UI.ROUL_BLACK
+		var f: Font = UI.SEMI
+		var fs := int(maxf(8.0, h * 0.46))
+		draw_string(f, Vector2(0, h * 0.5), rank, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
+		var pc := Vector2(w * 0.5, h * 0.74)
+		var pr := w * 0.13
+		if red:
+			# A heart: two circles over a point.
+			draw_circle(pc + Vector2(-pr * 0.55, -pr * 0.2), pr * 0.62, col)
+			draw_circle(pc + Vector2(pr * 0.55, -pr * 0.2), pr * 0.62, col)
+			draw_colored_polygon(PackedVector2Array([pc + Vector2(-pr * 1.15, 0), pc + Vector2(pr * 1.15, 0), pc + Vector2(0, pr * 1.2)]), col)
+		else:
+			# A spade: a point over two circles, and a stem.
+			draw_colored_polygon(PackedVector2Array([pc + Vector2(0, -pr * 1.2), pc + Vector2(pr * 1.15, pr * 0.1), pc + Vector2(-pr * 1.15, pr * 0.1)]), col)
+			draw_circle(pc + Vector2(-pr * 0.55, pr * 0.2), pr * 0.62, col)
+			draw_circle(pc + Vector2(pr * 0.55, pr * 0.2), pr * 0.62, col)
+			draw_colored_polygon(PackedVector2Array([pc + Vector2(0, pr * 0.2), pc + Vector2(pr * 0.4, pr * 1.2), pc + Vector2(-pr * 0.4, pr * 1.2)]), col)
+		draw_set_transform(Vector2.ZERO, 0.0)
+
+	func _thumb(s: Vector2, gid := "") -> void:
+		## One game's small picture in a box of size s (drawn from 0,0).
+		var kd := gid if gid != "" else kind
+		match kd:
 			"forge":
 				# A furnace window: an iron frame, a molten seam, gems inside.
 				var fr := Rect2(Vector2(s.x * 0.08, s.y * 0.14), Vector2(s.x * 0.84, s.y * 0.72))
@@ -593,17 +756,17 @@ class CasinoArt extends Control:
 					ForgePage.ForgeGrid.draw_symbol(self, gems[gi], 5, gc, minf(cw, ch) * 1.15, 1.0, 1.0)
 			"classic", "neon", "vault":
 				# Tonal cabinets (red is for the one thing to tap); the classic keeps a small sun.
-				var body: Color = {"classic": UI.TRACK, "neon": UI.FELT_LINE, "vault": UI.DIM}[kind]
+				var body: Color = {"classic": UI.TRACK, "neon": UI.FELT_LINE, "vault": UI.DIM}[kd]
 				var r := Rect2(Vector2(s.x * 0.16, s.y * 0.1), Vector2(s.x * 0.62, s.y * 0.82))
 				draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(1.5, 2), r.size), 5.0), Color(UI.INK, 0.5))
 				draw_colored_polygon(UI.rounded_rect_poly(r, 5.0), body)
 				draw_line(r.position + Vector2(3, 1.5), Vector2(r.end.x - 3, r.position.y + 1.5), Color(UI.TEXT, 0.35), 1.0, true)
 				# Lamp on top.
-				draw_circle(Vector2(r.get_center().x, r.position.y + s.y * 0.07), s.x * 0.05, Color(UI.GOLD, 0.8) if kind != "classic" else Color(UI.RED, 0.7))
+				draw_circle(Vector2(r.get_center().x, r.position.y + s.y * 0.07), s.x * 0.05, Color(UI.GOLD, 0.8) if kd != "classic" else Color(UI.RED, 0.7))
 				# The screen: three reel windows behind glass with a glare.
 				var scr := Rect2(r.position + Vector2(4, s.y * 0.2), Vector2(r.size.x - 8, s.y * 0.3))
 				draw_rect(scr, UI.INK)
-				var syms: Array = {"classic": ["seven", "sun", "seven"], "neon": ["wild", "bell", "wild"], "vault": ["crown", "bar", "crown"]}[kind]
+				var syms: Array = {"classic": ["seven", "sun", "seven"], "neon": ["wild", "bell", "wild"], "vault": ["crown", "bar", "crown"]}[kd]
 				for i in 3:
 					var cx := scr.position.x + scr.size.x * (0.17 + 0.33 * float(i))
 					if i > 0:
@@ -663,15 +826,9 @@ class CasinoArt extends Control:
 					draw_rect(Rect2(Vector2(s.x * (0.1 + 0.165 * float(k)), s.y * 0.82), Vector2(s.x * 0.14, s.y * 0.1)), UI.GOLD if k == 0 or k == 4 else UI.RAISED)
 				CasinoGame.draw_ball(self, Vector2(s.x * 0.56, s.y * 0.42), 3.5)
 			"poker":
-				var cards := ["cardSpadesA.png", "cardSpadesK.png", "cardSpadesQ.png"]
-				var h2 := s.y * 0.78
-				var w2 := h2 * 140.0 / 190.0
+				# Three spades fanned out: A, K, Q.
 				for i in 3:
-					var tx := load("res://assets/cards/" + cards[i]) as Texture2D
-					if tx:
-						draw_set_transform(Vector2(s.x * (0.12 + 0.2 * float(i)), s.y * 0.11), 0.0)
-						draw_texture_rect(tx, Rect2(Vector2.ZERO, Vector2(w2, h2)), false)
-				draw_set_transform(Vector2.ZERO, 0.0)
+					_card(Vector2(s.x * (0.1 + 0.2 * float(i)), s.y * 0.14), s.y * 0.72, 0.0, ["A", "K", "Q"][i], false)
 			"races":
 				for k in 3:
 					var y := s.y * (0.25 + 0.25 * float(k))
@@ -693,16 +850,6 @@ class CasinoArt extends Control:
 							col = Color(UI.RED, 0.85)
 						draw_rect(rr, col)
 			"blackjack":
-				var a := load("res://assets/cards/cardSpadesA.png") as Texture2D
-				var k := load("res://assets/cards/cardHeartsK.png") as Texture2D
-				var h := s.y * 0.86
-				var w := h * 140.0 / 190.0
-				if a and k:
-					draw_set_transform(Vector2(s.x * 0.3, s.y * 0.1), -0.18)
-					draw_texture_rect(a, Rect2(Vector2.ZERO, Vector2(w, h)), false)
-					draw_set_transform(Vector2(s.x * 0.42, s.y * 0.06), 0.14)
-					draw_texture_rect(k, Rect2(Vector2.ZERO, Vector2(w, h)), false)
-					draw_set_transform(Vector2.ZERO, 0.0)
-
-
-
+				# A blackjack: an ace and a king, slightly fanned.
+				_card(Vector2(s.x * 0.16, s.y * 0.16), s.y * 0.7, -0.16, "A", false)
+				_card(Vector2(s.x * 0.42, s.y * 0.08), s.y * 0.7, 0.14, "K", true)
