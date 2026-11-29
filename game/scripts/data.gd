@@ -556,10 +556,12 @@ static func business(id: String) -> Dictionary:
 
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.3"
-const WHATS_NEW := [
-	"Pick Budget, Standard or Premium units.",
-	"Service a company for up to +20% income.",
-	"Shop focus, food trucks, taxi nights, jobs.",
-	"Spend smart: the best buys in one tap.",
-	"Reinvest dividends; a widget for your home screen.",
+const WHATS_NEW := [   # one change a line, in plain sentences
+	"When you buy units you now pick Budget, Standard or Premium.",
+	"Service a company and it pays up to 20% more for a few days.",
+	"Six early companies have a choice of their own, like night cars for taxis.",
+	"Lorries take contracts and builders take projects.",
+	"Spend smart on Earn buys the best-value upgrades in one tap.",
+	"Dividends can go straight back into the same share.",
+	"There's a home screen widget that shows your income an hour.",
 ]

@@ -722,7 +722,7 @@ func _mining_section() -> Control:
 	var chg := Kit.drop_pill("Change")
 	chg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chg.custom_minimum_size.x = 112
-	UI.paint(chg, UI.RAISED, UI.TEXT, 24)   # it sits on a card, so it needs its own fill
+	Plain.outline(chg)   # on a card: an outline, so Buy miner stays the one filled shape
 	chg.pressed.connect(_on_pick_target)
 	Kit.press_fx(chg)
 	th.add_child(chg)
@@ -810,7 +810,7 @@ func _refresh_miner_ups() -> void:
 			if Game.rigs_total() < Game.miner_up_need(kind):
 				BusinessPage.plain_value(r, "%d miners" % Game.miner_up_need(kind), UI.SUB)
 			else:
-				BusinessPage.price_pill(r, Game.money_short(c), Game.cash >= c)
+				Plain.price(r, Game.money_short(c), UI.TEXT if Game.cash >= c else UI.SUB)   # Buy miner is the card's filled action
 
 
 func _refresh_mining() -> void:
@@ -864,21 +864,38 @@ func _on_buy_rig() -> void:
 
 
 func _on_pick_target() -> void:
-	## A simple list of coins (the one being mined lit): tap one and every
-	## miner switches to it. A list, not a 12-tile grid, so it fits any screen.
+	## A plain list of coins, each with its logo; the one being mined is first,
+	## with a tick. Tap a row and every miner switches to it. The card scrolls
+	## on a short screen.
 	Kit.tick()
 	var cur := Game.mine_target if Game.mine_target != "" else Game._first_coin_owned()
-	var opts: Array = []
-	for c in Data.COINS:
-		opts.append([String(c[0]), String(c[1])])
-	Kit.pick("Mine which coin?", opts, cur, func(v):
-		var sym := String(v)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 0)
+	# The coin being mined comes first, so its tick is always in view.
+	var coins: Array = Data.COINS.filter(func(c): return String(c[0]) == cur)
+	coins.append_array(Data.COINS.filter(func(c): return String(c[0]) != cur))
+	for c in coins:
+		var sym := String(c[0])
+		var r := Row.new("", "", false)
+		r.set_lead(AssetTile.new(sym, 36.0))
+		r.set_texts(String(c[1]), sym)
+		r.set_bold(sym == cur)
 		if sym == cur:
-			return
-		if Game.set_mine_target(sym):
-			Kit.haptic("selection")
-			Kit.toast("Miners now mine " + String(Data.coin(sym)[1]), true)
-			Game.flush_changes(), "All coins earn the same, unless news speeds one up.")
+			var tick := Icon.new("check", UI.TEXT, 22.0)
+			tick.filled = true
+			tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			r.value_l.get_parent().add_child(tick)
+		r.pressed.connect(func():
+			Kit.tick()
+			Kit.close_top()
+			if sym == cur:
+				return
+			if Game.set_mine_target(sym):
+				Kit.haptic("selection")
+				Kit.toast("Miners now mine " + String(c[1]), true)
+				Game.flush_changes())
+		list.add_child(r)
+	Kit.sheet("Mine which coin?", "All coins earn the same, unless news speeds one up.", [{"text": "Close", "style": "plain"}], true, list)
 
 
 func _property(i: int) -> void:

@@ -67,15 +67,16 @@ func _header() -> Array:
 	var t := UI.label("", 17, UI.TEXT, true)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(t)
-	# Small right-aligned chip (used for the streak); hidden until it has text.
+	# Small right-aligned text (used for the streak); hidden until it has text.
 	var chip := PanelContainer.new()
-	chip.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 12))
+	chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	chip.visible = false
 	var cm := MarginContainer.new()
-	cm.add_theme_constant_override("margin_left", 10)
-	cm.add_theme_constant_override("margin_right", 10)
+	cm.add_theme_constant_override("margin_left", 8)
+	cm.add_theme_constant_override("margin_right", 0)
 	chip.add_child(cm)
-	var cl := UI.label("", 13, UI.TEXT)
+	var cl := UI.label("", 13, UI.TEXT, true)
+	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cm.add_child(cl)
 	top.add_child(chip)
 	var n := UI.label("", 13, UI.SUB)

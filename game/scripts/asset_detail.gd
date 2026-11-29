@@ -51,6 +51,7 @@ func build() -> void:
 	var a := _asset()
 	# Under the title: ticker and sector (shares) or ticker (coins).
 	var info: String = ("%s · %s" % [sym, a[4]]) if kind == "share" else ("Crypto" if String(a[1]) == sym else sym + " · Crypto")
+	info += " · %s risk" % InvestPage.risk_name(kind, sym)   # how much it swings, as plain words
 	body.add_child(UI.label(info, 15, UI.SUB))
 	# Header: the badge beside the price and how it moved.
 	var head := HBoxContainer.new()
@@ -68,11 +69,6 @@ func build() -> void:
 	hv.add_child(_price)
 	_change = UI.label("", 15)
 	hv.add_child(_change)
-	# How much it swings: a quiet chip, no colour coding (red stays for the sun).
-	var risk := UI.label(InvestPage.risk_name(kind, sym) + " risk", 13, UI.TEXT)
-	risk.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 12, 10, 4))
-	risk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(risk)
 	# Portrait: one column. Landscape: the chart and buttons on the left, what
 	# you own, locking and news on the right.
 	var tc := TwoCol.new(0.55, 0.45)

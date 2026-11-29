@@ -97,6 +97,7 @@ func build() -> void:
 	_home_sub = UI.label("", 13, UI.SUB)
 	nv.add_child(_home_sub)
 	var inside := UI.pill("Look inside", UI.RAISED, UI.TEXT, 15, 20)
+	Plain.outline(inside, 20)   # Move is the filled one; this is a way in, not a purchase
 	inside.custom_minimum_size = Vector2(0, UI.BTN_H)
 	inside.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	inside.pressed.connect(_look_inside)
@@ -315,7 +316,7 @@ class CollectionPage extends Page:
 		_bonus.text = _bonus_text()
 		var g := ItemsPage.gain_h(b)
 		if done:
-			_gain.text = "On for good" + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
+			_gain.text = "Permanent" + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
 		else:
 			_gain.text = ("+" + Game.money_short(g) + " /h at your income now") if g >= 1.0 else "Adds to all your income"
 		_bar.value = have
@@ -333,8 +334,8 @@ class CollectionPage extends Page:
 			var price := float(it[1])
 			if Game.item_owned(cid, i):
 				r.set_texts(it[0], "Owned")
-				# A quiet pill, so it reads as something you can tap.
-				BusinessPage.price_pill(r, "Sell " + Game.money_short(price * Data.ITEM_RESALE), false)
+				# Plain text: selling is there if you want it, never a call to action.
+				BusinessPage.plain_value(r, "Sell " + Game.money_short(price * Data.ITEM_RESALE), UI.SUB)
 				continue
 			var can := Game.cash >= price
 			# Only the next one to buy says what it does (repeating it on
@@ -348,8 +349,12 @@ class CollectionPage extends Page:
 				if not can and wait != "":
 					sub += " · afford in " + wait
 			r.set_texts(it[0], sub)
-			# Only the next one to buy is lit; the rest stay quiet, whatever you can afford.
-			BusinessPage.price_pill(r, Game.money_short(price), can and i == next)
+			# Only the next one, when you can pay, is a filled pill (the list's one
+			# action); every other price is plain text, dimmer when out of reach.
+			if can and i == next:
+				BusinessPage.price_pill(r, Game.money_short(price), true)
+			else:
+				Plain.price(r, Game.money_short(price), UI.TEXT if can else UI.SUB)
 
 	func _tap(i: int) -> void:
 		var it: Array = Game.collection(cid)["items"][i]
@@ -368,7 +373,7 @@ class CollectionPage extends Page:
 			Kit.tick(20)
 			if Game.collection_done(cid):
 				Kit.haptic("success")
-				Kit.toast("Set done · " + _bonus_text() + " for good", true)
+				Kit.toast("Set done · " + _bonus_text() + ", permanent", true)
 			else:
 				Kit.toast("Bought %s · %d of %d" % [String(it[0]), Game.collection_count(cid), Game.collection(cid)["items"].size()], true)
 		else:
@@ -385,7 +390,7 @@ func _on_move() -> void:
 	if nc <= 0.0:
 		return
 	var nh: Array = Data.HOMES[Game.home + 1]
-	Kit.sheet(nh[0], "+%d%% income for good" % int(round(Data.HOME_BONUS * 100.0)), [
+	Kit.sheet(nh[0], "+%d%% income, permanent" % int(round(Data.HOME_BONUS * 100.0)), [
 		{"text": "Move for " + Game.money_short(nc), "style": "primary", "call": func():
 			if Game.move_home():
 				Kit.haptic("success")

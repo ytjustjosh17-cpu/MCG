@@ -43,6 +43,8 @@ func build() -> void:
 		var b := UI.pill(String(spec[0]), UI.TEXT if spec[2] else UI.RAISED, UI.INK if spec[2] else UI.TEXT, 17, 16)
 		b.custom_minimum_size = Vector2(0, 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if not spec[2]:
+			Plain.outline(b, 16)   # Deposit is the filled one; Withdraw is an outline
 		var m: String = spec[1]
 		b.pressed.connect(func():
 			Kit.tick()
@@ -163,8 +165,8 @@ func _refresh_terms() -> void:
 		var d: int = it[1]
 		var rate: float = it[2]
 		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], "Pays back %s" % when_text(Game.now() + float(d) * 86400.0))
-		# A quiet pill: these are choices, not the page's main button (Deposit is).
-		BusinessPage.price_pill(row, "+%s%%" % _pct(rate), false)
+		# Plain bold text: these are choices, not the page's main button (Deposit is).
+		Plain.price(row, "+%s%%" % _pct(rate))
 	# Running terms: rebuilt only when the set changes; times update in place.
 	var ts: Array = Game.terms()
 	var sig := ""
