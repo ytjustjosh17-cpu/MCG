@@ -838,14 +838,29 @@ func pick(title: String, options: Array, current, on_pick: Callable, body := "")
 		var lead: Control = o[2] if o.size() > 2 and o[2] is Control else null
 		var right: String = String(o[3]) if o.size() > 3 else ""
 		actions.append({"text": String(o[1]), "style": "row", "value": right, "lead": lead,
-			"chosen": typeof(v) == typeof(current) and v == current, "call": func(): on_pick.call(v)})
+			"chosen": _same(v, current), "call": func(): on_pick.call(v)})
 	actions.append({"text": "Close", "style": "plain"})   # a clear way out, near the thumb
 	sheet(title, body, actions)
+
+
+static func _same(a, b) -> bool:
+	## Equal values; 1 and 1.0 count as the same, a number never equals text.
+	var na := typeof(a) == TYPE_INT or typeof(a) == TYPE_FLOAT
+	var nb := typeof(b) == TYPE_INT or typeof(b) == TYPE_FLOAT
+	if na and nb:
+		return is_equal_approx(float(a), float(b))
+	return typeof(a) == typeof(b) and a == b
 
 
 static func drop_pill(text: String) -> Button:
 	## The button that opens a drop-down: the label and a small down arrow,
 	## no fill (a filter is not a badge). On a card, callers may paint it.
 	var b := UI.pill(text + "  ▾", Color(0, 0, 0, 0), UI.TEXT, 15, 24)
+	# No fill, so no padding on the right: the arrow lines up with the page
+	# edge, and a little on the left keeps two drop-downs in a row apart.
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := b.get_theme_stylebox(st) as StyleBoxFlat
+		sb.content_margin_left = 12
+		sb.content_margin_right = 0
 	b.custom_minimum_size = Vector2(0, 48)
 	return b

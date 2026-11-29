@@ -43,6 +43,7 @@ func _init(labels: Array, style := "fill") -> void:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b.add_theme_font_size_override("font_size", 14)
 			"tabs":
+				b.custom_minimum_size.x = 48   # a short word ("All") still gets a full target
 				b.add_theme_font_size_override("font_size", 17)
 			_:
 				b.custom_minimum_size.x = 48
