@@ -1,17 +1,20 @@
 class_name Guide
 extends Control
-## A short first-time guide: five steps, one short line each, a ring around
+## A short first-time guide: six steps, one short line each, a ring around
 ## the thing to tap, and Skip always there. It never blocks taps: the ring
 ## and card let touches through (only Skip takes them). Each step moves on
 ## when the player does the thing. Progress lives in Game.ui.
+## On Earn it is a card above the action strip; on any other tab it shrinks
+## to one slim line in the fade above the tab bar, so it never covers rows.
 
 const STEPS := [
-	# key, text, target
+	# key, text (some steps say the amount to tap for: see _step_text), target
 	["tap", "Tap the tower to earn", "tower"],
 	["level", "Level up: bigger taps", "level"],
 	["company", "Open your first company", "tab1"],
+	["units", "Buy units, expand when full", "tab1"],
 	["invest", "Invest: shares, property, crypto", "tab2"],
-	["profile", "Profile: stats, and rebirth later", "tab4"],
+	["profile", "Profile: your stats and settings", "tab4"],
 ]
 
 var main: Control
@@ -19,8 +22,10 @@ var _step := 0
 var _card: PanelContainer
 var _text: Label
 var _count: Label
+var _skip: Button
 var _t := 0.0
 var _ring := Rect2()
+var _slim := false
 
 
 static func maybe_start(m: Control) -> void:
@@ -71,19 +76,52 @@ func _ready() -> void:
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_text)
-	var skip := UI.pill("Skip", UI.PANEL, UI.TEXT, 15, 16)
-	skip.custom_minimum_size = Vector2(72, 48)
-	skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	skip.pressed.connect(func():
+	_skip = UI.pill("Skip", UI.PANEL, UI.TEXT, 15, 16)
+	_skip.custom_minimum_size = Vector2(72, 48)
+	_skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_skip.pressed.connect(func():
 		Kit.tick()
 		finish())
-	h.add_child(skip)
+	h.add_child(_skip)
 	_show_step()
+
+
+func _step_text() -> String:
+	## Early steps say how much to tap for, with the real price.
+	match String(STEPS[_step][0]):
+		"level":
+			if Game.level < 2 and Game.cash < Game.level_cost():
+				return "Tap until you have %s, then Level up" % Game.money_short(Game.level_cost())
+		"company":
+			var first := _first_company_cost()
+			if Game.biz.is_empty() and first > 0.0 and Game.cash < first:
+				return "Tap until you have %s" % Game.money_short(first)
+	return String(STEPS[_step][1])
+
+
+func _step_target() -> String:
+	## While the step says "tap until you have ...", the ring is on the tower.
+	if String(STEPS[_step][0]) == "company":
+		var first := _first_company_cost()
+		if Game.biz.is_empty() and first > 0.0 and Game.cash < first:
+			return "tower"
+	return String(STEPS[_step][2])
+
+
+static func _first_company_cost() -> float:
+	## The price of the first company you can open (what open_business takes).
+	var best := -1.0
+	for b in Game.businesses():
+		if Game.biz.has(b["id"]) or b in Data.FRONTIER:
+			continue
+		if best < 0.0 or float(b["cost"]) < best:
+			best = float(b["cost"])
+	return best
 
 
 func _show_step() -> void:
 	_count.text = "Guide · %d of %d" % [_step + 1, STEPS.size()]
-	_text.text = String(STEPS[_step][1])
+	_text.text = _step_text()
 	Game.ui["guide_step"] = _step
 	if not Motion.reduced():
 		_card.modulate.a = 0.0
@@ -96,6 +134,11 @@ func _done(key: String) -> bool:
 		"tap": return Game.taps >= 5
 		"level": return Game.level >= 2
 		"company": return not Game.biz.is_empty()
+		"units":
+			for id in Game.biz.keys():
+				if int(Game.biz[id]["units"]) >= 2 or int(Game.biz[id]["stage"]) >= 2:
+					return true
+			return false
 		"invest": return main != null and main._current == 2
 		"profile": return main != null and main._current == 4
 	return true
@@ -120,6 +163,8 @@ func _target_rect(t: String) -> Rect2:
 				c = e2._level_btn
 		"tab1", "tab2", "tab4":
 			var i := int(t.substr(3))
+			if main._current == i:
+				return Rect2()   # already there: no ring on the tab you're on
 			if main._nav != null and i < main._nav._buttons.size():
 				c = main._nav._buttons[i]
 	if c == null or not c.is_visible_in_tree():
@@ -142,7 +187,60 @@ func _process(delta: float) -> void:
 	# Stay out of the way of open pop-ups and pushed pages.
 	var busy: bool = Kit.has_open() or (main != null and not main._stack.is_empty())
 	_card.visible = not busy
-	_ring = Rect2() if busy else _target_rect(String(STEPS[_step][2]))
+	_ring = Rect2() if busy else _target_rect(_step_target())
+	var tx := _step_text()
+	if tx != _text.text:
+		_text.text = tx
+	_set_slim(main != null and main._current != 0)
+	if _slim:
+		_place_slim()
+	else:
+		_place_card()
+	queue_redraw()
+
+
+func _set_slim(on: bool) -> void:
+	## Off Earn the card shrinks to one slim line (no Skip, no count).
+	if on == _slim:
+		return
+	_slim = on
+	_count.visible = not on
+	_skip.visible = not on
+	_text.autowrap_mode = TextServer.AUTOWRAP_OFF if on else TextServer.AUTOWRAP_WORD_SMART
+	_text.clip_text = on
+	_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if on else TextServer.OVERRUN_NO_TRIMMING
+	_text.add_theme_font_size_override("font_size", 15 if on else 17)
+	_card.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 14 if on else 18, 14 if on else 16, 6 if on else 10))
+
+
+func _place_slim() -> void:
+	## Portrait: in the fade just above the tab bar (pages keep that space
+	## free). Landscape: on the top row, left of the cash pill, above the
+	## page title (the short screen has no spare room at the foot).
+	var x := 16.0
+	var w := size.x - 32.0
+	var foot := size.y - 92.0
+	if main != null and main._nav != null:
+		var nr: Rect2 = main._nav.get_global_rect()
+		if Kit.landscape:
+			x = nr.end.x - global_position.x + 16.0
+			var right := size.x - 16.0
+			if main.cash_pill != null and main.cash_pill.visible:
+				right = main.cash_pill.get_global_rect().position.x - global_position.x - 12.0
+			w = clampf(right - x, 120.0, 420.0)
+			x = right - w
+			_card.size = Vector2(w, 0)
+			_card.size = Vector2(w, _card.get_combined_minimum_size().y)
+			var pill_mid: float = main.cash_pill.get_global_rect().get_center().y - global_position.y if main.cash_pill != null else 26.0
+			_card.position = Vector2(x, pill_mid - _card.size.y * 0.5)
+			return
+		foot = nr.position.y - global_position.y - 6.0
+	_card.size = Vector2(w, 0)
+	_card.size = Vector2(w, _card.get_combined_minimum_size().y)
+	_card.position = Vector2(x, foot - _card.size.y)
+
+
+func _place_card() -> void:
 	# The card floats at the foot of the tower art, just above the action
 	# strip (near the thumb, clear of the roof lights), or above the ring
 	# when the ring would sit under it.
@@ -171,7 +269,6 @@ func _process(delta: float) -> void:
 	if _ring.size != Vector2.ZERO and Rect2(x, y, w, _card.size.y).grow(8.0).intersects(_ring):
 		y = _ring.position.y - 16.0 - _card.size.y   # never cover what it points at
 	_card.position = Vector2(x, maxf(4.0, y))
-	queue_redraw()
 
 
 func _draw() -> void:

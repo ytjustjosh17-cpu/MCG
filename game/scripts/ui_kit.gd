@@ -165,8 +165,22 @@ func sound(name: String) -> void:
 		sfx.play(name)
 
 
+static func tap_buzz_on() -> bool:
+	## Settings > Tap buzz: a light buzz on each tower tap. Off unless chosen
+	## (tapping for minutes shouldn't buzz the hand); kept in Game.ui.
+	return bool(Game.ui.get("tap_buzz", false))
+
+
+func tap_buzz(strong := false) -> void:
+	## Tower taps only. Buys, level ups and errors use haptic() (Settings > Buzz).
+	if tap_buzz_on():
+		Input.vibrate_handheld(16 if strong else 8, 0.6 if strong else 0.35)
+
+
 func haptic(kind: String) -> void:
 	## Small haptic vocabulary, in the spirit of Apple's feedback generators.
+	## Game.vibrate is Settings > Buzz (buys, errors, level ups); tower taps
+	## have their own switch (tap_buzz).
 	if kind == "success":
 		sound("buy")
 	elif kind == "error":

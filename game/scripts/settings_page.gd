@@ -5,6 +5,8 @@ extends Page
 const VOLUMES := [[0.0, "Off"], [0.25, "Low"], [0.5, "Medium"], [1.0, "High"]]
 
 var _vib: Switch
+var _tap_vib: Switch
+var _sw_rows: Array = []   # [switch, row, title]: each switch row says On or Off in words
 var _motion: Switch
 var _news: Switch
 var _awake: Switch
@@ -29,17 +31,24 @@ func build() -> void:
 	_sound_row = _row(st, "sound", true)
 	_sound_row.pressed.connect(_on_sound)
 	separator(st, 50)
+	# How it feels, together: buzz for buys and errors, a separate (lighter,
+	# off unless chosen) buzz for tower taps, and Less motion.
+	_vib = _switch_row(st, "vibrate", "Buzz", Game.vibrate, func(on: bool):
+		Game.vibrate = on)
+	separator(st, 50)
+	_tap_vib = _switch_row(st, "vibrate", "Tap buzz", Kit.tap_buzz_on(), func(on: bool):
+		Game.ui["tap_buzz"] = on
+		if on:
+			Kit.tap_buzz())
+	separator(st, 50)
+	_motion = _switch_row(st, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
+		Game.reduce_motion = on)
+	separator(st, 50)
 	# Two choices is a switch, not a sheet.
 	_sci = _switch_row(st, "hash", "Scientific numbers", Game.sci, func(on: bool):
 		Game.sci = on
 		Game.ui["sci"] = on
 		Game.flush_changes())
-	separator(st, 50)
-	_vib = _switch_row(st, "vibrate", "Vibration", Game.vibrate, func(on: bool):
-		Game.vibrate = on)
-	separator(st, 50)
-	_motion = _switch_row(st, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
-		Game.reduce_motion = on)
 	separator(st, 50)
 	# Deals never pop up (they wait on Business); only news can.
 	_news = _switch_row(st, "news", "News pop-ups", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
@@ -100,8 +109,9 @@ func _switch_row(parent: Control, icon: String, title: String, start: bool, appl
 	## A row with a switch at the end; a tap anywhere on the row (switch
 	## included) flips it.
 	var r := _row(parent, icon, false)
-	r.set_texts(title)
+	r.set_texts(title, "", _on_off(start))
 	var sw := Switch.new(start)   # built in its real state: no slide on open
+	_sw_rows.append([sw, r, title])
 	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r._h.add_child(sw)
 	# The row takes the tap (Kit lets button presses pass to parents, so a
@@ -109,6 +119,7 @@ func _switch_row(parent: Control, icon: String, title: String, start: bool, appl
 	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.pressed.connect(func():
 		sw.set_on(not sw.on)
+		r.set_texts(title, "", _on_off(sw.on))
 		Kit.haptic("selection")
 		apply.call(sw.on)
 		Game.save_game())
@@ -121,12 +132,21 @@ func refresh() -> void:
 	_sound_row.set_texts("Sound", "", _vol_label())
 	_sync(_sci, Game.sci)
 	_sync(_vib, Game.vibrate)
+	_sync(_tap_vib, Kit.tap_buzz_on())
 	_sync(_motion, Game.reduce_motion)
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
 	_sync(_awake, bool(Game.ui.get("keep_awake", false)))
 	_sync(_rotate, bool(Game.ui.get("rotate", true)))
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
 	_report_row.set_texts("Report a problem")
+	for e in _sw_rows:
+		var v := _on_off((e[0] as Switch).on)
+		if (e[1] as Row).value_l.text != v:
+			(e[1] as Row).set_texts(String(e[2]), "", v)
+
+
+static func _on_off(on: bool) -> String:
+	return "On" if on else "Off"
 
 
 static func _sync(sw: Switch, v: bool) -> void:

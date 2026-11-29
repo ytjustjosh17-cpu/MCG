@@ -39,6 +39,7 @@ func _ready() -> void:
 		p.visible = false
 		if p.has_signal("push_page"):
 			p.push_page.connect(push)
+	earn.open_tab.connect(show_page)   # the next step line can open a tab
 	(_pages[1] as BusinessPage).deal_open.connect(open_waiting_deal)
 	# Achievements are quiet: the round dot on Profile says one is waiting.
 	Game.goal_done.connect(func(scope: String, text: String, reward: float):
@@ -172,10 +173,12 @@ func _ready() -> void:
 	_pages[0].visible = true
 	_nav.set_active(0)
 
-	# After updating to a new release, say once where to read what changed.
-	if String(Game.ui.get("seen_new", "")) != Data.RELEASE and Game.taps > 0:
+	# After updating to a new release, a quiet dot on Profile says there is
+	# something new to read (never a toast over the page). Opening What's new
+	# clears it. A brand-new game has nothing to catch up on.
+	if String(Game.ui.get("seen_new", "")) != Data.RELEASE and Game.taps == 0 and Game.biz.is_empty():
 		Game.ui["seen_new"] = Data.RELEASE
-		get_tree().create_timer(2.5).timeout.connect(func(): Kit.toast("Updated to %s · see What's new in Profile" % Data.RELEASE, true))
+	Game.note_screen(NavBar.TABS[0][1])
 	Updater.update_available.connect(_on_update)
 	Updater.state_changed.connect(_update_badges)
 	if OS.has_feature("android"):
@@ -193,7 +196,8 @@ func push(p: Control) -> void:
 		return
 	_last_push_ms = now_ms
 	_content.add_child(p)
-	GameLog.info("ui", "Open %s" % (p.title if "title" in p else p.name))
+	GameLog.info("ui", "Open %s" % _screen_name(p))
+	Game.note_screen(_screen_name(p))
 	p.push_page.connect(push)
 	p.pop_page.connect(func(): _pop_from(p))
 	var w := _content.size.x
@@ -216,6 +220,12 @@ func push(p: Control) -> void:
 		# Only hide the page underneath if this page is still on top.
 		if is_instance_valid(under) and not _stack.is_empty() and _stack.back() == p:
 			under.visible = false)
+
+
+static func _screen_name(p: Control) -> String:
+	## A short name for the visit notes and the log: the page title.
+	var t = p.get("title")
+	return String(t) if t is String and String(t) != "" else String(p.name)
 
 
 func _play_after_build(t: Tween) -> void:
@@ -242,6 +252,7 @@ func pop() -> void:
 	var under: Control = _stack.back() if not _stack.is_empty() else _pages[_current]
 	var w := _content.size.x
 	under.visible = true
+	Game.note_screen(_screen_name(under) if not _stack.is_empty() else NavBar.TABS[_current][1])
 	Kit.tick(5)
 	var t := p.create_tween().set_parallel(true)
 	# Same curve as the push, in reverse: smooth, no snap at the end.
@@ -311,6 +322,7 @@ func show_page(i: int) -> void:
 	var old: Control = _pages[_current]
 	var new: Control = _pages[i]
 	GameLog.info("ui", "Tab %s" % NavBar.TABS[i][1])
+	Game.note_screen(NavBar.TABS[i][1])
 	var dir := 1.0 if i > _current else -1.0
 	_current = i
 	_update_cash()
@@ -468,6 +480,11 @@ func _update_cash() -> void:
 	if cash_pill == null:
 		return
 	cash_pill.visible = _current != 0 or not _stack.is_empty()
+	# Earn doesn't scroll, and the top fade dimmed its level pill and the
+	# Goals and Spend buttons: it only shows over pages that scroll.
+	var tf := get_node_or_null("TopFade")
+	if tf != null:
+		tf.visible = cash_pill.visible
 	if not cash_pill.visible:
 		return
 	var t := Game.cash_text(Game.cash)
@@ -524,35 +541,11 @@ func open_waiting_deal() -> void:
 	_show_deal()
 
 
-func _claim_gift() -> void:
-	var got := Game.claim_all("streak")
-	if got > 0.0:
-		Kit.haptic("success")
-		Kit.sound("fanfare")
-		Kit.toast("+" + Game.money_short(got), true)
-		Game.flush_changes()
-
-
 func _show_deal() -> void:
-	## Shows the waiting deal when nothing else is open. One line, two choices.
-	## Also shows the welcome-back card after time away.
-	# 1.3: time away shows as a card at the top of Earn (never a pop-up).
-	# The daily gift waits until a new player has tapped a little, so it never
-	# covers the first "Tap the tower" hint.
-	if not Game.streak_unseen.is_empty() and not Game.away_unseen and not Kit.has_open() and not Kit._cele_open and Game.taps >= 10:
-		var st: Array = Game.streak_unseen
-		Game.streak_unseen = []
-		var title := "Daily gift" if st[0] <= 1 else "Day %d streak" % st[0]
-		var line := "Bigger tomorrow" if st[0] < 7 else "Top gift"
-		if Game.streak_lost >= 2:
-			line = "Your %d day streak ended" % Game.streak_lost
-			Game.streak_lost = 0
-		# The gift waits for a tap on Claim (it also waits in Goals if closed).
-		Kit.sheet(title, line, [
-			{"text": "Claim " + Game.money_short(st[1]), "style": "primary", "call": _claim_gift},
-			{"text": "Later", "style": "plain"},
-		], true, UI.display("+" + Game.money_short(st[1]), 40))
-		return
+	## Shows the waiting deal when the player asks for it on Business. One
+	## line, two choices. Nothing here opens by itself during play: time away
+	## is a card on Earn, and the calendar gift ("Day 3 gift") waits in the
+	## claim list (Goals, and the away card's Claim), never in a pop-up.
 	if Game.deal.is_empty() or _deal_open or Kit.has_open():
 		return
 	if not _deal_forced:
@@ -581,11 +574,17 @@ func _show_deal() -> void:
 			Game.decline_deal())
 
 
+static func whats_new_unseen() -> bool:
+	## A new release whose notes haven't been opened (Profile > What's new
+	## sets seen_new when opened).
+	return String(Game.ui.get("seen_new", "")) != Data.RELEASE
+
+
 func _update_badges() -> void:
 	## Few dots: only a reward to claim (Earn: goals and the daily gift,
 	## Profile: achievements) or an update. Opening the tab clears its dot
 	## until something new arrives.
-	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 4: Game.unclaimed("ach") + (1 if Updater.has_update() else 0)}
+	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 4: Game.unclaimed("ach") + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
 	var seen: Dictionary = Game.ui.get("dots_seen", {})
 	for i in range(NavBar.TABS.size()):
 		var key := str(i)

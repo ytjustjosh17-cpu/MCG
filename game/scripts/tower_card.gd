@@ -367,8 +367,8 @@ func _do_tap(pos: Vector2) -> void:
 		_flash_index = randi() % (COLS * _rows)
 	_flash_time = 0.12
 	queue_redraw()
-	if Game.vibrate and fx_ok:
-		Input.vibrate_handheld(18)
+	if fx_ok:
+		Kit.tap_buzz()   # Settings > Tap buzz (off unless chosen)
 	if v <= 0.0:
 		return   # an unpaid extra tap: no "+£0"
 	if Game.last_tap_crit:
@@ -426,8 +426,7 @@ func _combo_fade() -> void:
 func _spawn_crit(pos: Vector2, v: float) -> void:
 	## Critical tap: a bigger red number, a burst and a crisp sound.
 	Kit.sound("crit")
-	if Game.vibrate:
-		Input.vibrate_handheld(28)
+	Kit.tap_buzz(true)
 	if Motion.reduced():
 		return
 	var l := UI.label("BIG TAP +" + Game.money_short(v), 28, UI.TEXT, true)
@@ -436,8 +435,16 @@ func _spawn_crit(pos: Vector2, v: float) -> void:
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 8)
 	add_child(l)
-	l.position = pos + Vector2(-50, -52)
-	l.pivot_offset = Vector2(50, 16)
+	# Clear of the small "+£" numbers: those near the tap fade out at once,
+	# new ones wait a moment, and the big one sits higher, kept on the card.
+	_crit_ms = Time.get_ticks_msec()
+	for f in get_children():
+		if f is Label and f.has_meta("tap_float"):
+			f.visible = false   # older numbers, the last big one too, step aside
+	l.set_meta("tap_float", true)
+	var lw := l.get_combined_minimum_size().x
+	l.position = Vector2(clampf(pos.x - lw * 0.5, 8.0, maxf(8.0, size.x - lw - 8.0)), maxf(8.0, pos.y - 96.0))
+	l.pivot_offset = Vector2(lw * 0.5, 16)
 	l.scale = Vector2(0.6, 0.6)
 	_float_count += 1
 	add_child(Confetti.new(pos, 18, true))
@@ -450,13 +457,19 @@ func _spawn_crit(pos: Vector2, v: float) -> void:
 		l.queue_free())
 
 
+var _crit_ms := -10000
+
+
 func _spawn_float(pos: Vector2, v: float) -> void:
 	if Motion.reduced():
 		return  # no rising numbers with Reduce motion on
+	if Time.get_ticks_msec() - _crit_ms < 700:
+		return  # the big tap number is showing: don't draw over it
 	var l := UI.label("+" + Game.money_short(v), 22, UI.TEXT, true)
 	# Dark outline: readable over lit windows and the red sun alike.
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 6)
+	l.set_meta("tap_float", true)
 	add_child(l)
 	l.position = pos + Vector2(-30, -40)
 	_float_count += 1
