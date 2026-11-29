@@ -98,7 +98,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 
 ## Haptics
 
-`Kit.haptic()` with one of `selection`, `light`, `medium`, `success`, `error`. Use them for real moments only: a purchase, a level up, a "no" shake. Respect the Vibration setting (Kit does this).
+`Kit.haptic()` with one of `selection`, `light`, `medium`, `success`, `error`. Use them for real moments only: a purchase, a level up, a "no" shake. Respect the Buzz setting (Kit does this); tower taps use the separate Tap buzz (`Kit.tap_buzz()`, off unless chosen).
 
 ## Small helpers players expect
 
@@ -109,7 +109,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Locked buttons say how long until you can afford them (`Game.eta()`: "~12 min").
 - Hold +1 to keep buying; it speeds up the longer you hold.
 - The game remembers screen choices (`Game.ui`): Invest tab, sector filter, chart range.
-- A slim "Away" banner on Earn lists what happened while away, with one Claim pill. A daily streak gives a small gift.
+- The Away card on Earn says how many hours were paid, that the money is already in your cash, short notes on what happened, and what waits to claim by name (its own Claim). A rewards calendar on Goals gives a gift each day you play; a missed day just waits.
 - Long names end in "..." rather than running into art.
 - Business tab: one row, "+ New" and a "More ▾" drop-down (Fill all, Expand N, Mergers).
 - Tap a goal to go where you can do it.
@@ -117,7 +117,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Tap combo counter on the tower ("25 COMBO") is just for fun and pays nothing extra.
 - A golden sun sometimes drifts across the tower (max 4 a day, only while playing). Tap it for a small prize.
 - Filters and sorts are drop-downs (`Kit.drop_pill()` + `Kit.pick()`), never rows of chips. `Kit.pick()` and sheets that offer amounts show plain rows (label left, value right, a bare tick on the current one), not stacked pills. Lists don't jump while you look at them.
-- Earn shows cash to the penny (£1,385.62) as the big number; income and net worth sit below it. No next-goal card (owner removed it).
+- Earn shows cash to the penny (£1,385.62) as the big number; income and net worth sit below it. One quiet next-step line under income (`Game.next_step()`), tappable, never a card.
 - Every art kind has its own setting in `Art.SCENES`: where the sun sits and how big, the skyline (city, dense, cranes, hills, none) and the ground (street, water with the sun's reflection, runway, field). Only some get a pylon. A new kind needs its own entry, so no two pictures look alike.
 - Company rows on the Business tab are compact: picture, name, stage and units, income, a thin bar, and a red dot only when something can be bought.
 - Art scenes share one backdrop (`Art.backdrop`): sun with a soft glow, far skyline, low mist, and a pylon with hanging cables on big pictures.
@@ -126,7 +126,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Sheets: glass, follow the finger down, rubber-band when dragged up, close on a quick flick.
 - Invest lists split into "Yours" (what you own) and "Market". Crypto has its own Mining section with one Buy rig button (pick the coin; best payers first).
 - A share or coin page: price, chart, Buy and Sell, one "You own" card, then (coins) one Lock row, and the latest 3 news items. Nothing else.
-- Rewards never pay by themselves. Finished goals, the daily gift and achievements wait in a "To claim" card (`ClaimList`) on Goals and Achievements, each with its own Claim button and Claim all at the top; the daily gift pop-up has a Claim button. Red dots show where something is waiting.
+- Rewards never pay by themselves. Finished goals, the daily gift and achievements wait in a "To claim" card (`ClaimList`) on Goals and Achievements, each with its own Claim button and Claim all at the top; the calendar gift waits there too; nothing opens by itself. Red dots show where something is waiting.
 - Profile shows the next achievement. The nav bar names only the active tab.
 
 ## Words and terms

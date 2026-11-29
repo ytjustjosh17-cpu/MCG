@@ -1,5 +1,43 @@
 # Changelog
 
+## Reasons to come back, and fixes from ten playtests
+
+- A rewards calendar on Goals: a gift each day you play, bigger towards
+  day 7. A missed day just waits; it never starts again. It replaces the
+  daily streak gift.
+- Three monthly goals, each worth 6 hours of income.
+- Daily goals come in more kinds, and only ones you can do now.
+- Earn shows your next step in one line; tap it to go there. When the next
+  buy is a long way off it suggests a cheaper useful step.
+- Away time in Head office: one more hour of away earnings per step, from
+  8 h up to 14 h. Overnight crew and Weekend staff became these steps.
+- The Away card says how many hours were paid, that the money is already in
+  your cash, what else happened, and what waits to claim, by name.
+- No pop-ups during play: the daily gift waits in your claims, and a dot on
+  Profile replaces the "Updated" message.
+- Day-1 waits say how long to tap ("~4 min of tapping").
+- Tap boost: ready again after an hour, or after 10 minutes of play.
+- Tired taps: the per-tap amount dims and a thin bar fills as you rest.
+- Settings: Buzz and Tap buzz (tower taps, off unless chosen); switches say
+  On or Off.
+- Bank, locked coins, shares and fixed terms show what they really pay.
+  Shares show their daily pay and can be sorted by "Pays most".
+- The miner "earns it back" time and the new company income are now right.
+- Dividends pay on the lower of a share's base and live price.
+- Rebirth: points spelt out, a plain Lost and Kept list (chips and finished
+  terms included), "Tree complete" when nothing is left to buy, no second
+  wheel spin, and Earn goals reset to the new income.
+- Mergers name every company they lift and every missing need.
+- Casino: jackpot wins show as wins, shorter help, clear win and lose lines,
+  each game remembers your bet, and Quick spins on the slots. Only bets of
+  1% of the max or more can win the jackpot.
+- More net worth medals, six more rivals and the rank Dynasty; medals say
+  how to earn them; Records has a This run card.
+- Backup codes can't undo a trade and hold no casino secrets.
+- The guide says how much to tap for and keeps off other pages' lists.
+- The problem report includes short notes on how you play, kept on the
+  phone.
+
 ## Calmer screens
 
 - Company pages: income, stage and condition sit on the page, condition is

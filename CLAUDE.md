@@ -25,7 +25,7 @@ Read this file first, then the doc for the area you touch:
 4. Add money, multipliers or automation without running the pacing robot before and after (BALANCE.md).
 5. Show real brands or companies. Crypto coins use real names; their prices are a made-up simulation.
 6. Push with a failing test.
-7. Put personal details (names, emails, devices, health) in any file. The repo is public.
+7. Put personal details (names, emails, devices, health) or secrets in any file. The repo is public. R12 and R13 check this on every commit and push.
 8. Add anything paid: no ads, shops, real-money currency, passes, "watch to double" or paid skips. It is the owner's own game.
 
 ## Commands
@@ -52,6 +52,8 @@ Read this file first, then the doc for the area you touch:
 | R9 | No `print()` in game code; use `GameLog.info()` |
 | R10 | Pushed pages use `super(title, true)`; the back button sits in the bottom bar |
 | R11 | Every suite CI runs exists |
+| R12 | No secrets in git: private keys, tokens, passwords, pasted keystores |
+| R13 | No private details in git: emails (except no-reply), phone numbers, and any word in the untracked `.git/sol-private.txt` (owner's name, email; one per line, whole words) |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 
@@ -80,3 +82,4 @@ With every change a player can see, in the same commit:
 2. Commit and push to the working branch (`tools/release.sh`). Every push runs the tests and builds, but publishes nothing.
 3. After a couple of updates (see Working style), or on "release": start the Android APK workflow by hand. If the push build of this exact commit passed, it just publishes that app (about a minute); otherwise it tests (four lanes at once) and builds and signs `Sol.apk` (key and password from the repo Secrets `SOL_KEYSTORE_B64` and `SOL_KEYSTORE_PASSWORD`) and publishes `v1.3.<run number>` with notes for every version (`.github/release-notes/`). Then run Tidy releases so only the newest release stays, check the tag and the signing certificate, and add "Released as v1.3.N" under the top CHANGELOG section.
 4. The player taps Update in Profile.
+5. After every release: tidy the project folder (remove dead code, stale files and old worktrees, keep the repo small), refresh any `.md` that is out of date (README, CHANGELOG "Released as", docs/), and run `tools/check_all.sh` again. R12 and R13 must pass before any push; never release a build whose push failed them.

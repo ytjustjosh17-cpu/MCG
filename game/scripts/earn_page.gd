@@ -820,7 +820,7 @@ func _tick() -> void:
 	elif Game.boost_ready():
 		_boost_btn.set_state(UI.TEXT, 1.0, false, "Ready" if Kit.landscape else _dur(Game.BOOST_LEN_S), UI.RED if best == "boost" else UI.TEXT)
 	else:
-		_boost_btn.set_state(UI.SUB, 1.0 - Game.boost_cooldown_left() / Game.BOOST_COOLDOWN_S, false, Game.clock(Game.boost_cooldown_left()))
+		_boost_btn.set_state(UI.SUB, Game.boost_wait_progress(), false, Game.clock(Game.boost_cooldown_left()))
 	# Auto clicker: the ring fills towards the next auto tap.
 	if Game.auto_level == 0:
 		_auto_btn.set_state(UI.TEXT if Game.cash >= Game.auto_cost() else UI.SUB, 1.0 if best == "auto" else -1.0, false,

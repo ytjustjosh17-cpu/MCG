@@ -162,10 +162,59 @@ for t in ("smoke_test.gd", "stress_test.gd", "scroll_test.gd", "pacing_sim.gd", 
     if not os.path.exists(os.path.join(GAME, "tests", t)):
         fail("R11", None, 0, f"missing tests/{t}")
 
+# R12 No secrets in git: private keys, access tokens, passwords or a signing
+#     key pasted as text. The real ones live only in the repo Secrets.
+# R13 No private details in git: email addresses (except no-reply ones) and
+#     phone numbers. Words listed one per line in the untracked file
+#     .git/sol-private.txt (your name, email, town ...) are refused too (as
+#     whole words, so a public user name that contains one is fine), so
+#     they are checked without ever being written into the repo.
+SECRET_RES = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "private key"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"), "GitHub token"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}"), "GitHub token"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS key"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google key"),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "Slack token"),
+    (re.compile(r"\bsk-(ant-)?[A-Za-z0-9_-]{24,}"), "API key"),
+    (re.compile(r"(?i)\b(password|passwd|secret|api_?key|token)\s*[:=]\s*[\"'][^\"'\s$]{8,}[\"']"), "password or key in text"),
+    (re.compile(r"[A-Za-z0-9+/]{400,}={0,2}"), "long base64 blob (a key or keystore?)"),
+]
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+EMAIL_OK = ("noreply@anthropic.com", "users.noreply.github.com", "@example.com", "@example.org")
+PHONE_RE = re.compile(r"(?<![\w.])(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)")
+BINARY = (".png", ".jpg", ".jpeg", ".webp", ".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".mp3",
+          ".import", ".svg", ".uid", ".res", ".tres", ".scn", ".jar", ".zip", ".apk", ".keystore", ".jks")
+priv_path = os.path.join(ROOT, ".git", "sol-private.txt")
+private_words = []
+if os.path.exists(priv_path):
+    private_words = [w.strip().lower() for w in read(priv_path).split("\n") if w.strip() and not w.startswith("#")]
+for f in tracked_files():
+    if f.lower().endswith(BINARY):
+        continue
+    full = os.path.join(ROOT, f)
+    try:
+        text = read(full)
+    except (UnicodeDecodeError, OSError):
+        continue
+    for i, l in enumerate(text.split("\n"), 1):
+        for rx, what in SECRET_RES:
+            if rx.search(l):
+                fail("R12", full, i, what)
+        for m in EMAIL_RE.findall(l):
+            if not any(ok in m for ok in EMAIL_OK):
+                fail("R13", full, i, "email address in git")
+        if PHONE_RE.search(l):
+            fail("R13", full, i, "phone number in git")
+        low = l.lower()
+        for w in private_words:
+            if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low):
+                fail("R13", full, i, "a word from .git/sol-private.txt")
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R11).")
+print("All project rules pass (R1-R13).")
