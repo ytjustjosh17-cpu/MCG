@@ -178,8 +178,10 @@ func _shown_is_paid() -> void:
 	for spec in [["XRP", 100.0, false], ["PEPE", 5.0e8, true]]:
 		var sym: String = spec[0]
 		g.buy_asset("coin", sym, float(spec[1]))
+		var pre: Dictionary = ad_s.lock_after(sym, g.holding(g.coins, sym))   # the lock sheet's preview
 		g.stake(sym, 1.0)
 		var la: Dictionary = ad_s.lock_after(sym, 0.0)
+		_ok(absf(float(pre["day"]) - float(la["day"])) <= float(la["day"]) * 1e-6, "%s lock: the sheet's preview is the rate once locked" % sym)
 		var st0: float = g.staked(sym)
 		g._accrue(60.0)
 		var paid_day: float = (g.staked(sym) - st0) / st0 * 60.0 * 24.0 * 100.0
