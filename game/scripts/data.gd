@@ -227,15 +227,19 @@ const ACH_BONUS_CAP := 0.15   # but never more than +15% in total
 const UPGRADES := [
 	["tap", "Stronger taps", "Taps earn ×1.5", 5.0e4],
 	["deals", "Dealmaker", "Deals come 25% sooner", 3.0e5],
-	["away1", "Overnight crew", "Earn while away up to 10 h", 1.0e6],
 	["fast1", "Fast builders", "Expansions 15% quicker", 3.0e6],
 	["sun", "Lucky skies", "One more golden sun a day", 2.0e7],
 	["lock", "Better vault", "Locked coins earn 25% more", 1.0e8],
 	["mine", "Cooler miners", "Miners earn 25% more", 1.0e9],
-	["away2", "Weekend staff", "Earn while away up to 12 h", 2.0e10],
 	["fast2", "Express permits", "Expansions 15% quicker again", 2.0e11],
 	["mgr", "Better managers", "Managers take 6%, not 10%", 2.0e12],
 ]
+# Away time (1.3.x, Head office): each step lets companies earn one more hour
+# while you're away, from OFFLINE_CAP_H (8 h) up to 14 h. The price of each
+# step in turn. The first is a day-one buy; the last ones are late-game cash
+# sinks. Resets on rebirth like the other Head office upgrades. (Replaced the
+# old Overnight crew, +2 h for £1M, and Weekend staff, +2 h for £20B.)
+const AWAY_STEP_PRICES := [1.0e5, 5.0e5, 5.0e7, 5.0e9, 5.0e11, 5.0e13]
 const MANAGER_CUT := 0.10        # share of that company's income they keep
 const MANAGER_COST_X := 1.5      # hire cost = this x the next expansion cost
 
@@ -314,6 +318,41 @@ const SEASON_MIN_CASH := 2000.0
 const DAYS_MILESTONES := [7, 14, 30, 60, 100, 200]
 const DAYS_REWARD_H := 1.0        # each milestone pays about an hour of income (a streak gift's size)
 const DAYS_REWARD_MIN := 500.0
+# Come back (1.3.x): rewards only, never a loss for missing a day.
+const DAILY_REWARD_H := 1.25      # each daily goal pays this many hours of income (was 1.5)
+const DAILY_REWARD_MIN := 1000.0
+# Rewards calendar: seven boxes, one filled by the first open of each new
+# day. A missed day just waits (the next open fills the next box). Minutes of
+# income (fixed when the box fills); "rush" starts a Rush when claimed. Box 7
+# also counts a full week (counters.cal_weeks) for a Profile badge. It took
+# the old streak gift's place (that paid 9 to 63 min a day and reset).
+const CAL_REWARDS := [[15.0, "cash"], [20.0, "cash"], [30.0, "cash"], [0.0, "rush"], [45.0, "cash"], [60.0, "cash"], [120.0, "cash"]]
+const CAL_MIN := 250.0
+# Monthly goals: three a calendar month ("Play on 12 days" is always one), each
+# paying MONTHLY_REWARD_H hours of income, fixed when finished. [id, text, goal,
+# needs]: needs is checked so only goals you can finish are offered.
+const MONTHLY_REWARD_H := 6.0
+const MONTHLY_REWARD_MIN := 5000.0
+const MONTHLY_POOL := [
+	["days", "Play on %d days", 12, ""],
+	["goals", "Finish %d daily goals", 30, ""],
+	["weeklies", "Finish %d weekly goals", 6, ""],
+	["taps", "Tap %s times", 20000, ""],
+	["invest", "Invest %d times", 40, ""],
+	["suns", "Catch %d golden suns", 12, ""],
+	["deal", "Take %d deals", 10, ""],
+	["units", "Buy %d units", 150, "units"],
+	["expand", "Finish %d expansions", 30, "expand"],
+]
+# Next step on Earn: when the next useful buy is further away than this (and
+# nothing waits to claim), it shows a cheaper useful step instead. The time
+# adapts to how long your visits usually are (STUCK_PER_VISIT visits' worth),
+# kept between the two bounds.
+const STUCK_S := 7200.0
+const STUCK_MIN_S := 1800.0
+const STUCK_PER_VISIT := 24.0
+# Play notes kept on the phone only (never sent): the last few visits.
+const VISITS_KEEP := 30
 # Net worth rank titles (1.2), shown on Profile.
 const RANKS := [[0.0, "Corner trader"], [1.0e5, "Local name"], [1.0e7, "Town grandee"], [1.0e9, "City mover"],
 	[1.0e11, "Regional power"], [1.0e13, "National name"], [1.0e15, "Tycoon"], [1.0e18, "Old money"]]
@@ -564,6 +603,9 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Spend smart on Earn buys the best-value upgrades in one tap.",
 	"Dividends can go straight back into the same share.",
 	"There's a home screen widget that shows your income an hour.",
+	"A rewards calendar gives a gift each day you play, and a missed day just waits.",
+	"Each month brings three bigger goals.",
+	"Away time in Head office raises how long you earn while away, an hour at a time.",
 ]
 
 

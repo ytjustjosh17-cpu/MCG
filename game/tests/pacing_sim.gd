@@ -156,7 +156,7 @@ func _session(active_s: float) -> void:
 				g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * Data.FRENZY_S * 3.0)
 			elif g.last_sun == "rush":
 				g.rush_until = 0.0
-				g._earn(g.income_per_hour * Data.RUSH_S / 3600.0)
+				g._earn((g.income_per_hour - float(g._income_parts.get("div", 0.0))) * Data.RUSH_S / 3600.0)
 	var tap_start: float = g.total_earned
 	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else "3")
 	var taps := int(active_s * rate)
@@ -189,7 +189,7 @@ func _session(active_s: float) -> void:
 	# Season boosts start on claim; the robot's taps are instant, so pay what
 	# they'd give over their real length (as for the golden sun's buffs).
 	if g.rush_active():
-		g._earn(g.income_per_hour * maxf(0.0, g.rush_until - g.now()) / 3600.0)
+		g._earn((g.income_per_hour - float(g._income_parts.get("div", 0.0))) * maxf(0.0, g.rush_until - g.now()) / 3600.0)
 		g.rush_until = 0.0
 	if g.frenzy_active():
 		g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * maxf(0.0, g.frenzy_until - g.now()) * 3.0)
@@ -269,6 +269,10 @@ func _spend() -> void:
 		for up in Data.UPGRADES:
 			if not g.has_up(up[0]) and float(up[3]) <= g.cash * 0.2:
 				g.buy_upgrade(up[0]); bought = true
+		# Away time steps the same way (1.3.x: they replaced two of those upgrades).
+		var aw: Dictionary = g.away_steps()
+		if float(aw["next_price"]) > 0.0 and float(aw["next_price"]) <= g.cash * 0.2:
+			g.buy_away_step(); bought = true
 		# Synergies when they pay back within about a day.
 		for sy in Data.SYNERGIES:
 			if g.synergy_ready(sy[0]) and g.cash >= float(sy[6]) and g.biz_income(sy[4]) * (float(sy[5]) - 1.0) * 24.0 >= float(sy[6]):

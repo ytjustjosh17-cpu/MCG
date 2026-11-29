@@ -62,7 +62,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Crypto | random walk with boom and bust phases (no pull home), staking (24 h lock, capped) | `COINS`, `STAKE_CAP` |
 | Converting coins | sell at the usual 0.5% spread, then buy the other coin; nothing gained, so no loop | `convert_coin()` |
 | Mining | one pool of miners mining one coin you choose (switch free, any time); a miner earns 4% of its price an hour in £ for any coin (pays back in about a day), capped at a quarter of company income (never under £2K/h, 1.2) because a buy-by-payback player let mining outrun companies; each miner costs ×1.7 more, 40 max, which keeps mining to roughly 10 to 25% of income | `RIG_*`, `MINE_*` |
-| Head office | ten one-off upgrades: taps ×1.5, deals 25% sooner, away cap 10 h then 12 h, expansions 15% quicker (twice), +1 golden sun a day, locked coins +25%, miners +25%, managers take 6% | `UPGRADES` |
+| Head office | eight one-off upgrades: taps ×1.5, deals 25% sooner, expansions 15% quicker (twice), +1 golden sun a day, locked coins +25%, miners +25%, managers take 6%; plus Away time, six steps of +1 h on the away cap (£100K, £500K, £50M, £5B, £500B, £50T) | `UPGRADES`, `AWAY_STEP_PRICES` |
 | Auto clicker | 5 levels (£5K, £40K, £500K, £10M, £300M; cut hard in 1.2 as it only taps while you play: robot 90% day 28.9 / 29.3, greedy 28.8, unchanged): a tap every 2, 1.5, 1, 0.75, 0.5 s, each worth half a tap (no big taps or Frenzy); only while playing, pauses 2 min after the last touch; reset by rebirth | `AUTO_LEVELS`, `auto_tick()` |
 | Selling a company | half its value (value = 60% of what was spent), so always a loss; not while expanding | `sell_business()` |
 | Managers | can be switched off (no expanding, no cut) and on again | `set_manager_on()` |
@@ -71,10 +71,10 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Daily wheel | once a day with the casino open: 5 to 180 minutes of income in cash or chips, about 20 on average | `WHEEL`, `spin_wheel()` |
 | Golden sun | cash, Frenzy (taps ×5 for 20 s, not on top of ×3) or Rush (×2 income for 10 min, only while open) | `SUN_*`, `FRENZY_*`, `RUSH_S` |
 | Crits | 4% + 0.2% per level, ×5 | `CRIT_*` |
-| Time away | full income, capped at 8 hours | `OFFLINE_CAP_H` |
-| Goals | daily: 1.5 h of income each; weekly: 3 h each; waits to be claimed, amount fixed when earned | `daily_reward()`, `weekly_reward()`, `claim()` |
+| Time away | full income, capped at 8 hours (up to 14 with Away time, plus the tree) | `OFFLINE_CAP_H`, `offline_cap_h()` |
+| Goals | daily: 1.25 h of income each (12 kinds, only ones you can do now); weekly: 3 h each; monthly: 6 h each (three a month, one always "Play on 12 days"); waits to be claimed, amount fixed when earned | `daily_reward()`, `weekly_reward()`, `monthly_reward()`, `claim()` |
 | Achievements | 1 h of income each | `_check_achievements()` |
-| Daily streak | 0.15 h of income × days in a row (max 7) on the first open each day | `_check_streak()` |
+| Rewards calendar | seven boxes, one filled by the first open of each new day: 15, 20, 30 min of income, a Rush, 45, 60, 120 min (about 42 min a day). A missed day just waits. Took the streak gift's place (0.15 h × days in a row, max 7, reset by a missed day); the streak is now a record only | `CAL_REWARDS`, `_fill_calendar()` |
 | Deals | small, every 12 to 25 minutes of play (time away doesn't count); never pop up, they wait on the Business tab; no buyer deal at a milestone count | `roll_deal()`, `DEAL_EVERY_MIN` |
 | Collections, homes, mergers | permanent multipliers | `bonus`, `HOME_BONUS`, `mult` |
 | Unit milestones | 5, 25, 50 units of one company: ×1.1, ×1.15, ×1.25 | `MILESTONES` |
@@ -214,3 +214,18 @@ Well kept is now earned only by a Service tap: `cond_factor` = 1 + `WELL_KEPT` (
 ## £10B in 14-16 days (owner, after 1.3.0)
 
 `INCOME_SCALE` 1.05 to 1.35. Robot, 45 days: normal (services) £10B day 14.9 / 15.9 (seeds 1234, 99), 90% about day 24.5 / 25.3; ignorer 16.5 / 15.8, 90% 27.3 / 26.8; every feature on 14.5, 90% 24.3; greedy miner 16.3, 90% 24.3; gambler with loans 14.9, 90% 24.3; six 10-minute visits a day 7.3; once a day 29.8. Tried 1.6 (about 13 days) and 1.9 (about 12). The 90% target is now about 25 days (was 27-38).
+
+## Come back (1.3.x): calendar, monthly goals, wider daily goals, Away time
+
+Rewards only: nothing is lost by missing a day. Daily goals pay 1.25 h (was 1.5 h) and come from twelve kinds, offered only when you can do them. Three monthly goals pay 6 h each. The rewards calendar (about 42 min of income a day, plus a Rush a week) replaced the streak gift (9 to 63 min a day). Away time replaced Overnight crew and Weekend staff with six +1 h steps (£100K to £50T); the robot buys a step when it costs under a fifth of cash, like Head office upgrades. The robot's Rush now pays income without dividends, as the game does.
+
+Robot, before and after (seeds 1 and 2; £10B day):
+
+| Player | Before | After |
+|---|---|---|
+| Normal (4 visits) | 14.94 / 15.34 | 15.34 / 14.94 |
+| Once a day | 30.8 / 31.8 (£9.23B on day 30) | 30.8 / 30.8 (£9.96B on day 30) |
+| Six 10-minute visits | 7.30 | 7.42 |
+| Alarm (every 4 h) | 7.59 | 7.59 |
+
+The normal player is unchanged. Once-a-day players gain most (about 8% more by day 30; they are away longest, so Away time helps them most), still about a month to £10B.

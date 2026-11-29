@@ -15,7 +15,7 @@ signal auto_tapped(count: int, amount: float)
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
-const SAVE_VERSION := 21
+const SAVE_VERSION := 22
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -61,6 +61,7 @@ var synergies := {}    # id -> true (v8)
 var miners := {"n": 0, "hash": 0.0}   # all your miners and the cash paid for them (v10)
 var mine_target := ""  # the one coin every miner digs up (v10); change it any time
 var upgrades := {}     # head office upgrades bought: id -> true (v11)
+var away_lv := 0       # Away time steps bought (v22): +1 h on the away cap each
 var auto_level := 0    # auto clicker level, 0 = none (v16)
 var bank := {"saved": 0.0, "loan": {}}   # savings, and the loan if any (v17)
 var _auto_acc := 0.0
@@ -74,6 +75,14 @@ var counters := {}     # name -> number
 var daily := {}        # {day, tasks: [{id, text, goal, progress, reward, done}]}
 var weekly := {}       # {week, tasks: [...]}, same shape as daily
 var season := {}       # {week, pts, got: [milestone indexes reached]} (v19): weekly points bar
+var calendar := {}     # {box: next box 0..6, day: day the last box filled, week: weeks done, key} (v22)
+var monthly := {}      # {month, tasks: [...]} (v22), same task shape as daily
+var visits: Array = [] # the last few visits, kept on the phone only (v22): see _end_visit
+var _visit_start := -1.0   # when this visit began (not saved)
+var _last_buy_at := -1.0   # when cash last bought something (not saved)
+var _screen := "earn"      # the page on show (Game.note_screen), for the visit notes
+var _ns_cache := {}        # next_step() result, and when it was worked out
+var _ns_at := -1.0e18
 var deal := {}         # the offer waiting for an answer, if any
 var deal_wait := 1500.0  # seconds of play until the next deal
 var div_hour := -1         # last whole clock hour dividends were paid for (v15)
@@ -94,6 +103,7 @@ var _tap_heat := 0.0      # paid taps, cooling 2 a second: long non-stop tapping
 var _heat_ms := 0
 var _tap_ms := 0
 var away_notes: Array = []
+var away_parts := {}   # 1.3.x: what the last time away brought, part by part (see apply_offline)
 var ui := {}          # remembered screen choices (tabs, chart range)
 var streak := 0       # days in a row the game was opened
 var streak_day := -1
@@ -228,7 +238,31 @@ func buy_upgrade(id: String) -> bool:
 
 
 func offline_cap_h() -> float:
-	return Data.OFFLINE_CAP_H + (2.0 if has_up("away1") else 0.0) + (2.0 if has_up("away2") else 0.0) + rb("away")
+	return Data.OFFLINE_CAP_H + float(clampi(away_lv, 0, Data.AWAY_STEP_PRICES.size())) + rb("away")
+
+
+func away_steps() -> Dictionary:
+	## Away time in Head office: {level, max, hours_now, next_hours, next_price}.
+	## next_price is 0 once every step is bought (next_hours then = hours_now).
+	var mx := Data.AWAY_STEP_PRICES.size()
+	var lv := clampi(away_lv, 0, mx)
+	var hn := offline_cap_h()
+	return {"level": lv, "max": mx, "hours_now": hn, "next_hours": hn + (1.0 if lv < mx else 0.0),
+		"next_price": float(Data.AWAY_STEP_PRICES[lv]) if lv < mx else 0.0}
+
+
+func buy_away_step() -> bool:
+	## One more hour of earning while away, for the step's price in cash.
+	var st := away_steps()
+	if int(st["level"]) >= int(st["max"]) or cash < float(st["next_price"]):
+		return false
+	_save_soon = true
+	cash -= float(st["next_price"])
+	away_lv = int(st["level"]) + 1
+	_last_buy_at = now()
+	GameLog.info("game", "Away time step %d: away up to %d h" % [away_lv, int(offline_cap_h())])
+	_mark()
+	return true
 
 
 func sun_per_day() -> int:
@@ -276,6 +310,7 @@ func level_up() -> bool:
 		return false
 	cash -= level_cost()
 	level += 1
+	_task_progress("level", 1)
 	GameLog.info("game", "Level up to %d" % level)
 	_mark()
 	return true
@@ -303,6 +338,7 @@ func start_boost() -> bool:
 	boost_until = now() + BOOST_LEN_S
 	boost_ready_at = boost_until + BOOST_COOLDOWN_S
 	boosts_used += 1
+	_task_progress("boost", 1)
 	_mark()
 	return true
 
@@ -692,6 +728,7 @@ func service(id: String) -> bool:
 	biz[id]["cond"] = 1.0
 	biz[id]["svc"] = true   # serviced at least once: only these are ever flagged as fading
 	_bump("services")
+	_task_progress("service", 1)
 	_save_soon = true
 	GameLog.info("biz", "Serviced %s for %s" % [id, money(cost)])
 	recalc()
@@ -942,6 +979,7 @@ func start_job(id: String, i: int) -> bool:
 	var n := int(biz[id].get("job_n", 0)) + 1
 	biz[id]["job_n"] = n
 	biz[id]["job"] = {"key": o["key"], "name": o["name"], "start": t, "ends": t + float(o["h"]) * 3600.0, "pay": pay, "n": n}
+	_task_progress("job", 1)
 	_save_soon = true
 	GameLog.info("biz", "%s job started: %s, pays %s" % [id, String(o["name"]), money(pay)])
 	_mark()
@@ -1003,8 +1041,36 @@ func away_summary() -> Dictionary:
 	var waiting := 0.0
 	for r in rewards:
 		waiting += float(r.get("amount", 0.0))
+	var tip := ""
+	var st := away_steps()
+	if float(st["next_price"]) > 0.0:
+		tip = "Away time in Head office: %d h for %s" % [int(st["next_hours"]), money_short(float(st["next_price"]))]
 	return {"seconds": away_seconds, "earned": away_earned, "notes": away_notes.duplicate(),
-		"jobs": unclaimed("job"), "service": needs_service().size(), "rewards": waiting, "count": rewards.size()}
+		"jobs": unclaimed("job"), "service": needs_service().size(), "rewards": waiting, "count": rewards.size(),
+		# 1.3.x: hours past the away cap that earned nothing, and what adds more
+		"capped_h": maxf(0.0, away_seconds / 3600.0 - float(away_parts.get("cap_h", offline_cap_h()))), "cap_tip": tip,
+		# 1.3.x: each part on its own (income, dividends, mined, staking,
+		# interest, deals, loan_repaid, expansions, managers_started, away_h,
+		# cap_h, capped_h), and what the claim list holds
+		"parts": away_parts.duplicate(), "claim": claim_breakdown()}
+
+
+func claim_breakdown() -> Dictionary:
+	## What waits in the claim list, by kind: {goals, achievements, calendar
+	## (calendar gifts), gifts (old streak gifts), terms, jobs, season, days,
+	## other, count, total (cash; boosts count 0)}.
+	var out := {"goals": 0, "achievements": 0, "calendar": 0, "gifts": 0, "terms": 0, "jobs": 0,
+		"season": 0, "days": 0, "other": 0, "count": rewards.size(), "total": 0.0}
+	for rw in rewards:
+		out["total"] = float(out["total"]) + float(rw.get("amount", 0.0))
+		var key := String(rw.get("key", ""))
+		var k := String(rw.get("kind", ""))
+		if key.begins_with("cal:"):
+			k = "calendar"
+		var slot := {"goal": "goals", "ach": "achievements", "calendar": "calendar", "streak": "gifts",
+			"term": "terms", "job": "jobs", "season": "season", "days": "days"}.get(k, "other") as String
+		out[slot] = int(out[slot]) + 1
+	return out
 
 
 # ==== spend smart (1.3) ====================================================
@@ -1214,6 +1280,7 @@ func catch_sun() -> float:
 	## Returns the cash paid (0 for a buff); last_sun says which it was.
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
 	_bump("suns")
+	_task_progress("sun", 1)
 	season_add(Data.SEASON_PTS["sun"])
 	var pick := _tap_rng.randf()
 	if pick >= Data.SUN_CASH_CHANCE:
@@ -2328,6 +2395,7 @@ func buy_item(col: String, i: int) -> bool:
 		return false
 	cash -= p
 	items["%s:%d" % [col, i]] = true
+	_task_progress("item", 1)
 	recalc()
 	return true
 
@@ -2461,6 +2529,264 @@ func next_goal() -> Dictionary:
 		if float(g["cost"]) < float(best["cost"]):
 			best = g
 	return best
+
+
+# ==== next step (1.3.x) =======================================================
+# One line for Earn that always says what to do next. In order: something
+# ready now (a reward to claim, a useful buy you can afford), else the next
+# useful buy and when you can afford it, else a daily goal, else what a
+# rebirth would give. When the next buy is a long way off and nothing waits
+# (you're stuck), it suggests the cheapest useful step instead. Every price and
+# time shown is the real one. Worked out at most every few seconds.
+
+const NEXT_STEP_EVERY_S := 3.0
+
+
+func next_step() -> Dictionary:
+	## {text, kind ("ready", "wait", "goal", "rebirth", "hint"), target (a
+	## company id, or "goals", "achievements", "business", "office", "bank",
+	## "rebirth", or ""), cost (the real price, 0 if none), wait_s}.
+	var t := now()
+	if not _ns_cache.is_empty() and absf(t - _ns_at) < NEXT_STEP_EVERY_S:
+		return _ns_cache
+	_ns_cache = _work_out_next_step()
+	_ns_at = t
+	return _ns_cache
+
+
+func _ns_make(text: String, kind: String, target := "", cost := 0.0, wait_s := 0.0) -> Dictionary:
+	return {"text": text, "kind": kind, "target": target, "cost": cost, "wait_s": wait_s}
+
+
+func _buy_text(o: Array) -> String:
+	var id := String(o[2])
+	match String(o[1]):
+		"unit":
+			var un := String(Data.business(id).get("unit", "unit")).to_lower()
+			return "Buy %s %s for %s" % ["an" if "aeiou".contains(un.left(1)) else "a", un, String(biz[id]["name"])]
+		"expand":
+			return "Expand %s to stage %d" % [String(biz[id]["name"]), int(biz[id]["stage"]) + 1]
+		"step":
+			return "Upgrade %s" % String(biz[id]["name"])
+		"office":
+			return "Buy %s" % String(upgrade(id)[1])
+		"open":
+			return "Open %s" % String(Data.business(id)["name"])
+		"away":
+			return "Away time %d h" % int(away_steps()["next_hours"])
+	return ""
+
+
+static func _wait_text(s: float) -> String:
+	if s < 60.0:
+		return "under a minute"
+	if s < 3600.0:
+		return "%d min" % int(ceil(s / 60.0))
+	var m := int(ceil(s / 60.0))
+	if m % 60 == 0:
+		return "%d h" % (m / 60)
+	return "%d h %d min" % [m / 60, m % 60]
+
+
+func _work_out_next_step() -> Dictionary:
+	# 1. Rewards waiting.
+	if not rewards.is_empty():
+		var total := 0.0
+		for rw in rewards:
+			total += float(rw.get("amount", 0.0))
+		var first: Dictionary = rewards[0]
+		var target := "goals"
+		match String(first.get("kind", "")):
+			"job":
+				target = String(first.get("key", "")).get_slice(":", 1)
+			"ach":
+				target = "achievements"
+		var txt := ("Collect %s" % money_short(total)) if total > 0.0 else "Collect %d reward%s" % [rewards.size(), "" if rewards.size() == 1 else "s"]
+		return _ns_make(txt, "ready", target, 0.0, 0.0)
+	# The buys that pay back (best first). A company not yet open counts too.
+	var opts := _smart_options(INF).filter(func(o): return String(o[1]) != "office")
+	opts.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+	for b in businesses():
+		if not biz.has(b["id"]):
+			opts.append([INF, "open", String(b["id"]), float(b["cost"])])
+			break
+	if biz.is_empty() and not opts.is_empty():
+		var o0: Array = opts[-1]
+		if cash >= float(o0[3]):
+			return _ns_make("%s · %s" % [_buy_text(o0), money_short(float(o0[3]))], "ready", "business", float(o0[3]))
+		var w0 := _afford_s(float(o0[3]))
+		return _ns_make("%s in %s" % [_buy_text(o0), _wait_text(w0)] if w0 < INF else "Tap the tower to earn", "wait", "business", float(o0[3]), w0)
+	# 2. A useful buy you can afford now (best payback first).
+	for o in opts:
+		if float(o[3]) <= cash and String(o[1]) != "open":
+			return _ns_make("%s · %s" % [_buy_text(o), money_short(float(o[3]))], "ready", String(o[2]), float(o[3]))
+	# 3. The next buy: the cheapest of the few that pay back best (and a new
+	# company or the next Away time step if cheaper).
+	var cand: Array = opts.filter(func(o): return String(o[1]) != "open").slice(0, 5)
+	for o in opts:
+		if String(o[1]) == "open":
+			cand.append(o)
+	var aw := away_steps()
+	if float(aw["next_price"]) > 0.0:
+		cand.append([INF, "away", "away", float(aw["next_price"])])
+	var best: Array = []
+	for o in cand:
+		if best.is_empty() or float(o[3]) < float(best[3]):
+			best = o
+	var wait_s := _afford_s(float(best[3])) if not best.is_empty() else INF
+	if not best.is_empty() and float(best[3]) <= cash:
+		var tg := "office" if String(best[1]) == "away" else ("business" if String(best[1]) == "open" else String(best[2]))
+		return _ns_make("%s · %s" % [_buy_text(best), money_short(float(best[3]))], "ready", tg, float(best[3]))
+	# 4. Stuck: the next buy is far off. Offer a cheaper useful step.
+	if wait_s > stuck_after_s():
+		var h := _hint()
+		if not h.is_empty():
+			return h
+	if not best.is_empty() and wait_s < INF:
+		var tg2 := "office" if String(best[1]) == "away" else ("business" if String(best[1]) == "open" else String(best[2]))
+		return _ns_make("%s in %s" % [_buy_text(best), _wait_text(wait_s)], "wait", tg2, float(best[3]), wait_s)
+	# 5. Nothing left to buy: a daily goal, then what a rebirth would give.
+	var g := _goal_step()
+	if not g.is_empty():
+		return g
+	if rebirth_pending() > 0:
+		return _ns_make("Rebirth now for %d RBP" % rebirth_pending(), "rebirth", "rebirth")
+	return _ns_make("Tap the tower to earn", "goal", "")
+
+
+func _afford_s(cost: float) -> float:
+	## Seconds of income until cash covers `cost` (0 if it already does).
+	if cash >= cost:
+		return 0.0
+	if income_per_hour <= 0.0:
+		return INF
+	return (cost - cash) / income_per_hour * 3600.0
+
+
+func _goal_step() -> Dictionary:
+	if daily.is_empty():
+		return {}
+	var tasks: Array = daily.get("tasks", [])
+	var done := 0
+	var open := ""
+	for tk in tasks:
+		if bool(tk.get("done", false)):
+			done += 1
+		elif open == "":
+			open = String(tk["text"])
+	if open == "":
+		return {}
+	return _ns_make("Daily goals %d of %d · %s" % [done, tasks.size(), open], "goal", "goals")
+
+
+func _hint() -> Dictionary:
+	## The cheapest useful step while the next buy is far off ({} if none).
+	# Service the biggest worn company you can pay for.
+	var sid := ""
+	for id in biz.keys():
+		var c := service_cost(id)
+		if condition(id) < 0.9 and c > 0.0 and c <= cash and (sid == "" or biz_income(id) > biz_income(sid)):
+			sid = id
+	if sid != "":
+		return _ns_make("Service %s for up to +%d%% · %s" % [String(biz[sid]["name"]), int(round(Data.WELL_KEPT * 100.0)), money_short(service_cost(sid))], "hint", sid, service_cost(sid))
+	var jid := _job_free()
+	if jid != "":
+		return _ns_make("Start a contract at %s" % String(biz[jid]["name"]), "hint", jid)
+	var g := _goal_step()
+	if not g.is_empty():
+		g["kind"] = "hint"
+		return g
+	if loan().is_empty() and cash >= 1000.0 and term_cap_left() >= 1000.0:
+		return _ns_make("Lock spare cash in a 1-day term for +%d%%" % int(round(float(Data.TERMS[0][1]) * 100.0)), "hint", "bank")
+	if rebirth_pending() > 0:
+		return _ns_make("Rebirth now for %d RBP" % rebirth_pending(), "hint", "rebirth")
+	return {}
+
+
+# ==== visit notes (1.3.x, on the phone only) ===================================
+# The last few visits: when, how long, the page you left from, cash and
+# rewards waiting as you left, minutes since your last buy, and how many
+# useful buys you could afford. Nothing is sent anywhere; the problem report
+# shows a short summary (play_summary) only if you choose to copy it. The game
+# uses it to tell when you're stuck sooner for players who visit briefly.
+
+func note_screen(name: String) -> void:
+	## Pages call this when they open, so a visit note knows where you left.
+	_screen = name.substr(0, 24)
+
+
+func _start_visit() -> void:
+	_visit_start = now()
+
+
+func _end_visit() -> void:
+	if _visit_start < 0.0:
+		return
+	var t := now()
+	var length := t - _visit_start
+	if length >= 1.0 and length < 86400.0:
+		var waiting := 0.0
+		for rw in rewards:
+			waiting += float(rw.get("amount", 0.0))
+		var since := length if _last_buy_at < _visit_start else t - _last_buy_at
+		var afford := 0
+		if not biz.is_empty():
+			for o in _smart_options(cash):
+				if String(o[1]) != "office":
+					afford += 1
+		visits.append({"start": _visit_start, "len": length, "exit": _screen, "cash": cash,
+			"claim": waiting, "since_buy": since / 60.0, "afford": afford})
+		while visits.size() > Data.VISITS_KEEP:
+			visits.pop_front()
+	_visit_start = -1.0
+
+
+func _visit_lengths() -> Array:
+	var out: Array = []
+	for vn in visits:
+		out.append(float(vn.get("len", 0.0)))
+	out.sort()
+	return out
+
+
+func stuck_after_s() -> float:
+	## How far off the next buy can be before Earn suggests something cheaper:
+	## STUCK_PER_VISIT of your usual visits, between STUCK_MIN_S and STUCK_S
+	## (STUCK_S until there are a few visits to go on).
+	var lens := _visit_lengths()
+	if lens.size() < 3:
+		return Data.STUCK_S
+	return clampf(float(lens[lens.size() / 2]) * Data.STUCK_PER_VISIT, Data.STUCK_MIN_S, Data.STUCK_S)
+
+
+func play_summary() -> String:
+	## A few lines for the problem report: how visits usually go. No names,
+	## times of day or anything personal.
+	if visits.is_empty():
+		return "Visits: none noted yet"
+	var lens := _visit_lengths()
+	var n := visits.size()
+	var short := 0
+	var stuck := 0
+	var waiting := 0
+	var exits := {}
+	for vn in visits:
+		if float(vn.get("len", 0.0)) < 60.0:
+			short += 1
+		if int(vn.get("afford", 0)) == 0:
+			stuck += 1
+		if float(vn.get("claim", 0.0)) > 0.0:
+			waiting += 1
+		var e := String(vn.get("exit", "?"))
+		exits[e] = int(exits.get(e, 0)) + 1
+	var keys := exits.keys()
+	keys.sort_custom(func(a, b): return int(exits[a]) > int(exits[b]))
+	var top: Array = []
+	for k in keys.slice(0, 3):
+		top.append("%s %d" % [k, int(exits[k])])
+	return "Visits noted: %d, usually %s\nUnder a minute: %d%%; left with nothing to buy: %d%%; left with rewards waiting: %d%%\nLeft from: %s" % [
+		n, _wait_text(float(lens[n / 2])), int(round(100.0 * short / n)), int(round(100.0 * stuck / n)),
+		int(round(100.0 * waiting / n)), ", ".join(top)]
 
 
 # ==== home ================================================================
@@ -2739,19 +3065,17 @@ func _today() -> int:
 
 
 func _check_streak() -> void:
-	## Coming back on consecutive days builds a streak with a small gift.
+	## The first open of each new day: the streak (a record only since 1.3.x:
+	## missing a day costs nothing), days played, and the next calendar box.
 	var today := _today()
 	if today <= streak_day:
 		return  # same day, or the clock went backwards
-	var old := streak
 	streak = streak + 1 if streak_day == today - 1 else 1
-	streak_lost = old if (streak == 1 and old >= 2) else 0
+	streak_lost = 0   # nothing is lost by missing a day, so nothing to report
 	streak_day = today
 	_record("best_streak", float(streak))
 	_count_day()
-	var gift := maxf(250.0, base_income() * 0.15 * float(mini(streak, 7)))
-	add_reward("streak:%d" % today, "streak", "Day %d in a row" % streak, gift)   # waits for a tap
-	streak_unseen = [streak, gift]
+	_fill_calendar(today)
 
 
 # ---- days played (1.2) -----------------------------------------------------
@@ -2761,6 +3085,8 @@ func _check_streak() -> void:
 
 func _count_day() -> void:
 	counters["days_played"] = float(counters.get("days_played", 0.0)) + 1.0
+	_ensure_monthly()
+	_advance(monthly, "days", 1.0, "monthly")
 	var n := int(counters["days_played"])
 	if n in Data.DAYS_MILESTONES:
 		add_reward("days:%d" % n, "days", "%d days played" % n, maxf(Data.DAYS_REWARD_MIN, base_income() * Data.DAYS_REWARD_H))
@@ -2857,37 +3183,88 @@ func _ensure_daily() -> void:
 	_check_streak()
 	if not daily.is_empty() and _today() <= int(daily.get("day", -1)):
 		return  # same day, or the clock went backwards
+	# Only things you can do today are offered (1.3.x: twelve kinds).
 	var pool := [
 		{"id": "taps", "text": "Tap %d times", "goal": 200},
 		{"id": "invest", "text": "Invest %d times", "goal": 3},
+		{"id": "boost", "text": "Use the tap boost", "goal": 1},
 	]
 	if _units_left() >= 5:
 		pool.append({"id": "units", "text": "Buy %d units", "goal": 5})
 	if _can_still_expand():
 		pool.append({"id": "expand", "text": "Finish %d expansion", "goal": 1})
+	if not biz.is_empty():
+		pool.append({"id": "sun", "text": "Catch a golden sun", "goal": 1})
+		pool.append({"id": "deal", "text": "Take a deal", "goal": 1})
+		var eg := maxf(5000.0, income_per_hour * 6.0)
+		pool.append({"id": "earn", "text": "Earn %s" % money_short(eg), "goal": eg, "money": true})
+	if _any_worn():
+		pool.append({"id": "service", "text": "Service a company", "goal": 1})
+	if _job_free() != "":
+		pool.append({"id": "job", "text": "Start a contract or project", "goal": 1})
+	if _item_in_reach():
+		pool.append({"id": "item", "text": "Buy a collection item", "goal": 1})
+	if level < Data.MAX_LEVEL and level_cost() <= cash + income_per_hour * 8.0:
+		pool.append({"id": "level", "text": "Level up", "goal": 1})
+	if wheel_ready():
+		pool.append({"id": "wheel", "text": "Spin the daily wheel", "goal": 1})
 	if biz.is_empty():
 		pool = [{"id": "taps", "text": "Tap %d times", "goal": 400}]
 	pool.shuffle()
 	var tasks: Array = []
 	for i in range(mini(3, pool.size())):
 		var t: Dictionary = pool[i]
-		tasks.append({"id": t["id"], "text": t["text"] % t["goal"], "goal": t["goal"], "progress": 0, "done": false})
+		var txt := String(t["text"])
+		if txt.contains("%d"):
+			txt = txt % int(t["goal"])
+		tasks.append({"id": t["id"], "text": txt, "goal": t["goal"], "progress": 0, "done": false, "money": t.get("money", false)})
 	daily = {"day": _today(), "tasks": tasks}
+
+
+func _any_worn() -> bool:
+	## A company that a service would help (it has worn a little).
+	for id in biz.keys():
+		if condition(id) < 0.9:
+			return true
+	return false
+
+
+func _job_free() -> String:
+	## A company that takes contracts or projects and has none running ("" if none).
+	for id in biz.keys():
+		if Data.JOBS.has(id) and job(id).is_empty():
+			return String(id)
+	return ""
+
+
+func _item_in_reach() -> bool:
+	## An item you could buy today (cash plus about half a day of income).
+	var reach := cash + income_per_hour * 12.0
+	for c in collections():
+		var its: Array = c["items"]
+		for i in range(its.size()):
+			if not item_owned(String(c["id"]), i) and float(its[i][1]) <= reach:
+				return true
+	return false
 
 
 func daily_tasks() -> Array:
 	_ensure_daily()
 	_ensure_weekly()
+	_ensure_monthly()
 	return daily["tasks"]
 
 
 func daily_reward() -> float:
-	return maxf(1000.0, base_income() * 1.5)
+	return maxf(Data.DAILY_REWARD_MIN, base_income() * Data.DAILY_REWARD_H)
 
 
 func _task_progress(id: String, n: float) -> void:
+	if id in ["units", "expand", "invest", "item", "level"]:
+		_last_buy_at = now()   # for the visit notes: time since the last buy
 	_advance(daily, id, n, "daily")
 	_advance(weekly, id, n, "weekly")
+	_advance(monthly, id, n, "monthly")
 
 
 func _advance(book: Dictionary, id: String, n: float, scope: String) -> void:
@@ -2898,13 +3275,19 @@ func _advance(book: Dictionary, id: String, n: float, scope: String) -> void:
 			t["progress"] = float(t["progress"]) + n
 			if float(t["progress"]) >= float(t["goal"]):
 				t["done"] = true
-				var r := daily_reward() if scope == "daily" else weekly_reward()
-				var period := int(book.get("day", book.get("week", 0)))
+				var r := daily_reward() if scope == "daily" else (weekly_reward() if scope == "weekly" else monthly_reward())
+				var period := int(book.get("day", book.get("week", book.get("month", 0))))
 				t["key"] = "goal:%s:%d:%s" % [scope, period, String(t["id"])]
+				t["amt"] = r   # fixed now: waiting to claim never pays more
 				add_reward(String(t["key"]), "goal", String(t["text"]), r)   # waits for a tap
-				_bump("goals_done")
-				season_add(Data.SEASON_PTS["daily"] if scope == "daily" else Data.SEASON_PTS["weekly"])
+				if scope != "monthly":
+					_bump("goals_done")
+					season_add(Data.SEASON_PTS["daily"] if scope == "daily" else Data.SEASON_PTS["weekly"])
 				goal_done.emit(scope, String(t["text"]), r)
+				if scope == "daily":
+					_advance(monthly, "goals", 1.0, "monthly")
+				elif scope == "weekly":
+					_advance(monthly, "weeklies", 1.0, "monthly")
 
 
 func _units_left() -> int:
@@ -2959,6 +3342,176 @@ func weekly_reward() -> float:
 
 func week_left() -> float:
 	return float(_week() + 1) * 7.0 * 86400.0 - 3.0 * 86400.0 - _local_now()
+
+
+# ---- monthly goals (1.3.x) --------------------------------------------------
+# Three a calendar month, one always "Play on 12 days". Each pays
+# MONTHLY_REWARD_H hours of income, fixed when finished. The month only ever
+# moves forward (like the daily and weekly lists), so setting the clock back
+# can't bring a month's goals round again.
+
+func _month() -> int:
+	var dt := Time.get_date_dict_from_unix_time(int(_local_now()))
+	return int(dt["year"]) * 12 + int(dt["month"]) - 1
+
+
+func _stages_left() -> int:
+	var n := 0
+	for id in biz.keys():
+		n += Data.MAX_STAGE - int(biz[id]["stage"])
+	return n
+
+
+func _ensure_monthly() -> void:
+	var m := _month()
+	if not monthly.is_empty() and m <= int(monthly.get("month", -1)):
+		return
+	var first: Array = []
+	var pool: Array = []
+	for pk in Data.MONTHLY_POOL:
+		var need := String(pk[3])
+		if need == "units" and _units_left() < int(pk[2]):
+			continue
+		if need == "expand" and _stages_left() < int(pk[2]):
+			continue
+		if String(pk[0]) == "days":
+			first.append(pk)
+		else:
+			pool.append(pk)
+	pool.shuffle()
+	var tasks: Array = []
+	for pk in first + pool.slice(0, 2):
+		var txt := String(pk[1])
+		txt = txt % (group(int(pk[2])) if txt.contains("%s") else int(pk[2]))
+		tasks.append({"id": String(pk[0]), "text": txt, "goal": float(pk[2]), "progress": 0.0, "done": false})
+	monthly = {"month": m, "tasks": tasks}
+	_mark()
+
+
+func monthly_reward() -> float:
+	return maxf(Data.MONTHLY_REWARD_MIN, base_income() * Data.MONTHLY_REWARD_H)
+
+
+func monthly_goals() -> Array:
+	## [{id, text, have, need, reward, done, claimed}]. reward is fixed once
+	## done; until then it is what finishing now would pay.
+	_ensure_monthly()
+	var out: Array = []
+	for t in monthly.get("tasks", []):
+		var done := bool(t.get("done", false))
+		var key := String(t.get("key", ""))
+		out.append({"id": String(t["id"]), "text": String(t["text"]),
+			"have": minf(float(t["progress"]), float(t["goal"])), "need": float(t["goal"]),
+			"reward": float(t.get("amt", monthly_reward())) if done else monthly_reward(),
+			"done": done, "claimed": done and reward_for(key).is_empty()})
+	return out
+
+
+func claim_monthly(i: int) -> float:
+	## Pays monthly goal i if it is done and still waiting (0 otherwise).
+	_ensure_monthly()
+	var tasks: Array = monthly.get("tasks", [])
+	if i < 0 or i >= tasks.size() or not bool(tasks[i].get("done", false)):
+		return 0.0
+	return claim(String(tasks[i].get("key", "")))
+
+
+func month_left() -> float:
+	## Seconds until the next month's goals (local midnight on the 1st).
+	var dt := Time.get_date_dict_from_unix_time(int(_local_now()))
+	var y := int(dt["year"])
+	var mo := int(dt["month"]) + 1
+	if mo > 12:
+		mo = 1
+		y += 1
+	var nxt := Time.get_unix_time_from_datetime_dict({"year": y, "month": mo, "day": 1, "hour": 0, "minute": 0, "second": 0})
+	return maxf(0.0, float(nxt) - _local_now())
+
+
+# ---- rewards calendar (1.3.x) -----------------------------------------------
+# Seven boxes. The first open of each new day fills the next one and puts its
+# gift in the claim list (kind "streak", so it shows where the streak gift
+# did). A missed day just waits: the next open fills the next box, never back
+# to the start. A day is counted once (the same day, or a clock set back,
+# fills nothing), so the calendar can never run ahead of the days you open it.
+
+func calendar_money(box: int) -> float:
+	## What box `box` (0..6) pays if it filled now (0 for the Rush box).
+	var rw: Array = Data.CAL_REWARDS[clampi(box, 0, Data.CAL_REWARDS.size() - 1)]
+	if String(rw[1]) != "cash":
+		return 0.0
+	return maxf(Data.CAL_MIN, base_income() * float(rw[0]) / 60.0)
+
+
+func _fill_calendar(today: int) -> void:
+	if calendar.is_empty():
+		calendar = {"box": 0, "day": -1, "week": 0}
+	if today <= int(calendar.get("day", -1)):
+		return
+	var box := clampi(int(calendar.get("box", 0)), 0, Data.CAL_REWARDS.size() - 1)
+	var wk := int(calendar.get("week", 0))
+	var kind := String(Data.CAL_REWARDS[box][1])
+	var key := "cal:%d:%d" % [wk, box]
+	var amt := calendar_money(box)
+	add_reward(key, "streak", "Day %d gift%s" % [box + 1, " · Rush" if kind == "rush" else ""], amt)   # waits for a tap
+	if kind == "rush":
+		var w := reward_for(key)
+		if not w.is_empty():
+			w["boost"] = "rush"
+	calendar["day"] = today
+	calendar["key"] = key
+	box += 1
+	if box >= Data.CAL_REWARDS.size():
+		box = 0
+		calendar["week"] = wk + 1
+		_bump("cal_weeks")   # a full week of boxes (a Profile badge)
+	calendar["box"] = box
+	streak_unseen = [int(Data.CAL_REWARDS.size()) if box == 0 else box, amt]
+	_mark()
+
+
+func calendar_state() -> Dictionary:
+	## {box: today's box 0..6 (the next one if today's isn't filled yet),
+	##  today: filled today?, ready: a calendar gift waits to be claimed,
+	##  rewards: [{label, money, kind, done, waiting}] for the seven boxes,
+	##  week: full weeks done}. money is fixed once a box fills.
+	if calendar.is_empty():
+		calendar = {"box": 0, "day": -1, "week": 0}
+	var nb := clampi(int(calendar.get("box", 0)), 0, Data.CAL_REWARDS.size() - 1)
+	var wk := int(calendar.get("week", 0))
+	var filled := int(calendar.get("day", -1)) >= _today()
+	var box := nb
+	var shown := wk
+	if filled:
+		box = nb - 1
+		if box < 0:
+			box = Data.CAL_REWARDS.size() - 1
+			shown = wk - 1
+	var out: Array = []
+	for i in range(Data.CAL_REWARDS.size()):
+		var kind := String(Data.CAL_REWARDS[i][1])
+		var w := reward_for("cal:%d:%d" % [shown, i])
+		var amt := float(w["amount"]) if not w.is_empty() else calendar_money(i)
+		out.append({"label": "Rush" if kind == "rush" else money_short(amt), "money": amt, "kind": kind,
+			"done": i < box or (i == box and filled), "waiting": not w.is_empty()})
+	return {"box": box, "today": filled, "ready": _cal_waiting() > 0, "rewards": out, "week": wk}
+
+
+func _cal_waiting() -> int:
+	var n := 0
+	for rw in rewards:
+		if String(rw.get("key", "")).begins_with("cal:"):
+			n += 1
+	return n
+
+
+func claim_calendar() -> float:
+	## Claims every waiting calendar gift (a missed claim stays until now).
+	var t := 0.0
+	for rw in rewards.duplicate():
+		if String(rw.get("key", "")).begins_with("cal:"):
+			t += claim(String(rw["key"]))
+	return t
 
 
 # ---- weekly season track (1.2) --------------------------------------------
@@ -3097,6 +3650,7 @@ func _earn(v: float) -> void:
 	total_earned += v
 	_day_add(v)
 	if v > 0.0:
+		_advance(daily, "earn", v, "daily")
 		_advance(weekly, "earn", v, "weekly")
 	_mark()
 
@@ -3268,6 +3822,7 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
 			_paused_at = now()
+			_end_visit()
 			save_game()
 			if sim_time < 0.0:
 				write_widget(true)   # the home screen shows the latest figure
@@ -3286,6 +3841,7 @@ func _notification(what: int) -> void:
 				apply_offline(now() - maxf(_paused_at, float(counters.get("clock_seen", 0.0))))
 				_paused_at = 0.0
 				flush_changes()
+			_start_visit()
 
 
 func apply_offline(seconds: float) -> void:
@@ -3295,6 +3851,7 @@ func apply_offline(seconds: float) -> void:
 	# out on yesterday's list.
 	_ensure_daily()
 	_ensure_weekly()
+	_ensure_monthly()
 	# Some of the time away counts towards the next deal (up to 2 h), so
 	# short-session players still get them.
 	# (Time away no longer brings a deal closer: deals come from play time.)
@@ -3323,7 +3880,12 @@ func apply_offline(seconds: float) -> void:
 	var mined0 := float(counters.get("mined_value", 0.0))
 	var staked0 := float(counters.get("stake_earned", 0.0))
 	var pay0 := payouts.size()
+	var pay_amt0 := 0.0
+	for po in payouts:
+		pay_amt0 += float(po.get("amount", 0.0))
 	var div0 := float(counters.get("dividends_earned", 0.0))
+	var int0 := float(counters.get("interest_earned", 0.0))
+	var owed0 := loan_owed()
 	_in_offline = true
 	advance(s, false)
 	_in_offline = false
@@ -3331,7 +3893,10 @@ func apply_offline(seconds: float) -> void:
 	recalc()
 	_earn(gained)
 	_accrue(capped)
-	away_earned = cash - before
+	# What came in, apart from loan payments taken while away (those are your
+	# own debt, not a loss of earnings), so a loan never hides the Away card.
+	var repaid := maxf(0.0, owed0 - loan_owed())
+	away_earned = maxf(0.0, cash - before + repaid)
 	away_seconds = s
 	away_notes = []
 	var done := int(counters.get("expansions", 0)) - exp0
@@ -3350,7 +3915,14 @@ func apply_offline(seconds: float) -> void:
 		away_notes.append("Locked coins earned %s" % money_short(lock_got))
 	if s > offline_cap_h() * 3600.0:
 		away_notes.append("Capped at %d h" % int(offline_cap_h()))
-	away_unseen = s >= 600.0 and away_earned >= 1.0
+	var pay_amt1 := 0.0
+	for po in payouts:
+		pay_amt1 += float(po.get("amount", 0.0))
+	away_parts = {"income": gained, "dividends": div_got, "mined": mined, "staking": lock_got,
+		"interest": float(counters.get("interest_earned", 0.0)) - int0, "deals": maxf(0.0, pay_amt0 - pay_amt1),
+		"loan_repaid": repaid, "expansions": done, "away_h": s / 3600.0, "cap_h": offline_cap_h(),
+		"capped_h": maxf(0.0, s / 3600.0 - offline_cap_h())}
+	away_unseen = s >= 600.0 and (away_earned >= 1.0 or not rewards.is_empty())
 	var exp_before := 0
 	for id in biz.keys():
 		if expanding(id):
@@ -3363,6 +3935,7 @@ func apply_offline(seconds: float) -> void:
 	started -= exp_before
 	if started > 0:
 		away_notes.append("Managers started %d expansion%s" % [started, "" if started == 1 else "s"])
+	away_parts["managers_started"] = started
 	if s > 60.0:
 		GameLog.info("game", "Away for %s, earned %s (income %s/h)" % [clock(s), money(away_earned), money(income_per_hour)])
 	_ensure_daily()
@@ -3599,8 +4172,9 @@ func to_dict() -> Dictionary:
 		"ibost_until": ibost_until, "ibost_ready_at": ibost_ready_at,
 		"biz": biz, "shares": shares, "coins": coins, "prices": prices, "price_hist": price_hist,
 		"hist_q": hist_q, "hist_h": hist_h, "moods": moods, "coin_shift": coin_shift, "trends": trends, "fair_log": fair_log, "news": news,
-		"props": props, "items": items, "mergers": mergers, "synergies": synergies, "miners": miners, "mine_target": mine_target, "upgrades": upgrades, "auto_level": auto_level, "bank": bank, "rewards": rewards, "rebirth": rebirth, "casino": casino, "mine_eff": mine_eff, "achieved": achieved, "home": home,
+		"props": props, "items": items, "mergers": mergers, "synergies": synergies, "miners": miners, "mine_target": mine_target, "upgrades": upgrades, "away_lv": away_lv, "auto_level": auto_level, "bank": bank, "rewards": rewards, "rebirth": rebirth, "casino": casino, "mine_eff": mine_eff, "achieved": achieved, "home": home,
 		"counters": counters, "daily": daily, "weekly": weekly, "season": season, "history": history,
+		"calendar": calendar, "monthly": monthly, "visits": visits,
 		"deal_wait": deal_wait, "div_hour": div_hour, "payouts": payouts, "deal": deal,
 		"ui": ui, "streak": streak, "streak_day": streak_day,
 		"sun_wait": sun_wait, "sun_day": sun_day, "sun_count": sun_count,
@@ -3981,6 +4555,27 @@ func save_problem(d: Dictionary) -> String:
 	for po in d.get("payouts", []):
 		if typeof(po) != TYPE_DICTIONARY or not _num(po.get("amount")) or not _num(po.get("at")):
 			return "a payout is not a record"
+	# 1.3.x: calendar, monthly goals, visit notes and the Away time steps.
+	var al = d.get("away_lv", 0)
+	if not _num(al) or float(al) < 0.0 or float(al) > float(Data.AWAY_STEP_PRICES.size()):
+		return "the away time steps are out of range"
+	var cal = d.get("calendar", {})
+	if typeof(cal) == TYPE_DICTIONARY:
+		for f in ["box", "day", "week"]:
+			if cal.has(f) and not _num(cal[f]):
+				return "the calendar is damaged"
+		if cal.has("box") and (float(cal["box"]) < 0.0 or float(cal["box"]) > 6.0):
+			return "the calendar is damaged"
+	var mo = d.get("monthly", {})
+	if typeof(mo) == TYPE_DICTIONARY and mo.has("tasks"):
+		if typeof(mo["tasks"]) != TYPE_ARRAY:
+			return "the monthly goals are damaged"
+		for t in mo["tasks"]:
+			if typeof(t) != TYPE_DICTIONARY or typeof(t.get("id")) != TYPE_STRING or not _num(t.get("goal")) or not _num(t.get("progress")):
+				return "the monthly goals are damaged"
+	for vn in d.get("visits", []):
+		if typeof(vn) != TYPE_DICTIONARY or not _num(vn.get("start")) or not _num(vn.get("len")):
+			return "a visit note is damaged"
 	return ""
 
 
@@ -4128,6 +4723,28 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# v21 (1.3): the dividend reinvest switch starts off (cash, as before).
 		d["div_reinvest"] = bool(d.get("div_reinvest", false))
 		v = 21
+	if v < 22:
+		# v22 (1.3.x): the rewards calendar takes the streak gift's place. It
+		# starts at box 1, marked as filled on the save's streak day (today's
+		# streak gift was already given, so the same day can't pay twice); the
+		# streak number stays as a record. Monthly goals and visit notes start
+		# empty. Gifts already waiting in the claim list stay there.
+		d["calendar"] = {"box": 0, "day": int(float(d.get("streak_day", -1))), "week": 0}
+		# The Away time ladder replaces Overnight crew (+2 h) and Weekend staff
+		# (+2 more): the same hours, as steps, and the old ids go.
+		var ups = d.get("upgrades", {})
+		var lv := 0
+		if typeof(ups) == TYPE_DICTIONARY:
+			if ups.has("away1"):
+				lv = 2
+			if ups.has("away2"):
+				lv = 4
+			ups.erase("away1")
+			ups.erase("away2")
+		d["away_lv"] = lv
+		d["monthly"] = {}
+		d["visits"] = []
+		v = 22
 	d["version"] = v
 	return d
 
@@ -4219,6 +4836,7 @@ func _reset_state() -> void:
 	miners = {"n": 0, "hash": 0.0}
 	mine_target = ""
 	upgrades = {}
+	away_lv = 0
 	auto_level = 0
 	bank = {"saved": 0.0, "loan": {}}
 	rewards = []
@@ -4231,6 +4849,11 @@ func _reset_state() -> void:
 	daily = {}
 	weekly = {}
 	season = {}
+	calendar = {}
+	monthly = {}
+	visits = []
+	_ns_cache = {}
+	_ns_at = -1.0e18
 	deal = {}
 	ui = {}
 	streak = 0
@@ -4258,6 +4881,7 @@ func load_game() -> void:
 		_init_market()
 		recalc()
 		_record_history()
+		_start_visit()
 		return
 	d = _migrate(d)
 	GameLog.info("save", "Loaded save v%d (%s)" % [int(_field(d, "version", 1)), GameLog.bytes(GameLog.file_size(SAVE_PATH))])
@@ -4290,6 +4914,7 @@ func load_game() -> void:
 	miners = _field(d, "miners", {"n": 0, "hash": 0.0})
 	mine_target = String(_field(d, "mine_target", ""))
 	upgrades = _field(d, "upgrades", {})
+	away_lv = clampi(int(_field(d, "away_lv", 0)), 0, Data.AWAY_STEP_PRICES.size())
 	rewards = _field(d, "rewards", [])
 	auto_level = int(_field(d, "auto_level", 0))
 	bank = _field(d, "bank", {"saved": 0.0, "loan": {}})
@@ -4304,6 +4929,9 @@ func load_game() -> void:
 	daily = _field(d, "daily", {})
 	weekly = _field(d, "weekly", {})
 	season = _field(d, "season", {})
+	calendar = _field(d, "calendar", {})
+	monthly = _field(d, "monthly", {})
+	visits = _field(d, "visits", [])
 	deal_wait = float(_field(d, "deal_wait", 1500.0))
 	div_hour = int(_field(d, "div_hour", -1))
 	deal = _field(d, "deal", {})
@@ -4325,6 +4953,7 @@ func load_game() -> void:
 	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(counters.get("clock_seen", 0.0))))
 	if history.is_empty():
 		_record_history()
+	_start_visit()
 	if not counters.has("rivals"):
 		counters["rivals"] = float(rivals_beaten())
 
@@ -4689,10 +5318,10 @@ func settle_jackpot() -> float:
 # every saved key is in exactly one of these lists.
 const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost_until", "ibost_ready_at",
 	"biz", "shares", "coins", "props", "items", "mergers", "synergies", "miners", "mine_target",
-	"upgrades", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
+	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
-	"weekly", "season", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest",
+	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest",
 	"reduce_motion", "started_at", "rebirth", "casino"]   # casino: the unlock stays, chips are cleared
 
 
@@ -4810,6 +5439,9 @@ func do_rebirth() -> int:
 	daily = keep["daily"]
 	weekly = keep["weekly"]
 	season = keep["season"]
+	calendar = keep["calendar"]   # the calendar, monthly goals and visit notes carry on through a rebirth
+	monthly = keep["monthly"]
+	visits = keep["visits"]
 	deal_wait = float(keep["deal_wait"])
 	div_hour = int(keep["div_hour"])
 	ui = keep["ui"]

@@ -184,6 +184,7 @@ func _run() -> void:
 	var tday: int = game._today()
 	game.streak_day = tday - 1
 	game.streak = 2
+	game.calendar["day"] = tday - 1   # (today's calendar box already filled when the game loaded)
 	game._check_streak()
 	_check(game.streak == 3 and not game.streak_unseen.is_empty(), "coming back the next day grows the streak")
 	game.streak_day = tday - 3
@@ -1430,9 +1431,9 @@ func _run() -> void:
 	var ex0: float = game.expansion_seconds("shop")
 	_check(game.buy_upgrade("tap") and absf(game.tap_value() / tv0 - 1.5) < 0.001, "Stronger taps: taps x1.5")
 	_check(not game.buy_upgrade("tap"), "an upgrade can only be bought once")
-	game.buy_upgrade("away1")
-	game.buy_upgrade("away2")
-	_check(is_equal_approx(game.offline_cap_h(), cap0 + 4.0), "Night shift and Weekend staff: away up to 12 h")
+	for i in 4:
+		game.buy_away_step()
+	_check(is_equal_approx(game.offline_cap_h(), cap0 + 4.0), "four Away time steps: away up to 12 h")
 	game.buy_upgrade("fast1")
 	_check(absf(game.expansion_seconds("shop") / ex0 - 0.85) < 0.001, "Fast builders: expansions 15% quicker")
 	game.buy_upgrade("mgr")
@@ -1741,6 +1742,7 @@ func _test_v13(game) -> void:
 	var cond_n: float = game.condition("shop")
 	game._wear(NAN)
 	_check(is_finite(game.condition("shop")) and game.condition("shop") == cond_n and is_finite(game.twist_avg("shop", NAN, 1.0)), "1.3: NaN time never wears or breaks a twist")
+	_comeback(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
@@ -1750,3 +1752,222 @@ func _code_of(json_text: String) -> String:
 	## A backup code for raw JSON (tests: damaged codes).
 	var raw := json_text.to_utf8_buffer()
 	return "SOL1:" + str(raw.size()) + ":" + Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
+
+
+
+func _comeback(game) -> void:
+	## 1.3.x: rewards calendar, monthly goals, wider daily goals, next step,
+	## visit notes and the Away time steps.
+	game._tz_bias_min = 0
+	game.reset_game(true)
+	var day0: float = floor(2.0e9 / 86400.0) * 86400.0 + 10.0 * 3600.0   # 10:00 on some day
+	game.sim_time = day0
+	game.counters["clock_seen"] = day0
+	game.cash = 1.0e6
+	game.open_business("shop", "Come Back Shop")
+	game.recalc()
+	# Calendar: the first open of a day fills one box; the same day fills nothing.
+	game._ensure_daily()
+	var cs: Dictionary = game.calendar_state()
+	_check(int(cs["box"]) == 0 and bool(cs["today"]) and bool(cs["ready"]), "calendar: the first open fills box 1 (%s)" % str(cs))
+	var want1: float = maxf(Data.CAL_MIN, game.base_income() * float(Data.CAL_REWARDS[0][0]) / 60.0)
+	var shown1: float = float(cs["rewards"][0]["money"])
+	var c_cal: float = game.cash
+	var got1: float = game.claim_calendar()
+	_check(absf(got1 - want1) < 0.01 and absf(shown1 - want1) < 0.01 and absf(game.cash - c_cal - want1) < 0.01, "calendar: box 1 pays what it shows (%s)" % game.money_short(got1))
+	_check(game.claim_calendar() == 0.0 and not bool(game.calendar_state()["ready"]), "calendar: a box can't be claimed twice")
+	game._ensure_daily()
+	_check(game._cal_waiting() == 0 and int(game.calendar["box"]) == 1, "calendar: the same day fills nothing more")
+	# Missing three days just waits: the next open fills box 2, not box 1.
+	game.sim_time += 4.0 * 86400.0
+	game._ensure_daily()
+	_check(not game.reward_for("cal:0:1").is_empty() and int(game.calendar_state()["box"]) == 1, "calendar: missed days pause it (box 2 next, never back to 1)")
+	_check(game.streak == 1 and game.streak_lost == 0, "the streak is a record only: a missed day reports nothing lost")
+	# Clock set back, then forward to a day already filled: nothing more.
+	var d_fill: float = game.sim_time
+	game.sim_time = d_fill - 2.0 * 86400.0
+	game._ensure_daily()
+	game.sim_time = d_fill + 3600.0
+	game._ensure_daily()
+	_check(game._cal_waiting() == 1, "calendar: setting the clock back and forward fills nothing")
+	game.claim_calendar()
+	# Seven boxes: the Rush box starts a Rush, box 7 counts a full week.
+	for i in 5:
+		game.sim_time += 86400.0
+		game._ensure_daily()
+	_check(String(game.reward_for("cal:0:3").get("boost", "")) == "rush", "calendar: box 4 is a Rush")
+	game.claim_calendar()
+	_check(game.rush_active(), "calendar: claiming the Rush box starts a Rush")
+	_check(int(game.calendar["week"]) == 1 and int(game.counters.get("cal_weeks", 0)) == 1 and int(game.calendar["box"]) == 0, "calendar: seven boxes make a full week, then it starts again")
+	game.rush_until = 0.0
+	game.recalc()
+	# Monthly goals: three, one always "Play on 12 days"; paid once, amount fixed.
+	var mg: Array = game.monthly_goals()
+	_check(mg.size() == 3 and String(mg[0]["id"]) == "days", "monthly: three goals, the first is days played")
+	var mid: String = String(mg[1]["id"])
+	var need: float = float(mg[1]["need"])
+	game._advance(game.monthly, mid, need, "monthly")
+	var mg2: Array = game.monthly_goals()
+	var m_amt: float = float(mg2[1]["reward"])
+	_check(bool(mg2[1]["done"]) and not bool(mg2[1]["claimed"]) and absf(m_amt - maxf(Data.MONTHLY_REWARD_MIN, game.base_income() * Data.MONTHLY_REWARD_H)) < 0.01, "monthly: a finished goal waits with its reward (%s)" % game.money_short(m_amt))
+	game.biz["shop"]["units"] = int(game.biz["shop"]["units"]) + 1
+	game.recalc()
+	_check(absf(float(game.monthly_goals()[1]["reward"]) - m_amt) < 0.01, "monthly: the reward is fixed when done, even if income grows")
+	var c_m: float = game.cash
+	_check(absf(game.claim_monthly(1) - m_amt) < 0.01 and absf(game.cash - c_m - m_amt) < 0.01, "monthly: claiming pays what it showed")
+	_check(game.claim_monthly(1) == 0.0 and game.claim_monthly(0) == 0.0 and game.claim_monthly(7) == 0.0, "monthly: no paying twice, nothing for unfinished or missing goals")
+	var month_now: int = int(game.monthly["month"])
+	game.sim_time += 40.0 * 86400.0
+	game._ensure_monthly()
+	var month_next: int = int(game.monthly["month"])
+	game.sim_time -= 40.0 * 86400.0
+	game._ensure_monthly()
+	_check(month_next == month_now + 1 or month_next == month_now + 2, "monthly: a new month brings new goals")
+	_check(int(game.monthly["month"]) == month_next, "monthly: setting the clock back doesn't bring old months back")
+	game.sim_time += 40.0 * 86400.0
+	# Daily goals pay 1.25 h and only offer what you can do now.
+	_check(absf(game.daily_reward() - maxf(Data.DAILY_REWARD_MIN, game.base_income() * Data.DAILY_REWARD_H)) < 0.01, "daily goals pay 1.25 h of income")
+	var kinds := {}
+	for i in 40:
+		game.sim_time += 86400.0
+		game._ensure_daily()
+		for t in game.daily["tasks"]:
+			kinds[String(t["id"])] = true
+	_check(not kinds.has("wheel") and not kinds.has("job"), "daily goals: no wheel without the casino, no contract without a company that takes them (%s)" % str(kinds.keys()))
+	_check(kinds.size() >= 8, "daily goals: a wider mix (%d kinds seen)" % kinds.size())
+	# Next step: the price and wait shown are the real ones.
+	game.claim_all()
+	game.rush_until = 0.0
+	game.recalc()
+	game.cash = 0.0
+	game.income_per_hour = 1.0e6   # the next buy is minutes away, so not "stuck"
+	game._ns_at = -1.0e18
+	var ns: Dictionary = game.next_step()
+	var real: Array = [game.unit_price("shop"), game.expansion_cost("shop"), float(game.away_steps()["next_price"])]
+	for b in game.businesses():
+		if not game.biz.has(b["id"]):
+			real.append(float(b["cost"]))
+			break
+	var ok_price := false
+	for p in real:
+		if absf(float(p) - float(ns["cost"])) < 0.01:
+			ok_price = true
+	_check(String(ns["kind"]) == "wait" and ok_price, "next step: with no cash it names a real price (%s, %s)" % [ns["text"], game.money_short(float(ns["cost"]))])
+	if String(ns["kind"]) == "wait":
+		_check(absf(float(ns["wait_s"]) - float(ns["cost"]) / game.income_per_hour * 3600.0) < 1.0, "next step: the wait is the price over income")
+		game.cash = float(ns["cost"])
+		game._ns_at = -1.0e18
+		var ns2: Dictionary = game.next_step()
+		_check(String(ns2["kind"]) == "ready" and String(ns2["text"]).contains(game.money_short(float(ns2["cost"]))) and float(ns2["cost"]) <= game.cash, "next step: once affordable it says buy, at the real price (%s)" % ns2["text"])
+	game.add_reward("test:1", "goal", "Test", 500.0)
+	game._ns_at = -1.0e18
+	var ns3: Dictionary = game.next_step()
+	_check(String(ns3["kind"]) == "ready" and String(ns3["text"]).begins_with("Collect"), "next step: a waiting reward comes first (%s)" % ns3["text"])
+	game.claim_all()
+	# Stuck: the next buy is days away and a company is worn: suggest a service.
+	game.biz["shop"]["cond"] = 0.6
+	game.recalc()
+	game.cash = game.service_cost("shop") + 1.0
+	game.income_per_hour = 1.0
+	game._ns_at = -1.0e18
+	var hs: Dictionary = game.next_step()
+	_check(String(hs["kind"]) == "hint" and String(hs["text"]).begins_with("Service") and String(hs["target"]) == "shop", "next step: when stuck it suggests a cheap useful step (%s)" % hs["text"])
+	game.recalc()
+	# Visit notes: kept on the phone, short summary, and they set the stuck time.
+	game.visits = []
+	for i in 3:
+		game._start_visit()
+		game.note_screen("business")
+		game.sim_time += 120.0
+		game._end_visit()
+	_check(game.visits.size() == 3 and String(game.visits[0]["exit"]) == "business" and absf(float(game.visits[0]["len"]) - 120.0) < 0.01, "visit notes: length and the page left from")
+	_check(absf(game.stuck_after_s() - clampf(120.0 * Data.STUCK_PER_VISIT, Data.STUCK_MIN_S, Data.STUCK_S)) < 0.01, "visit notes: short visits mean help comes sooner (%.0f s)" % game.stuck_after_s())
+	var summ: String = game.play_summary()
+	_check(summ.contains("business 3") and summ.contains("usually 2 min"), "visit notes: a plain summary (%s)" % summ)
+	for i in 40:
+		game._start_visit()
+		game.sim_time += 5.0
+		game._end_visit()
+	_check(game.visits.size() == Data.VISITS_KEEP, "visit notes: only the last %d are kept" % Data.VISITS_KEEP)
+	# Away time steps: the cap shown is the cap paid, also with a flicked clock.
+	game.cash = 1.0e9
+	var st0: Dictionary = game.away_steps()
+	_check(is_equal_approx(float(st0["hours_now"]), game.offline_cap_h()) and is_equal_approx(float(st0["hours_now"]), Data.OFFLINE_CAP_H), "away time: starts at 8 h")
+	var c_a: float = game.cash
+	_check(game.buy_away_step() and absf(c_a - game.cash - float(st0["next_price"])) < 0.01 and is_equal_approx(game.offline_cap_h(), float(st0["next_hours"])), "away time: a step costs its price and adds an hour")
+	game.buy_away_step()
+	game.recalc()
+	var cap: float = game.offline_cap_h()
+	var inc: float = game.income_per_hour
+	var c_off: float = game.cash
+	game.apply_offline(48.0 * 3600.0)
+	var paid_off: float = (game.cash - c_off) / inc
+	_check(paid_off <= cap * 1.05 + 0.05 and paid_off >= cap * 0.9, "away time: two days away pay the cap shown (%.2f h of %.0f h)" % [paid_off, cap])
+	var ct0: float = game.sim_time
+	game.counters["clock_seen"] = ct0
+	var c_fl: float = game.cash
+	for flick in 4:
+		game._paused_at = game.sim_time
+		game.sim_time = ct0 + cap * 3600.0
+		game._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		game._paused_at = game.sim_time
+		game.sim_time = ct0
+		game._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	var fl_h: float = (game.cash - c_fl) / maxf(1.0, game.income_per_hour)
+	_check(fl_h < cap + 1.5, "away time: flicking the clock pays at most one cap (%.1f h of %.0f h)" % [fl_h, cap])
+	game.away_lv = Data.AWAY_STEP_PRICES.size()
+	_check(not game.buy_away_step() and float(game.away_steps()["next_price"]) == 0.0, "away time: no step past the last")
+	# The Away card's parts are honest: a loan paid while away doesn't make
+	# the earnings look negative (which hid the card and its Claim button).
+	game.away_lv = 0
+	game.cash = 0.0
+	game.recalc()
+	game.take_loan(game.loan_limit())
+	game.cash = 0.0
+	game.add_reward("test:away", "goal", "Test", 100.0)
+	game.sim_time += 30.0 * 3600.0
+	game.apply_offline(30.0 * 3600.0)
+	var aws: Dictionary = game.away_summary()
+	var parts: Dictionary = aws["parts"]
+	_check(float(aws["earned"]) >= 0.0 and float(parts["loan_repaid"]) > 0.0 and absf(float(parts["capped_h"]) - (30.0 - Data.OFFLINE_CAP_H)) < 0.01 and absf(float(parts["cap_h"]) - Data.OFFLINE_CAP_H) < 0.01 and game.away_unseen, "away card: loan payments shown apart, earnings never negative, capped hours and cap given (%s)" % str(parts))
+	_check(absf(float(parts["income"]) - (game.income_per_hour - game.dividends_per_hour()) * Data.OFFLINE_CAP_H) < maxf(1.0, game.income_per_hour * 0.05), "away card: income is the capped hours of income")
+	var cb: Dictionary = game.claim_breakdown()
+	_check(int(cb["goals"]) >= 1 and int(cb["count"]) == game.rewards.size() and float(cb["total"]) >= 100.0, "claim breakdown counts what waits (%s)" % str(cb))
+	game.claim_all()
+	game.bank["loan"] = {}
+	# Saves: the new fields round-trip, damaged ones are refused, old saves move over.
+	var sd: Dictionary = JSON.parse_string(JSON.stringify(game.to_dict()))
+	_check(game.save_problem(sd) == "", "1.3.x: a save with the calendar, monthly goals and visit notes is fine (%s)" % game.save_problem(sd))
+	var bad1: Dictionary = sd.duplicate(true)
+	bad1["calendar"]["box"] = 9
+	var bad2: Dictionary = sd.duplicate(true)
+	bad2["away_lv"] = 99
+	var bad3: Dictionary = sd.duplicate(true)
+	bad3["monthly"]["tasks"] = [{"id": 5}]
+	var bad4: Dictionary = sd.duplicate(true)
+	bad4["visits"] = ["x"]
+	_check(game.save_problem(bad1) != "" and game.save_problem(bad2) != "" and game.save_problem(bad3) != "" and game.save_problem(bad4) != "", "1.3.x: damaged calendar, away steps, monthly goals or visit notes are refused")
+	var old: Dictionary = sd.duplicate(true)
+	old["version"] = 21
+	old.erase("calendar")
+	old.erase("monthly")
+	old.erase("visits")
+	old.erase("away_lv")
+	old["upgrades"] = {"away1": true, "away2": true, "tap": true}
+	old["streak_day"] = 12345
+	var mig: Dictionary = game._migrate(old)
+	_check(int(mig["version"]) == game.SAVE_VERSION and int(mig["away_lv"]) == 4 and not (mig["upgrades"] as Dictionary).has("away1") and not (mig["upgrades"] as Dictionary).has("away2") and (mig["upgrades"] as Dictionary).has("tap"), "v22: Overnight crew and Weekend staff become 4 Away time steps (12 h, as before)")
+	_check(int(mig["calendar"]["day"]) == 12345 and int(mig["calendar"]["box"]) == 0, "v22: the calendar starts at box 1, today already counted")
+	var old1: Dictionary = sd.duplicate(true)
+	old1["version"] = 21
+	old1["upgrades"] = {"away1": true}
+	_check(int(game._migrate(old1)["away_lv"]) == 2, "v22: Overnight crew alone becomes 2 steps (10 h)")
+	# Rebirth keeps the calendar, monthly goals and visit notes; Away time resets.
+	var cal_keep: Dictionary = game.calendar.duplicate(true)
+	var mon_keep: Dictionary = game.monthly.duplicate(true)
+	var vis_n: int = game.visits.size()
+	game.cash = 2.0e10
+	game.recalc()
+	var rb_got: int = game.do_rebirth()
+	_check(rb_got > 0 and game.calendar == cal_keep and game.monthly == mon_keep and game.visits.size() == vis_n and game.away_lv == 0, "rebirth keeps the calendar, monthly goals and visit notes; Away time resets")
+	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
