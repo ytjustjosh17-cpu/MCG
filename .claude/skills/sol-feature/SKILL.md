@@ -1,6 +1,6 @@
 ---
 name: sol-feature
-description: The fast path from the owner asking for a Sol feature or fix to it being built, tested, committed, pushed when finished and tested, and released only on "release". Use for every Sol change request.
+description: The fast path from the owner asking for a Sol feature or fix to it being built, tested, committed, pushed when finished and tested, and released on its own after a couple of updates (or on "release"). Use for every Sol change request.
 ---
 
 # Sol: request to release
@@ -29,11 +29,14 @@ Replies: short, simple, British English, small chunks.
 10. **Push finished, tested work** with `tools/release.sh` (checks unless
     these exact files already passed, pushes, waits for the checks). A push
     does NOT make a release.
-11. **On "release" only:** start the `android.yml` workflow by hand
+11. **Release after a couple of updates** (two or more CHANGELOG `## `
+    sections above the newest "Released as" line), or on "release": start the `android.yml` workflow by hand
     (`actions_run_trigger`, run_workflow, ref = the working branch). If the
     push of this commit already passed, it only publishes (about a minute). When it
     passes, run `tidy-releases.yml` the same way so only the newest release
-    stays. Tell the owner the version and "tap Update".
+    stays. Check the tag and certificate, add "Released as v1.3.N" under the
+    top CHANGELOG section, push, and tell the owner the version and "tap Update".
 
-Batch many changes into one release; the owner decides when. For a big batch, split work by file between
+Release after a couple of updates. Going to a new minor version (1.3 to
+1.4) needs a large planned batch of new and improved things (CLAUDE.md). For a big batch, split work by file between
 helper agents in worktrees (CLAUDE.md), then cherry-pick and run step 8.

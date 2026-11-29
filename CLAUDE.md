@@ -14,7 +14,8 @@ Read this file first, then the doc for the area you touch:
 - Look: premium, clean, Apple-meets-brutalist, dark teal with one red sun.
 - Pace: the game takes weeks, not days. It must never become easy by accident.
 - **Push finished, tested work freely** (the owner's call, 1.3): a push only checks and builds; it publishes nothing.
-- **Releases are rare.** A release (the in-game Update) is made only when the owner says "release", after many changes have built up.
+- **Release on your own after a couple of updates** (the owner's call, 1.3). An update is one finished, tested, player-visible change: one `## ` section in `CHANGELOG.md`. When two or more sections sit above the newest "Released as" line, release, then add "Released as v1.3.N" under the top section. The owner can also just say "release".
+- **A new minor version (1.3 to 1.4) needs a lot more**: many new, updated and improved things, planned in a `docs/PLAN_1.x.md` the owner has seen. Small batches stay patch releases of the current version.
 
 ## Never
 
@@ -77,5 +78,5 @@ With every change a player can see, in the same commit:
 
 1. All checks pass.
 2. Commit and push to the working branch (`tools/release.sh`). Every push runs the tests and builds, but publishes nothing.
-3. Only on "release": start the Android APK workflow by hand. If the push build of this exact commit passed, it just publishes that app (about a minute); otherwise it tests (four lanes at once) and builds and signs `Sol.apk` (key and password from the repo Secrets `SOL_KEYSTORE_B64` and `SOL_KEYSTORE_PASSWORD`) and publishes `v1.3.<run number>` with notes for every version (`.github/release-notes/`). Then run Tidy releases so only the newest release stays.
+3. After a couple of updates (see Working style), or on "release": start the Android APK workflow by hand. If the push build of this exact commit passed, it just publishes that app (about a minute); otherwise it tests (four lanes at once) and builds and signs `Sol.apk` (key and password from the repo Secrets `SOL_KEYSTORE_B64` and `SOL_KEYSTORE_PASSWORD`) and publishes `v1.3.<run number>` with notes for every version (`.github/release-notes/`). Then run Tidy releases so only the newest release stays, check the tag and the signing certificate, and add "Released as v1.3.N" under the top CHANGELOG section.
 4. The player taps Update in Profile.
