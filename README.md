@@ -1,84 +1,74 @@
 # Sol
 
-A personal idle tycoon game for Android, made for one phone.
-Tap to earn, start companies, trade made-up shares and well-known crypto coins, buy property and build a holding company.
+An idle tycoon game for Android that I made for my own phone. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. A normal run to £10B takes about two weeks.
 
 <p>
-  <img src="docs/screenshots/01_earn.png" width="200" alt="Earn: tap the tower, cash to the penny">
-  <img src="docs/screenshots/03_taxi.png" width="200" alt="A company: units, expand, manager">
-  <img src="docs/screenshots/06_invest_shares.png" width="200" alt="Shares: yours and the market">
+  <img src="docs/screenshots/01c_earn_city.png" width="200" alt="Earn: the tower, your cash and the city your companies have built">
+  <img src="docs/screenshots/03_taxi.png" width="200" alt="A taxi company: income, stage, condition and the next expansion">
+  <img src="docs/screenshots/06_invest_shares.png" width="200" alt="Invest: your shares and the market">
 </p>
 <p>
-  <img src="docs/screenshots/31_crypto_mining.png" width="200" alt="Crypto: your coins and miners">
-  <img src="docs/screenshots/09c_share.png" width="200" alt="A share with its price chart">
-  <img src="docs/screenshots/13_profile.png" width="200" alt="Profile: net worth and progress">
+  <img src="docs/screenshots/36_casino.png" width="200" alt="The casino lobby with your chips and the games">
+  <img src="docs/screenshots/38_roulette.png" width="200" alt="Roulette with the whole number grid on screen">
+  <img src="docs/screenshots/33_rebirth_tree.png" width="200" alt="The rebirth tree">
+</p>
+<p>
+  <img src="docs/screenshots/03_taxi_landscape.png" width="610" alt="A company page with the phone turned sideways">
 </p>
 
-## What's in it
+## What you do in it
 
-- 17 companies to open, fill and expand, with milestones, partners and head office upgrades
-- Shares, property and real crypto coins (with miners and locking)
-- Daily and weekly goals, golden suns, rivals, achievements
-- Rebirth for RBP and a 158-node tree that stays forever, with unlocks for new content
-- A casino (unlocked in the tree): slots, roulette, blackjack, poker, crash, plinko, races, play money only
-- A bank to save and borrow, day and night, weather, and charts
-- Built to take weeks, not days
+You start with one shop. Every company has units to buy, a stage to expand to, upgrades, and a choice of Budget, Standard or Premium units. Service a company now and then and it pays a bit more for a few days; leave it alone and it pays the same as ever. Six of the early companies have their own extra, such as a night shift for the taxis or delivery contracts for the lorries.
 
-Latest changes: [CHANGELOG.md](CHANGELOG.md).
+There are 19 companies in all. Alongside them you can buy shares, property and coins (with miners), and there's a bank with savings, fixed terms and loans. Goals, golden suns, rivals and achievements keep things moving between visits.
+
+Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 229 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 11 games, all played with chips you buy with in-game cash. Nothing in it costs real money.
+
+It works upright or sideways, and there's a home screen widget that shows your income an hour.
+
+What changed recently is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Please read
 
-**This game is made for me, on my phone. It is not for anyone else.**
+**I made this game for myself, on my phone. It isn't meant for anyone else.**
 
-- It was built mostly with AI help ("vibe coded") and has not been checked by security or safety experts. It may have bugs or lose data.
-- If you install or use it, that's entirely at your own risk. I take no responsibility for anything that happens. See [LICENSE](LICENSE).
-- There is no support and no promise it works on your phone.
+Most of it was built with AI help and nobody has checked it for security or safety. It may have bugs or lose your progress. If you install it, you do so at your own risk, and I take no responsibility for what happens (see [LICENSE](LICENSE)). There's no support, and I can't promise it works on your phone.
 
-It's only a game. There's no real money, no real shares and no real crypto. Companies and places are made up. Coin names are used only to describe them; the game is not linked to or endorsed by any of them, and the prices are a simulation, not real market data. Nothing here is financial advice. No ads, no payments, no accounts.
+It's a game. There's no real money, no real shares and no real crypto here. Companies and places are made up. Real coin names are only there to describe the coins; the game has no link to them, and their prices are a simulation. Nothing here is financial advice. There are no ads, no payments and no accounts.
 
-## Is it safe?
+## Checking it's safe
 
-You can check for yourself:
-- **Built in public.** Every `Sol.apk` is built by GitHub Actions from the code here, never on someone's own computer. Each release links to its build log.
-- **Proof of origin.** Each APK carries a signed GitHub stamp. Check it with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/MCG`.
-- **Fingerprint.** Each release lists the file's SHA-256. If yours matches, it hasn't been changed.
-- **Virus scan.** Each release links to VirusTotal for that exact file.
+Every `Sol.apk` is built by GitHub Actions from the code in this repo, never on a personal computer, and each release links to its build log. Each APK also carries a signed GitHub stamp you can check with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/MCG`. Each release lists the file's SHA-256, so you can compare it with your download, and the in-game Update does the same check before it installs anything. There's a VirusTotal link for each file too.
 
-Permissions the app asks for:
+The app asks for three permissions:
 
 | Permission | Why |
 |---|---|
-| Internet | Checks this repo's releases for updates. Nothing else. |
-| Vibrate | Small taps of feedback; can be turned off in Settings. |
+| Internet | To check this repo's releases for an update. Nothing else. |
+| Vibrate | Small taps of feedback. You can turn them off in Settings. |
 | Install apps | Only for the Update button, which installs a new `Sol.apk` from this repo's releases. |
 
-Android may warn about any app not from the Play Store. That's normal for apps you install yourself.
-Only install `Sol.apk` from this repo's Releases page.
+Android warns about any app that isn't from the Play Store. That's normal for apps you install yourself. Only install `Sol.apk` from this repo's Releases page.
 
 ## Privacy
 
-- Your progress is saved only on your phone.
-- The app collects nothing and sends nothing about you.
-- Its only network use is checking this repository's public releases for updates and downloading them.
-- The "problem report" stays on your phone unless you choose to paste it somewhere.
+Your progress is saved on your phone and nowhere else. The app collects nothing about you and sends nothing. Its only network use is checking this repo's public releases and downloading an update when you tap Update. The problem report stays on your phone unless you paste it somewhere, and it doesn't include your phone's model.
 
 ## Built with
 
 - [Godot Engine](https://godotengine.org) 4.4 (MIT)
-- [Switzer](https://www.fontshare.com/fonts/switzer) and [Tanker](https://www.fontshare.com/fonts/tanker) fonts from Fontshare (ITF Free Font License). They aren't stored here: the build downloads them from Fontshare.
-- [Inter](https://github.com/rsms/inter) font as a backup (SIL Open Font License 1.1), see `game/assets/fonts/LICENSE.txt`
+- [Switzer](https://www.fontshare.com/fonts/switzer) and [Tanker](https://www.fontshare.com/fonts/tanker) from Fontshare (ITF Free Font License). They aren't stored here; the build downloads them.
+- [Inter](https://github.com/rsms/inter) as a fallback font (SIL Open Font License 1.1), see `game/assets/fonts/LICENSE.txt`
 - [Phosphor](https://github.com/phosphor-icons/core) icons (MIT), see `game/assets/icons/LICENSE-phosphor.txt`
 - Coin logos from [cryptocurrency-icons](https://github.com/spothq/cryptocurrency-icons) (CC0), see `game/assets/coins/LICENSE.txt`
 - Playing cards from Kenney's Boardgame Pack (CC0), see `game/assets/cards/LICENSE-kenney.txt`
 
 ## For developers
 
-Start with [CLAUDE.md](CLAUDE.md). Then:
-[design](docs/DESIGN.md), [balance](docs/BALANCE.md), [testing](docs/TESTING.md), [architecture](docs/ARCHITECTURE.md).
-`python3 tools/check_rules.py` checks the project rules; CI runs it on every push.
+Start with [CLAUDE.md](CLAUDE.md), then the [design](docs/DESIGN.md), [balance](docs/BALANCE.md), [testing](docs/TESTING.md) and [architecture](docs/ARCHITECTURE.md) notes. `python3 tools/check_rules.py` checks the project rules, and CI runs it on every push.
 
 ## Licence
 
 Copyright (c) 2026 the repository owner. All rights reserved.
-You may look at the code here, but you may not copy, change, share or sell it, or any part of it, without written permission.
-Third-party parts keep their own licences (listed above).
+You can read the code here, but you may not copy, change, share or sell it, or any part of it, without written permission.
+Third-party parts keep their own licences, listed above.

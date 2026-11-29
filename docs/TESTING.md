@@ -55,7 +55,7 @@ xvfb-run -a -s "-screen 0 1280x1024x24" $G --path . --rendering-driver opengl3 \
   --resolution 390x844 -s res://tests/screenshot.gd -- /some/output/folder
 ```
 Rebirth: shots 33 (tree) and 34 (a node). Trade pop-ups are shots 09e (sell), 09f (convert), 09g (buy) and 09h (lock); 31 shows the miner rack.
-README pictures live in `docs/screenshots/` and come from this run (01_earn, 03_taxi, 06_invest_shares, 31_crypto_mining, 09c_share, 13_profile). Copy fresh ones in when those screens change.
+README pictures live in `docs/screenshots/` and come from this run (01c_earn_city, 03_taxi, 36_casino, 38_roulette, 06_invest_shares, 33_rebirth_tree, and 03_taxi from a `SHOT_LAND=1` run as 03_taxi_landscape). Copy fresh ones in when those screens change.
 
 Lines saying `Identifier not found: Game` at the start are harmless (scripts compiling before the autoloads load).
 
