@@ -2,6 +2,8 @@
 
 ## Reasons to come back, and fixes from ten playtests
 
+Released as v1.3.119.
+
 - A rewards calendar on Goals: a gift each day you play, bigger towards
   day 7. A missed day just waits; it never starts again. It replaces the
   daily streak gift.
@@ -39,6 +41,8 @@
   phone.
 
 ## Calmer screens
+
+Released as v1.3.119.
 
 - Company pages: income, stage and condition sit on the page, condition is
   one bar with Service, and the upgrade, extra and manager share one list.
