@@ -12,7 +12,14 @@ extends CasinoGame
 ## already taken and saved, so that hand is lost, never refunded (as at a
 ## real table): a restart can't undo a bad hand.
 
-const CARD := Vector2(62, 84)
+const SMALL_CARD := Vector2(62, 84)
+const BIG_CARD := Vector2(76, 103)   # a tall table (upright on most phones)
+static var CARD := SMALL_CARD
+
+
+static func fit_cards(table_h: float) -> void:
+	## Bigger cards when the table has the height for them and its printing.
+	CARD = BIG_CARD if table_h >= 470.0 else SMALL_CARD
 
 var _bj := BlackjackMath.new()
 var _table: TableView
@@ -301,6 +308,7 @@ func _sync() -> float:
 	var want: Array = []   # [card, pos, face_up]
 	var w := _table.size.x if _table.size.x > 0.0 else 358.0
 	var h := _table.size.y if _table.size.y > 0.0 else 420.0
+	fit_cards(h)
 	var over := _bj.is_over()
 	# Player hands along the bottom, side by side after a split.
 	var hands: Array = _bj.hands
@@ -390,7 +398,9 @@ class TableView extends Control:
 		_shoe.size = SHOE
 		_shoe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_shoe)
-		resized.connect(func(): _shoe.position = shoe_pos())
+		resized.connect(func():
+			_shoe.position = shoe_pos()
+			BlackjackPage.fit_cards(size.y))
 
 	const SHOE := Vector2(36, 49)
 
@@ -428,6 +438,11 @@ class TableView extends Control:
 				fresh.append([card, pos, up])
 				continue
 			keep.append(node)
+			if node.size != BlackjackPage.CARD:   # the table changed size
+				node.size = BlackjackPage.CARD
+				node.pivot_offset = BlackjackPage.CARD * 0.5
+				for ch in node.get_children():
+					(ch as Control).size = BlackjackPage.CARD
 			if node.position.distance_to(pos) > 0.5:
 				var t := node.create_tween()
 				t.tween_property(node, "position", pos, Motion.d(0.25)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
@@ -488,7 +503,7 @@ class TableView extends Control:
 		var r := Rect2(Vector2.ZERO, size)
 		var felt := CasinoGame.draw_table(self, r, 20.0, 7.0)
 		var f: Font = UI.SEMI
-		var mid := size.y * 0.47
+		var mid := size.y * (0.5 if BlackjackPage.CARD == BlackjackPage.BIG_CARD else 0.47)
 		# The printed layout: two arcs of gold and cream lettering, like real felt.
 		var arc_r := size.x * 0.62
 		var arc_c := Vector2(size.x * 0.5, mid - 40.0 - arc_r)   # lowest letters sit well above the bet circle

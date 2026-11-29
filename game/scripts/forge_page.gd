@@ -331,7 +331,9 @@ func _run_round(res: Dictionary) -> void:
 			if money <= 0.0:
 				await _wait(0.15)
 		_grid.set_feature(false)
-		_grid.banner("FREE SPINS WON", Game.money_short(fw), 2.2)
+		# A bought feature that paid back no more than it cost is not a win.
+		var fcost := math.buy_cost(b) if bool(res.get("bought", false)) else 0.0
+		_grid.banner("FREE SPINS WON" if fcost <= 0.0 or fw > fcost else "FREE SPINS DONE", Game.money_short(fw), 2.2)
 		await _wait(1.6)
 		if not is_inside_tree():
 			return
@@ -391,7 +393,7 @@ func _finish(res: Dictionary) -> void:
 	var st := math.buy_cost(b) if bool(res.get("bought", false)) else float(res.get("stake", b))
 	win_fx(paid, st, INF)   # the forge has its own big-win banner below
 	if paid > 0.0:
-		if x >= BIG_X:
+		if CasinoGame.big_tier(paid, st, b, BIG_X):   # a bought round must beat its cost
 			var tier := "EPIC WIN" if x >= EPIC_X else ("MEGA WIN" if x >= MEGA_X else "BIG WIN")
 			_grid.big_win(tier, paid, _fast)
 			Kit.sound("fanfare")

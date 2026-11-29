@@ -35,6 +35,7 @@ func _run() -> void:
 	_roulette()
 	_tower()
 	_jackpot()
+	_celebrations()
 	var t1 := Time.get_ticks_msec()
 	_blackjack(bj_hands)
 	print("  (blackjack %.1f s)" % ((Time.get_ticks_msec() - t1) / 1000.0))
@@ -251,3 +252,20 @@ func _tower() -> void:
 	var b2 := TowerMath.new(3).roll_layout("hard")
 	_ok(a == b2 and a.size() == 4 and (a[0] as Array).size() == 2, "tower: a seeded layout is fixed (a restore can't re-roll it)")
 
+
+func _celebrations() -> void:
+	## Never celebrate a return at or below the stake (a bought feature paying
+	## back 15x the base bet on a 100x price is a loss, not a "BIG WIN").
+	var ok := true
+	ok = ok and not CasinoGame.is_real_win(100.0, 100.0)
+	ok = ok and not CasinoGame.is_real_win(50.0, 100.0)
+	ok = ok and CasinoGame.is_real_win(100.5, 100.0)
+	var bet := 1.0
+	var buy := ForgeMath.BUY_X * bet
+	ok = ok and not CasinoGame.big_tier(15.0 * bet, buy, bet, 15.0)    # 15x the bet on a 100x price
+	ok = ok and not CasinoGame.big_tier(buy, buy, bet, 15.0)           # broke even
+	ok = ok and CasinoGame.big_tier(buy * 1.5, buy, bet, 15.0)         # a real big win
+	ok = ok and CasinoGame.big_tier(20.0 * bet, bet, bet, 15.0)        # a normal spin's big win
+	print(("PASS" if ok else "FAIL") + "  celebrations only when a round returns more than it cost")
+	if not ok:
+		fails += 1

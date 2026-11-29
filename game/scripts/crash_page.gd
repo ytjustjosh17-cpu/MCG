@@ -16,6 +16,7 @@ var _bet: BetBar
 var _go: Button
 var _auto_row: HBoxContainer
 var _auto_l: Label
+var _pays_l: Label        # under the stepper: what the target pays at this bet
 var _target_i := 0
 var _round := {}          # the live round: crash, stake, target, paid
 var _t := 0.0
@@ -45,6 +46,7 @@ func build_game() -> void:
 	_graph = Graph.new()
 	_graph.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(_graph)
+	pin_results(_graph)   # the last crash points ride the graph's top edge
 	_bet = BetBar.new()
 	dock.add_child(_bet)
 	# Auto cash-out target: - and + step through the choices.
@@ -66,6 +68,11 @@ func build_game() -> void:
 	_auto_row.add_child(up)
 	for b in [down, up]:
 		b.size_flags_horizontal = Control.SIZE_FILL
+	_pays_l = UI.label("", 13, UI.SUB)
+	_pays_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pays_l.clip_text = true
+	_pays_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	dock.add_child(_pays_l)
 	_go = primary("Bet", _on_go)
 	dock.add_child(_go)
 	_target_i = clampi(int(Game.ui.get("crash_target_i", 0)), 0, TARGETS.size() - 1)
@@ -113,6 +120,9 @@ func refresh() -> void:
 	_bet.refresh()
 	var tg: float = TARGETS[_target_i]
 	_auto_l.text = "Off" if tg <= 0.0 else "at %s×" % _fmt(tg)
+	# What the target (or 2× with Auto off) pays back at this bet, after the house cut.
+	var at := tg if tg > 0.0 else 2.0
+	_pays_l.text = "Pays %s at %s×" % [Game.money_short(Game.casino_net(_bet.value * at)), _fmt(at)]
 	_auto_row.modulate.a = 0.4 if _running else 1.0
 	status.set_chips(Game.chips() - _hidden_win)
 	_update_go()
@@ -250,7 +260,8 @@ func _finish() -> void:
 
 
 class Graph extends Control:
-	## The climbing curve, the big multiplier, and the last few crash points.
+	## The climbing curve and the big multiplier with a line under it. The
+	## last crash points sit on its top edge (CasinoGame.pin_results).
 	var now := 1.0
 	var crash := 0.0
 	var crashed := false
@@ -328,8 +339,9 @@ class Graph extends Control:
 			sub = "You cashed out"
 		elif crash > 0.0:
 			sub = "Climbing"
-		# A soft backing so the line reads cleanly even where the curve passes behind it.
+		# Under the big number, on a soft backing so it reads cleanly even where
+		# the curve passes behind it.
 		var sw := f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24.0
-		var sb := Rect2(Vector2(12.0, 10.0), Vector2(sw, 26.0))
+		var sb := Rect2(Vector2((size.x - sw) * 0.5, pad.y + h * 0.45 + 14.0), Vector2(sw, 26.0))
 		draw_colored_polygon(UI.rounded_rect_poly(sb, 13.0), Color(UI.INK, 0.72))
 		draw_string(f, Vector2(sb.position.x + 12.0, sb.position.y + 18.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.GOLD if cashed > 0.0 else UI.SUB)

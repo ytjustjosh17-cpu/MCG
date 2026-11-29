@@ -30,6 +30,9 @@ var split: HBoxContainer      # landscape: [area | side]
 var side: VBoxContainer       # landscape: title, status, dock
 const SIDE_W := 340.0   # room for the bet bar's six buttons
 var auto_on := false         # autoplay (slots), shared so leaving always stops it
+var _gap: Control             # the page's 48 px top gap (room for the cash pill)
+var _band := false            # portrait: title and "i" sit in that gap, left of the cash pill
+var _band_spacer: Control
 var auto_left := 0
 
 
@@ -39,6 +42,8 @@ func _init(t := "", _back := true) -> void:   # pushed page: back in the bottom 
 
 func build() -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # the table never scrolls while you play
+	if body.get_child_count() > 0 and not (body.get_child(0) is Label):
+		_gap = body.get_child(0) as Control
 	# Fill the screen, so the dock sits on the bottom bar on every game.
 	var margin := body.get_parent() as Control
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -91,6 +96,7 @@ func _title_row() -> void:
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.custom_minimum_size.y = 48
 	_fit_title()
 	info_b = UI.pill("", UI.RAISED, UI.TEXT, 15, 24)
 	info_b.custom_minimum_size = Vector2(48, 48)
@@ -103,6 +109,21 @@ func _title_row() -> void:
 		show_info())
 	Kit.press_fx(info_b)
 	row.add_child(info_b)
+	# Portrait band mode: a spacer keeps the row clear of the cash pill.
+	_band_spacer = Control.new()
+	_band_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_band_spacer.visible = false
+	_band_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_band_spacer)
+	# Twice a second the band re-checks it still fits: the cash pill grows as
+	# cash does (it then falls back to its own row).
+	var tm := Timer.new()
+	tm.wait_time = 0.5
+	tm.autostart = true
+	tm.timeout.connect(func():
+		if _band != _band_fits():
+			_apply_layout())
+	add_child(tm)
 
 
 func _fit_title() -> void:
@@ -110,11 +131,40 @@ func _fit_title() -> void:
 	## the title shares the 300 px side column).
 	if _title_label == null:
 		return
+	if _band:
+		_title_label.add_theme_font_size_override("font_size", _band_font())
+		return
 	var avail := (SIDE_W if Kit.landscape else 358.0) - 56.0
 	var fs := 36 if not Kit.landscape else 30
 	while fs > 22 and UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > avail:
 		fs -= 2
 	_title_label.add_theme_font_size_override("font_size", fs)
+
+
+func _pill_w() -> float:
+	## How wide the cash pill at the top right is right now (it grows with cash).
+	if not is_inside_tree():
+		return 160.0
+	var p := get_tree().root.find_child("CashPill", true, false) as Control
+	return p.size.x if p != null and p.visible else 0.0
+
+
+func _band_room() -> float:
+	## Width left of the cash pill for the title and its "i": the page's
+	## width upright, the side column's sideways.
+	return (SIDE_W if Kit.landscape else Kit.screen().x - 32.0) - _pill_w() - 16.0
+
+
+func _band_font() -> int:
+	var fs := 26
+	while fs > 20 and UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > _band_room() - 56.0:
+		fs -= 1
+	return fs
+
+
+func _band_fits() -> bool:
+	## The title (at least 20 px) and the 48 px "i" fit beside the cash pill.
+	return title_row != null and UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 56.0 <= _band_room()
 
 
 func _move(n: Control, to: Control) -> void:
@@ -146,12 +196,32 @@ func _apply_layout() -> void:
 			side.add_child(spacer)
 		side.move_child(spacer, side.get_child_count() - 1)
 		side.move_child(dock, side.get_child_count() - 1)
+		# The title and "i" sit beside the cash pill, at the top of the side
+		# column, when they fit: the game and the column gain a whole row.
+		_band = _band_fits()
+		if _gap != null:
+			_gap.visible = not _band
+		if _band_spacer != null:
+			_band_spacer.visible = _band
+			_band_spacer.custom_minimum_size.x = _pill_w() + 12.0
+		if _title_label != null:
+			_title_label.size_flags_horizontal = Control.SIZE_FILL if _band else Control.SIZE_EXPAND_FILL
 		area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		split.visible = true
 	else:
 		var order := [title_row, status, area, dock]
 		for n in order:
 			_move(n, body)
+		# The title and "i" sit in the top band, left of the cash pill, when
+		# they fit: the game gains the height of a whole row.
+		_band = _band_fits()
+		if _gap != null:
+			_gap.visible = not _band
+		if _band_spacer != null:
+			_band_spacer.visible = _band
+			_band_spacer.custom_minimum_size.x = _pill_w() + 12.0
+		if _title_label != null:
+			_title_label.size_flags_horizontal = Control.SIZE_FILL if _band else Control.SIZE_EXPAND_FILL
 		var i := 1   # after the gap that keeps clear of the cash pill
 		for n in order:
 			if n != null:
@@ -287,6 +357,17 @@ func dock_row(buttons: Array) -> HBoxContainer:
 
 # ---- results -------------------------------------------------------------------------
 
+static func is_real_win(paid: float, stake: float) -> bool:
+	## A win worth celebrating: the round returned MORE than it cost. A return at
+	## or below the stake is a loss, never dressed up as a win (no banner, no
+	## fanfare, no confetti), whatever the multiple of the base bet.
+	return paid > stake + 0.001
+
+
+static func big_tier(paid: float, stake: float, bet: float, big_x: float) -> bool:
+	## A big-win banner needs both: a real win, and a big multiple of the bet.
+	return is_real_win(paid, stake) and paid >= bet * big_x
+
 func win_fx(paid: float, stake: float, big_x := CONFETTI_X, at := Vector2.INF) -> void:
 	## The same answer on every game: the win counts up in gold, a win buzzes,
 	## a big one throws confetti, a loss gives a soft tap. Never blocks a tap.
@@ -297,8 +378,8 @@ func win_fx(paid: float, stake: float, big_x := CONFETTI_X, at := Vector2.INF) -
 		status.set_chips(Game.chips())
 		status.set_win(paid + jp, true)
 		return
-	status.set_win(paid, paid > stake + 0.001)
-	if paid > stake + 0.001:
+	status.set_win(paid, is_real_win(paid, stake))
+	if is_real_win(paid, stake):
 		Kit.haptic("success")
 		if paid >= stake * big_x:
 			Kit.sound("fanfare")
@@ -378,6 +459,19 @@ func add_results_strip(key: String) -> void:
 	results = ResultStrip.new(key)
 	area.add_child(results)
 	area.move_child(results, 0)
+
+
+func pin_results(on: Control, down_right := false) -> void:
+	## Puts the last results on the game itself, where nothing takes taps:
+	## along the top edge (crash's graph) or stacked down the right edge
+	## (plinko's board). The game gets the strip's row back.
+	if results == null:
+		return
+	_move(results, on)
+	results.vertical = down_right
+	results.grow_horizontal = Control.GROW_DIRECTION_BEGIN if down_right else Control.GROW_DIRECTION_END
+	results.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT if down_right else Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 12)
+	results.repaint()
 
 
 func record_result(stake: float, paid: float) -> void:
@@ -611,7 +705,7 @@ class StatusRow extends HBoxContainer:
 	var _ctw: Tween
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 56)
+		custom_minimum_size = Vector2(0, 52)
 		add_theme_constant_override("separation", 12)
 		var pad := Control.new()   # inner padding: the row sits on its own panel
 		pad.custom_minimum_size = Vector2(2, 0)   # (12 px with the separation)
@@ -629,7 +723,8 @@ class StatusRow extends HBoxContainer:
 		lm.add_child(lv)
 		chips_l = UI.display("", 22)
 		lv.add_child(chips_l)
-		max_l = UI.label("", 13, UI.SUB)
+		max_l = UI.label("", 13, UI.SUB)   # kept for callers; hidden (max bet is in the "i" sheet)
+		max_l.visible = false
 		lv.add_child(max_l)
 		jp_l = UI.label("", 13, UI.GOLD)
 		jp_l.clip_text = true
@@ -717,9 +812,10 @@ class StatusRow extends HBoxContainer:
 		set_win(0.0)
 
 
-class ResultStrip extends HBoxContainer:
+class ResultStrip extends BoxContainer:
 	## Up to five small chips, newest first: "+£1.2K" in gold for a win,
 	## "−£500" in grey for a loss. Quiet on purpose: no big numbers to chase.
+	## A row (newest on the left), or a column down a game's right edge.
 	const KEEP := 5
 	var key := ""
 
@@ -757,7 +853,12 @@ class ResultStrip extends HBoxContainer:
 		all[key] = list
 		_paint()
 
+	func repaint() -> void:
+		get_child(0).size_flags_horizontal = Control.SIZE_SHRINK_END if vertical else Control.SIZE_FILL
+		_paint()
+
 	func _paint() -> void:
+		var end := Control.SIZE_SHRINK_END if vertical else Control.SIZE_FILL
 		for i in range(get_child_count() - 1, 0, -1):
 			var c := get_child(i)
 			remove_child(c)
@@ -767,6 +868,7 @@ class ResultStrip extends HBoxContainer:
 		if list.is_empty():
 			var e := UI.label("No rounds yet", 13, UI.SUB)
 			e.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			e.size_flags_horizontal = end
 			e.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(e)
 			return
@@ -783,6 +885,7 @@ class ResultStrip extends HBoxContainer:
 			var l := UI.label(t, 13, UI.GOLD if won else UI.SUB, won)
 			l.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 12, 10, 4))
 			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			l.size_flags_horizontal = end
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(l)
 
@@ -856,6 +959,7 @@ class BetBar extends HBoxContainer:
 				Motion.shake(mx)
 				return
 			Kit.haptic("selection")
+			Kit.toast("Max bet " + Game.money_short(Game.casino_max_bet()))   # (the status card no longer lists it)
 			if external:
 				maxed.emit()
 				return

@@ -204,17 +204,32 @@ func finish_for_test() -> void:
 	await get_tree().create_timer(0.2).timeout
 
 
-func layout_changed_game(_landscape: bool) -> void:
-	if _board != null:
-		_board.queue_redraw()
+func layout_changed_game(land: bool) -> void:
+	## Sideways the last results and the hint move to the side column, under
+	## the chips, so the tower gets the whole height.
+	if _board == null:
+		return
+	if land:
+		for n in [results, _hint]:
+			_move(n, side)
+		side.move_child(results, status.get_index() + 1)
+		side.move_child(_hint, status.get_index() + 2)
+	else:
+		for n in [results, _hint]:
+			_move(n, area)
+		area.move_child(results, 0)
+		area.move_child(_hint, 1)
+	_board.queue_redraw()
 
 
 class Board extends Control:
 	## The tower: rows from the bottom up, the row you're on lit, picked boxes
 	## shown, and the prize ladder down the right side with your step in gold.
+	## The row that takes taps is at least 56 px high; the others share the rest.
 	signal picked(box: int)
 	const LADDER_W := 96.0
 	const GAP := 8.0
+	const ACTIVE_H := 56.0
 	var mode := "easy"
 	var rnd := {}          # the round being shown (layout, picks, step)
 	var reveal := false    # show every bad box (the round is over)
@@ -242,13 +257,33 @@ class Board extends Control:
 	func _grid() -> Rect2:
 		return Rect2(Vector2.ZERO, Vector2(maxf(60.0, size.x - LADDER_W - GAP), size.y))
 
+	func _active() -> int:
+		## The row that takes the next tap: the one you're on, or the bottom
+		## row before a bet. None once the round is over.
+		if reveal:
+			return -1
+		return int(rnd.get("step", 0)) if not rnd.is_empty() else 0
+
+	func _row_span(row: int) -> Vector2:
+		## Row 0 is at the bottom. Returns (top y, height).
+		var n := _rows()
+		var even := size.y / float(n)
+		var a := _active()
+		if a < 0 or a >= n or even >= ACTIVE_H:
+			return Vector2(size.y - even * float(row + 1), even)
+		var ha := minf(ACTIVE_H, size.y)
+		var ho := (size.y - ha) / float(n - 1)
+		var below := 0.0   # height of the rows under this one
+		for k in row:
+			below += ha if k == a else ho
+		var h := ha if row == a else ho
+		return Vector2(size.y - below - h, h)
+
 	func _cell(row: int, box: int) -> Rect2:
-		## Row 0 is at the bottom.
 		var g := _grid()
-		var rh := g.size.y / float(_rows())
+		var sp := _row_span(row)
 		var bw := g.size.x / float(_boxes())
-		var y := g.end.y - rh * float(row + 1)
-		return Rect2(Vector2(g.position.x + bw * float(box) + 5.0, y + 4.0), Vector2(bw - 10.0, rh - 8.0))
+		return Rect2(Vector2(g.position.x + bw * float(box) + 5.0, sp.x + 4.0), Vector2(bw - 10.0, sp.y - 8.0))
 
 	func _gui_input(e: InputEvent) -> void:
 		if not (e is InputEventMouseButton) or e.button_index != MOUSE_BUTTON_LEFT:
@@ -265,11 +300,11 @@ class Board extends Control:
 			return
 		var row := int(rnd["step"])
 		var g := _grid()
-		var rh := g.size.y / float(_rows())
+		var sp := _row_span(row)
 		var bw := g.size.x / float(_boxes())
 		for b in _boxes():
-			# The whole slot takes the tap, gaps included (rows can be ~40 px).
-			if Rect2(Vector2(g.position.x + bw * float(b), g.end.y - rh * float(row + 1)), Vector2(bw, rh)).has_point(e.position):
+			# The whole slot takes the tap, gaps included (56 px high).
+			if Rect2(Vector2(g.position.x + bw * float(b), sp.x), Vector2(bw, sp.y)).has_point(e.position):
 				accept_event()
 				picked.emit(b)
 				return
@@ -284,11 +319,10 @@ class Board extends Control:
 		var g := _grid()
 		draw_colored_polygon(UI.rounded_rect_poly(g, 14.0), UI.SIDE)
 		draw_polyline(UI.rounded_rect_poly(g.grow(-0.5), 13.5), Color(UI.TEXT, 0.06), 1.0, true)
-		var rh0 := size.y / float(_rows())
 		if live:
 			# The row you're on: a soft band across the tower and its prize.
-			var by := size.y - rh0 * float(step + 1)
-			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(0, by), Vector2(size.x, rh0)), 12.0), Color(UI.TEXT, 0.06))
+			var sp0 := _row_span(step)
+			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(0, sp0.x), Vector2(size.x, sp0.y)), 12.0), Color(UI.TEXT, 0.06))
 		for row in _rows():
 			for b in _boxes():
 				var c := _cell(row, b)
@@ -308,7 +342,7 @@ class Board extends Control:
 					col = UI.RAISED
 				elif live and row > step:
 					col = UI.PANEL.lerp(UI.SIDE, 0.5)   # rows still to climb sit back
-				_tile(c, col, live and row == step)
+				_tile(c, col, live and row == step, live and row < step)
 				var mid := c.get_center()
 				var r := minf(c.size.x, c.size.y) * 0.18
 				if live and row == step:
@@ -328,17 +362,17 @@ class Board extends Control:
 		# The ladder: each row's cash-out, your step in gold, the next one bright,
 		# on its own recessed panel with rungs between the steps.
 		var lx := size.x - LADDER_W
-		var rh := size.y / float(_rows())
 		var lp := Rect2(Vector2(lx - 2.0, 0), Vector2(LADDER_W + 2.0, size.y))
 		draw_colored_polygon(UI.rounded_rect_poly(lp, 12.0), UI.SIDE)
 		draw_polyline(UI.rounded_rect_poly(lp.grow(-0.5), 11.5), Color(UI.TEXT, 0.06), 1.0, true)
 		for row in range(1, _rows()):
-			var ry := size.y - rh * float(row)
+			var ry := _row_span(row).x + _row_span(row).y
 			draw_line(Vector2(lx + 10.0, ry), Vector2(lx + LADDER_W - 10.0, ry), Color(UI.TEXT, 0.06), 1.0)
 		for row in _rows():
 			var k := row + 1
-			var y := size.y - rh * float(row + 1)
-			var r2 := Rect2(Vector2(lx, y + 3.0), Vector2(LADDER_W, rh - 6.0))
+			var sp := _row_span(row)
+			var rh := sp.y
+			var r2 := Rect2(Vector2(lx, sp.x + 3.0), Vector2(LADDER_W, rh - 6.0))
 			var reached := not rnd.is_empty() and k <= step
 			var next := live and k == step + 1
 			if reached and k == step:
@@ -347,17 +381,20 @@ class Board extends Control:
 			var m := TowerMath.mult(mode, k)
 			var t := "×" + TowerPage._num(m)
 			var tc: Color = UI.GOLD if reached else (UI.TEXT if next else UI.SUB)
-			var fs := 15 if rh >= 40.0 else 13   # never under 13
+			var fs := 15 if rh >= 34.0 else 13   # never under 13
 			draw_string(f, Vector2(lx, r2.get_center().y + fs * 0.35), t, HORIZONTAL_ALIGNMENT_CENTER, LADDER_W, fs, tc)
 
-	func _tile(c: Rect2, col: Color, lit: bool) -> void:
+	func _tile(c: Rect2, col: Color, lit: bool, cleared := false) -> void:
 		## A glassy box: shadow, a darker base, the face, and a lit top lip.
+		## The row to pick has a bright edge; rows you've cleared a thin gold one.
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(c.position + Vector2(0, 3), c.size), 10.0), Color(UI.INK, 0.45))
 		draw_colored_polygon(UI.rounded_rect_poly(c, 10.0), col.darkened(0.25))
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(c.position, c.size - Vector2(0, 3)), 10.0), col)
 		draw_line(c.position + Vector2(8, 2), Vector2(c.end.x - 8, c.position.y + 2), Color(UI.TEXT, 0.16 if not lit else 0.4), 1.2, true)
 		if lit:
-			draw_polyline(UI.rounded_rect_poly(c, 10.0), Color(UI.TEXT, 0.55), 1.5, true)
+			draw_polyline(UI.rounded_rect_poly(c, 10.0), Color(UI.TEXT, 0.85), 2.0, true)
+		elif cleared:
+			draw_polyline(UI.rounded_rect_poly(c, 10.0), Color(UI.GOLD, 0.55), 1.2, true)
 
 	func _gem(p: Vector2, r: float) -> void:
 		## A small cut gem: crown and pavilion facets with one bright face.

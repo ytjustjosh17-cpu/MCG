@@ -17,6 +17,27 @@
     inside it, collections light only the next item, warmer home lights.
   - Profile, Goals, Rivals, Records, Settings and Stats: tidier, with two
     columns sideways and pop-ups that keep their buttons in view.
+- **Casino, redesigned for the phone:**
+  - Every game: the name and "i" sit beside your cash at the top, and the
+    chips row is slimmer, so each table gets about a row more room. Max bet
+    moved to the "i" sheet and the Max button.
+  - Wins are only celebrated when a round pays back more than it cost. A
+    bought Sun Forge round or bought free spins that pay back less now say
+    "Free spins done", with no big-win banner.
+  - Lobby: the jackpot on the sign, one row for your chips, a "Continue"
+    row of your last three games (with "Climb waiting" or free spins left),
+    games grouped as Slots, Quick games and High tables, and the daily
+    wheel shown only when a spin is ready.
+  - Slots: two dock rows, Auto shows spins left, Spin turns into Stop.
+  - Roulette: "Numbers" and "Outside" tabs, each showing the chips on it,
+    so the whole table fits with no scrolling; two dock rows.
+  - Tower: the row to pick is taller (easier to tap); cleared rows are
+    edged in gold.
+  - Video poker: the hand you hold is outlined on the pay table while you
+    choose; sideways, "You hold" shows under the chips.
+  - Crash: past crash points ride the top of the graph, and a line shows
+    what your target pays. Plinko: the last five results stack on the board.
+  - Blackjack: bigger cards on a tall table. Races: long names fit sideways.
 - **Faster.** Saves take about a tenth of the time, pictures draw with about
   a third of the work, Invest refreshes faster, and a small memory leak in
   the buy and sell sheets is gone.

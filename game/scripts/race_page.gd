@@ -219,12 +219,15 @@ class RunnerRow extends Button:
 		# Long names end in "..." when the row is narrow (sideways, three across).
 		var nm := String(RaceMath.RUNNERS[index][0])
 		var room := size.x - 46.0
-		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > room:
-			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > room:
+		# A narrow row first tries the name a size smaller (never under 13).
+		var fs := 15 if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= room else 13
+		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 				nm = nm.substr(0, nm.length() - 1)
 			nm = nm.strip_edges() + "..."
-		draw_string(f, Vector2(42, size.y * 0.45), nm, HORIZONTAL_ALIGNMENT_LEFT, room, 15, UI.TEXT)
-		draw_string(UI.REG, Vector2(42, size.y * 0.8), "pays ×%.2f" % odds, HORIZONTAL_ALIGNMENT_LEFT, size.x - 46, 13, UI.GOLD if picked else UI.SUB)
+		draw_string(f, Vector2(42, size.y * 0.45), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.TEXT)
+		var odds_t := ("pays ×%.2f" if room >= 150.0 else "×%.2f") % odds   # narrow: the odds alone
+		draw_string(UI.REG, Vector2(42, size.y * 0.8), odds_t, HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.GOLD if picked else UI.SUB)
 
 
 class Track extends Control:

@@ -36,11 +36,20 @@ func _init() -> void:
 func build() -> void:
 	wide = true   # landscape: wallet on the left, the games on the right
 	var sign := CasinoArt.new("sign")
-	sign.custom_minimum_size = Vector2(0, 104)
+	sign.custom_minimum_size = Vector2(0, 76)
 	sign.clip_contents = true
 	var sc := card()
 	sc.add_child(sign)
 	_sign_card = sc.get_parent() as Control
+	# The shared jackpot rides on the sign, in gold: the one figure of hope.
+	_jp = UI.label("", 15, UI.GOLD, true)
+	_jp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_jp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_jp.offset_top = -24
+	_jp.offset_bottom = -4
+	_jp.add_theme_color_override("font_outline_color", UI.INK)
+	_jp.add_theme_constant_override("outline_size", 6)
+	sign.add_child(_jp)
 	# Locked: one clear way in, and a dimmed look at what's inside.
 	_locked = VBoxContainer.new()
 	_locked.add_theme_constant_override("separation", 12)
@@ -73,21 +82,21 @@ func build() -> void:
 	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cols.add_child(_right)
 	_left.add_child(_wallet())
-	# The wheel and stats: under the wallet sideways, under the games upright
-	# (so the games are near the top of the page).
-	_extra = VBoxContainer.new()
-	_extra.add_theme_constant_override("separation", 12)
-	_left.add_child(_extra)
-	# The free daily wheel.
-	var wc := PanelContainer.new()
-	wc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
-	_extra.add_child(wc)
+	# The free daily wheel: a banner only while a spin is waiting.
+	_wheel_card = PanelContainer.new()
+	_wheel_card.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
+	_left.add_child(_wheel_card)
 	_wheel_row = Row.new("", "", true)
 	_wheel_row.set_lead(CasinoArt.new("wheel", 40.0))
 	_wheel_row.pressed.connect(func():
 		Kit.tick()
 		WheelSheet.open())
-	wc.add_child(_wheel_row)
+	_wheel_card.add_child(_wheel_row)
+	# Stats under the wallet sideways, under the games upright (so the games
+	# are near the top of the page).
+	_extra = VBoxContainer.new()
+	_extra.add_theme_constant_override("separation", 12)
+	_left.add_child(_extra)
 	# Your stats: the all-time result here, every game's numbers one tap away.
 	var stc := PanelContainer.new()
 	stc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
@@ -97,8 +106,26 @@ func build() -> void:
 		Kit.tick()
 		push_page.emit(CasinoStatsPage.new()))
 	stc.add_child(_stats)
-	_right.add_child(UI.label("Games", 17, UI.TEXT, true))
-	_right.add_child(_games_grid(true))
+	# Continue: the last three games you played, with what's waiting in them.
+	_recent_head = UI.label("Continue", 17, UI.TEXT, true)
+	_right.add_child(_recent_head)
+	_recent = HBoxContainer.new()
+	_recent.add_theme_constant_override("separation", 10)
+	_right.add_child(_recent)
+	# The games, grouped the way they open.
+	for grp in GROUPS:
+		var hh := HBoxContainer.new()
+		hh.add_theme_constant_override("separation", 8)
+		_right.add_child(hh)
+		var gl := UI.label(String(grp[0]), 17, UI.TEXT, true)
+		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hh.add_child(gl)
+		if String(grp[0]) == "High tables":
+			_tables_lock = UI.label("", 13, UI.SUB)
+			hh.add_child(_tables_lock)
+		var grid := _games_grid(true, grp[1])
+		_grids.append(grid)
+		_right.add_child(grid)
 	var fine := UI.label("The house keeps a small edge. Each game's info button shows its return.", 13, UI.SUB)
 	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(fine)
@@ -106,13 +133,23 @@ func build() -> void:
 	Kit.layout_changed.connect(func(_land: bool): _apply_cols())
 
 
+const GROUPS := [
+	["Slots", ["forge", "classic", "neon", "vault"]],
+	["Quick games", ["crash", "plinko"]],
+	["High tables", ["roulette", "blackjack", "poker", "races", "tower"]],
+]
+
+var _wheel_card: PanelContainer
+var _recent_head: Label
+var _recent: HBoxContainer
+var _recent_sig := "-"
+var _tables_lock: Label
+var _grids: Array = []
 var _cols: BoxContainer
 var _left: VBoxContainer
 var _right: VBoxContainer
 var _sign_card: Control
 var _extra: VBoxContainer
-var _max_bet_l: Label
-var _max_win_l: Label
 
 
 func _apply_cols() -> void:
@@ -125,6 +162,8 @@ func _apply_cols() -> void:
 	_left.size_flags_horizontal = Control.SIZE_FILL if Kit.landscape else Control.SIZE_EXPAND_FILL
 	if _sign_card != null:
 		_sign_card.visible = not Kit.landscape
+	for g in _grids:
+		(g as GridContainer).columns = 3 if Kit.landscape else 2
 	var to: Control = _left if Kit.landscape else _open
 	if _extra.get_parent() != to:
 		_extra.get_parent().remove_child(_extra)
@@ -132,42 +171,66 @@ func _apply_cols() -> void:
 	_fit_column()
 
 
+const SHORT_NAMES := {"classic": "Red Sun"}   # for a tile too narrow for the full name
+
+
+static func _fit_name(l: Label, base: int, gid: String) -> void:
+	## A game's name on a narrow tile: a size smaller (never under 13), then
+	## its short form, so it is never cut off with "...".
+	if l.size.x < 2.0:
+		return
+	var full := String(l.get_meta("full", l.text))
+	l.set_meta("full", full)
+	var f: Font = l.get_theme_font("font")
+	var fs := base
+	while fs > 13 and f.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > l.size.x:
+		fs -= 1
+	var t := full
+	if f.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > l.size.x:
+		t = String(SHORT_NAMES.get(gid, full))
+	if l.text != t:
+		l.text = t
+	if l.get_theme_font_size("font_size") != fs:
+		l.add_theme_font_size_override("font_size", fs)
+
+
+func _fit_chips() -> void:
+	## The full amount when it fits beside the two buttons, else the short form.
+	if _chips == null:
+		return
+	var full := Game.money(Game.chips())
+	var room := _chips.size.x if _chips.size.x > 0.0 else 140.0
+	var t := full if UI.DISPLAY.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x <= room else Game.money_short(Game.chips())
+	if _chips.text != t:
+		_chips.text = t
+
+
 func _wallet() -> Control:
-	## One card for the money: chips big, the shared jackpot as a gold figure,
-	## Buy and Cash out, then the table limits as two labelled figures.
+	## One compact row for the money: your chips, then Buy chips and Cash out.
+	## (The jackpot rides on the sign; sideways, where the sign is hidden, it
+	## shows here as one gold line. Limits live in the stats row.)
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16, 16, 14))
+	pc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16, 16, 12))
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 8)
 	pc.add_child(v)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 12)
+	top.add_theme_constant_override("separation", 8)
 	v.add_child(top)
 	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 0)
+	cv.add_theme_constant_override("separation", -2)
 	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(cv)
 	cv.add_child(UI.label("Your chips", 13, UI.SUB))
-	_chips = UI.display("", 32)
+	_chips = UI.display("", 24)
+	_chips.clip_text = true
+	_chips.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_chips.resized.connect(_fit_chips)
 	cv.add_child(_chips)
-	var jv := VBoxContainer.new()
-	jv.add_theme_constant_override("separation", 0)
-	top.add_child(jv)
-	var jt := UI.label("Jackpot", 13, UI.GOLD, true)
-	jt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	jv.add_child(jt)
-	_jp = UI.display("", 24, UI.GOLD)
-	_jp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	jv.add_child(_jp)
-	var jh := UI.label("Super rare. A max bet wins it all.", 13, UI.SUB)
-	jh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(jh)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	v.add_child(row)
-	var buy := UI.pill("Buy chips", UI.TEXT, UI.INK, 17, 16)
-	buy.custom_minimum_size = Vector2(0, 48)
-	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var buy := UI.pill("Buy chips", UI.TEXT, UI.INK, 15, 16)
+	buy.custom_minimum_size = Vector2(96, 48)
+	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	buy.pressed.connect(func():
 		Kit.tick()
 		if Game.cash < 0.01:
@@ -175,10 +238,10 @@ func _wallet() -> Control:
 			return
 		TradeSheet.open("chips", "", "chips_in"))
 	Kit.press_fx(buy)
-	row.add_child(buy)
-	var out := UI.pill("Cash out", UI.RAISED, UI.TEXT, 17, 16)
-	out.custom_minimum_size = Vector2(0, 48)
-	out.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(buy)
+	var out := UI.pill("Cash out", UI.RAISED, UI.TEXT, 15, 16)
+	out.custom_minimum_size = Vector2(92, 48)
+	out.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	out.pressed.connect(func():
 		Kit.tick()
 		if Game.chips() < 0.01:
@@ -186,26 +249,16 @@ func _wallet() -> Control:
 			return
 		TradeSheet.open("chips", "", "chips_out"))
 	Kit.press_fx(out)
-	row.add_child(out)
-	var lim := HBoxContainer.new()
-	lim.add_theme_constant_override("separation", 12)
-	v.add_child(lim)
-	for k in 2:
-		var c := VBoxContainer.new()
-		c.add_theme_constant_override("separation", 0)
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lim.add_child(c)
-		c.add_child(UI.label("Max bet" if k == 0 else "Biggest win a round", 13, UI.SUB))
-		var val := UI.label("", 15, UI.TEXT, true)
-		c.add_child(val)
-		if k == 0:
-			_max_bet_l = val
-		else:
-			_max_win_l = val
+	top.add_child(out)
+	_jp_land = UI.label("", 15, UI.GOLD, true)
+	v.add_child(_jp_land)
 	return pc
 
 
-func _games_grid(live: bool) -> GridContainer:
+var _jp_land: Label
+
+
+func _games_grid(live: bool, ids: Array = []) -> GridContainer:
 	## The games as tiles, two across: each shows its picture, name and one
 	## short line. The whole tile is the button. A teaser grid (locked casino)
 	## takes no taps.
@@ -214,6 +267,8 @@ func _games_grid(live: bool) -> GridContainer:
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
 	for gm in GAMES:
+		if not ids.is_empty() and not ids.has(String(gm[0])):
+			continue
 		var t := Button.new()
 		t.focus_mode = Control.FOCUS_NONE
 		t.custom_minimum_size = Vector2(0, 124)
@@ -233,9 +288,22 @@ func _games_grid(live: bool) -> GridContainer:
 		v.add_theme_constant_override("separation", 2)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		m.add_child(v)
+		var ah := HBoxContainer.new()
+		ah.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(ah)
 		var art := CasinoArt.new(String(gm[0]), 48.0)
 		art.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		v.add_child(art)
+		ah.add_child(art)
+		var asp := Control.new()
+		asp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		asp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ah.add_child(asp)
+		# One small fact per tile: the jackpot, or a high return.
+		var hi_ret := String(gm[0]) in ["blackjack", "poker"]
+		var badge := UI.label("99%" if hi_ret else "Jackpot", 13, UI.SUB if hi_ret else UI.GOLD, true)
+		badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ah.add_child(badge)
 		var sp := Control.new()
 		sp.custom_minimum_size = Vector2(0, 6)
 		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -244,6 +312,7 @@ func _games_grid(live: bool) -> GridContainer:
 		nm.clip_text = true
 		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nm.resized.connect(_fit_name.bind(nm, 15, String(gm[0])))
 		v.add_child(nm)
 		var sub := UI.label(String(gm[2]), 13, UI.SUB)
 		sub.clip_text = true
@@ -267,11 +336,99 @@ func _games_grid(live: bool) -> GridContainer:
 					{"text": "Open the tree", "style": "primary", "call": func(): push_page.emit(RebirthPage.new())},
 					{"text": "Close", "style": "plain"}])
 				return
-			Game.casino_game = gid   # per-game stats
-			var pg = load(path).new(arg) if arg != "" else load(path).new()
-			push_page.emit(pg))
+			_open_game(gid, path, arg))
 		Kit.press_fx(t)
 	return g
+
+func _open_game(gid: String, path: String, arg: String) -> void:
+	Game.casino_game = gid   # per-game stats
+	# Remember it for "Continue" (the three most recent, newest first).
+	var rec: Array = (Game.ui.get("casino_recent", []) as Array).duplicate() if typeof(Game.ui.get("casino_recent")) == TYPE_ARRAY else []
+	rec.erase(gid)
+	rec.push_front(gid)
+	Game.ui["casino_recent"] = rec.slice(0, 3)
+	var pg = load(path).new(arg) if arg != "" else load(path).new()
+	push_page.emit(pg)
+
+
+static func _game(gid: String) -> Array:
+	for gm in GAMES:
+		if String(gm[0]) == gid:
+			return gm
+	return []
+
+
+func _waiting(gid: String) -> String:
+	## What a game is keeping for you (shown on its Continue tile).
+	if gid == "tower" and Game.ui.has("tower_round"):
+		return "Climb waiting"
+	var f = Game.ui.get("slots_free", {})
+	if typeof(f) == TYPE_DICTIONARY and String(f.get("theme", "")) == gid and int(f.get("left", 0)) > 0:
+		return "%d free spins" % int(f.get("left", 0))
+	return ""
+
+
+func _refresh_recent() -> void:
+	var rec: Array = Game.ui.get("casino_recent", []) if typeof(Game.ui.get("casino_recent")) == TYPE_ARRAY else []
+	var ids: Array = []
+	for r in rec:
+		if not _game(String(r)).is_empty():
+			ids.append(String(r))
+	var sig := ",".join(ids) + "|" + ",".join(ids.map(func(x): return _waiting(x)))
+	if sig == _recent_sig:
+		return
+	_recent_sig = sig
+	for ch in _recent.get_children():
+		ch.queue_free()
+	_recent_head.visible = not ids.is_empty()
+	_recent.visible = not ids.is_empty()
+	for gid in ids:
+		var gm := _game(gid)
+		var t := Button.new()
+		t.focus_mode = Control.FOCUS_NONE
+		t.custom_minimum_size = Vector2(0, 88)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_theme_stylebox_override("normal", UI.box(UI.PANEL, 16))
+		t.add_theme_stylebox_override("hover", UI.box(UI.PANEL, 16))
+		t.add_theme_stylebox_override("pressed", UI.box(UI.RAISED, 16))
+		t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var m := MarginContainer.new()
+		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for sd in ["left", "right", "top", "bottom"]:
+			m.add_theme_constant_override("margin_" + sd, 10)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.add_child(m)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_child(v)
+		var art := CasinoArt.new(gid, 36.0)
+		art.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		v.add_child(art)
+		var nm := UI.label(String(gm[1]), 13, UI.TEXT, true)
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nm.resized.connect(_fit_name.bind(nm, 13, String(gm[0])))
+		v.add_child(nm)
+		var w := _waiting(gid)
+		if w != "":
+			var wl := UI.label(w, 13, UI.GOLD)
+			wl.clip_text = true
+			wl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(wl)
+		var path: String = gm[3]
+		var arg: String = gm[4]
+		var table: bool = gm[5] == "tables"
+		t.pressed.connect(func():
+			Kit.tick()
+			if table and not Game.tables_open():
+				return
+			_open_game(gid, path, arg))
+		Kit.press_fx(t)
+		_recent.add_child(t)
+
 
 func refresh() -> void:
 	if _chips == null:
@@ -284,21 +441,24 @@ func refresh() -> void:
 		_unlock.text = ("Open the Rebirth tree · %d RBP" % need) if Game.rebirths() > 0 else "Opens after your first rebirth"
 		Page.set_enabled(_unlock, Game.rebirths() > 0)   # before a first rebirth there is nothing to tap yet
 		return
-	for tr in _table_rows:
-		(tr as Control).modulate.a = 1.0 if Game.tables_open() else 0.55
+	# Locked High tables: the cost once, on the header, not five dim tiles.
+	if _tables_lock != null:
+		_tables_lock.text = "" if Game.tables_open() else "Rebirth tree · %d RBP" % Game.path_cost("u_tables")
 	# A jackpot won on a round that was walked away from is paid and shown here.
 	var left := Game.settle_jackpot()
 	if left > 0.0:
 		Kit.celebrate("Jackpot", "Won on your last round", "+" + Game.money_short(left))
-	_jp.text = Game.money_short(Game.jackpot_pot())
-	_chips.text = Game.money(Game.chips())
-	_wheel_row.set_texts("Daily wheel", "Free spin ready" if Game.wheel_ready() else "Next spin tomorrow", "Spin" if Game.wheel_ready() else "")
-	_max_bet_l.text = Game.money_short(Game.casino_max_bet())
-	_max_win_l.text = Game.money_short(Game.casino_max_win())
+	_jp.text = "Jackpot " + Game.money_short(Game.jackpot_pot())
+	_jp_land.text = _jp.text
+	_jp_land.visible = Kit.landscape
+	_fit_chips()
+	_wheel_card.visible = Game.wheel_ready()
+	_wheel_row.set_texts("Daily wheel", "A free spin is ready", "Spin")
+	_refresh_recent()
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var won := float(Game.counters.get("casino_won", 0.0))
 	var net := won - bet
-	_stats.set_texts("Your stats", ("Bet %s · won %s" % [Game.money_short(bet), Game.money_short(won)]) if bet > 0.0 else "Every game, round by round", (("+" if net >= 0.0 else "-") + Game.money_short(absf(net))) if bet > 0.0 else "")
+	_stats.set_texts("Your stats", "Max bet %s · best win %s" % [Game.money_short(Game.casino_max_bet()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 else "Max bet %s" % Game.money_short(Game.casino_max_bet()), (("+" if net >= 0.0 else "-") + Game.money_short(absf(net))) if bet > 0.0 else "")
 
 
 func _on_unlock() -> void:

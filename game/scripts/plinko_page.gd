@@ -29,6 +29,7 @@ func build_game() -> void:
 	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_board.landed.connect(_on_landed)
 	area.add_child(_board)
+	pin_results(_board, true)   # the last five stacked down the board's right edge
 	_bet = BetBar.new()
 	dock.add_child(_bet)
 	_seg = Segmented.new(["Low risk", "Medium", "High risk"])

@@ -21,6 +21,7 @@ var _tip: Label
 var _bet: BetBar
 var _go: Button
 var _hint: Button
+var _hold_l: Label          # sideways (no room for the pay table): what you hold now
 
 
 func _init() -> void:
@@ -84,6 +85,11 @@ func build_game() -> void:
 	_hint.pressed.connect(_on_hint)
 	Kit.press_fx(_hint)
 	under.add_child(_hint)
+	_hold_l = UI.label("", 15, UI.GOLD, true)
+	_hold_l.clip_text = true
+	_hold_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_hold_l.visible = false
+	dock.add_child(_hold_l)
 	_bet = BetBar.new()
 	dock.add_child(_bet)
 	_go = primary("Deal", _on_go)
@@ -121,7 +127,18 @@ func refresh() -> void:
 	_tip.visible = _phase != "hold"
 	for c in _cards:
 		(c as CardSlot).choosing = _phase == "hold"
-	_pay.highlight = _last if _phase == "idle" else ""
+	# While you choose, the row of the hand you already hold is outlined; after
+	# the draw, the winning row is filled.
+	var now := PokerMath.evaluate(_pm.hand) if _phase == "hold" else ""
+	_pay.soft = _phase == "hold"
+	_pay.highlight = _last if _phase == "idle" else now
+	_hold_l.visible = Kit.landscape and _phase == "hold"
+	_hold_l.text = ("You hold: %s · ×%d" % [PokerMath.name_of(now), int(PokerMath.pays(now))]) if now != "" else "You hold: nothing yet"
+	_hold_l.add_theme_color_override("font_color", UI.GOLD if now != "" else UI.SUB)
+
+
+func layout_changed_game(_landscape: bool) -> void:
+	refresh()
 
 
 func _toggle(i: int) -> void:
@@ -273,6 +290,11 @@ class PayTable extends Control:
 			if v != highlight:
 				highlight = v
 				queue_redraw()
+	var soft := false:   # the hand you hold before the draw: an outline, not a fill
+		set(v):
+			if v != soft:
+				soft = v
+				queue_redraw()
 
 	func _draw() -> void:
 		## Two columns (five rows and four), half the height of one long list.
@@ -294,9 +316,12 @@ class PayTable extends Control:
 			var col_i := i / per
 			var x := pr.position.x + 4.0 + cw * float(col_i)
 			var y := y0 + h * float(i % per)
-			var lit := String(p[0]) == highlight
+			var on := String(p[0]) == highlight
+			var lit := on and not soft
 			if lit:
 				draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(x + 2, y), Vector2(cw - 4, h)), 6.0), UI.GOLD)
-			var tc: Color = UI.INK if lit else Color(UI.TEXT, 0.8)
+			elif on:
+				draw_polyline(UI.rounded_rect_poly(Rect2(Vector2(x + 2, y), Vector2(cw - 4, h)), 6.0), UI.GOLD, 1.5, true)
+			var tc: Color = UI.INK if lit else (UI.GOLD if on else Color(UI.TEXT, 0.8))
 			draw_string(UI.SEMI, Vector2(x + 8, y + h * 0.74), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 52, 13, tc)
 			draw_string(UI.SEMI, Vector2(x + cw - 48, y + h * 0.74), "×%d" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, 40, 13, UI.INK if lit else UI.GOLD)

@@ -1,12 +1,14 @@
 class_name RoulettePage
 extends CasinoGame
-## European roulette. A compact betting mat: zero across the top, the numbers
-## as two blocks of three columns side by side (1-18 and 19-36, so each column
-## still reads down), then the dozens and columns, then the even-money bets.
-## Nine 48 px rows instead of fourteen, so most of the table is on screen and
-## only the last row or two scroll. Chips, Undo, Clear, Rebet or Double, and
-## Spin in thumb reach. When you spin, the wheel (real pocket order, a ball
-## that orbits, drops and settles) rises over the mat, then steps aside.
+## European roulette. The mat has two tabs, so the whole of each fits on
+## screen with no scrolling (no wobbly taps):
+##   Numbers: zero, then the numbers as two blocks of three columns side by
+##     side (1-18 and 19-36, so each column still reads down). Sideways, zero
+##     is a tall cell on the left of six rows.
+##   Outside: dozens, columns, then the six even-money bets.
+## Each tab shows the chips on it. Chips and Clear, then Undo, Spin and Rebet
+## or Double, in thumb reach. When you spin, the wheel (real pocket order, a
+## ball that orbits, drops and settles) rises over the mat, then steps aside.
 ##
 ## Money: the whole table is staked with one Game.casino_stake() and the
 ## result paid with Game.casino_pay() BEFORE the wheel spins, so both are
@@ -15,9 +17,8 @@ extends CasinoGame
 
 const ROW_H := 48.0
 const GAP := 3.0
+const ROW_MAX := 64.0   # rows grow to fill the felt, up to this
 const MAT_COLS := 6
-const MAT_ROWS := 9   # zero, six rows of numbers, dozens and columns, even money
-const BAR_ROOM := 8.0 # right-hand room for the slim scroll bar
 const HISTORY := 12
 const WHEEL_SIDE := 260.0
 
@@ -26,6 +27,8 @@ var _wheel: WheelView
 var _over: Control        # the wheel over the mat while it spins
 var _win_l: Label
 var _hist_box: HBoxContainer
+var _top: HBoxContainer   # the result line and the last numbers
+var _tabs: Segmented      # Numbers | Outside
 var _status: Label        # the chips shown (status row)
 var _mat_scroll: ScrollContainer
 var _mat: Control
@@ -58,6 +61,7 @@ func build_game() -> void:
 	# One slim row: what happened (or "Place your bets"), then the numbers
 	# that came up before, newest first. This is roulette's results strip.
 	var top := HBoxContainer.new()
+	_top = top
 	top.add_theme_constant_override("separation", 8)
 	top.custom_minimum_size = Vector2(0, 30)
 	area.add_child(top)
@@ -72,8 +76,13 @@ func build_game() -> void:
 	_hist_box.add_theme_constant_override("separation", 4)
 	_hist_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_hist_box)
-	# The mat, in its own scroll area (a wobbly tap still places a chip),
-	# with the wheel drawn over it during a spin (never takes a tap).
+	# Numbers | Outside: each tab fits the screen, so the mat never scrolls.
+	_tabs = Segmented.new(["Numbers", "Outside"])
+	_tabs.changed.connect(func(_i: int): _layout_mat())
+	area.add_child(_tabs)
+	# The mat, in a scroll area only as a safety net on a very short screen
+	# (a wobbly tap still places a chip), with the wheel drawn over it during
+	# a spin (never takes a tap).
 	var board := Control.new()
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -85,11 +94,11 @@ func build_game() -> void:
 	_mat_scroll = ScrollContainer.new()
 	_mat_scroll.scroll_deadzone = 10
 	_mat_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_mat_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	_mat_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	mp.add_child(_mat_scroll)
 	_mat = Control.new()
-	_mat.custom_minimum_size = Vector2(0, float(MAT_ROWS) * ROW_H + float(MAT_ROWS + 1) * GAP)
 	_mat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mat.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_mat.mouse_filter = Control.MOUSE_FILTER_PASS
 	_mat.resized.connect(_layout_mat)
 	# The layout sits on its own felt with a printed gold line, like a real table.
@@ -99,8 +108,9 @@ func build_game() -> void:
 		_mat.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-1.0), 9.0), UI.FELT.darkened(0.08))
 		_mat.draw_polyline(UI.rounded_rect_poly(r.grow(-1.0), 9.0), Color(UI.GOLD, 0.35), 1.0, true))
 	_mat_scroll.add_child(_mat)
+	_mat_scroll.resized.connect(_layout_mat)
 	_build_mat()
-	# A slim bar shows there's more mat below (columns and the rest).
+	# A slim bar, only if a very short screen needs one.
 	var vb := _mat_scroll.get_v_scroll_bar()
 	vb.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
 	vb.add_theme_stylebox_override("grabber", UI.box(Color(UI.TEXT, 0.35), 3))
@@ -118,24 +128,63 @@ func build_game() -> void:
 	_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
 	_over.add_child(_wheel)
 	_over.resized.connect(func(): _wheel.position = (_over.size - _wheel.size) * 0.5)
-	# Dock: chips to bet with, Undo / Clear / Rebet, then Spin.
+	# Dock, two rows: the chips and Clear, then [Undo][Spin][Rebet].
+	var rail := HBoxContainer.new()
+	rail.add_theme_constant_override("separation", 8)
+	rail.custom_minimum_size = Vector2(0, 52)
+	dock.add_child(rail)
 	_chip_row = HBoxContainer.new()
-	_chip_row.add_theme_constant_override("separation", 8)
+	_chip_row.add_theme_constant_override("separation", 4)
 	_chip_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_chip_row.custom_minimum_size = Vector2(0, 52)
-	dock.add_child(_chip_row)
-	_undo_b = quiet("Undo", _on_undo)
+	_chip_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rail.add_child(_chip_row)
 	_clear_b = quiet("Clear", _on_clear)
+	_clear_b.size_flags_horizontal = Control.SIZE_FILL
+	_clear_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_clear_b.custom_minimum_size = Vector2(64, 48)
+	rail.add_child(_clear_b)
+	_undo_b = quiet("Undo", _on_undo)
 	_again_b = quiet("Rebet", _on_again)
-	dock_row([_undo_b, _clear_b, _again_b])
 	_spin_b = primary("Spin", _on_spin)
-	dock.add_child(_spin_b)
+	for b in [_undo_b, _again_b]:
+		(b as Button).size_flags_horizontal = Control.SIZE_FILL
+		(b as Button).custom_minimum_size = Vector2(72, PRIMARY_H)
+	dock_row([_undo_b, _spin_b, _again_b])
+
+
+func layout_changed_game(land: bool) -> void:
+	## Sideways the result line and the tabs go to the side column, under the
+	## chips, so the mat gets the whole height.
+	if _top == null:
+		return
+	if land:
+		for n in [_top, _tabs]:
+			_move(n, side)
+		side.move_child(_top, status.get_index() + 1)
+		side.move_child(_tabs, status.get_index() + 2)
+	else:
+		for n in [_top, _tabs]:
+			_move(n, area)
+		area.move_child(_top, 0)
+		area.move_child(_tabs, 1)
+	_layout_mat()
+
+
+func _tab_of(key: String) -> int:
+	return 0 if key.begins_with("straight:") else 1
+
+
+func show_bet(key: String) -> void:
+	## Opens the tab that holds this bet.
+	if _tabs.index != _tab_of(key):
+		_tabs.select(_tab_of(key))
+		_layout_mat()
 
 
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
-	box.add_child(note("Pick a chip, tap the mat to bet, then spin. A single zero wheel. Pays include your bet back.\n", UI.TEXT))
+	box.add_child(note("Pick a chip, tap the mat to bet, then spin. Numbers and Outside are the two halves of the table. A single zero wheel. Pays include your bet back.\n", UI.TEXT))
 	for p in [["A number", "36×"], ["Dozen or column", "3×"], ["Red, black, odd, even", "2×"], ["1-18 or 19-36", "2×"]]:
 		box.add_child(pay_line(p[0], p[1]))
 	box.add_child(note("\nRebet puts your last bets back; with chips down it doubles them. Pays back 97.3% over time."))
@@ -160,30 +209,56 @@ func _build_mat() -> void:
 		_cell(String(e[0]), String(e[1]), e[2], 13, String(e[0]), null)
 
 
+var _cols := MAT_COLS
+var _row_h := ROW_H
+
+
 func _grid_rect(c: int, r: int, wc := 1, hr := 1) -> Rect2:
-	var w := _mat.size.x - BAR_ROOM
-	var cw := (w - GAP * float(MAT_COLS + 1)) / float(MAT_COLS)
-	return Rect2(GAP + float(c) * (cw + GAP), GAP + float(r) * (ROW_H + GAP),
-		float(wc) * cw + float(wc - 1) * GAP, float(hr) * ROW_H + float(hr - 1) * GAP)
+	var cw := (_mat.size.x - GAP * float(_cols + 1)) / float(_cols)
+	return Rect2(GAP + float(c) * (cw + GAP), GAP + float(r) * (_row_h + GAP),
+		float(wc) * cw + float(wc - 1) * GAP, float(hr) * _row_h + float(hr - 1) * GAP)
+
+
+func _set_grid(cols: int, rows: int) -> void:
+	## Rows share the felt's height (48 to 64 px); the mat is never shorter
+	## than 48 px rows, so a very short screen scrolls rather than squashes.
+	_cols = cols
+	var room := _mat_scroll.size.y
+	_row_h = clampf((room - GAP * float(rows + 1)) / float(rows), ROW_H, ROW_MAX)
+	var need := float(rows) * _row_h + float(rows + 1) * GAP
+	if absf(_mat.custom_minimum_size.y - need) > 0.5:
+		_mat.custom_minimum_size.y = need
 
 
 func _layout_mat() -> void:
-	## Six columns: 1-18 on the left (rows of three), 19-36 on the right, so a
-	## column bet ("Col 1" = 1, 4, 7 ...) is the same column in both blocks.
-	if _mat == null or _mat.size.x < 60.0:
+	## Numbers: six columns, 1-18 on the left (rows of three), 19-36 on the
+	## right, so a column bet ("Col 1" = 1, 4, 7 ...) is the same column in
+	## both blocks; zero across the top, or a tall cell on the left sideways.
+	## Outside: dozens, columns, then the even-money bets in two rows of three.
+	if _mat == null or _tabs == null or _mat.size.x < 60.0:
 		return
-	_put("straight:0", _grid_rect(0, 0, MAT_COLS, 1))
-	for n in range(1, 37):
-		var half := 0 if n <= 18 else 1
-		var m := n - 18 * half
-		_put("straight:%d" % n, _grid_rect((m - 1) % 3 + 3 * half, 1 + (m - 1) / 3))
-	for d in range(3):
-		_put("dozen:%d" % (d + 1), _grid_rect(d, 7))
-	for c in range(3):
-		_put("column:%d" % (c + 1), _grid_rect(3 + c, 7))
-	var ev := ["low", "even", "red", "black", "odd", "high"]
-	for i in range(ev.size()):
-		_put(ev[i], _grid_rect(i, 8))
+	var nums := _tabs.index == 0
+	for k in _cells.keys():
+		(_cells[k] as Button).visible = (_tab_of(k) == 0) == nums
+	if nums:
+		var land := Kit.landscape
+		var x0 := 1 if land else 0
+		var y0 := 0 if land else 1
+		_set_grid(MAT_COLS + x0, 6 + y0)
+		_put("straight:0", _grid_rect(0, 0, 1, 6) if land else _grid_rect(0, 0, MAT_COLS, 1))
+		for n in range(1, 37):
+			var half := 0 if n <= 18 else 1
+			var m := n - 18 * half
+			_put("straight:%d" % n, _grid_rect(x0 + (m - 1) % 3 + 3 * half, y0 + (m - 1) / 3))
+	else:
+		_set_grid(MAT_COLS, 4)
+		for d in range(3):
+			_put("dozen:%d" % (d + 1), _grid_rect(d * 2, 0, 2))
+		for c in range(3):
+			_put("column:%d" % (c + 1), _grid_rect(c * 2, 1, 2))
+		var ev := ["low", "even", "odd", "red", "black", "high"]
+		for i in range(ev.size()):
+			_put(ev[i], _grid_rect((i % 3) * 2, 2 + i / 3, 2))
 	_mat.queue_redraw()
 
 
@@ -194,6 +269,8 @@ func _put(key: String, r: Rect2) -> void:
 	b.custom_minimum_size = r.size
 	var m: ChipMark = _marks[key]
 	m.position = Vector2(r.size.x - 28.0, r.size.y * 0.5 - 13.0)
+	if r.size.y > 120.0:   # the tall zero: the chip sits under the number
+		m.position = Vector2(r.size.x * 0.5 - 13.0, r.size.y * 0.5 + 18.0)
 
 
 func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) -> void:
@@ -271,11 +348,18 @@ func _place(key: String, type: String, arg) -> void:
 
 
 func _update_marks() -> void:
+	var on := [0.0, 0.0]
 	for k in _marks.keys():
 		var m: ChipMark = _marks[k]
 		var amt := float(_bets[k]["amount"]) if _bets.has(k) else 0.0
 		m.visible = amt > 0.0
 		m.set_amount(amt)
+		on[_tab_of(k)] += amt
+	# Each tab says what's on it, so chips on the other half are never forgotten.
+	var names := ["Numbers", "Outside"]
+	for i in 2:
+		var b: Button = _tabs._buttons[i]
+		b.text = names[i] + ((" · " + Game.money_short(on[i])) if on[i] > 0.0 else "")
 
 
 func _clear_winners() -> void:
@@ -417,12 +501,13 @@ func _finish(n: int, paid: float, total: float) -> void:
 	_bets = {}
 	_undo = []
 	_update_marks()
-	# Bring the winning number into view on the mat.
-	var wc: Button = _cells.get("straight:%d" % n)
-	if wc:
-		var to := int(clampf(wc.position.y - _mat_scroll.size.y * 0.4, 0.0, maxf(0.0, _mat.size.y - _mat_scroll.size.y)))
-		var st := create_tween()
-		st.tween_property(_mat_scroll, "scroll_vertical", to, Motion.d(0.35)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	# Stay on this tab if a bet on it won; otherwise show the number.
+	var here := false
+	for k in _winners:
+		if _tab_of(k) == _tabs.index and k != "straight:%d" % n:
+			here = true
+	if not here:
+		show_bet("straight:%d" % n)
 	var col := RouletteMath.color(n)
 	var said := "%d %s" % [n, col] if n != 0 else "Zero"
 	if paid > total + 0.001:
@@ -477,6 +562,7 @@ func _rebuild_chips() -> void:
 	for i in range(_denoms.size()):
 		var v: float = _denoms[i]
 		var cb := ChipButton.new(v, i)
+		cb.custom_minimum_size = Vector2(48, 52)   # five chips and Clear in one row
 		cb.selected = is_equal_approx(v, _chip)
 		cb.pressed.connect(func():
 			Kit.haptic("selection")

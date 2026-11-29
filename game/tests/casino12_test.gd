@@ -285,6 +285,17 @@ func _pages() -> void:
 	main.push(tp2)
 	await create_timer(0.8).timeout
 	_ok(g.ui.has("tower_round") and g.ui["tower_round"]["layout"] == tr0["layout"] and int(g.ui["tower_round"]["step"]) == int(tr0["step"]), "tower: coming back finds the same climb, never re-rolled")
+	# The row that takes taps is at least 48 px high, on every mode's tallest tower.
+	var row_h: float = tp2._board._row_span(int(g.ui["tower_round"]["step"])).y
+	var hard_h := 999.0
+	var keep_round = tp2._board.rnd
+	tp2._board.rnd = {"mode": "hard", "step": 0, "layout": [], "picks": []}
+	for m in TowerMath.ORDER:
+		tp2._board.mode = m
+		hard_h = minf(hard_h, tp2._board._row_span(0).y)
+	tp2._board.rnd = keep_round
+	tp2._board.mode = String(g.ui["tower_round"]["mode"])
+	_ok(row_h >= 48.0 and hard_h >= 48.0, "tower: the row to pick is at least 48 px high (%d, smallest %d)" % [int(row_h), int(hard_h)])
 	await tp2.finish_for_test()
 	_ok(not g.ui.has("tower_round"), "tower: cashing out ends the climb")
 	main.pop()

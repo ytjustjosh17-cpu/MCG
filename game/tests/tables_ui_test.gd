@@ -127,6 +127,8 @@ func _run() -> void:
 
 
 func _show_cell(rp, key: String) -> Button:
+	rp.show_bet(key)   # the tab that holds it
+	await process_frame
 	var b: Button = rp._cells[key]
 	var sc: ScrollContainer = rp._mat_scroll
 	sc.scroll_vertical = int(maxf(0.0, b.position.y - 40.0))
@@ -146,8 +148,17 @@ func _roulette(kit) -> void:
 	var cred: Button = await _show_cell(rp, "red")
 	await _tap(cred)
 	_ok(rp._bets.has("straight:17") and rp._bets.has("red") and absf(rp._table_total() - chip * 2.0) < 0.01, "wobbly taps put a chip on 17 and on Red (%s)" % str(rp._bets.keys()))
-	# A drag on the mat scrolls it and places nothing.
+	# Each tab fits its felt: no scrolling, so no wobbly taps.
 	var sc: ScrollContainer = rp._mat_scroll
+	var fits := true
+	for key in ["straight:17", "red"]:
+		rp.show_bet(key)
+		await process_frame
+		await process_frame
+		fits = fits and rp._mat.size.y <= sc.size.y + 1.0 and not sc.get_v_scroll_bar().visible
+	_ok(fits, "both roulette tabs fit with no scrolling (mat %d, felt %d)" % [int(rp._mat.size.y), int(sc.size.y)])
+	_ok(rp._tabs._buttons[0].text.find(g.money_short(chip)) >= 0 and rp._tabs._buttons[1].text.find(g.money_short(chip)) >= 0, "each tab shows the chips on it (%s | %s)" % [rp._tabs._buttons[0].text, rp._tabs._buttons[1].text])
+	# A drag on the mat places nothing.
 	sc.scroll_vertical = 0
 	await process_frame
 	var n_bets: int = rp._bets.size()
@@ -159,7 +170,7 @@ func _roulette(kit) -> void:
 		await process_frame
 	_ev_button(p0 - Vector2(0, 108), false)
 	await create_timer(0.4).timeout
-	_ok(sc.scroll_vertical > 40 and rp._bets.size() == n_bets and absf(rp._table_total() - chip * 2.0) < 0.01, "dragging the mat scrolls it and places no chip (%d)" % sc.scroll_vertical)
+	_ok(rp._bets.size() == n_bets and absf(rp._table_total() - chip * 2.0) < 0.01, "dragging on the mat places no chip")
 	# The table limit holds, however many chips you tap.
 	var mx: float = g.casino_max_bet()
 	for i in 60:

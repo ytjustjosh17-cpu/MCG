@@ -27,6 +27,7 @@ var _busy := false              # reels moving or a result still playing out
 var _free_left := 0
 var _free_won := 0.0
 var _free_line := 0.0
+var _free_cost := 0.0   # what a bought feature cost (0 when spins were won): its spins must beat it to be a "win"
 var _last: Dictionary = {}      # last result, for tests
 
 
@@ -54,13 +55,18 @@ func build_game() -> void:
 		_bet_i = _ladder.size() - 1
 		_refresh_bet())
 	# Auto and Bonus buy first, so the bet sits right above SPIN (one thumb move).
-	_auto_b = quiet("Auto", _on_auto)
-	_bonus_b = quiet("Bonus buy", _on_bonus)
-	dock_row([_auto_b, _bonus_b])
+	# Two rows (mobile slot convention): the bet, then [Auto · SPIN · Bonus]
+	# so the big button sits at the thumb with its two helpers either side.
 	dock.add_child(_bet)
+	_auto_b = quiet("Auto", _on_auto)
+	_auto_b.custom_minimum_size = Vector2(72, PRIMARY_H)
+	_auto_b.size_flags_horizontal = Control.SIZE_FILL
+	_bonus_b = quiet("Bonus", _on_bonus)
+	_bonus_b.custom_minimum_size = Vector2(72, PRIMARY_H)
+	_bonus_b.size_flags_horizontal = Control.SIZE_FILL
 	_spin_b = primary("SPIN", _on_spin_pressed)
 	_spin_b.add_theme_font_size_override("font_size", 20)
-	dock.add_child(_spin_b)
+	dock_row([_auto_b, _spin_b, _bonus_b])
 	_shown_chips = Game.chips()
 	_build_ladder()
 	_bet_i = _default_bet()
@@ -153,15 +159,15 @@ func _update_buttons() -> void:
 	if _spin_b == null:
 		return
 	if _free_left > 0:
-		_spin_b.text = "FREE SPINS · %d" % _free_left
+		_spin_b.text = "FREE · %d" % _free_left
 	elif _busy:
 		_spin_b.text = "STOP"
 	elif auto_on:
-		_spin_b.text = "STOP AUTO"
+		_spin_b.text = "STOP"
 	else:
 		_spin_b.text = "SPIN"
 	set_go(_spin_b, _busy or _free_left > 0 or auto_on or Game.chips() >= total_bet())
-	_auto_b.text = ("Auto · %d left" % auto_left if auto_left > 0 else "Auto · on") if auto_on else "Auto"
+	_auto_b.text = (str(auto_left) if auto_left > 0 else "On") if auto_on else "Auto"   # spins left while it runs
 	UI.paint(_auto_b, UI.RAISED, UI.GOLD if auto_on else UI.TEXT, 24)
 	var idle := not _busy and _free_left <= 0
 	_bet.locked = not idle
@@ -236,9 +242,14 @@ func _on_stopped() -> void:
 	var res := _last
 	var paid := float(res.get("paid", 0.0))
 	var tb := float(res.get("total_bet", total_bet()))
+	# In a bought feature each free spin carries its share of the price, so a
+	# small win there is not dressed up as a big one.
+	var st_eff := tb
+	if bool(res.get("free", false)) and _free_cost > 0.0:
+		st_eff = _free_cost / float(SlotMath.FREE_SPINS)
 	var x := paid / maxf(tb, 0.0001)
-	win_fx(paid, tb, BIG_WIN_X, _machine.get_global_rect().get_center())
-	if x >= BIG_WIN_X:
+	win_fx(paid, st_eff, BIG_WIN_X, _machine.get_global_rect().get_center())
+	if CasinoGame.big_tier(paid, st_eff, tb, BIG_WIN_X):
 		_machine.banner("MEGA WIN" if x >= AUTO_STOP_X else "BIG WIN", Game.money_short(paid), 2.2)
 	var to := Game.chips()
 	status.tween_chips(_shown_chips, to)
@@ -252,6 +263,7 @@ func _on_stopped() -> void:
 		if not was_free:
 			_free_line = line_bet()
 			_free_won = 0.0
+			_free_cost = 0.0   # won, not bought
 		_free_left += awarded
 		_save_free({})
 		Kit.sound("sun")
@@ -262,7 +274,7 @@ func _on_stopped() -> void:
 			stop_auto()   # "until free spins" got there
 	elif bool(res.get("free", false)) and _free_left <= 0:
 		# The feature is over: show what it paid, then back to normal.
-		_machine.banner("FREE SPINS WON", Game.money_short(_free_won), 2.2)
+		_machine.banner("FREE SPINS WON" if _free_cost <= 0.0 or _free_won > _free_cost else "FREE SPINS DONE", Game.money_short(_free_won), 2.2)
 		_clear_free()
 		wait = maxf(wait, 2.0)
 	if auto_on and x >= AUTO_STOP_X:
@@ -296,12 +308,13 @@ func _on_stopped() -> void:
 
 func _save_free(_res: Dictionary) -> void:
 	## Free spins survive closing the app (they were paid for or won).
-	Game.ui["slots_free"] = {"theme": theme_id, "left": _free_left, "line": _free_line, "won": _free_won, "run": Game.rebirths()}
+	Game.ui["slots_free"] = {"theme": theme_id, "left": _free_left, "line": _free_line, "won": _free_won, "cost": _free_cost, "run": Game.rebirths()}
 	Game.save_game()
 
 
 func _clear_free() -> void:
 	_free_left = 0
+	_free_cost = 0.0
 	Game.ui.erase("slots_free")
 	Game.save_game()
 
@@ -316,6 +329,7 @@ func _resume_free() -> void:
 	_free_left = int(f.get("left", 0))
 	_free_line = float(f.get("line", 0.0))
 	_free_won = float(f.get("won", 0.0))
+	_free_cost = float(f.get("cost", 0.0))
 	if _free_left <= 0:
 		Game.ui.erase("slots_free")
 		return
@@ -374,6 +388,7 @@ func buy_bonus() -> bool:
 	status.clear_win()
 	_free_line = line_bet()
 	_free_won = 0.0
+	_free_cost = cost
 	_free_left = SlotMath.FREE_SPINS
 	_save_free({})
 	Kit.sound("sun")
