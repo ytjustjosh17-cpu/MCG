@@ -282,7 +282,7 @@ func refresh() -> void:
 	if not open:
 		var need := Game.path_cost("u_casino")
 		_unlock.text = ("Open the Rebirth tree · %d RBP" % need) if Game.rebirths() > 0 else "Opens after your first rebirth"
-		Page.set_enabled(_unlock, true)
+		Page.set_enabled(_unlock, Game.rebirths() > 0)   # before a first rebirth there is nothing to tap yet
 		return
 	for tr in _table_rows:
 		(tr as Control).modulate.a = 1.0 if Game.tables_open() else 0.55

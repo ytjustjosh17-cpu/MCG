@@ -136,14 +136,15 @@ class WheelView extends Control:
 			draw_line(c, c + Vector2(cos(a0), sin(a0)) * rad, UI.SIDE, 2.0, true)
 			# Label: minutes of income, and a chip mark for chip prizes.
 			var mid := (a0 + a1) * 0.5
-			var lp := c + Vector2(cos(mid), sin(mid)) * rad * 0.66
+			var lp := c + Vector2(cos(mid), sin(mid)) * rad * (0.66 if rad >= 110.0 else 0.62)
 			var mins := int(seg[1])
 			var txt := ("%d h" % (mins / 60)) if mins >= 60 else ("%d m" % mins)
 			# A chip prize gets a small chip just after its label (out on the
 			# rim it ran into the labels of the sideways segments).
-			var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			var fs := 15 if rad >= 110.0 else 13   # the small sideways wheel: labels mustn't touch
+			var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			var shift := -6.0 if chips else 0.0
-			draw_string(f, lp + Vector2(-30 + shift, 5), txt, HORIZONTAL_ALIGNMENT_CENTER, 60.0, 15, UI.INK if top else UI.TEXT)
+			draw_string(f, lp + Vector2(-30 + shift, 5), txt, HORIZONTAL_ALIGNMENT_CENTER, 60.0, fs, UI.INK if top else UI.TEXT)
 			if chips:
 				draw_circle(lp + Vector2(shift + tw * 0.5 + 8.0, 0.0), 4.0, UI.INK if top else UI.GOLD)
 		draw_arc(c, rad, 0.0, TAU, 64, UI.GOLD, 2.0, true)

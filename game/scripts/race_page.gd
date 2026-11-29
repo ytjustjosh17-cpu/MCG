@@ -216,7 +216,14 @@ class RunnerRow extends Button:
 			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(4, 4), size - Vector2(8, 8)), 12.0), UI.RAISED)
 		RacePage.draw_num(self, Vector2(22, size.y * 0.5), index + 1, picked)
 		var f: Font = UI.SEMI
-		draw_string(f, Vector2(42, size.y * 0.45), String(RaceMath.RUNNERS[index][0]), HORIZONTAL_ALIGNMENT_LEFT, size.x - 46, 15, UI.TEXT)
+		# Long names end in "..." when the row is narrow (sideways, three across).
+		var nm := String(RaceMath.RUNNERS[index][0])
+		var room := size.x - 46.0
+		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > room:
+			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > room:
+				nm = nm.substr(0, nm.length() - 1)
+			nm = nm.strip_edges() + "..."
+		draw_string(f, Vector2(42, size.y * 0.45), nm, HORIZONTAL_ALIGNMENT_LEFT, room, 15, UI.TEXT)
 		draw_string(UI.REG, Vector2(42, size.y * 0.8), "pays ×%.2f" % odds, HORIZONTAL_ALIGNMENT_LEFT, size.x - 46, 13, UI.GOLD if picked else UI.SUB)
 
 

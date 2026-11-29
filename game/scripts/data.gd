@@ -555,7 +555,7 @@ static func business(id: String) -> Dictionary:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.2"
+const RELEASE := "1.3"
 const WHATS_NEW := [
 	"Pick Budget, Standard or Premium units.",
 	"Service a company for up to +20% income.",

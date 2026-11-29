@@ -380,7 +380,7 @@ func _on_spend() -> void:
 		var frac: float = f[0]
 		acts.append({"text": "%s · %s" % [String(f[1]), Game.money_short(Game.cash * frac)], "style": "secondary", "call": func(): _do_spend(frac)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Spend smart", "Buys the company upgrades that pay back fastest. The rest of your cash stays.", acts)
+	Kit.sheet("Spend smart", "Buys the best-value company upgrades.", acts)
 
 
 func _do_spend(frac: float) -> void:
