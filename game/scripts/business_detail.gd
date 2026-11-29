@@ -4,8 +4,8 @@ extends Page
 ## type, the stage, and condition as one bar with Service. Then two cards:
 ## units with the expansion, and a list of the upgrade, the company's extra
 ## and the manager. Partners and Sell come last.
-## Landscape: two columns (picture and status on the left; units, the
-## list, partners and sell on the right). The same nodes move between the layouts,
+## Landscape: two columns (picture, status, partners and sell on the left;
+## units and the list on the right). The same nodes move between the layouts,
 ## nothing is rebuilt.
 
 var id := ""
@@ -94,7 +94,7 @@ func build() -> void:
 	_scene.custom_minimum_size = Vector2(0, 180)
 	_add(_scene, "left")
 	_build_summary()
-	_gap(12, "left")   # portrait: a wider gap between the status and the cards (sideways it ends the left column)
+	_gap(4, "left")   # 28 px between the status and the cards (sideways it ends the left column)
 	_build_units(b)
 	_list = _card("right")
 	_build_upgrade()
@@ -515,10 +515,10 @@ func _build_rest() -> void:
 	# Partners: another company you own can boost this one.
 	var syns := Game.synergies_for(id)
 	if not syns.is_empty():
-		_gap(12, "right")
+		_gap(4, "right")   # portrait: 28 px before Partners; sideways it ends the right column
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 8)
-		_add(box, "right")
+		_add(box, "left")
 		box.add_child(UI.label("Partners", 17, UI.TEXT, true))
 		var hint := UI.label("Pay once: another company you own lifts this one until you rebirth.", 13, UI.SUB)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -539,7 +539,7 @@ func _build_rest() -> void:
 	var sell := UI.text_btn("Sell company")
 	sell.pressed.connect(_on_sell)
 	Kit.press_fx(sell)
-	_add(sell, "right")
+	_add(sell, "left")
 
 
 # ---- refresh ----------------------------------------------------------------
