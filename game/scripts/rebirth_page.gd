@@ -151,7 +151,7 @@ func refresh() -> void:
 		_go.text = "At %s" % Game.money_short(Data.REBIRTH_MIN)
 		Page.set_enabled(_go, false)
 	# First rebirth: say on the page (not only in the sheets) that waiting pays.
-	var first := Game.rebirths() == 0 and not tree_complete()
+	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
 	_wait.visible = first
 	if first:
 		_wait.text = _later_line()

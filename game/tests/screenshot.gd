@@ -145,6 +145,7 @@ func _run() -> void:
 	g.away_lv = Data.AWAY_STEP_PRICES.size()
 	g.flush_changes()
 	main._stack[-1].refresh()
+	await _aim(main._stack[-1], main._stack[-1]._away)
 	await _shot("05c_head_office_away_full")
 	g.away_lv = 0
 	g.flush_changes()
@@ -223,7 +224,7 @@ func _run() -> void:
 	for k in range(4):
 		g._fill_calendar(g._today() - 3 + k)
 	for k in range(3):
-		g.claim("cal:0:%d" % k)
+		g.rewards.erase(g.reward_for("cal:0:%d" % k))   # claimed earlier (no cash, so later shots keep their numbers)
 	g.streak_unseen = []
 	# Monthly goals: one part done, one done and waiting to claim.
 	g.monthly_goals()   # makes this month's list

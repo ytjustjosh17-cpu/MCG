@@ -24,6 +24,8 @@ var _cal_best: Label
 var _cal_cols: Array = []   # [box, glyph holder, amount label] per day
 var _cal_claim: Button
 var _cal_next: Label
+var _cal_strip: HBoxContainer
+var _cal_line: Label   # the amounts as one line when they don't fit under the boxes
 var _cal_sig := ""
 
 
@@ -101,6 +103,8 @@ func _build_calendar() -> void:
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 4)
 	p.add_child(strip)
+	_cal_strip = strip
+	strip.resized.connect(func(): _cal_sig = "")   # turned sideways: check the amounts fit again
 	for i in range(Data.CAL_REWARDS.size()):
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -110,8 +114,13 @@ func _build_calendar() -> void:
 		col.add_child(bx)
 		var amt := UI.label("", 13, UI.SUB)
 		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		amt.clip_text = true   # never widens the strip: _fit_amounts shows it only when it fits whole
 		col.add_child(amt)
 		_cal_cols.append([bx, amt])
+	_cal_line = UI.label("", 13, UI.SUB)
+	_cal_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cal_line.visible = false
+	p.add_child(_cal_line)
 	_cal_claim = button("Claim", false, _claim_calendar)
 	_cal_claim.custom_minimum_size.y = UI.BTN_H
 	p.add_child(_cal_claim)
@@ -133,7 +142,7 @@ func _cal_waiting() -> Array:
 
 
 static func rush_text() -> String:
-	return "×2 income · %d min" % int(Data.RUSH_S / 60.0)
+	return "×2 income for %d min" % int(Data.RUSH_S / 60.0)
 
 
 func _refresh_calendar() -> void:
@@ -156,6 +165,7 @@ func _refresh_calendar() -> void:
 		var l: Label = _cal_cols[i][1]
 		l.text = String(r["label"])
 		l.add_theme_color_override("font_color", UI.TEXT if today else UI.SUB)
+	_fit_amounts(st)
 	var ready := bool(st["ready"])
 	_cal_claim.visible = ready
 	_cal_next.visible = not ready
@@ -171,6 +181,27 @@ func _refresh_calendar() -> void:
 		_cal_next.text = "Next box tomorrow" if bool(st["today"]) else "Next box when you play today"
 
 
+func _fit_amounts(st: Dictionary) -> void:
+	## Each amount sits under its box. Very large amounts ("£98.8Qa") can be
+	## wider than a box on a narrow phone: then today's and the next amount
+	## go on one line under the strip instead (never cut short).
+	var gap := float(_cal_strip.get_theme_constant("separation"))
+	var col_w := (_cal_strip.size.x - gap * float(_cal_cols.size() - 1)) / float(_cal_cols.size())
+	var widest := 0.0
+	for cc in _cal_cols:
+		var l: Label = cc[1]
+		widest = maxf(widest, l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x)
+	var fits := _cal_strip.size.x <= 0.0 or widest + 2.0 <= col_w
+	for cc in _cal_cols:
+		(cc[1] as Label).visible = fits
+	_cal_line.visible = not fits
+	if not fits:
+		var rw: Array = st["rewards"]
+		var b := int(st["box"])
+		var nb := (b + 1) % rw.size()
+		_cal_line.text = "Day %d: %s · Day %d: %s" % [b + 1, String(rw[b]["label"]), nb + 1, String(rw[nb]["label"])]
+
+
 func _claim_calendar() -> void:
 	var wt := _cal_waiting()
 	var got := Game.claim_calendar()
@@ -182,7 +213,7 @@ func _claim_calendar() -> void:
 		Kit.toast("+" + Game.money_short(got), true)
 		Kit.fly_money(_cal_claim.get_global_rect().get_center(), got)
 	if bool(wt[1]):
-		Kit.toast("Rush on · " + rush_text(), true)
+		Kit.toast("Rush on: " + rush_text(), true)
 	Game.flush_changes()
 
 
