@@ -264,11 +264,15 @@ const JP_CHANCE := 1.0 / 12000.0
 const JP_SEED_H := 24.0
 const JP_CAP_H := 72.0            # ...nor pays more than this (about 3 days)
 const JP_MIN_FRAC := 0.01         # only bets of at least 1% of the max bet roll for it
-# Auto clicker (Earn): [cost, seconds between taps]. Each auto tap is worth
-# half a normal tap, and it only runs while you play (pauses after
-# AUTO_IDLE_S without a touch), so leaving the phone on can't farm money.
-const AUTO_LEVELS := [[5.0e3, 2.0], [4.0e4, 1.5], [5.0e5, 1.0], [1.0e7, 0.75], [3.0e8, 0.5]]   # cheap: it only taps while you play
+# Auto clicker (Earn): [cost, taps a second]. Each auto tap is worth half a
+# normal tap, it only runs while you play (pauses after AUTO_IDLE_S without a
+# touch), and each auto tap adds AUTO_HEAT to the tired-hands heat, so a long
+# session tires it like a thumb (about 40 minutes at the top speed alone).
+# 1.3.1: was a tap every 2 s up to every 0.5 s, which felt too slow to buy.
+# Each level pays back in about 10 to 30 minutes of play when bought.
+const AUTO_LEVELS := [[5.0e3, 1.0], [6.0e4, 2.0], [8.0e5, 3.0], [1.5e7, 4.0], [5.0e8, 5.0], [1.5e10, 6.0]]
 const AUTO_TAP_SHARE := 0.5
+const AUTO_HEAT := 0.25           # heat each auto tap adds (a quarter of a real tap)
 const TAP_INCOME_SHARE := 0.0012  # each tap also pays this many hours of income
 const COMBO_START := 10           # taps in a row before the combo pays
 const COMBO_FULL := 100           # combo where the bonus tops out...

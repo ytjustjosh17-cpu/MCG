@@ -826,7 +826,7 @@ func _tick() -> void:
 		_auto_btn.set_state(UI.TEXT if Game.cash >= Game.auto_cost() else UI.SUB, 1.0 if best == "auto" else -1.0, false,
 			Game.money_short(Game.auto_cost()), UI.RED)
 	elif Game.auto_running():
-		_auto_btn.set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, ("every %s s" if Kit.landscape else "%s s") % str(Game.auto_interval()))
+		_auto_btn.set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, auto_rate_text(Game.auto_rate(), Kit.landscape))
 	else:
 		_auto_btn.set_state(UI.SUB, 0.0, false, "Paused")
 
@@ -849,17 +849,32 @@ func _on_level_up() -> void:
 		Kit.toast("Level up needs %s more%s" % [Game.money_short(Game.level_cost() - Game.cash), (" · " + wait) if wait != "" else ""])
 
 
+static func auto_rate_text(rate: float, long := false) -> String:
+	## "3 taps a second" (long) or "3 /s" for the small tile; the number is the
+	## one the game pays (Data.AUTO_LEVELS).
+	var n := ("%d" % int(rate)) if is_equal_approx(rate, roundf(rate)) else ("%.1f" % rate)
+	if long:
+		return "%s tap%s a second" % [n, "" if is_equal_approx(rate, 1.0) else "s"]
+	return "%s /s" % n
+
+
+static func share_text(share: float) -> String:
+	if is_equal_approx(share, 0.5):
+		return "half"
+	return "%d%% of" % int(round(share * 100.0))
+
+
 func _on_auto() -> void:
 	Kit.tick()
 	var lv := Game.auto_level
 	var maxed := Game.auto_cost() <= 0.0
-	var body := "Taps for you while you play. Each auto tap is half a tap. Stops after 2 minutes idle."
+	var body := "Taps for you while you play. Each auto tap is %s a tap. Stops after %d minutes idle." % [share_text(Data.AUTO_TAP_SHARE), int(Data.AUTO_IDLE_S / 60.0)]
 	if lv > 0:
-		body += "\nNow: level %d, a tap every %s s." % [lv, str(Game.auto_interval())]
+		body += "\nNow: level %d, %s." % [lv, auto_rate_text(Game.auto_rate(), true)]
 	var actions: Array = []
 	if not maxed:
 		var nxt: Array = Data.AUTO_LEVELS[lv]
-		body += "\nNext: a tap every %s s." % str(nxt[1])
+		body += "\nNext: %s." % auto_rate_text(float(nxt[1]), true)
 		var can := Game.cash >= float(nxt[0])
 		actions.append({"text": ("Upgrade · " if lv > 0 else "Buy · ") + Game.money_short(float(nxt[0])) if can else "Need " + Game.money_short(float(nxt[0]) - Game.cash), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_auto():

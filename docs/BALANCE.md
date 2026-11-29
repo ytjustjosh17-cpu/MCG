@@ -65,7 +65,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Converting coins | sell at the usual 0.5% spread, then buy the other coin; nothing gained, so no loop | `convert_coin()` |
 | Mining | one pool of miners mining one coin you choose (switch free, any time); a miner earns 4% of its price an hour in £ for any coin (pays back in about a day), capped at a quarter of company income (never under £2K/h, 1.2) because a buy-by-payback player let mining outrun companies; each miner costs ×1.7 more, 40 max, which keeps mining to roughly 10 to 25% of income | `RIG_*`, `MINE_*` |
 | Head office | eight one-off upgrades: taps ×1.5, deals 25% sooner, expansions 15% quicker (twice), +1 golden sun a day, locked coins +25%, miners +25%, managers take 6%; plus Away time, six steps of +1 h on the away cap (£100K, £500K, £50M, £5B, £500B, £50T) | `UPGRADES`, `AWAY_STEP_PRICES` |
-| Auto clicker | 5 levels (£5K, £40K, £500K, £10M, £300M; cut hard in 1.2 as it only taps while you play: robot 90% day 28.9 / 29.3, greedy 28.8, unchanged): a tap every 2, 1.5, 1, 0.75, 0.5 s, each worth half a tap (no big taps or Frenzy); only while playing, pauses 2 min after the last touch; reset by rebirth | `AUTO_LEVELS`, `auto_tick()` |
+| Auto clicker | 6 levels (1.3.x, owner: "isn't really worth it"): £5K, £60K, £800K, £15M, £500M, £15B for 1, 2, 3, 4, 5, 6 taps a second, each worth half a tap (no big taps or Frenzy); only while playing, pauses 2 min after the last touch; each auto tap adds a quarter of a tap's heat and pays the tired tenth while taps are tired, so a long session tires it; reset by rebirth | `AUTO_LEVELS`, `AUTO_HEAT`, `auto_tick()` |
 | Selling a company | half its value (value = 60% of what was spent), so always a loss; not while expanding | `sell_business()` |
 | Managers | can be switched off (no expanding, no cut) and on again | `set_manager_on()` |
 | Bank savings | 0.2% an hour, capped at 5% of base income (floor £100/h), so only the first 25 hours of base income saved earn the full rate; reset by rebirth | `BANK_*`, `savings_per_hour()`, `savings_rate_now()` |
@@ -154,7 +154,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 
 - 1.3.x: dividends compound. The robot reinvests and, from about day 35, its dividends pass its company income (day 45: £67T an hour against £27T), growing about 15% a day. Paying on the lower of base and live price cut that from £407T (yield up to 32% a day) but the curve is still a curve. A taper (yield falls once shares are worth more than some hours of company income) would end it; not done, as it is after £10B and after 90%.
 - Tap levels: from about level 11 a level costs 60,000 times or more what it adds a tap (min-maxer). The owner chose to keep tapping as it is; no hint yet.
-- The auto clicker never tires (it needs a touch every 2 minutes). Kept as it is (owner).
+- The auto clicker shares the tired-hands heat (`AUTO_HEAT` 0.25 a tap) since 1.3.x, so long sessions tire it too.
 
 - 1.2: the rate robot waits until day 208 for its first rebirth and then buys 80% of the tree at once. A steeper cap or dearer deep nodes would spread the tree over more rebirths; not changed yet.
 
@@ -291,3 +291,31 @@ Dividends an hour, normal seed 1 (`SIM_PARTS=1`; best share yield a day in brack
 Company income is about the same (£26T to £27T an hour at day 45), so after day 35 dividends still grow past it (see the open questions).
 
 New robot switches: `SIM_CHASE=N` (a 1-minute visit every N minutes, 7am to 10pm), `SIM_SESS="hour:seconds,..."` (your own visits), `SIM_PARTS=1` (income parts and best dividend yield each day).
+
+## Faster auto clicker (owner, 1.3.x)
+
+Owner: "paying like 600k for it to tap 1 a second isn't really worth it".
+Levels are now taps a second: 1, 2, 3, 4, 5, 6 for £5K, £60K, £800K, £15M,
+£500M, £15B (was a tap every 2, 1.5, 1, 0.75, 0.5 s for £5K to £300M). Each
+auto tap is still half a tap. To stop long sessions running away, each auto
+tap adds `AUTO_HEAT` 0.25 to the tired-hands heat and pays the tired tenth
+while taps are tired (the robot keeps one heat value a second for taps and
+auto taps, and passes it to `auto_tick(dt, sim_tired)`; a smoke check
+compares the two). When the robot buys a level it pays back in 4 to 8
+minutes of play (it buys at a tenth of cash, so later than a keen player).
+
+| Player (£10B day) | Before | After |
+|---|---|---|
+| Normal, seed 1 / 2 | 15.52 / 15.34 | 14.52 / 14.75 |
+| Once a day | 29.80 | 30.80 |
+| Six 10-minute visits | 7.42 | 7.55 |
+| Heavy (six 30 min) | 5.56 | 5.81 |
+| Alarm (every 4 h) | 7.59 | 8.59 |
+| Long open, light taps (4 x 30 min, 0.5 taps a second) | 12.54 | 10.96 |
+| Long open, full taps (4 x 30 min, 3 a second) | 8.54 | 8.77 |
+
+With no auto clicker at all the normal robot reaches £10B on day 15.9 / 15.8.
+Without the shared heat, heavy went to 4.7 and long-open to 7.5 (too quick).
+Frequent tappers (alarm, heavy) are a little slower now, because the auto
+clicker's heat tires their thumb sooner in 10 to 30 minute visits; light
+tappers who leave it running gain the most, which is what it is for.

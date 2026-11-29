@@ -1055,9 +1055,52 @@ func _run() -> void:
 	game.tap()
 	var ac_cash: float = game.cash
 	var ac_n := 0
+	game._tap_heat = 0.0
 	for k in 10:
 		ac_n += game.auto_tick(1.0)
-	_check(ac_n == 5 and game.cash > ac_cash, "level 1 taps every 2 s while you play (%d taps in 10 s)" % ac_n)
+	var ac_tv: float = game.tap_value() * Data.AUTO_TAP_SHARE
+	_check(ac_n == int(float(Data.AUTO_LEVELS[0][1]) * 10.0) and absf(game.cash - ac_cash - ac_tv * float(ac_n)) < 0.01, "level 1 taps %s a second while you play (%d taps in 10 s, paid %s each)" % [str(Data.AUTO_LEVELS[0][1]), ac_n, game.money_short(ac_tv)])
+	# Every level taps as fast as its Data row says (Earn shows Game.auto_rate()).
+	var ac_ok := true
+	game.cash = 1.0e13
+	while game.auto_cost() > 0.0:
+		game.buy_auto()
+		game.tap()
+		game._tap_heat = 0.0
+		game._auto_acc = 0.0
+		var nn := 0
+		for k in 10:
+			nn += game.auto_tick(1.0)
+		ac_ok = ac_ok and nn == int(round(game.auto_rate() * 10.0)) and is_equal_approx(game.auto_rate(), float(Data.AUTO_LEVELS[game.auto_level - 1][1]))
+	_check(ac_ok and game.auto_level == Data.AUTO_LEVELS.size(), "every auto clicker level taps as fast as shown (%d levels, top %s a second)" % [game.auto_level, str(game.auto_rate())])
+	# Tired hands: auto taps add AUTO_HEAT each and pay the tired share when
+	# taps are tired; the robot's sim_tired flag pays exactly the same.
+	game.tap()
+	game._tap_heat = Data.TAP_HEAT_MAX + 50.0
+	game._heat_ms = Time.get_ticks_msec()
+	game._auto_acc = 0.0
+	var tc: float = game.cash
+	var tn: int = game.auto_tick(1.0)
+	var tired_paid: float = game.cash - tc
+	var full_one: float = game.tap_value() * Data.AUTO_TAP_SHARE
+	_check(tn > 0 and absf(tired_paid - full_one * float(tn) * Data.TAP_TIRED_MULT) < 0.01, "tired hands: auto taps pay %d%% while taps are tired" % int(Data.TAP_TIRED_MULT * 100.0))
+	game._tap_heat = 0.0
+	game._heat_ms = Time.get_ticks_msec()
+	game._auto_acc = 0.0
+	tc = game.cash
+	tn = game.auto_tick(1.0)
+	var heat_after: float = game._tap_heat
+	_check(absf(heat_after - Data.AUTO_HEAT * float(tn)) < 0.05, "each auto tap adds %s heat (%d taps, heat %.2f)" % [str(Data.AUTO_HEAT), tn, heat_after])
+	var st_save: float = game.sim_time
+	game.sim_time = 1.7e9
+	game.last_tap_at = game.now()
+	game._auto_acc = 0.0
+	tc = game.cash
+	var sn: int = game.auto_tick(1.0, true)
+	var sim_paid: float = game.cash - tc
+	game.sim_time = st_save
+	_check(sn > 0 and absf(sim_paid - game.tap_value() * Data.AUTO_TAP_SHARE * float(sn) * Data.TAP_TIRED_MULT) < 0.01, "the robot's tired auto taps pay what the game pays")
+	game.last_tap_at = game.now()
 	game.last_tap_at = game.now() - Data.AUTO_IDLE_S - 1.0
 	_check(game.auto_tick(5.0) == 0, "it pauses after 2 minutes without a touch")
 	var ac_old: Dictionary = game.to_dict()

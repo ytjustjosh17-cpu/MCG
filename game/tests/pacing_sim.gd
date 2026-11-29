@@ -160,9 +160,15 @@ func _session(active_s: float) -> void:
 	var tap_start: float = g.total_earned
 	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else "3")
 	var taps := int(active_s * rate)
-	# Tired hands, as in the game: heat rises one a tap, cools one a second
-	# (and fully between visits); past TAP_HEAT_MAX taps pay a tenth.
+	# Tired hands, as in the game: heat rises one a tap (and AUTO_HEAT an auto
+	# tap), cools one a second (and fully between visits); past TAP_HEAT_MAX
+	# taps and auto taps pay a tenth. One heat value a second for the visit.
 	var heat := 0.0
+	var auto_heat: float = g.auto_rate() * Data.AUTO_HEAT if g.auto_level > 0 else 0.0
+	var tired_s: Array = []
+	for k in int(active_s) + 1:
+		heat = maxf(0.0, heat - Data.TAP_HEAT_COOL) + rate + auto_heat
+		tired_s.append(heat > Data.TAP_HEAT_MAX)
 	# The tap boost lasts BOOST_LEN_S of real time, so only that many seconds
 	# of taps get it (the robot's taps are instant, so end it by count).
 	var boosted := int(g.BOOST_LEN_S * rate) if g.boost_active() else 0
@@ -178,9 +184,8 @@ func _session(active_s: float) -> void:
 			g.boost_until = g.now()
 		# Taps come in bursts of about 40 s (120 taps), so combos build up and
 		# drop like a real thumb's would (1.2 combo pay).
-		heat = maxf(0.0, heat - Data.TAP_HEAT_COOL / rate) + 1.0
 		var v: float = g.tap(g.combo_mult(i % 120 + 1))
-		if heat > Data.TAP_HEAT_MAX:
+		if tired_s[mini(int(float(i) / rate), tired_s.size() - 1)]:
 			g._earn(-v * (1.0 - Data.TAP_TIRED_MULT))
 	var tapped: float = g.total_earned - tap_start
 	if again > 0:
@@ -193,10 +198,14 @@ func _session(active_s: float) -> void:
 	else:
 		g._boost_play_tick(active_s)   # play time counts down the boost's wait
 	for k in int(active_s):
-		g.auto_tick(1.0)   # the auto clicker runs while the robot plays
+		g.auto_tick(1.0, tired_s[k])   # the auto clicker runs while the robot plays, tiring with it
 	# Buy the next auto clicker level when it costs under a tenth of cash.
 	if g.auto_cost() > 0.0 and g.auto_cost() < g.cash * 0.1:
-		g.buy_auto()
+		var a_cost: float = g.auto_cost()
+		if g.buy_auto() and OS.get_environment("SIM_AUTO_LOG") == "1":
+			# Payback in minutes of open play at the auto clicker's new speed.
+			var per_min: float = g.tap_value() * Data.AUTO_TAP_SHARE * 60.0 / g.auto_interval()
+			print("AUTO lv%d day %.2f cost %s tap %s income %s/h payback %.0f min" % [g.auto_level, (g.sim_time - 1.7e9) / 86400.0, g.money_short(a_cost), g.money_short(g.tap_value()), g.money_short(g.income_per_hour), a_cost / maxf(per_min, 1e-9)])
 	g.ibost_ready() and g.start_ibost()
 	g._check_achievements()
 	var claim_start: float = g.total_earned

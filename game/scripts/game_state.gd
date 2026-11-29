@@ -175,8 +175,13 @@ func auto_cost() -> float:
 	return float(Data.AUTO_LEVELS[auto_level][0]) if auto_level < Data.AUTO_LEVELS.size() else 0.0
 
 
-func auto_interval() -> float:
+func auto_rate() -> float:
+	## Taps a second at the current level (0 = none).
 	return float(Data.AUTO_LEVELS[auto_level - 1][1]) if auto_level > 0 else 0.0
+
+
+func auto_interval() -> float:
+	return 1.0 / auto_rate() if auto_level > 0 else 0.0
 
 
 func auto_running() -> bool:
@@ -195,19 +200,27 @@ func buy_auto() -> bool:
 	return true
 
 
-func auto_tick(dt: float) -> int:
+func auto_tick(dt: float, sim_tired := false) -> int:
 	## Taps for you while you play. Each tap is half a normal tap (no big
-	## taps, no Frenzy). Returns how many taps it made.
+	## taps, no Frenzy) and adds AUTO_HEAT to the tired-hands heat; while
+	## taps are tired it pays the tired share too. The pacing robot keeps its
+	## own heat and passes sim_tired. Returns how many taps it made.
 	if not auto_running() or dt <= 0.0:
 		_auto_acc = 0.0
 		return 0
 	_auto_acc += minf(dt, 1.0)
 	var iv := auto_interval()
-	var n := int(_auto_acc / iv)
+	var n := int(_auto_acc / iv + 1e-9)
 	if n <= 0:
 		return 0
-	_auto_acc -= float(n) * iv
-	var v := tap_value() * Data.AUTO_TAP_SHARE * float(n)
+	_auto_acc = maxf(0.0, _auto_acc - float(n) * iv)
+	var tired := sim_tired
+	if sim_time < 0.0:
+		var t := Time.get_ticks_msec()
+		_tap_heat = maxf(0.0, _tap_heat - float(t - _heat_ms) / 1000.0 * Data.TAP_HEAT_COOL) + Data.AUTO_HEAT * float(n)
+		_heat_ms = t
+		tired = _tap_heat > Data.TAP_HEAT_MAX
+	var v := tap_value() * Data.AUTO_TAP_SHARE * float(n) * (Data.TAP_TIRED_MULT if tired else 1.0)
 	_earn(v)
 	counters["auto_taps"] = int(counters.get("auto_taps", 0)) + n
 	auto_tapped.emit(n, v)
@@ -5117,7 +5130,7 @@ func load_game() -> void:
 	upgrades = _field(d, "upgrades", {})
 	away_lv = clampi(int(_field(d, "away_lv", 0)), 0, Data.AWAY_STEP_PRICES.size())
 	rewards = _field(d, "rewards", [])
-	auto_level = int(_field(d, "auto_level", 0))
+	auto_level = clampi(int(_field(d, "auto_level", 0)), 0, Data.AUTO_LEVELS.size())
 	bank = _field(d, "bank", {"saved": 0.0, "loan": {}})
 	rebirth = _field(d, "rebirth", {"count": 0, "earned": 0, "nodes": {}})
 	_rb_cache = {}
