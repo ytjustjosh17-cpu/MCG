@@ -77,7 +77,7 @@ func build_game() -> void:
 	_hist_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_hist_box)
 	# Numbers | Outside: each tab fits the screen, so the mat never scrolls.
-	_tabs = Segmented.new(["Numbers", "Outside"])
+	_tabs = Segmented.new(["Numbers", "Outside"], "tabs")
 	_tabs.changed.connect(func(_i: int): _layout_mat())
 	area.add_child(_tabs)
 	# The mat, in a scroll area only as a safety net on a very short screen

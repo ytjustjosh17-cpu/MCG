@@ -16,6 +16,14 @@
 - Risk on coin and share pages, and the goals streak, are plain text.
 - Picking a coin to mine shows a list with each coin's logo.
 - What's new is written in plain sentences, one change each.
+- Second buttons are outlines; only the main action on a screen is solid.
+- Spend smart, Backup and every drop-down list are plain lines with the
+  amount on the right and a tick on your choice; long lists scroll.
+- Earn's buttons are bare icons with a short bar that shows when each is
+  ready (red only on the best one).
+- Update on Profile is one line with a red dot.
+- Invest, News and Roulette tabs are underlined words; chart ranges are
+  small words.
 
 ## Quicker to £10B
 

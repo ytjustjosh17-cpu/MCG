@@ -81,7 +81,7 @@ func build() -> void:
 	_chart.custom_minimum_size = Vector2(0, 180)
 	_chart.scrub.connect(_on_scrub)
 	lcol.add_child(_chart)
-	_seg = Segmented.new(RANGES)
+	_seg = Segmented.new(RANGES, "bare")
 	var r := clampi(int(Game.ui.get("range", 1)), 0, 2)  # default 1D, the lists' window
 	_seg.select(r)
 	_chart.set_range(RANGES[r])

@@ -105,9 +105,10 @@ static func secondary_btn(text: String) -> Button:
 
 
 static func paint_outline(b: Button, fg: Color = TEXT, radius := 24) -> void:
-	## The secondary look for any button: no fill, a 1 px edge in RAISED (the
-	## surface colour of the controls), and a RAISED wash while pressed.
-	paint(b, Color(0, 0, 0, 0), fg, radius, RAISED)
+	## The secondary look for any button: no fill, a 1 px DIM edge (RAISED
+	## vanished on cards), and a RAISED wash while pressed. Every page's second
+	## action uses this one look (Plain.outline, BusinessPage.outline call it).
+	paint(b, Color(0, 0, 0, 0), fg, radius, DIM)
 
 
 static func paint_off(b: Button, radius := 24) -> void:
@@ -177,7 +178,7 @@ static func paint(b: Button, bg: Color, fg: Color, radius := 22, edge := Color(0
 	if b.get_meta("ui_paint", []) == key:
 		return
 	b.set_meta("ui_paint", key)
-	var down := bg.lerp(Color.BLACK, 0.15) if bg.a > 0.0 or edge.a == 0.0 else Color(edge, 0.6)
+	var down := bg.lerp(Color.BLACK, 0.15) if bg.a > 0.0 or edge.a == 0.0 else RAISED
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		var sb := box(down if st == "pressed" else bg, radius, 16)
 		if edge.a > 0.0:

@@ -279,6 +279,7 @@ func _wallet() -> Control:
 	Kit.press_fx(buy)
 	top.add_child(buy)
 	var out := UI.pill("Cash out", UI.RAISED, UI.TEXT, 15, 16)
+	UI.paint_outline(out, UI.TEXT, 16)
 	out.custom_minimum_size = Vector2(92, 48)
 	out.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	out.pressed.connect(func():

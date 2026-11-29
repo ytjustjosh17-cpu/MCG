@@ -44,7 +44,7 @@ func _init() -> void:
 
 
 func build() -> void:
-	_seg = Segmented.new(["1D", "1W", "All"])
+	_seg = Segmented.new(["1D", "1W", "All"], "bare")
 	_seg.changed.connect(func(_i: int):
 		Kit.tick()
 		refresh())

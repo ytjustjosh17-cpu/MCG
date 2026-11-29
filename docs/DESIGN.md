@@ -15,7 +15,7 @@ All colours are tokens in `game/scripts/ui.gd`. Never write a hex colour anywher
 |---|---|---|
 | `BG` | `#001414` | Page background (teal-black, never blue-grey) |
 | `PANEL` | `#092225` | Cards, rows, sheets |
-| `RAISED` | `#1C3A3B` | Secondary buttons, dividers, selected segment |
+| `RAISED` | `#1C3A3B` | Dividers, pressed wash, selected segment, greyed-out fill |
 | `SKY` | `#012B2A` | Art backgrounds |
 | `TEXT` | `#D8E6E3` | Main text, primary button fill |
 | `SUB` | `#8FAAA6` | Secondary text |
@@ -57,7 +57,7 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 - Every pushed page gets the back button in the bottom bar, on the right where the thumb rests. It never scrolls away (rule R10, `main.gd`).
 - Cash you can spend is always shown: big on Earn, and as a small glass pill at the top right on every other screen (`main.gd`), fixed while you scroll.
 - Rows are 56 px, or 60 px with a sub-line. `Row` sets this itself; pages don't set their own row heights.
-- Buttons: `UI.primary_btn()` (52 px, one per screen), `UI.secondary_btn()` (48 px), `UI.text_btn()` for quiet actions (Close, Not now, Sell company). On/off settings use `Switch` (`switch.gd`); chevrons are only for rows that open something.
+- Buttons: `UI.primary_btn()` (52 px, one per screen), `UI.secondary_btn()` (48 px, no fill, a 1 px `DIM` edge: `UI.paint_outline()`; one filled shape per screen), `UI.text_btn()` for quiet actions (Close, Not now, Sell company). On/off settings use `Switch` (`switch.gd`); chevrons are only for rows that open something.
 - Every pressable thing is at least 48 x 48 px. The touch test measures what is on screen on each tab and the main detail pages.
 
 ## Components (use these, don't rebuild them)
@@ -68,7 +68,7 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 | A list row | `Row` (`row.gd`), with `set_texts()`, `set_change()`, `set_lead()` |
 | Personal item picture | `ItemArt` (`item_art.gd`): every watch, painting, car, jet, yacht and island drawn with its own details; dim until owned |
 | Company or coin mark | `AssetTile` (`asset_tile.gd`): coins show their real logo (`assets/coins`, CC0); shares their company's own made-up logo (`assets/logos`); anything else a plain letter disc |
-| Tabs inside a page | `Segmented` |
+| Tabs inside a page | `Segmented.new(labels, "tabs")` (underlined words); chart ranges use `"bare"`; the filled look only for choices inside a game or sheet |
 | Pop-up card (centred, floats in the middle, 14 px from the sides), alert, toast | `Kit.sheet()`, `Kit.alert()`, `Kit.toast()`. Toasts queue (never replace each other), stay 2.6 to 4.5 s by length, and drop repeats |
 | Buy / sell / convert / lock amounts | `TradeSheet` (`trade_sheet.gd`): what you own, a big live amount, a thick slider with quarter snaps, 25/50/75/Max chips, an £ amount box, "After:" line, one confirm button |
 | Rebirth tree | `RebirthPage.TreeView`: a star-chart map. Drag to move (14 px of wobble is still a tap), pinch or the 48 px + and - buttons to zoom, house button to re-centre. Small nodes are circles, notables diamonds, keystones hexagons; owned nodes are filled, owned paths red, buyable nodes outlined bright, locked ones dim. Tap a node for a sheet with what it gives and Buy |
@@ -116,7 +116,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Settings live on their own page (Profile > Settings): Less motion, Pop-ups drop-down (All / Deals only / None), Keep screen on, Backup, Reset.
 - Tap combo counter on the tower ("25 COMBO") is just for fun and pays nothing extra.
 - A golden sun sometimes drifts across the tower (max 4 a day, only while playing). Tap it for a small prize.
-- Filters and sorts are drop-downs (`Kit.drop_pill()` + `Kit.pick()`), never rows of chips. Lists don't jump while you look at them.
+- Filters and sorts are drop-downs (`Kit.drop_pill()` + `Kit.pick()`), never rows of chips. `Kit.pick()` and sheets that offer amounts show plain rows (label left, value right, a bare tick on the current one), not stacked pills. Lists don't jump while you look at them.
 - Earn shows cash to the penny (£1,385.62) as the big number; income and net worth sit below it. No next-goal card (owner removed it).
 - Every art kind has its own setting in `Art.SCENES`: where the sun sits and how big, the skyline (city, dense, cranes, hills, none) and the ground (street, water with the sun's reflection, runway, field). Only some get a pylon. A new kind needs its own entry, so no two pictures look alike.
 - Company rows on the Business tab are compact: picture, name, stage and units, income, a thin bar, and a red dot only when something can be bought.
@@ -159,3 +159,13 @@ One word per idea, everywhere: "units" (not outlets/spaces), "Stage", "Expand", 
 2. Check: one clear main thing, 16 px gutters, nothing clipped, nothing under the tab bar, text readable on its background.
 3. Check with Reduce motion on.
 4. Run `python3 tools/check_rules.py`.
+
+## Not templated (from the AI-look review)
+
+- Prices, tags and streaks are plain text, not chips. A filled pill only for
+  the one action you can take now.
+- Summaries sit on the page (big number, quiet label beside it), not in a
+  card. Groups are 28 px apart, cards in a group 12.
+- Earn's tray icons are bare glyphs with a short bar under them for "ready".
+- Wording: say what a bonus really does ("until you rebirth"), never
+  "permanent" for something a rebirth resets.

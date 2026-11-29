@@ -14,7 +14,7 @@ func _init(start_filter := 0) -> void:
 
 
 func build() -> void:
-	_seg = Segmented.new(["All", "Shares", "Crypto"])
+	_seg = Segmented.new(["All", "Shares", "Crypto"], "tabs")
 	_seg.changed.connect(func(i: int):
 		_filter = i
 		_count = -1

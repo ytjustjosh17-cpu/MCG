@@ -211,7 +211,9 @@ func separator(parent: Control, indent := 16) -> void:
 
 
 func button(text: String, primary := true, call: Callable = Callable()) -> Button:
-	var b := UI.pill(text, UI.TEXT if primary else UI.RAISED, UI.INK if primary else UI.TEXT, 17, 24)
+	var b := UI.pill(text, UI.TEXT if primary else Color(0, 0, 0, 0), UI.INK if primary else UI.TEXT, 17, 24)
+	if not primary:
+		UI.paint_outline(b, UI.TEXT, 24)
 	b.custom_minimum_size = Vector2(0, 48)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if call.is_valid():
@@ -229,10 +231,12 @@ static func set_enabled(b: Button, on: bool, primary := true) -> void:
 	## Greyed out but still tappable, so a tap can say "not yet" with a shake.
 	b.disabled = false
 	b.set_meta("blocked", not on)
-	if on:
-		UI.paint(b, UI.TEXT if primary else UI.RAISED, UI.INK if primary else UI.TEXT, 24)
+	if on and primary:
+		UI.paint(b, UI.TEXT, UI.INK, 24)
+	elif on:
+		UI.paint_outline(b, UI.TEXT, 24)
 	else:
-		UI.paint(b, UI.RAISED, UI.SUB, 24)
+		UI.paint_off(b, 24)
 
 
 func entered() -> void:

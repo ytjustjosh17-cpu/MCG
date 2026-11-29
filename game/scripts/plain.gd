@@ -20,17 +20,5 @@ static func price(r: Row, text: String, color: Color = UI.TEXT) -> void:
 
 static func outline(b: Button, radius := 24) -> void:
 	## A second action as a 1 px outline with no fill, beside a filled main one.
-	var looks := {
-		"normal": Color(0, 0, 0, 0),
-		"hover": Color(0, 0, 0, 0),
-		"pressed": Color(UI.TEXT, 0.06),
-		"disabled": Color(0, 0, 0, 0),
-	}
-	for k in looks.keys():
-		var s := UI.box(looks[k], radius, 16)
-		s.border_color = UI.DIM
-		s.set_border_width_all(1)
-		b.add_theme_stylebox_override(k, s)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
-		b.add_theme_color_override(k, UI.TEXT)
+	UI.paint_outline(b, UI.TEXT, radius)
+

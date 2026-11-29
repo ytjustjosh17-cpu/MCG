@@ -268,22 +268,9 @@ static func price_pill(r: Row, text: String, can: bool) -> void:
 
 
 static func outline(b: Button, fg: Color) -> void:
-	## A second action drawn as a 1 px line in its own surface colour, no
-	## fill, so the one filled button on a screen stays the main action.
-	var key := ["outline", fg]
-	if b.get_meta("ui_paint", []) == key:
-		return
-	b.set_meta("ui_paint", key)
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		var sb := UI.box(UI.RAISED if st == "pressed" else UI.BG, 24, 16)
-		sb.bg_color.a = 1.0 if st == "pressed" else 0.0
-		sb.border_color = UI.RAISED
-		sb.set_border_width_all(1)
-		b.add_theme_stylebox_override(st, sb)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
-		b.add_theme_color_override(k, fg)
-
+	## A second action drawn as a 1 px line with no fill, so the one filled
+	## button on a screen stays the main action (the shared UI look).
+	UI.paint_outline(b, fg, 24)
 
 static func set_outline(b: Button, on: bool, block := true) -> void:
 	## Outline button that can be "not yet": SUB label, and (block) a tap

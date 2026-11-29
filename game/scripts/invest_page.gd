@@ -64,7 +64,7 @@ func _init() -> void:
 
 
 func build() -> void:
-	_seg = Segmented.new(["Shares", "Property", "Crypto"])
+	_seg = Segmented.new(["Shares", "Property", "Crypto"], "tabs")
 	_seg.changed.connect(func(i):
 		Kit.haptic("selection")
 		Game.ui["invest_tab"] = i
