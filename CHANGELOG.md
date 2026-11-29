@@ -1,5 +1,11 @@
 # Changelog
 
+## A faster auto clicker
+
+- Auto clicker: 1 to 6 taps a second over six levels (was one every 2 s up
+  to two a second). A long session tires it like your thumb, so it can't
+  run away with the game.
+
 ## Reasons to come back, and fixes from ten playtests
 
 Released as v1.3.119.
