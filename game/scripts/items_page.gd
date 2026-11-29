@@ -44,6 +44,14 @@ static func bonus_now() -> float:
 	return b
 
 
+static func wait_text(cost: float) -> String:
+	## Roughly how long until you can afford it. Game.afford_text() counts
+	## tapping too (day 1: "a few minutes of tapping"); older games: income only.
+	if Game.has_method("afford_text"):
+		return String(Game.call("afford_text", cost))
+	return Game.eta(cost)
+
+
 static func pct(v: float) -> String:
 	return "+%d%%" % int(round(v * 100.0))
 
@@ -199,11 +207,11 @@ func refresh() -> void:
 	_move.visible = nc > 0.0
 	if nc > 0.0:
 		var can := Game.cash >= nc
-		var wait := Game.eta(nc)
+		var wait := wait_text(nc)
 		if can:
 			_move.text = "Move up · " + Game.money_short(nc)
 		else:
-			_move.text = Game.money_short(nc) + ((" · " + wait + " to afford") if wait != "" else "")
+			_move.text = Game.money_short(nc) + ((" · afford in " + wait) if wait != "" else "")
 		Page.set_enabled(_move, can)
 		var g := gain_h(Data.HOME_BONUS)
 		_next.text = "Next: %s, +%d%% income" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" (+" + Game.money_short(g) + " /h)") if g >= 1.0 else "")
@@ -343,7 +351,7 @@ class CollectionPage extends Page:
 			var sub := "Completes the set" if have == total - 1 else ""
 			if next < 0:
 				next = i
-				var wait := Game.eta(price)
+				var wait := ItemsPage.wait_text(price)
 				if sub == "":
 					sub = "Next · %d of %d" % [have + 1, total]
 				if not can and wait != "":

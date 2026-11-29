@@ -8,6 +8,7 @@ const DAYS := ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
 var _saved: Label
 var _rate: Label
+var _full: Label
 var _loan_title: Label
 var _loan_line: Label
 var _loan_btn: Button
@@ -34,8 +35,10 @@ func build() -> void:
 	sp.add_child(UI.label("Savings", 13, UI.SUB))
 	_saved = UI.display("", 40)
 	sp.add_child(_saved)
-	_rate = UI.label("", 13, UI.SUB)
+	_rate = UI.label("", 15, UI.TEXT)
 	sp.add_child(_rate)
+	_full = UI.label("", 13, UI.SUB)
+	sp.add_child(_full)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	sp.add_child(row)
@@ -112,7 +115,13 @@ func refresh() -> void:
 	if _saved == null:
 		return
 	_saved.text = Game.money(Game.savings())
-	_rate.text = "Earns %s an hour · %s%% interest" % [Game.money_short(Game.savings_per_hour()), str(snappedf(Data.BANK_RATE_H * 100.0, 0.1))]
+	# The real £ an hour (after the cap), and where the full rate stops.
+	var full := full_rate_up_to()
+	if Game.savings() >= 0.01:
+		_rate.text = "Earns %s an hour" % Game.money_short(Game.savings_per_hour())
+	else:
+		_rate.text = "Earns %s%% an hour" % _pct(Data.BANK_RATE_H)
+	_full.text = ("Only the first %s earns" if Game.savings() > full * 1.001 else "Full rate up to %s saved") % Game.money_short(full)
 	var l := Game.loan()
 	var has := not l.is_empty()
 	var fee := int(round(Data.LOAN_FEE * 100.0))
@@ -131,7 +140,7 @@ func refresh() -> void:
 		Page.set_enabled(_loan_btn, Game.cash >= Game.loan_owed(), false)
 	else:
 		_loan_title.text = "Loan"
-		_loan_line.text = "Borrow up to %s. Pay it back in %d payments, one every %d h, plus a %d%% fee." % [Game.money_short(Game.loan_limit()), Data.LOAN_PAYMENTS, int(Data.LOAN_EVERY_H), fee]
+		_loan_line.text = "Borrow up to %s. Repay in %d parts, one every %d hours. Fee: %d%%." % [Game.money_short(Game.loan_limit()), Data.LOAN_PAYMENTS, int(Data.LOAN_EVERY_H), fee]
 		_loan_btn.text = "Borrow"
 		Page.set_enabled(_loan_btn, true, false)
 	_refresh_terms()
@@ -151,6 +160,31 @@ func _on_loan() -> void:
 		Kit.toast("Need %s more" % Game.money_short(Game.loan_owed() - Game.cash))
 
 
+static func saved_earns(saved: float) -> float:
+	## What this much in savings would really earn an hour: the game's own
+	## savings_per_hour(), asked with the amount for a moment, then put back.
+	var keep := Game.savings()
+	Game.bank["saved"] = maxf(0.0, saved)
+	var v := Game.savings_per_hour()
+	Game.bank["saved"] = keep
+	return v
+
+
+static func full_rate_up_to() -> float:
+	## Savings above this earn nothing more: the most an hour can pay, at the full rate.
+	return saved_earns(1.0e30) / Data.BANK_RATE_H
+
+
+static func back_pct() -> String:
+	## Breaking a term early gives this % back (Data.TERM_BREAK_FEE).
+	return _pct(1.0 - Data.TERM_BREAK_FEE)
+
+
+static func per_day(rate: float, days: int) -> String:
+	## A term's total rate as "24% a day", so terms compare with each other.
+	return "%s%% a day" % str(int(round(rate / float(maxi(1, days)) * 100.0)))
+
+
 static func when_text(unix: float) -> String:
 	## "Mon 12:00" in local time.
 	var d := Time.get_datetime_dict_from_unix_time(int(unix + float(Game._tz_bias_min) * 60.0))
@@ -164,7 +198,7 @@ func _refresh_terms() -> void:
 		var row: Row = it[0]
 		var d: int = it[1]
 		var rate: float = it[2]
-		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], "Pays back %s" % when_text(Game.now() + float(d) * 86400.0))
+		row.set_texts("%d day%s" % [d, "" if d == 1 else "s"], "Back %s · about %s" % [when_text(Game.now() + float(d) * 86400.0), per_day(rate, d)])
 		# Plain bold text: these are choices, not the page's main button (Deposit is).
 		Plain.price(row, "+%s%%" % _pct(rate))
 	# Running terms: rebuilt only when the set changes; times update in place.
@@ -223,7 +257,7 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	var cur := [most]
 	var show := func():
 		amt.text = Game.money_short(cur[0])
-		back.text = "Get %s back on %s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0)]
+		back.text = "Get %s back on %s\n%s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0), "About " + per_day(rate, days)]
 		go.text = "Lock %s for %d day%s" % [Game.money_short(cur[0]), days, "" if days == 1 else "s"]
 	for f in [0.25, 0.5, 0.75, 1.0]:
 		var c := UI.pill("Max" if f == 1.0 else "%d%%" % int(f * 100.0), UI.RAISED, UI.TEXT, 15, 16)
@@ -238,7 +272,7 @@ func _open_term_sheet(days: int, rate: float) -> void:
 		chips.add_child(c)
 	box.add_child(go)
 	show.call()
-	var root := Kit.sheet("%d-day term · +%s%%" % [days, _pct(rate)], "Locked until it ends. Break early to get 95% back, no interest.", [{"text": "Close", "style": "plain"}], true, box)
+	var root := Kit.sheet("%d-day term · +%s%%" % [days, _pct(rate)], "Locked until the end. Break early: get %s%% back, no interest." % back_pct(), [{"text": "Close", "style": "plain"}], true, box)
 	go.pressed.connect(func():
 		if Game.open_term(days, cur[0]):
 			Kit.haptic("success")
@@ -260,7 +294,7 @@ func _on_break(i: int) -> void:
 	if float(t["left_s"]) <= 0.0:
 		Kit.toast("It's in To claim at the top")
 		return
-	Kit.sheet("Break this term?", "You get %s back now (95%%), with no interest. Waiting %s gets you %s." % [Game.money_short(float(t["amount"]) * 0.95), Game.clock(float(t["left_s"])), Game.money_short(float(t["payout"]))], [
+	Kit.sheet("Break this term?", "You get %s back now (%s%%), with no interest. Waiting %s gets you %s." % [Game.money_short(float(t["amount"]) * (1.0 - Data.TERM_BREAK_FEE)), back_pct(), Game.clock(float(t["left_s"])), Game.money_short(float(t["payout"]))], [
 		{"text": "Keep it", "style": "primary"},
 		{"text": "Break early", "style": "plain", "call": func():
 			var got := Game.break_term(i)

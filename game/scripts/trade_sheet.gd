@@ -340,7 +340,12 @@ func _update() -> void:
 		var dep := mode == "bank_in"
 		_have.text = "Cash %s · saved %s" % [Game.money(Game.cash), Game.money(Game.savings())]
 		_big.text = Game.money_short(amount)
-		_sub.text = "Earns 0.2% an hour" if dep else "Back to your cash"
+		# What the savings would really earn an hour afterwards (after the cap).
+		var left_saved := Game.savings() + (amount if dep else -amount)
+		var full := BankPage.full_rate_up_to()
+		_sub.text = "Savings then earn %s an hour" % Game.money_short(BankPage.saved_earns(left_saved))
+		if dep and left_saved > full * 1.001:
+			_sub.text += ". Only the first %s earns." % Game.money_short(full)
 		_after.text = "After: %s saved · %s cash" % [Game.money_short(Game.savings() + (amount if dep else -amount)), Game.money_short(Game.cash + (-amount if dep else amount))]
 		_go.text = ("Deposit · " if dep else "Withdraw · ") + Game.money_short(amount)
 	elif mode == "loan":
@@ -348,7 +353,7 @@ func _update() -> void:
 		_have.text = "You can borrow up to %s" % Game.money_short(Game.loan_limit())
 		_big.text = Game.money_short(amount)
 		_sub.text = "Pay back %d × %s, one every %d h" % [Data.LOAN_PAYMENTS, Game.money_short(pay), int(Data.LOAN_EVERY_H)]
-		_after.text = "Total %s (25%% fee). Short on a payment? Your cash goes into the minus." % Game.money_short(amount * (1.0 + Data.LOAN_FEE))
+		_after.text = "Total %s (%d%% fee). Short on a payment? Your cash goes into the minus." % [Game.money_short(amount * (1.0 + Data.LOAN_FEE)), int(round(Data.LOAN_FEE * 100.0))]
 		_go.text = "Borrow · " + Game.money_short(amount)
 	elif mode == "chips_in" or mode == "chips_out":
 		var inn := mode == "chips_in"
@@ -358,36 +363,39 @@ func _update() -> void:
 		_after.text = "After: %s chips · %s cash" % [Game.money_short(Game.chips() + (amount if inn else -amount)), Game.money_short(Game.cash + (-amount if inn else amount))]
 		_go.text = ("Buy chips · " if inn else "Cash out · ") + Game.money_short(amount)
 	elif mode == "buy":
-		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), AssetDetail.qty_text(free + (Game.staked(sym) if kind == "coin" else 0.0)), sym]
+		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), InvestPage.qty_short(free + (Game.staked(sym) if kind == "coin" else 0.0)), sym]
 		_big.text = Game.money_short(amount)
-		_sub.text = "You get %s %s at %s" % [AssetDetail.qty_text(units), sym, AssetDetail.price_text(p)]
-		_after.text = "After: %s %s · %s cash" % [AssetDetail.qty_text(free + units), sym, Game.money_short(Game.cash - amount)]
+		_sub.text = "You get %s %s at %s" % [InvestPage.qty_short(units), sym, AssetDetail.price_text(p)]
+		_after.text = "After: %s %s · %s cash" % [InvestPage.qty_short(free + units), sym, Game.money_short(Game.cash - amount)]
 		_go.text = "Buy · " + Game.money_short(amount)
 	else:
 		var got := amount * (1.0 - Data.SELL_SPREAD)
 		if Game.staked(sym) > 0.0:
 			# Some are locked: say which part can move ("Free" is what this trades).
-			_have.text = "Free %s · Locked %s %s" % [AssetDetail.qty_text(free), AssetDetail.qty_text(Game.staked(sym)), sym]
+			_have.text = "Free %s · Locked %s %s" % [InvestPage.qty_short(free), InvestPage.qty_short(Game.staked(sym)), sym]
 		else:
-			_have.text = "You own %s %s · %s" % [AssetDetail.qty_text(free), sym, Game.money_short(free * p)]
-		_big.text = "%s %s" % [AssetDetail.qty_text(units), sym]
+			_have.text = "You own %s %s · %s" % [InvestPage.qty_short(free), sym, Game.money_short(free * p)]
+		_big.text = "%s %s" % [InvestPage.qty_short(units), sym]
 		if mode == "lock":
-			var rate := Game.stake_rate(sym) * 2400.0
-			_sub.text = "Earns up to %.2f%% a day. Can't sell for 24 h." % rate
+			# The real rate once these are locked (after the limit on all locks).
+			var la := AssetDetail.lock_after(sym, units)
+			_sub.text = "%s Can't sell for %d hours." % [AssetDetail.lock_earn_text(la), int(Data.STAKE_LOCK_H)]
+			if bool(la["capped"]):
+				_sub.text += "\n" + AssetDetail.lock_limit_text()
 			if Game.staked(sym) > 0.0:
 				_warn.visible = true
-				_warn_l.text = "Adds to your lock. The 24 h starts again."
-			_after.text = "After: %s %s free · %s locked" % [AssetDetail.qty_text(free - units), sym, AssetDetail.qty_text(Game.staked(sym) + units)]
-			_go.text = "Lock · %s %s" % [AssetDetail.qty_text(units), sym]
+				_warn_l.text = "Adds to your lock. The %d hours start again." % int(Data.STAKE_LOCK_H)
+			_after.text = "After: %s %s free · %s locked" % [InvestPage.qty_short(free - units), sym, InvestPage.qty_short(Game.staked(sym) + units)]
+			_go.text = "Lock · %s %s" % [InvestPage.qty_short(units), sym]
 		elif mode == "sell":
 			_sub.text = "You get %s (%s%% fee)" % [Game.money(got), str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
-			_after.text = "After: %s %s left · %s cash" % [AssetDetail.qty_text(free - units), sym, Game.money_short(Game.cash + got)]
+			_after.text = "After: %s %s left · %s cash" % [InvestPage.qty_short(free - units), sym, Game.money_short(Game.cash + got)]
 			_go.text = "Sell · " + Game.money_short(got)
 		else:
 			var tp := Game.price(to_sym)
 			var to_units := got / tp if tp > 0.0 else 0.0
-			_sub.text = "Becomes %s %s (%s%% fee)" % [AssetDetail.qty_text(to_units), to_sym, str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
-			_after.text = "After: %s %s left · %s %s" % [AssetDetail.qty_text(free - units), sym, AssetDetail.qty_text(Game.holding(Game.coins, to_sym) + to_units), to_sym]
+			_sub.text = "Becomes %s %s (%s%% fee)" % [InvestPage.qty_short(to_units), to_sym, str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
+			_after.text = "After: %s %s left · %s %s" % [InvestPage.qty_short(free - units), sym, InvestPage.qty_short(Game.holding(Game.coins, to_sym) + to_units), to_sym]
 			_go.text = "Convert into %s" % String(Data.coin(to_sym)[1])
 	Page.set_enabled(_go, amount >= 0.01)
 	if not _typing and not _field.has_focus():
@@ -436,10 +444,10 @@ func _confirm() -> void:
 		"convert":
 			var n := Game.convert_coin(sym, to_sym, frac)
 			ok = n > 0.0
-			msg = "Now %s %s more" % [AssetDetail.qty_text(n), to_sym]
+			msg = "Now %s %s more" % [InvestPage.qty_short(n), to_sym]
 		"lock":
 			ok = Game.stake(sym, frac)
-			msg = "Locked for 24 h"
+			msg = "Locked for %d hours" % int(Data.STAKE_LOCK_H)
 		"bank_in":
 			ok = Game.deposit(_amount)
 			msg = "Saved " + Game.money_short(_amount)

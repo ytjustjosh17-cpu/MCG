@@ -19,6 +19,7 @@ var _sum_right_sub: Label
 var _sum_right_note: Label
 var _sum_line2: Label
 var _sum_line3: Label
+var _sum_paid: Label
 var _reinvest_box: HBoxContainer
 var _reinvest_sw: Switch
 var _share_rows := {}
@@ -50,7 +51,7 @@ var _hint: Label
 var _sort_pills: Array = []
 var _order_key := {}   # list -> last order, so rows only move when it changes
 var _sorted := {}   # list -> [mode, order]; kept until the player asks again
-const SORTS := [["", "Sort"], ["up", "Rising"], ["down", "Falling"]]
+const SORTS := [["", "Sort"], ["up", "Rising"], ["down", "Falling"], ["pays", "Pays most"]]   # "Pays most": shares only
 var _news_rows: Array = []   # one news Row per tab that has one
 var _mood_box: Control
 var _mood_bar: Control
@@ -112,7 +113,7 @@ func build() -> void:
 			refresh()))
 	Kit.press_fx(_sector_pill)
 	drops.add_child(_sector_pill)
-	var sort_p := _sort_pill()
+	var sort_p := _sort_pill("shares")
 	drops.add_child(sort_p)
 	_sector = String(Game.ui.get("sector", ""))
 	if _sector != "" and not Data.SECTORS.has(_sector):
@@ -185,7 +186,7 @@ func build() -> void:
 	var gap := Control.new()   # keeps Sort on the right even when "Yours" is hidden
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sort_row.add_child(gap)
-	sort_row.add_child(_sort_pill())
+	sort_row.add_child(_sort_pill("coins"))
 	_my_coins = card(coins_box)
 	# Mining is a section of Crypto: the rack, the coin, one button.
 	coins_box.add_child(_mining_section())
@@ -250,6 +251,8 @@ func _summary_card(parent: Control) -> void:
 	left.add_child(_sum_line2)
 	_sum_line3 = UI.label("", 13, UI.SUB)
 	left.add_child(_sum_line3)
+	_sum_paid = UI.label("", 13, UI.SUB)   # shares: dividends paid so far
+	left.add_child(_sum_paid)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 2)
 	h.add_child(right)
@@ -456,6 +459,10 @@ func refresh() -> void:
 			_sum_right_note.text = "next in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
 			_sum_right_note.visible = dph > 0.0
 			_reinvest_box.visible = dph > 0.0
+			# Profit counts prices only; what the shares have paid out so far sits under it.
+			var paid_out := float(Game.counters.get("dividends_earned", 0.0))
+			_sum_paid.visible = paid_out >= 0.01
+			_sum_paid.text = "Dividends so far +" + Game.money_short(paid_out)
 			_mood_box.visible = false
 			_set_news(_news_rows[0], _latest_news("share"))
 			var stocks := _ordered(Data.STOCKS, "shares")
@@ -476,7 +483,9 @@ func refresh() -> void:
 				if held > 0.0:
 					r.set_texts_change(st[1], "%s shares · %s" % [qty_short(held), AssetDetail.price_text(p)], Game.money_short(held * p), Game.change_pct(st[0], 1440))
 				else:
-					r.set_texts_change(st[1], "%s · %s risk" % [st[0], risk_name("share", st[0])], AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
+					# Its ticker (news names it) and what it pays, so shares compare without
+					# opening each one. How much it swings is on its own page.
+					r.set_texts_change(st[1], "%s · pays %s a day" % [st[0], AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))], AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
 		1:
 			var isles := Game.rb("u_isles") > 0.0
 			_isles_l.get_parent().visible = isles
@@ -487,6 +496,7 @@ func refresh() -> void:
 			_sum_line2.text = "%d of %d owned" % [Game.props_owned(), Game.property_count()]
 			_sum_line2.add_theme_color_override("font_color", UI.SUB)
 			_sum_line3.visible = false
+			_sum_paid.visible = false
 			_sum_right_sub.text = "Rent"
 			_sum_right.text = Game.money_short(Game.rent_per_hour()) + " /h"
 			_sum_right_note.visible = false
@@ -523,6 +533,7 @@ func refresh() -> void:
 			_sum_sub.text = "My crypto"
 			_sum_value.text = Game.money(v)
 			_sum_lines(v, _today(Game.coins, true), v - Game.book_cost(Game.coins))
+			_sum_paid.visible = false
 			var sph := Game.staking_per_hour()
 			var mph := Game.mining_value_per_hour()
 			_sum_right_sub.text = "Earns"
@@ -562,20 +573,22 @@ static func risk_name(kind: String, sym: String) -> String:
 		for s in Data.STOCKS:
 			if s[0] == sym:
 				var v: float = Data.SECTOR_VOL.get(s[4], 0.006)
-				return "Low" if v <= 0.005 else ("Med" if v <= 0.007 else "High")
-		return "Med"
+				return "Low" if v <= 0.005 else ("Medium" if v <= 0.007 else "High")
+		return "Medium"
 	var c := Data.coin(sym)
 	var cv := float(c[3]) if c.size() > 3 else 0.02
-	return "Low" if cv <= 0.012 else ("Med" if cv <= 0.02 else "High")
+	return "Low" if cv <= 0.012 else ("Medium" if cv <= 0.02 else "High")
 
 
-func _sort_pill() -> Button:
+func _sort_pill(key: String) -> Button:
 	var b := Kit.drop_pill("")
+	b.set_meta("list", key)
 	b.pressed.connect(func():
 		var opts: Array = []
 		for o in SORTS:
-			opts.append([o[0], "Default order" if o[0] == "" else o[1]])
-		Kit.pick("Sort", opts, String(Game.ui.get("sort", "")), func(v):
+			if o[0] != "pays" or key == "shares":
+				opts.append([o[0], "Default order" if o[0] == "" else o[1]])
+		Kit.pick("Sort", opts, _sort_mode(key), func(v):
 			Kit.haptic("selection")
 			Game.ui["sort"] = String(v)
 			_sorted.clear()
@@ -587,9 +600,15 @@ func _sort_pill() -> Button:
 	return b
 
 
-func _paint_sort() -> void:
+func _sort_mode(key: String) -> String:
+	## The chosen order for this list. "Pays most" is for shares; coins then keep their own order.
 	var mode := String(Game.ui.get("sort", ""))
+	return "" if mode == "pays" and key != "shares" else mode
+
+
+func _paint_sort() -> void:
 	for b in _sort_pills:
+		var mode := _sort_mode(String(b.get_meta("list", "")))
 		var label := "Sort"
 		for s in SORTS:
 			if s[0] == mode and mode != "":
@@ -600,7 +619,7 @@ func _paint_sort() -> void:
 func _ordered(list: Array, key: String) -> Array:
 	## The list in the chosen order. Kept until the player asks again, so a
 	## row never jumps away just as it is tapped.
-	var mode := String(Game.ui.get("sort", ""))
+	var mode := _sort_mode(key)
 	var keep: Array = _sorted.get(key, [])
 	if keep.size() == 2 and keep[0] == mode:
 		return keep[1]
@@ -610,6 +629,11 @@ func _ordered(list: Array, key: String) -> Array:
 			out.sort_custom(func(a, b): return Game.change_pct(a[0], 1440) > Game.change_pct(b[0], 1440))
 		"down":
 			out.sort_custom(func(a, b): return Game.change_pct(a[0], 1440) < Game.change_pct(b[0], 1440))
+		"pays":
+			var pays := {}   # worked out once, not inside the sort
+			for it in out:
+				pays[it[0]] = AssetDetail.div_pct_day(it[0])
+			out.sort_custom(func(a, b): return pays[a[0]] > pays[b[0]])
 	_sorted[key] = [mode, out]
 	return out
 
@@ -907,7 +931,7 @@ func _property(i: int) -> void:
 	var price := Game.prop_price(i)
 	var rent := Game.rent_quote(i)
 	var can := Game.cash >= price
-	var wait := Game.eta(price)
+	var wait := ItemsPage.wait_text(price)
 	var need := "Need " + Game.money_short(price - Game.cash) + (" · " + wait if wait != "" else "")
 	Kit.sheet(p[0], "%s /h rent" % Game.money(rent), [
 		{"text": ("Buy · " + Game.money_short(price)) if can else need, "style": "primary", "disabled": not can, "call": func():

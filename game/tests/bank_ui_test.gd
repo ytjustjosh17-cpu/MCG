@@ -136,8 +136,55 @@ func _run() -> void:
 	g.claim_all("term")
 	await create_timer(0.5).timeout
 	_ok(g.cash > c0, "collecting an ended term pays out")
-	g.sim_time = -1.0
 	main.pop()
 	await create_timer(0.4).timeout
+	await _shown_is_paid()
+	g.sim_time = -1.0
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _shown_is_paid() -> void:
+	## Rates on the Bank and lock screens are what the game really pays.
+	var bp_s = load("res://scripts/bank_page.gd")
+	var ad_s = load("res://scripts/asset_detail.gd")
+	g.cash = 1.0e9
+	g.recalc()
+	# Savings past the full-rate line: the label shows what an hour really pays.
+	var full: float = bp_s.full_rate_up_to()
+	g.deposit(maxf(1.0, full * 3.0 - g.savings()))
+	var bp = bp_s.new()
+	main.push(bp)
+	await create_timer(0.8).timeout
+	var s0: float = g.savings()
+	g._accrue(60.0)
+	var paid_h: float = (g.savings() - s0) * 60.0
+	bp.refresh()
+	_ok(absf(paid_h - g.savings_per_hour()) <= maxf(0.01, paid_h * 1e-6) and bp._rate.text == "Earns %s an hour" % g.money_short(g.savings_per_hour()), "savings label is the interest paid (%s, paid %.2f/h)" % [bp._rate.text, paid_h])
+	_ok(bp._full.text.contains(g.money_short(full)) and absf(bp_s.saved_earns(full) - full * Data.BANK_RATE_H) <= full * 1e-9 and absf(bp_s.saved_earns(full * 2.0) - bp_s.saved_earns(full)) <= full * 1e-9, "full rate holds up to the line shown, and no more above it (%s)" % bp._full.text)
+	# The deposit sheet says what the savings will earn afterwards.
+	load("res://scripts/trade_sheet.gd").open("bank", "", "bank_in")
+	await create_timer(0.6).timeout
+	var ts = null
+	for n in kit.find_children("*", "TradeSheet", true, false):
+		ts = n
+	_ok(ts != null and ts._sub.text.contains(g.money_short(bp_s.saved_earns(g.savings() + ts._amount))), "deposit sheet shows the real interest after (%s)" % (ts._sub.text if ts else "none"))
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	main.pop()
+	await create_timer(0.4).timeout
+	# Locks: a small one at the full rate, then a big one past the limit. The
+	# % a day shown is the % a day paid.
+	for spec in [["XRP", 100.0, false], ["PEPE", 5.0e8, true]]:
+		var sym: String = spec[0]
+		g.buy_asset("coin", sym, float(spec[1]))
+		g.stake(sym, 1.0)
+		var la: Dictionary = ad_s.lock_after(sym, 0.0)
+		var st0: float = g.staked(sym)
+		g._accrue(60.0)
+		var paid_day: float = (g.staked(sym) - st0) / st0 * 60.0 * 24.0 * 100.0
+		_ok(absf(float(la["day"]) - paid_day) <= paid_day * 1e-4 and bool(la["capped"]) == bool(spec[2]), "%s lock: shown %.5f%% a day, paid %.5f%% (past the limit: %s)" % [sym, float(la["day"]), paid_day, la["capped"]])
+	# A share's % a day on its row is its dividend at today's price.
+	g.buy_asset("share", "NRV", 1000.0)
+	var q: float = g.holding(g.shares, "NRV")
+	_ok(absf(q * g.price("NRV") * ad_s.div_pct_day("NRV") / 2400.0 - q * g.dividend_rate("NRV")) <= 1e-6 * maxf(1.0, q * g.dividend_rate("NRV")), "a share's % a day matches its dividend")

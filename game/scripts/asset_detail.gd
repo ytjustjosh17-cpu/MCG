@@ -197,6 +197,61 @@ static func qty_text(q: float) -> String:
 	return "%.4f" % q
 
 
+static func div_pct_day(s: String) -> float:
+	## A share's dividend as a % a day at today's price (the pay per share is
+	## set; as a % it moves with the price).
+	return Game.dividend_rate(s) * 24.0 / maxf(Game.price(s), 0.0001) * 100.0
+
+
+static func pct_text(v: float) -> String:
+	## A % that reads well at any size: 24%, 5.8%, 0.30%.
+	if v >= 10.0:
+		return "%d%%" % int(round(v))
+	if v >= 1.0:
+		return "%.1f%%" % v
+	if v > 0.0 and v < 0.01:
+		return "under 0.01%"   # a lock deep past the limit: never "0.00%"
+	return "%.2f%%" % v
+
+
+static func lock_after(s: String, extra: float) -> Dictionary:
+	## What a coin's lock really pays once `extra` more coins are locked, after
+	## the limit on all locks together. Asks the game's own stake_earn_per_hour()
+	## with the new amount for a moment, then puts it back, so nothing changes.
+	## {day: % a day, hour: money an hour, capped: paid less than the coin's full rate}
+	var full := Game.stake_rate(s) * 24.0 * 100.0
+	var p := Game.price(s)
+	if not Game.coins.has(s) or p <= 0.0:
+		return {"day": full, "hour": 0.0, "capped": false}
+	var c: Dictionary = Game.coins[s]
+	var had := c.has("staked")
+	var keep := Game.staked(s)
+	var amt := keep + maxf(0.0, extra)
+	if amt <= 0.0:
+		amt = 1.0e-6   # nothing yet: the rate the first coin would get
+	c["staked"] = amt
+	var ph := Game.stake_earn_per_hour(s)
+	if had:
+		c["staked"] = keep
+	else:
+		c.erase("staked")
+	var day := ph * 24.0 / (amt * p) * 100.0
+	return {"day": day, "hour": ph if amt > 1.0e-6 else 0.0, "capped": day < full * 0.999}
+
+
+static func lock_earn_text(la: Dictionary) -> String:
+	## "Earns 0.30% a day (+144 /h)." from lock_after().
+	var t := "Earns %s a day" % pct_text(float(la["day"]))
+	if float(la["hour"]) >= 0.01:
+		t += " (%s /h)" % Game.money_short(float(la["hour"]))
+	return t + "."
+
+
+static func lock_limit_text() -> String:
+	## Why a lock can pay less than the coin's own rate, in plain words.
+	return "All locks together pay at most %d%% of your income." % int(round(Data.STAKE_CAP * 100.0))
+
+
 static func change_text(pct: float) -> String:
 	return "%s%.2f%%" % ["▲ +" if pct >= 0.0 else "▼ −", absf(pct)]
 
@@ -241,7 +296,7 @@ func refresh() -> void:
 	_profit.text = "%s%s" % ["+" if gain >= 0 else "−", Game.money_short(absf(gain))]
 	_profit_cap.text = "Profit (%s%.1f%%)" % ["+" if gain >= 0 else "−", absf(pct)] if paid > 0.0 and absf(pct) >= 0.05 else "Profit"
 	_profit.add_theme_color_override("font_color", UI.change_color(gain))
-	_avg.text = price_text(avg) if paid > 0.0 else "Mined"
+	_avg.text = price_text(avg) if paid > 0.0 else "Free (mined)"
 	if paid <= 0.0 and worth > 0.0:
 		_profit.text = "+" + Game.money_short(worth)
 		_profit.add_theme_color_override("font_color", UI.UP)
@@ -251,18 +306,24 @@ func refresh() -> void:
 	var div_line := ""
 	if kind == "share":
 		# A set amount per share each hour; as a % it moves with the price.
-		var dp := Game.dividend_rate(sym) * 24.0 / maxf(Game.price(sym), 0.0001) * 100.0
-		_div_pct.text = "%.2f%% a day" % dp
-		div_line = "Pays %.2f%% a day in dividends, every hour" % dp
+		var dp := div_pct_day(sym)
+		_div_pct.text = "%s a day" % pct_text(dp)
+		div_line = "Pays %s a day in dividends, every hour" % pct_text(dp)
 	if kind == "coin":
 		var nr := Game.rig_count(sym)
 		# The column stays, so the three columns line up with the row above.
-		_mine_rate.text = "%s /h" % InvestPage.qty_short(Game.mine_per_hour(sym)) if nr > 0 else "-"
+		# With the coin's ticker, kept short (123K) so it fits its third of the row.
+		var mq := Game.mine_per_hour(sym)
+		var mt := Game.money_short(mq).substr(Game.CUR.length()) if mq >= 1000.0 else InvestPage.qty_short(mq)
+		_mine_rate.text = "%s %s /h" % [mt, sym] if nr > 0 else "-"
 		_lock_row.get_parent().get_parent().visible = total > 0.0   # nothing to lock until you own some
 		var left := Game.stake_left(sym)
-		var rate := "+%.2f%% a day" % (Game.stake_rate(sym) * 2400.0)
+		# The real % a day (after the limit on all locks): for what is locked,
+		# or, before any lock, for locking all you hold.
+		var la := lock_after(sym, 0.0 if locked > 0.0 else free)
+		var rate := "%s a day" % pct_text(float(la["day"]))
 		if locked <= 0.0:
-			_lock_row.set_texts("Lock to earn", rate + " · 24 h", "")
+			_lock_row.set_texts("Lock to earn", "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
 		elif left > 0.0:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Free %s · %s" % [InvestPage.qty_short(free), rate], Game.clock(left))
 		else:
@@ -353,7 +414,10 @@ func _on_stake() -> void:
 		TradeSheet.open(kind, sym, "lock")
 		return
 	actions.append({"text": "Close", "style": "plain"})
-	var body_t := "Earns up to %.2f%% a day (all locks: at most %d%% of income). Locked for 24 h." % [Game.stake_rate(sym) * 2400.0, int(Data.STAKE_CAP * 100.0)]
+	var la := lock_after(sym, 0.0)
+	var body_t := "%s Locked for %d hours." % [lock_earn_text(la), int(Data.STAKE_LOCK_H)]
+	if bool(la["capped"]):
+		body_t += "\n" + lock_limit_text()
 	if free <= 0.0 and locked <= 0.0:
 		body_t = "Buy some %s first, then lock them to earn more." % sym
 	elif locked > 0.0 and Game.stake_left(sym) > 0.0:
