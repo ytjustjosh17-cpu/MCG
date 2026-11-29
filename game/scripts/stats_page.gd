@@ -63,6 +63,10 @@ func build() -> void:
 	_worth_chart.custom_minimum_size = Vector2(0, 120)
 	wp.add_child(_worth_chart)
 	_axis(wp)
+	# Landscape: the range picker and the net worth chart stand on the left,
+	# the rest scrolls on the right.
+	pin_left(_seg)
+	pin_left(wc.get_parent())
 	# Income over time (needs the income saved with each history point).
 	var ic := card()
 	_income_box = ic.get_parent()

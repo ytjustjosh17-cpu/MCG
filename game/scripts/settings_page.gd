@@ -3,7 +3,6 @@ extends Page
 ## Settings, pushed from Profile: feel, pop-ups, updates, help, backup and reset.
 
 const VOLUMES := [[0.0, "Off"], [0.25, "Low"], [0.5, "Medium"], [1.0, "High"]]
-const FORMATS := [["short", "Short"], ["sci", "Scientific"]]
 
 var _vib: Switch
 var _motion: Switch
@@ -11,7 +10,7 @@ var _news: Switch
 var _awake: Switch
 var _rotate: Switch
 var _sound_row: Row
-var _num_row: Row
+var _sci: Switch
 var _upd_row: Row
 var _report_row: Row
 var _checking := false
@@ -20,16 +19,21 @@ var _storage := ""
 
 func _init() -> void:
 	super("Settings", true)
+	compact_title_land = true   # landscape: a smaller title, so the rows start sooner
 
 
 func build() -> void:
 	# On/off settings use switches; rows with a chevron open a choice.
+	section("Play")
 	var st := card()
 	_sound_row = _row(st, "sound", true)
 	_sound_row.pressed.connect(_on_sound)
 	separator(st, 50)
-	_num_row = _row(st, "hash", true)
-	_num_row.pressed.connect(_on_numbers)
+	# Two choices is a switch, not a sheet.
+	_sci = _switch_row(st, "hash", "Scientific numbers", Game.sci, func(on: bool):
+		Game.sci = on
+		Game.ui["sci"] = on
+		Game.flush_changes())
 	separator(st, 50)
 	_vib = _switch_row(st, "vibrate", "Vibration", Game.vibrate, func(on: bool):
 		Game.vibrate = on)
@@ -49,18 +53,19 @@ func build() -> void:
 		Game.ui["rotate"] = on
 		Kit.apply_rotation_setting())
 
+	section("Game")
 	var hc := card()
-	_upd_row = _row(hc, "update", false)
+	_upd_row = _row(hc, "update", true)
 	_upd_row.pressed.connect(_check_updates)
 	separator(hc, 50)
-	_report_row = _row(hc, "bug", false)
+	_report_row = _row(hc, "bug", true)
 	_report_row.pressed.connect(_on_report)
 	separator(hc, 50)
 	var bk := _row(hc, "copy", true)
 	bk.set_texts("Backup")
 	bk.pressed.connect(_on_backup_menu)
 	separator(hc, 50)
-	var gd := _row(hc, "info", false)
+	var gd := _row(hc, "info", true)
 	gd.set_texts("Replay guide")
 	gd.pressed.connect(func():
 		Kit.tick()
@@ -114,14 +119,14 @@ func refresh() -> void:
 	if _vib == null:
 		return
 	_sound_row.set_texts("Sound", "", _vol_label())
-	_num_row.set_texts("Numbers", "", "Scientific" if Game.sci else "Short")
+	_sync(_sci, Game.sci)
 	_sync(_vib, Game.vibrate)
 	_sync(_motion, Game.reduce_motion)
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
 	_sync(_awake, bool(Game.ui.get("keep_awake", false)))
 	_sync(_rotate, bool(Game.ui.get("rotate", true)))
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
-	_report_row.set_texts("Report a problem", "", _storage)
+	_report_row.set_texts("Report a problem")
 
 
 static func _sync(sw: Switch, v: bool) -> void:
@@ -150,11 +155,8 @@ func _on_sound() -> void:
 
 
 func _on_numbers() -> void:
-	Kit.tick()
-	_seg_sheet("Numbers", FORMATS, 1 if Game.sci else 0, func(v):
-		Game.sci = v == "sci"
-		Game.ui["sci"] = Game.sci
-		Game.flush_changes())
+	## Kept for the screenshot script: numbers are a switch row now.
+	pass
 
 
 func _seg_sheet(title: String, options: Array, cur: int, apply: Callable) -> void:
@@ -199,7 +201,7 @@ func _on_report() -> void:
 	Kit.tick()
 	GameLog.copy_report()
 	_storage = GameLog.bytes(GameLog.storage_used())
-	Kit.sheet("Report a problem", "Copied. Open Claude, paste it, say what went wrong.", [
+	Kit.sheet("Report a problem", "Copied (a %s log). Open Claude, paste it, say what went wrong." % _storage, [
 		{"text": "Done", "style": "primary"},
 	])
 	refresh()
@@ -211,7 +213,7 @@ func _on_backup_menu() -> void:
 		if v == "copy":
 			_on_backup()
 		else:
-			_on_restore(), "Your whole game in one code.")
+			_on_restore(), "Your whole game in one code. Pasting a code replaces this game.")
 
 
 func _on_backup() -> void:

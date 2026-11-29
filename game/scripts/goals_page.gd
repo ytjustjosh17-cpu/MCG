@@ -16,6 +16,7 @@ var _sig := ""
 var _season_bar: SeasonBar
 var _season_title: Label
 var _season_note: Label
+var _season_hint: Label
 
 
 func _init() -> void:
@@ -36,9 +37,12 @@ func build() -> void:
 	sh.add_child(_season_note)
 	_season_bar = SeasonBar.new()
 	sp.add_child(_season_bar)
-	var hint := UI.label("Goals, golden suns and each day's first tap add points.", 13, UI.SUB)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sp.add_child(hint)
+	# Landscape: the title and the season card stand on the left, the goals
+	# scroll on the right.
+	pin_left(sc.get_parent())
+	_season_hint = UI.label("", 13, UI.SUB)
+	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sp.add_child(_season_hint)
 	# Finished goals, season rewards, day milestones and the daily gift wait here for a tap.
 	body.add_child(ClaimList.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
 	var d := _header()
@@ -82,17 +86,21 @@ func _header() -> Array:
 func refresh() -> void:
 	if _day_box == null:
 		return
-	_season_title.text = "Season · %d pts" % int(Game.season_pts())
+	var top_pts := 0
+	if not Data.SEASON.is_empty():
+		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
+	_season_title.text = "Season"
 	_season_note.text = "Resets in " + Game.clock(Game.season_week_left_s())
+	_season_hint.text = "%d of %d pts. Goals, golden suns and each day's first tap add points." % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
-	_day_note.text = "Resets " + Game.clock(left)
+	_day_note.text = "+%s each · resets in %s" % [Game.money_short(Game.daily_reward()), Game.clock(left)]
 	_day_chip.visible = Game.streak > 1
 	_day_chip_l.text = "Day %d streak" % Game.streak
-	_week_note.text = "Resets " + Game.clock(Game.week_left())
-	_day_title.text = "Today · +%s each" % Game.money_short(Game.daily_reward())
+	_week_note.text = "+%s each · resets in %s" % [Game.money_short(Game.weekly_reward()), Game.clock(Game.week_left())]
+	_day_title.text = "Today"
 	refresh_done_text()
-	_week_title.text = "This week · +%s each" % Game.money_short(Game.weekly_reward())
+	_week_title.text = "This week"
 	# Rebuild rows only when something changed, so the page doesn't flicker.
 	var sig := str(Game.daily_tasks()) + str(Game.weekly_tasks())
 	if sig == _sig:
@@ -140,10 +148,14 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 		box.add_child(m)
 		refresh_done_text()
 		return
-	for i in range(tasks.size()):
+	# Goals still to do first; finished ones (or ones waiting to be claimed)
+	# sink to the bottom, quiet, with a tick.
+	var order: Array = tasks.duplicate()
+	order.sort_custom(func(a, b): return int(GoalRow.finished(a)) < int(GoalRow.finished(b)))
+	for i in range(order.size()):
 		if i > 0:
 			separator(box, 52)
-		box.add_child(GoalRow.new(tasks[i]))
+		box.add_child(GoalRow.new(order[i]))
 
 
 class GoalRow extends Button:
@@ -151,8 +163,13 @@ class GoalRow extends Button:
 	const TAB := {"taps": 0, "earn": 0, "units": 1, "expand": 1, "deal": 1, "invest": 2}
 	var t: Dictionary
 
+	static func finished(task: Dictionary) -> bool:
+		## Done, or full and waiting in To claim: either way nothing left to do.
+		return bool(task["done"]) or float(task["progress"]) >= float(task["goal"])
+
 	func _init(task: Dictionary) -> void:
-		t = task
+		t = task.duplicate()
+		t["done"] = finished(task)
 		custom_minimum_size = Vector2(0, 56 if t["done"] else 64)
 		focus_mode = Control.FOCUS_NONE
 		flat = true

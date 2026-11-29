@@ -22,7 +22,7 @@ func _init(group: Dictionary, icon: String) -> void:
 	value_l.add_theme_color_override("font_color", UI.SUB)
 	# "Claim" pill, shown while a tier waits (the whole row is the button).
 	_pill = PanelContainer.new()
-	_pill.add_theme_stylebox_override("panel", UI.box(UI.TEXT, 16))
+	_pill.add_theme_stylebox_override("panel", ClaimList.claim_pill_box())   # the same Claim pill as To claim
 	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var pm := MarginContainer.new()
@@ -30,7 +30,7 @@ func _init(group: Dictionary, icon: String) -> void:
 	pm.add_theme_constant_override("margin_right", 12)
 	pm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pill.add_child(pm)
-	var pl := UI.label("Claim", 13, UI.INK, true)
+	var pl := UI.label("Claim", 13, UI.TEXT, true)
 	pl.custom_minimum_size = Vector2(0, 32)
 	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE

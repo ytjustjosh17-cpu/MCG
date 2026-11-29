@@ -99,6 +99,15 @@ func refresh() -> void:
 		_card.add_child(more)
 
 
+static func claim_pill_box() -> StyleBoxFlat:
+	## The one "Claim" pill look, on every list: a light outline on the card,
+	## so it reads as a button without a row of bright fills.
+	var sb := UI.box(UI.PANEL, 16)
+	sb.border_color = UI.TEXT
+	sb.set_border_width_all(2)
+	return sb
+
+
 func _sep() -> ColorRect:
 	var sep := ColorRect.new()
 	sep.color = UI.RAISED
@@ -116,15 +125,15 @@ func _row(r: Dictionary) -> Control:
 	var boost := String(r.get("boost", ""))
 	var val := "+" + Game.money_short(float(r.get("amount", 0.0)))
 	if boost == "rush":
-		val = "x2 income 10 min"
+		val = "×2 income · 10 min"
 	elif boost == "frenzy":
-		val = "x5 taps 20 s"
+		val = "×5 taps · 20 s"
 	# The amount sits under the title and the Claim pill on its own at the
 	# right, so the edge isn't crammed with a stacked amount and button.
 	row.set_texts(String(r.get("title", "")), val)
 	# A visible "Claim" pill; the whole row is still the button.
 	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 16))
+	pill.add_theme_stylebox_override("panel", claim_pill_box())
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var pl := UI.label("Claim", 13, UI.TEXT, true)

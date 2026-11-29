@@ -13,7 +13,9 @@ func _init(origin: Vector2, count := 90, keep_inside := false) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	clip_contents = keep_inside   # e.g. stay inside the tower card
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var cols := [UI.RED, UI.TEXT, UI.UP, UI.SECTOR_COL["Energy"], UI.SECTOR_COL["Tech"], UI.SECTOR_COL["Finance"]]
+	# The palette only: pale paper in two tones and a few dark ones, with a
+	# rare red piece (one red sun: red stays scarce even in a celebration).
+	var cols := [UI.TEXT, UI.SUB, UI.TEXT, UI.DIM, UI.TEXT, UI.SUB, UI.TEXT, UI.RED]
 	for i in count:
 		var a := randf_range(-PI * 0.92, -PI * 0.08)  # upwards fan
 		var sp := randf_range(320.0, 760.0)

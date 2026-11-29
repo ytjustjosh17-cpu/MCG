@@ -32,7 +32,9 @@ func _ready() -> void:
 	_margin = margin
 	_fit_column()
 	scroll.resized.connect(_fit_column)
-	Kit.layout_changed.connect(func(_l: bool): _fit_column())
+	Kit.layout_changed.connect(func(_l: bool):
+		_fit_column()
+		_apply_split())
 	body = VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 12)
@@ -46,6 +48,8 @@ func _ready() -> void:
 		_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(_title_label)
 	build()
+	_apply_split()
+	_fit_column()   # the title exists now: give it its landscape size
 	Game.changed.connect(_on_changed)
 	visibility_changed.connect(func():
 		if is_visible_in_tree():
@@ -81,6 +85,14 @@ func build() -> void:
 
 var _margin: MarginContainer
 var wide := false   # landscape: use the full width instead of the 600 px column (e.g. the rebirth tree)
+## Landscape, opt-in: a smaller 28 px title, so the first card shows sooner.
+var compact_title_land := false
+## Landscape, opt-in two columns: nodes passed to pin_left() (and the title)
+## stand in a fixed column on the left while the rest scrolls on the right.
+## Portrait is untouched: they go back to their places in the one column.
+const LAND_LEFT_W := 250.0
+var _left_nodes: Array = []   # [Control, index in body]
+var _left_box: VBoxContainer
 
 
 func _fit_column() -> void:
@@ -92,9 +104,60 @@ func _fit_column() -> void:
 	var side := 16.0
 	if Kit.landscape and scroll != null and not wide:
 		side = maxf(16.0, (scroll.size.x - Kit.COLUMN_MAX) * 0.5)
+	if Kit.landscape and not _left_nodes.is_empty():
+		side = 16.0   # the right column of a two-column page uses its full width
 	_margin.add_theme_constant_override("margin_left", int(side))
 	_margin.add_theme_constant_override("margin_right", int(side))
 	_margin.add_theme_constant_override("margin_bottom", 24 if Kit.landscape else 104)
+	if _title_label != null and compact_title_land:   # opt-in only: other pages size their own titles
+		_title_label.add_theme_font_size_override("font_size", 28 if Kit.landscape else 40)
+	if _left_box != null and _left_box.visible:
+		_left_box.size = Vector2(LAND_LEFT_W, maxf(0.0, size.y - 16.0))
+
+
+func pin_left(n: Control) -> void:
+	## Opt-in two columns in landscape (call from build()). The title joins
+	## the left column automatically.
+	if _title_label != null and _left_nodes.is_empty():
+		_left_nodes.append([_title_label, -1])
+	_left_nodes.append([n, -1])
+
+
+func _apply_split() -> void:
+	if _left_nodes.is_empty() or body == null:
+		return
+	var split: bool = Kit.landscape
+	if split and _left_box == null:
+		_left_box = VBoxContainer.new()
+		_left_box.add_theme_constant_override("separation", 12)
+		_left_box.clip_contents = true
+		add_child(_left_box)
+	if split:
+		for it in _left_nodes:
+			var n: Control = it[0]
+			if n.get_parent() == body:
+				it[1] = n.get_index()
+				body.remove_child(n)
+				_left_box.add_child(n)
+		_left_box.visible = true
+		_left_box.position = Vector2(16, 8)
+		_left_box.size = Vector2(LAND_LEFT_W, size.y - 16.0)
+		scroll.offset_left = LAND_LEFT_W + 24.0
+	else:
+		# Back into the one column, each at its old place (lowest first).
+		var back: Array = _left_nodes.duplicate()
+		back.sort_custom(func(a, b): return int(a[1]) < int(b[1]))
+		for it in back:
+			var n: Control = it[0]
+			if _left_box != null and n.get_parent() == _left_box:
+				_left_box.remove_child(n)
+				body.add_child(n)
+				if int(it[1]) >= 0:
+					body.move_child(n, mini(int(it[1]), body.get_child_count() - 1))
+		if _left_box != null:
+			_left_box.visible = false
+		scroll.offset_left = 0.0
+	_fit_column()
 
 
 func refresh() -> void:

@@ -49,15 +49,34 @@ func _layout() -> void:
 	pivot_offset = Vector2(cx, cy)
 
 
+var _last_state: Array = []
+
+
 func set_state(c: Color, r := -1.0, d := false, value := "", rc: Color = UI.TEXT) -> void:
+	# Called several times a second: only redraw and restyle when something
+	# changed (a ring moving by under half a degree doesn't count).
+	var key := [c, snappedf(r, 0.001), d, value, rc]
+	if key == _last_state:
+		return
+	var restyle: bool = _last_state.is_empty() or _last_state[0] != c
+	_last_state = key
 	ring = r
 	ring_color = rc
 	dot = d
-	_icon.set_style(c, true)
+	if restyle:
+		_icon.set_style(c, true)
 	if _value:
-		_value.text = value
-		_value.add_theme_color_override("font_color", UI.TEXT if c != UI.SUB else UI.SUB)
+		if _value.text != value:
+			_value.text = value
+		if restyle:
+			_value.add_theme_color_override("font_color", UI.TEXT if c != UI.SUB else UI.SUB)
 	queue_redraw()
+
+
+func set_title(t: String) -> void:
+	## Tiles only: the 13 px line above the value.
+	if _title and _title.text != t:
+		_title.text = t
 
 
 func _draw() -> void:

@@ -26,6 +26,7 @@ var _rows: Array = []
 
 func _init() -> void:
 	super("Achievements", true)
+	compact_title_land = true
 
 
 func build() -> void:
@@ -40,7 +41,7 @@ func build() -> void:
 	Kit.press_fx(_pill)
 	body.add_child(ClaimList.new(["ach"]))   # earned achievements wait here for a tap
 	body.add_child(_pill)
-	_bonus = UI.label("", 15, UI.SUB)
+	_bonus = UI.label("", 13, UI.SUB)
 	body.add_child(_bonus)
 	_list = card()
 
@@ -55,7 +56,7 @@ static func _label(v: String) -> String:
 func refresh() -> void:
 	if _list == null:
 		return
-	_pill.text = _label(_filter) + "  ▾"
+	_pill.text = "Show: " + _label(_filter) + "  ▾"
 	_bonus.text = "+%.1f%% income from achievements (max %d%%)" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
 	# One medal per kind of achievement. Waiting rewards first, then the ones
 	# under way (closest first), finished medals last.

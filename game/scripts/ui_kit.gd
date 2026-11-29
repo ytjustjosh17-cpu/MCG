@@ -236,6 +236,10 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 	# A fast double tap mustn't stack two copies of the same sheet.
 	for it in _stack:
 		if is_instance_valid(it["root"]) and String(it.get("title", "")) == title and title != "":
+			# The extra content was built for a sheet that won't show: free it, or
+			# it lingers as an orphan (with any signals the caller hooked to it).
+			if extra != null and extra.get_parent() == null:
+				extra.queue_free()
 			return it["root"]
 	var scr := screen()
 	var root := Control.new()
@@ -270,6 +274,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 	gap.custom_minimum_size = Vector2(0, 4)
 	col.add_child(gap)
 	var closing := [false]
+	var buttons: Array = []   # the action buttons, in order (pinned on a tall card)
 	var panel := GlassPanel.new(28.0, SHEET_TINT, 10.0)
 	panel.set_meta("wide_sheet", wide)
 	var close := func(after: Callable = Callable()):
@@ -304,12 +309,13 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				if cb.is_valid():
 					cb.call())
 		col.add_child(b)
+		buttons.append(b)
 	panel.size = Vector2(w, 10)
 	panel.position = Vector2((scr.x - w) * 0.5, scr.y * 0.4)
 	panel.modulate.a = 0.0
 	root.add_child(panel)
 	panel.add_child(col)
-	var geo := {"rest": scr.y}
+	var geo := {"rest": scr.y, "buttons": buttons}
 	_present_sheet(root, panel, col, dim, geo)
 
 	var opened_ms := Time.get_ticks_msec()
@@ -363,16 +369,7 @@ func _present_sheet(root: Control, panel: Control, col: Control, dim: ColorRect,
 	# scrolls inside it instead of running off the bottom.
 	var avail := scr.y - top_inset - bottom_inset - 24.0
 	if h > avail and col.get_parent() == panel:
-		var sc := ScrollContainer.new()
-		sc.scroll_deadzone = 10
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-		sc.position = col.position
-		sc.size = Vector2(col.size.x, avail - 42.0)
-		panel.remove_child(col)
-		col.position = Vector2.ZERO
-		sc.add_child(col)
-		panel.add_child(sc)
+		_scroll_tall(panel, col, geo, col.size.x, avail)
 		h = avail
 	var sw := sheet_width(bool(panel.get_meta("wide_sheet", false)))
 	panel.size = Vector2(sw, h)
@@ -408,26 +405,58 @@ func _refit_sheets() -> void:
 		var inner := col.get_combined_minimum_size().y
 		var avail := scr.y - top_inset - bottom_inset - 24.0
 		var h := inner + 42.0
+		var pinned: Control = geo.get("acts", null)
+		if pinned != null and is_instance_valid(pinned):
+			for b in pinned.get_children():
+				(b as Control).custom_minimum_size.x = new_inner
+			h += pinned.get_combined_minimum_size().y + 12.0
 		if col.get_parent() is ScrollContainer:
 			var sc := col.get_parent() as ScrollContainer
 			h = minf(h, avail)
-			sc.size = Vector2(new_inner, h - 42.0)
+			_size_tall(sc, pinned, new_inner, h)
 		elif h > avail:
-			var sc2 := ScrollContainer.new()
-			sc2.scroll_deadzone = 10
-			sc2.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-			sc2.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-			sc2.position = col.position
-			sc2.size = Vector2(new_inner, avail - 42.0)
-			panel.remove_child(col)
-			col.position = Vector2.ZERO
-			sc2.add_child(col)
-			panel.add_child(sc2)
+			_scroll_tall(panel, col, geo, new_inner, avail)
 			h = avail
 		panel.size = Vector2(sw, h)
 		panel.position.x = (scr.x - sw) * 0.5
 		geo["rest"] = maxf(top_inset + 12.0, (scr.y - h) * 0.5)
 		panel.position.y = float(geo["rest"])
+
+
+func _scroll_tall(panel: Control, col: Control, geo: Dictionary, width: float, avail: float) -> void:
+	## A card taller than the screen: its text scrolls, and its buttons move to
+	## a strip pinned below the scroll, so the way out is always in view.
+	var sc := ScrollContainer.new()
+	sc.scroll_deadzone = 10
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.position = col.position
+	panel.remove_child(col)
+	col.position = Vector2.ZERO
+	sc.add_child(col)
+	panel.add_child(sc)
+	var buttons: Array = geo.get("buttons", [])
+	var acts: VBoxContainer = null
+	if not buttons.is_empty():
+		acts = VBoxContainer.new()
+		acts.add_theme_constant_override("separation", 12)
+		panel.add_child(acts)
+		for b in buttons:
+			if is_instance_valid(b) and (b as Node).get_parent() == col:
+				col.remove_child(b)
+				acts.add_child(b)
+		geo["acts"] = acts
+	_size_tall(sc, acts, width, avail)
+
+
+func _size_tall(sc: ScrollContainer, acts: Control, width: float, h: float) -> void:
+	var ah := 0.0
+	if acts != null and is_instance_valid(acts) and acts.get_combined_minimum_size().y > 0.0:
+		ah = acts.get_combined_minimum_size().y + 12.0   # hidden buttons (none showing) take no room
+	sc.size = Vector2(width, maxf(60.0, h - 42.0 - ah))
+	if ah > 0.0:
+		acts.position = Vector2(sc.position.x, sc.position.y + sc.size.y + 12.0)
+		acts.size = Vector2(width, ah - 12.0)
 
 
 # ---- money flies to your cash (1.2) -------------------------------------------
@@ -612,7 +641,10 @@ func celebrate(title: String, line: String, amount: String) -> void:
 	_cele_queue.append([title, line, amount])
 	sound("fanfare")
 	if not _cele_open:
-		_next_celebration()
+		# Next frame: a sheet opened in the same moment (a purchase summary)
+		# is in the stack by then, so the celebration waits for it to close.
+		_cele_open = true
+		_next_celebration.call_deferred()
 
 
 func _next_celebration() -> void:
@@ -620,6 +652,11 @@ func _next_celebration() -> void:
 		_cele_open = false
 		return
 	_cele_open = true
+	# Never two pop-ups at once: a celebration waits until any open sheet
+	# (a purchase summary, a picker) has closed, then shows.
+	if has_open():
+		get_tree().create_timer(0.4).timeout.connect(_next_celebration)
+		return
 	var item: Array = _cele_queue.pop_front()
 	var scr := screen()
 	var root := Control.new()

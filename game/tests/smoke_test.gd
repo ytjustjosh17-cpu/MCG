@@ -1277,7 +1277,7 @@ func _run() -> void:
 	_check(absf(float(recs[2][1]) - 1300.0) < 0.01, "best day counts today's earnings")
 	game.tap()
 	_check(float(game.counters.get("best_tap", 0.0)) > 0.0 and float(game.counters.get("best_tap_at", 0.0)) > 0.0, "biggest tap is kept with its time")
-	_check(RecordsPage.value_text(3.0, "days") == "3 days" and RivalsPage.worth_text(1353325.0) == "£1,353,325", "records and rivals text")
+	_check(RecordsPage.value_text(3.0, "days") == "3 days" and RivalsPage.worth_text(1353325.0) == game.money_short(1353325.0), "records and rivals text (rivals short, like the podium)")
 	game.sim_time = -1.0
 	game.reset_game(true)
 	await _test_v13(game)

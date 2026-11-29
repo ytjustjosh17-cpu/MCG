@@ -65,9 +65,14 @@ func build() -> void:
 	rk.add_child(_rank_next)
 	# Past week, only once there is a week to show (2+ saved points).
 	_chart = NetChart.new()
-	_chart.custom_minimum_size = Vector2(0, 72)
+	_chart.custom_minimum_size = Vector2(0, 56)   # a glance; the full charts live in Stats
 	body.add_child(_chart)
 	Game.changed.connect(_chart.refresh)
+	# Landscape: who you are stays in a column on the left, the cards scroll
+	# on the right (the header used to fill the whole 390 px screen).
+	pin_left(id)
+	pin_left(rk)
+	pin_left(_chart)
 
 	# Update: a slim card row when a new version is out; red only on its button.
 	_upd_card = PanelContainer.new()
@@ -170,6 +175,7 @@ func build() -> void:
 		line.add_child(nl)
 		var vl := UI.label("", 15, UI.TEXT, true)
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		vl.custom_minimum_size = Vector2(84, 0)   # amounts line up in one column
 		line.add_child(vl)
 		var pl := UI.label("", 13, UI.SUB)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -241,7 +247,12 @@ func refresh() -> void:
 			_money_box.move_child(m[1], i)
 	var na := Game.next_achievement()
 	var waiting := Game.unclaimed("ach")
-	_ach_row.set_texts("Achievements", ("%d to claim" % waiting) if waiting > 0 else (("Next: %s · %d%%" % [na["title"], int(float(na["progress"]) * 100.0)]) if not na.is_empty() else "All done"), "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
+	var done_txt := "%d of %d done" % [Game.achieved.size(), Game.achievements().size()]
+	if waiting > 0:
+		# The thing to act on is the bright value on the right.
+		_ach_row.set_texts("Achievements", done_txt, "%d to claim" % waiting)
+	else:
+		_ach_row.set_texts("Achievements", ("Next: %s · %d%%" % [na["title"], int(float(na["progress"]) * 100.0)]) if not na.is_empty() else "All done", "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()
 	var sub := ("Ready: +%s RBP" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
@@ -252,7 +263,12 @@ func refresh() -> void:
 		bank_sub = "+%s an hour" % Game.money_short(Game.savings_per_hour())
 	_bank_row.set_texts("Bank", bank_sub, Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
 	_reb_row.set_texts("Rebirth", sub, ("%s RBP" % Game.group(free)) if free > 0 else "")
-	_rival_row.set_texts("Rivals", "", "%d/%d" % [Game.rivals_beaten(), Data.RIVALS.size()])
+	var nw_now := Game.net_worth()
+	var place := 1
+	for rv in Data.RIVALS:
+		if float(rv[2]) > nw_now:
+			place += 1
+	_rival_row.set_texts("Rivals", "%d passed" % Game.rivals_beaten(), "#%d of %d" % [place, Data.RIVALS.size() + 1])
 	_rec_row.set_texts("Records", "Your all-time bests")
 
 
@@ -295,8 +311,9 @@ func _on_update_pressed() -> void:
 static func _show_whats_new() -> void:
 	Kit.tick()
 	Game.ui["seen_new"] = Data.RELEASE
-	# One short line each with a gap between, no bullets (easier to read).
-	Kit.sheet("What's new in %s" % Data.RELEASE, "\n\n".join(Data.WHATS_NEW), [{"text": "Nice", "style": "primary"}])
+	# One short line each, no bullets (easier to read). On a short landscape
+	# screen the text scrolls and the button stays pinned in view (Kit).
+	Kit.sheet("What's new in %s" % Data.RELEASE, "\n".join(Data.WHATS_NEW), [{"text": "Nice", "style": "primary"}])
 
 
 
@@ -371,6 +388,12 @@ func _fill_showcase() -> void:
 			art.offset_bottom = -8
 			slot.add_child(art)
 		else:
+			# An empty slot is an outline, lighter than a filled one.
+			var empty := UI.box(UI.PANEL, 12)
+			empty.border_color = UI.TRACK
+			empty.set_border_width_all(2)
+			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+				slot.add_theme_stylebox_override(st, empty)
 			var plus := Icon.new("plus", UI.SUB, 20.0)
 			plus.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 			plus.offset_left = -10

@@ -16,6 +16,7 @@ var _top_open := false
 
 func _init() -> void:
 	super("Rivals", true)
+	compact_title_land = true
 
 
 func build() -> void:
@@ -41,7 +42,7 @@ func build() -> void:
 	add_child(_pin)
 	_pin_row = Row.new("", "", false)
 	_pin_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var num := UI.display("", 22, UI.RED)
+	var num := UI.display("", 22, UI.TEXT)   # no red here: the tab is the red
 	num.custom_minimum_size = Vector2(28, 0)
 	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pin_row.set_lead(num)
@@ -81,6 +82,11 @@ func _place_pin() -> void:
 		var view := scroll.get_global_rect()
 		view.size.y -= (16.0 if Kit.landscape else 92.0) + 60.0   # the part the pin would cover
 		show = not view.encloses(r)
+		# Never over the podium or the rank at the top (a short landscape view
+		# would otherwise lay the pin across them): wait until they scroll away.
+		var pin_top := view.end.y
+		if show and is_instance_valid(_podium) and _podium.get_global_rect().end.y > pin_top - 4.0:
+			show = false
 	_pin.visible = show
 
 
@@ -126,34 +132,34 @@ func refresh() -> void:
 	_me = null
 	for ch in _list.get_children():
 		ch.queue_free()
-	var passed := rows.size() - me - 1
 	var first := true
-	# Your row stays in view: the three richest rivals above you, the rest folded.
+	# You in the middle: three rivals above you and three below, the rest
+	# folded behind one quiet row at each end ("Show 20 richer", "Show 4 passed").
 	var start := 0 if _top_open else maxi(0, me - 3)
+	var stop := rows.size() - 1 if _open else mini(rows.size() - 1, me + 3)
 	if me > 3:
-		var t := _toggle("Hide richer rivals" if _top_open else "Show %d more" % (me - 3), _top_open)
+		var t := _toggle("Hide richer rivals" if _top_open else "Show %d richer" % (me - 3), _top_open)
 		t.pressed.connect(func():
 			Kit.tick()
 			_top_open = not _top_open
 			refresh())
 		_list.add_child(t)
 		first = false
-	for i in range(start, rows.size()):
-		if i > me and not _open:
-			break
+	for i in range(start, stop + 1):
 		if not first:
 			separator(_list, 56)
 		first = false
 		_add_row(rows[i], i, i > me)
-		if i == me and passed > 0:
-			separator(_list, 56)
-			_add_toggle(passed)
+	var below := rows.size() - 1 - me
+	if below > 3:
+		separator(_list, 56)
+		_add_toggle(below - 3)
 
 
 func _add_row(it: Dictionary, i: int, passed: bool) -> void:
 	var r := Row.new("", "", false)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var num := UI.display(str(i + 1), 22, UI.RED if it["me"] else UI.DIM)
+	var num := UI.display(str(i + 1), 22, UI.TEXT if it["me"] else UI.DIM)
 	num.custom_minimum_size = Vector2(28, 0)
 	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	r.set_lead(num)
@@ -188,7 +194,7 @@ func _toggle(text: String, open: bool) -> Row:
 
 
 func _add_toggle(n: int) -> void:
-	var t := _toggle("Hide passed rivals" if _open else "Passed (%d)" % n, _open)
+	var t := _toggle("Hide passed rivals" if _open else "Show %d passed" % n, _open)
 	t.pressed.connect(func():
 		Kit.tick()
 		_open = not _open
@@ -211,7 +217,6 @@ class Podium extends PanelContainer:
 		for place in [2, 1, 3]:
 			var col := VBoxContainer.new()
 			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			col.alignment = BoxContainer.ALIGNMENT_END
 			col.add_theme_constant_override("separation", 2)
 			row.add_child(col)
 			var nm := UI.label("", 13, UI.TEXT, true)
@@ -222,6 +227,12 @@ class Podium extends PanelContainer:
 			var w := UI.label("", 13, UI.SUB)
 			w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			col.add_child(w)
+			# Names share one baseline; the gap below them takes up the height
+			# difference, so the blocks still stand on one floor.
+			var gap := Control.new()
+			gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			col.add_child(gap)
 			var blk := PanelContainer.new()
 			blk.add_theme_stylebox_override("panel", UI.box(UI.RAISED if place != 1 else UI.TEXT, 10))
 			blk.custom_minimum_size = Vector2(0, [0, 64, 46, 34][place])
@@ -244,11 +255,9 @@ class Podium extends PanelContainer:
 			var it: Dictionary = top[i]
 			(c[2] as Label).text = String(it["name"])
 			(c[3] as Label).text = Game.money_short(float(it["worth"]))
-			(c[2] as Label).add_theme_color_override("font_color", UI.RED if it["me"] else UI.TEXT)
+			(c[2] as Label).add_theme_color_override("font_color", UI.TEXT)
 
 
 static func worth_text(v: float) -> String:
-	## Exact to the pound while it fits a row (£1,353,325); short after that.
-	if absf(v) < 1.0e12:
-		return Game.CUR + Game.group(int(floor(v))) if v >= 1000.0 else Game.money(v)
+	## Short, like the podium (£131M): exact pounds blur the gaps between ranks.
 	return Game.money_short(v)
