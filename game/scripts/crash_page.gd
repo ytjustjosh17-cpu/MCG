@@ -48,6 +48,7 @@ func build_game() -> void:
 	area.add_child(_graph)
 	pin_results(_graph)   # the last crash points ride the graph's top edge
 	_bet = BetBar.new()
+	_bet.key = game_id()
 	dock.add_child(_bet)
 	# Auto cash-out target: - and + step through the choices.
 	_auto_row = HBoxContainer.new()
@@ -79,12 +80,16 @@ func build_game() -> void:
 	tree_exiting.connect(_on_leave)
 
 
+func game_id() -> String:
+	return "crash"
+
+
+func details_text(_extra := "") -> String:
+	return super("The crash point is set when you bet.")
+
+
 func info_content() -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	box.add_child(note("The multiplier climbs from 1.00× until it crashes. Cash out before then to win your bet times the multiplier. Miss it and the bet is lost.", UI.TEXT))
-	box.add_child(note("Auto cash out takes the win for you at the target you set. The crash point is fixed when you bet. Pays back about 97% over time."))
-	return box
+	return how_to(["Watch the number climb. Tap Cash out before it crashes.", "Win your bet times the number. Crash first and you lose the bet.", "Auto cash out: sets your exit number for you."])
 
 
 func _on_leave() -> void:
@@ -324,24 +329,50 @@ class Graph extends Control:
 				for k in 6:
 					var a := TAU * float(k) / 6.0 + 0.3
 					draw_line(tip + Vector2(cos(a), sin(a)) * 9.0, tip + Vector2(cos(a), sin(a)) * 15.0, Color(UI.RED, 0.7), 2.0, true)
+		# Where you cashed out: a gold dot on the curve and a faint gold line
+		# across, so your point and the crash point read apart.
+		if cashed > 0.0 and cashed <= top:
+			var cy: float = pad.y + h - h * (cashed - 1.0) / (top - 1.0)
+			draw_line(Vector2(pad.x, cy), Vector2(pad.x + w, cy), Color(UI.GOLD, 0.35), 1.0)
+			var ct := CrashMath.time_to(cashed) / maxf(tt, 0.0001)
+			draw_circle(Vector2(pad.x + w * clampf(ct, 0.0, 1.0), cy), 6.0, UI.GOLD)
 		# The big number: gold while it climbs, red when it crashes.
 		# Once you've cashed out, the big number is YOUR multiplier: where it would
 		# have gone stays small, so there's no big number to chase.
 		var big := "%s×" % CrashPage._fmt(cashed if cashed > 0.0 else now)
 		var bc: Color = UI.GOLD if cashed > 0.0 else (UI.RED if crashed else (UI.GOLD if crash > 0.0 else UI.TEXT))
-		draw_string(UI.DISPLAY, Vector2(0, pad.y + h * 0.45), big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 56, bc)
-		var sub := "Cash out before it crashes"
+		var by := pad.y + h * 0.45
+		var lines: Array = []   # [text, colour] under the big number
 		if crashed and cashed > 0.0:
-			sub = "You cashed out · it crashed at %s×" % CrashPage._fmt(now)
+			lines = [["You cashed out", UI.GOLD], ["It crashed at %s×" % CrashPage._fmt(now), UI.TEXT]]
 		elif crashed:
-			sub = "Crashed"
+			lines = [["Crashed", UI.SUB]]
 		elif cashed > 0.0:
-			sub = "You cashed out"
+			lines = [["You cashed out", UI.GOLD]]
 		elif crash > 0.0:
-			sub = "Climbing"
+			lines = [["Climbing", UI.SUB]]
+		else:
+			lines = [["Cash out before it crashes", UI.SUB]]
+		if crashed:
+			# The round is over: the result sits on a clean card, clear of the
+			# curve and the grid behind it.
+			var bw := UI.DISPLAY.get_string_size(big, HORIZONTAL_ALIGNMENT_LEFT, -1, 56).x
+			for ln in lines:
+				bw = maxf(bw, f.get_string_size(String(ln[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x)
+			var cw := minf(bw + 40.0, size.x - 24.0)
+			var card := Rect2(Vector2((size.x - cw) * 0.5, by - 52.0), Vector2(cw, 68.0 + 22.0 * float(lines.size())))
+			draw_colored_polygon(UI.rounded_rect_poly(Rect2(card.position + Vector2(0, 3), card.size), 16.0), Color(UI.INK, 0.4))
+			draw_colored_polygon(UI.rounded_rect_poly(card, 16.0), UI.SIDE.lerp(UI.PANEL, 0.7))
+			draw_polyline(UI.rounded_rect_poly(card, 16.0), Color(UI.TEXT, 0.1), 1.0, true)
+			draw_string(UI.DISPLAY, Vector2(0, by), big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 56, bc)
+			for k in lines.size():
+				draw_string(f, Vector2(0, by + 30.0 + 22.0 * float(k)), String(lines[k][0]), HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, lines[k][1])
+			return
+		draw_string(UI.DISPLAY, Vector2(0, by), big, HORIZONTAL_ALIGNMENT_CENTER, size.x, 56, bc)
+		var sub := String(lines[0][0])
 		# Under the big number, on a soft backing so it reads cleanly even where
 		# the curve passes behind it.
 		var sw := f.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 24.0
-		var sb := Rect2(Vector2((size.x - sw) * 0.5, pad.y + h * 0.45 + 14.0), Vector2(sw, 26.0))
+		var sb := Rect2(Vector2((size.x - sw) * 0.5, by + 14.0), Vector2(sw, 26.0))
 		draw_colored_polygon(UI.rounded_rect_poly(sb, 13.0), Color(UI.INK, 0.72))
 		draw_string(f, Vector2(sb.position.x + 12.0, sb.position.y + 18.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.GOLD if cashed > 0.0 else UI.SUB)

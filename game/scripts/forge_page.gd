@@ -67,7 +67,10 @@ func build_game() -> void:
 		if _busy:
 			return
 		_bet_i = _ladder.size() - 1
+		CasinoGame.save_bet(game_id(), bet())
 		_refresh_bet())
+	# Quick spins sit where the ½ and ×2 would be (the forge steps its own ladder).
+	_bet.add_child(quick_button(func(): _grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0))
 	dock.add_child(_bet)
 	_buy_b = quiet("", _on_buy)
 	_ante_b = quiet("", func(): set_ante(not ante))
@@ -77,6 +80,7 @@ func build_game() -> void:
 	_spin_b.add_theme_font_size_override("font_size", 20)
 	dock.add_child(_spin_b)
 	_shown_chips = Game.chips()
+	_grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0
 	_build_ladder()
 	_bet_i = _default_bet()
 	_grid.show_idle(math)
@@ -122,8 +126,17 @@ func _build_ladder() -> void:
 	_bet_i = clampi(_bet_i, 0, _ladder.size() - 1)
 
 
+func game_id() -> String:
+	return "forge"
+
+
 func _default_bet() -> int:
-	## About 1% of your chips, within the limits.
+	## The bet you used last time, if the table still allows it; else about
+	## 1% of your chips, within the limits.
+	var keep := CasinoGame.saved_bet(game_id())
+	for i in range(_ladder.size()):
+		if keep > 0.0 and absf(float(_ladder[i]) - keep) <= keep * 0.001:
+			return i
 	var want := maxf(Game.chips() * 0.01, 0.2)
 	var best := 0
 	for i in range(_ladder.size()):
@@ -152,6 +165,7 @@ func _step_bet(d: int) -> void:
 		return
 	Kit.haptic("selection")
 	_bet_i = ni
+	CasinoGame.save_bet(game_id(), bet())
 	_refresh_bet()
 
 
@@ -442,7 +456,7 @@ func _finish(res: Dictionary) -> void:
 
 
 func _wait(t: float) -> void:
-	await get_tree().create_timer(0.01 if _fast else Motion.d(t)).timeout
+	await get_tree().create_timer(0.01 if _fast else Motion.d(CasinoGame.quick_t(t))).timeout
 
 
 # ---- autoplay, buy, info --------------------------------------------------------
@@ -485,6 +499,7 @@ func _on_buy() -> void:
 func _show_info() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
+	box.add_child(how_to(["Wins burst, new gems drop in.", "4 sigils: %d free spins. 3 sigils in free spins: %d more." % [ForgeMath.FREE_SPINS, ForgeMath.RETRIGGER], "In free spins, orbs add up and multiply your wins."]))
 	var b := bet()
 	var head := UI.label("Pays for 8-9 · 10-11 · 12+ anywhere", 13, UI.SUB)
 	box.add_child(head)
@@ -493,7 +508,7 @@ func _show_info() -> void:
 		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b)), Game.money_short(Game.casino_net(float(p[1]) * b)), Game.money_short(Game.casino_net(float(p[2]) * b))]))
 	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
 	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a winning spin"))
-	box.add_child(note("Winners burst and new symbols tumble in until nothing more pays. 4 or more sigils give 15 free spins; there every orb in a win adds to a total multiplier for the whole feature, and 3 sigils give 5 more spins. Ante bet: 1.25× the bet, about twice the chance of free spins. Buy free spins: 100× the bet.\n\nPays back about 96.2%% over time (ante 96.1%%, buy 95.7%%). Max win 5,000× the bet, and the casino caps a round at %s." % Game.money_short(Game.casino_max_win())))
+	box.add_child(details(details_text("Ante: %s× the bet, about twice the chance of free spins (pays back 96.1%%). Buy free spins: %d× the bet (95.7%%). One round pays at most %s× the bet." % [str(ForgeMath.ANTE_X), int(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
 	box.add_child(jackpot_note())
 	Kit.sheet("Sun Forge", "", [{"text": "Close", "style": "plain"}], true, box)
 
@@ -547,6 +562,7 @@ class ForgeGrid extends Control:
 	var _dur := 0.0
 	var _phase_t := 0.0
 	var _hurry := false
+	var speed := 1.0   # Quick spins: drops, bursts and orbs run this much faster
 	var _labels: Array = []               # [pos, text, life]
 	var _orb_fly: Array = []              # [from, value]
 	var _orb_k := 0.0
@@ -614,7 +630,7 @@ class ForgeGrid extends Control:
 		_t += delta
 		_glow = 0.5 + 0.5 * sin(_t * 3.0)
 		if _phase != "":
-			_phase_t += delta * (6.0 if _hurry else 1.0)
+			_phase_t += delta * (6.0 if _hurry else speed)
 			var k := clampf(_phase_t / maxf(_dur, 0.001), 0.0, 1.0)
 			match _phase:
 				"drop":
@@ -698,7 +714,7 @@ class ForgeGrid extends Control:
 			mid /= float(maxi(1, cells.size()))
 			_labels.append([mid, Game.money_short(float(w["x"]) * bet), 1.4])
 		queue_redraw()
-		await get_tree().create_timer(0.02 if (fast or Motion.reduced()) else Motion.d(0.75)).timeout
+		await get_tree().create_timer(0.02 if (fast or Motion.reduced()) else Motion.d(0.75 / speed)).timeout
 		await _run("burst", Motion.d(0.28), fast)
 
 	func tumble_to(prev: Dictionary, st: Dictionary, fast: bool) -> void:

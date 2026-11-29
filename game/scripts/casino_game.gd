@@ -51,7 +51,7 @@ func build() -> void:
 	_title_row()
 	status = StatusRow.new()
 	if not in_jackpot():
-		status.hide_jackpot()
+		status.hide_jackpot(return_pct(game_id()) if Data.CASINO_RETURN.has(game_id()) else "")
 	body.add_child(status)
 	area = VBoxContainer.new()
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -256,11 +256,13 @@ func _fit_column() -> void:
 # ---- the "i" sheet ---------------------------------------------------------------
 
 func show_info() -> void:
-	## Rules and pays in a centred sheet. Games give info_content().
+	## Rules and pays in a centred sheet. Games give info_content(): up to
+	## three short lines, one idea each, then any pay table. The numbers go
+	## on a small "Details" line under it.
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	box.add_child(info_content())
-	box.add_child(note("Max bet %s, max win %s a round. Both grow with your income." % [Game.money_short(Game.casino_max_bet()), Game.money_short(Game.casino_max_win())]))
+	box.add_child(details(details_text()))
 	if in_jackpot():
 		box.add_child(jackpot_note())
 	Kit.sheet(title, "", [{"text": "Close", "style": "plain"}], true, box)
@@ -270,13 +272,45 @@ func info_content() -> Control:
 	return note("")
 
 
+func game_id() -> String:
+	## The game's id in Data.CASINO_RETURN (and the remembered bet).
+	return ""
+
+
+func details_text(extra := "") -> String:
+	## The numbers for the "Details" line: what the game pays back (from
+	## Data, the figure the lobby shows), then the table limits.
+	var out := extra
+	var gid := game_id()
+	if Data.CASINO_RETURN.has(gid):
+		var best := " with the best play" if not in_jackpot() else ""
+		out = ("Pays back %s%s. " % [return_pct(gid), best]) + out
+	out += ("" if out == "" or out.ends_with(" ") else " ") + "Max bet %s, max win %s a round. Both grow with your income." % [Game.money_short(Game.casino_max_bet()), Game.money_short(Game.casino_max_win())]
+	return out.strip_edges()
+
+
+static func return_pct(gid: String) -> String:
+	var r := float(Data.CASINO_RETURN.get(gid, 0.0))
+	return ("%d%%" % int(r)) if is_equal_approx(r, roundf(r)) else ("%.1f%%" % r)
+
+
 func in_jackpot() -> bool:
 	## Blackjack and video poker already pay back about 99%, so they stay out.
 	return true
 
 
 static func jackpot_note() -> Label:
-	return note("Jackpot: about 1 in %s bets wins it, a max bet all of it. Wins here pay %d%% of the table to fund it, so the return over time stays the same." % [Game.group(int(round(1.0 / Data.JP_CHANCE))), int(round((1.0 - Data.JP_TRIM) * 100.0))], UI.GOLD)
+	return note("Jackpot: about 1 in %s bets wins it. A max bet wins all of it.\nA small part of each win feeds the jackpot." % Game.group(int(round(1.0 / Data.JP_CHANCE))), UI.GOLD)
+
+
+static func trim_line() -> Label:
+	## One quiet line under a board whose printed pays are before the
+	## jackpot's share (Roulette, Plinko). Figures from Data.
+	var trim := int(round(Data.JP_TRIM * 100.0))
+	var l := UI.label("Wins pay %d%% (%d%% feeds the jackpot)" % [100 - trim, trim], 13, UI.SUB)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
 
 
 static func note(text: String, color: Color = UI.SUB) -> Label:
@@ -285,6 +319,28 @@ static func note(text: String, color: Color = UI.SUB) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 300
 	return l
+
+
+static func how_to(lines: Array) -> VBoxContainer:
+	## How a game plays: at most three short lines, one idea each, in plain
+	## words (the rules first; numbers go on the Details line).
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	for t in lines.slice(0, 3):
+		var l := UI.label(String(t), 15, UI.TEXT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 300
+		v.add_child(l)
+	return v
+
+
+static func details(text: String) -> VBoxContainer:
+	## The small "Details" line: return, limits and caps, apart from the rules.
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.add_child(UI.label("Details", 13, UI.SUB, true))
+	v.add_child(note(text))
+	return v
 
 
 static func pay_line(left: String, right: String, lit := false) -> Control:
@@ -376,6 +432,7 @@ func win_fx(paid: float, stake: float, big_x := CONFETTI_X, at := Vector2.INF) -
 	## A jackpot won on this round is paid here and gets its own celebration.
 	var jp := Game.settle_jackpot()
 	if jp > 0.0:
+		_jp_unrecorded += jp   # the "Last" strip shows the real net (record_result)
 		jackpot_fx(jp, at)
 		status.set_chips(Game.chips())
 		status.set_win(paid + jp, true)
@@ -484,9 +541,15 @@ func pin_results(on: Control, down_right := false) -> void:
 	fit.call()
 
 
+var _jp_unrecorded := 0.0   # a jackpot win_fx paid that the strip hasn't shown yet
+
+
 func record_result(stake: float, paid: float) -> void:
+	## After win_fx: a jackpot it paid this round counts in the net shown.
+	var jp := _jp_unrecorded
+	_jp_unrecorded = 0.0
 	if results != null:
-		results.add(paid - stake)
+		results.add(paid + jp - stake)
 
 
 func offer_chips() -> void:
@@ -556,6 +619,70 @@ static func denoms(max_bet: float) -> Array:
 		if not out.has(v):
 			out.append(v)
 	return out
+
+
+static func default_bet(max_bet: float) -> float:
+	## A game's first bet: about 2% of the table limit, as a round amount.
+	return minf(nice(max_bet * 0.02), max_bet)
+
+
+static func saved_bet(key: String) -> float:
+	## The last bet you chose on this game (0 when none). Kept in Game.ui.
+	var d = Game.ui.get("casino_bets")
+	if key == "" or typeof(d) != TYPE_DICTIONARY:
+		return 0.0
+	return float((d as Dictionary).get(key, 0.0))
+
+
+static func save_bet(key: String, v: float) -> void:
+	if key == "":
+		return
+	if typeof(Game.ui.get("casino_bets")) != TYPE_DICTIONARY:
+		Game.ui["casino_bets"] = {}
+	Game.ui["casino_bets"][key] = v
+
+
+static func start_bet(key: String, max_bet: float, fallback := 0.0) -> float:
+	## The bet a game opens with: the last one you chose, if the table still
+	## allows it (a rebirth lowers the limit), else the game's default.
+	var v := saved_bet(key)
+	if v > 0.0 and v <= max_bet + 0.001:
+		return v
+	return fallback if fallback > 0.0 else default_bet(max_bet)
+
+
+const QUICK_SPEED := 2.5   # Quick spins run the reels and tumbles this much faster
+
+
+static func quick_on() -> bool:
+	## Quick spins (slots and Sun Forge): shorter reels and tumbles.
+	return bool(Game.ui.get("casino_quick", false))
+
+
+static func quick_t(t: float) -> float:
+	## A spin's wait, shorter with Quick spins on (wrap in Motion.d as usual).
+	return t / QUICK_SPEED if quick_on() else t
+
+
+static func quick_button(on_change: Callable) -> Button:
+	## A small switch for quick spins, gold when on. Kept in Game.ui.
+	var b := UI.pill("Quick", UI.RAISED, UI.TEXT, 15, 14)
+	b.custom_minimum_size = Vector2(68, 52)
+	var paint := func():
+		if quick_on():
+			UI.paint(b, UI.GOLD, UI.INK, 14)
+		else:
+			UI.paint(b, UI.RAISED, UI.TEXT, 14)
+	paint.call()
+	b.pressed.connect(func():
+		Kit.haptic("selection")
+		Game.ui["casino_quick"] = not quick_on()
+		paint.call()
+		Kit.toast("Quick spins on" if quick_on() else "Quick spins off")
+		if on_change.is_valid():
+			on_change.call())
+	Kit.press_fx(b)
+	return b
 
 
 static func chip_text(v: float) -> String:
@@ -784,12 +911,12 @@ class StatusRow extends HBoxContainer:
 
 	var _no_jp := false
 
-	func hide_jackpot() -> void:
+	func hide_jackpot(ret := "") -> void:
 		## Blackjack and video poker are outside the jackpot. The third line
 		## stays (so the card is the same height on every game) and says why.
 		_no_jp = true
 		if jp_l != null:
-			jp_l.text = "No jackpot · pays back about 99%"
+			jp_l.text = "No jackpot · pays back " + ret if ret != "" else "No jackpot"
 			jp_l.add_theme_color_override("font_color", UI.SUB)
 
 	func tween_chips(from: float, to: float) -> void:
@@ -939,6 +1066,7 @@ class BetBar extends HBoxContainer:
 	var _l: Label
 	var _sub: Label
 	var _ladder: Array = []
+	var key := ""   # the game's id: the last bet chosen is remembered (Game.ui)
 
 	func _init() -> void:
 		add_theme_constant_override("separation", 6)
@@ -984,7 +1112,7 @@ class BetBar extends HBoxContainer:
 				return
 			_rebuild()
 			value = _ladder[_ladder.size() - 1]
-			_show())
+			_chose())
 		add_child(mx)
 
 	func _icon_b(kind: String, w: float) -> Button:
@@ -1034,7 +1162,7 @@ class BetBar extends HBoxContainer:
 			return
 		Kit.haptic("selection")
 		value = nv
-		_show()
+		_chose()
 
 	func _rebuild() -> void:
 		var top := Game.casino_max_bet()
@@ -1052,7 +1180,7 @@ class BetBar extends HBoxContainer:
 			return
 		_rebuild()
 		if value <= 0.0:
-			value = _ladder[mini(3, _ladder.size() - 1)]
+			value = CasinoGame.start_bet(key, _ladder[_ladder.size() - 1])
 		value = minf(value, _ladder[_ladder.size() - 1])
 		_show()
 
@@ -1074,6 +1202,11 @@ class BetBar extends HBoxContainer:
 			Motion.shake(plus)
 			Kit.toast("Table limit: %s" % Game.money_short(Game.casino_max_bet()))
 		value = _ladder[ni]
+		_chose()
+
+	func _chose() -> void:
+		## A bet you picked: shown, and remembered for next time.
+		CasinoGame.save_bet(key, value)
 		_show()
 
 	func _show() -> void:

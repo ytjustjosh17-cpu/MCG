@@ -91,6 +91,7 @@ func build_game() -> void:
 	_hold_l.visible = false
 	dock.add_child(_hold_l)
 	_bet = BetBar.new()
+	_bet.key = game_id()
 	dock.add_child(_bet)
 	_go = primary("Deal", _on_go)
 	dock.add_child(_go)
@@ -102,12 +103,23 @@ func in_jackpot() -> bool:
 	return false
 
 
+func game_id() -> String:
+	return "poker"
+
+
+func details_text(_extra := "") -> String:
+	return super("A fresh deck every hand. Tap Suggest holds to see the best play.")
+
+
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
+	box.add_child(how_to(["Deal five cards.", "Tap the cards to keep, then draw.", "Pays are times your bet."]))
+	var gap := Control.new()   # a small gap before the pay table
+	gap.custom_minimum_size.y = 6
+	box.add_child(gap)
 	for p in PokerMath.PAYTABLE:
 		box.add_child(pay_line(String(p[1]), "×%d" % int(p[2]), String(p[0]) == _last))
-	box.add_child(note("\nPays are times your bet. Deal five cards, tap the ones to keep, then draw. A fresh deck every hand. Pays back about 99.5% with perfect play."))
 	return box
 
 

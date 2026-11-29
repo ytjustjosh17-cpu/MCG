@@ -28,6 +28,7 @@ var _over: Control        # the wheel over the mat while it spins
 var _win_l: Label
 var _hist_box: HBoxContainer
 var _top: HBoxContainer   # the result line and the last numbers
+var _trim: Label          # "Wins pay 98%": under the mat, or in the side column sideways
 var _tabs: Segmented      # Numbers | Outside
 var _status: Label        # the chips shown (status row)
 var _mat_scroll: ScrollContainer
@@ -123,6 +124,11 @@ func build_game() -> void:
 	_over.visible = false
 	_over.draw.connect(func(): _over.draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2.ZERO, _over.size), 16.0), Color(UI.INK, 0.72)))
 	board.add_child(_over)
+	_trim = trim_line()   # the mat's pays are before the jackpot's share
+	area.add_child(_trim)
+	# Tighter gaps upright, so the line costs the felt no height: the numbers
+	# tab still fits with no scrolling (no wobbly taps).
+	area.add_theme_constant_override("separation", 6)
 	_wheel = WheelView.new()
 	_wheel.custom_minimum_size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
 	_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
@@ -158,15 +164,17 @@ func layout_changed_game(land: bool) -> void:
 	if _top == null:
 		return
 	if land:
-		for n in [_top, _tabs]:
+		for n in [_top, _tabs, _trim]:
 			_move(n, side)
 		side.move_child(_top, status.get_index() + 1)
 		side.move_child(_tabs, status.get_index() + 2)
+		side.move_child(_trim, status.get_index() + 3)
 	else:
-		for n in [_top, _tabs]:
+		for n in [_top, _tabs, _trim]:
 			_move(n, area)
 		area.move_child(_top, 0)
 		area.move_child(_tabs, 1)
+		area.move_child(_trim, area.get_child_count() - 1)
 	_layout_mat()
 
 
@@ -181,13 +189,23 @@ func show_bet(key: String) -> void:
 		_layout_mat()
 
 
+func game_id() -> String:
+	return "roulette"
+
+
+func details_text(_extra := "") -> String:
+	return super("One zero on the wheel. Pays include your bet back. With chips down, Rebet doubles them.")
+
+
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
-	box.add_child(note("Pick a chip, tap the mat to bet, then spin. Numbers and Outside are the two halves of the table. A single zero wheel. Pays include your bet back.\n", UI.TEXT))
+	box.add_child(how_to(["Pick a chip, tap the mat, then spin.", "Numbers and Outside are the two halves of the table.", "Rebet puts your last bets back."]))
+	var gap := Control.new()   # a small gap before the pays
+	gap.custom_minimum_size.y = 6
+	box.add_child(gap)
 	for p in [["A number", "36×"], ["Dozen or column", "3×"], ["Red, black, odd, even", "2×"], ["1-18 or 19-36", "2×"]]:
 		box.add_child(pay_line(p[0], p[1]))
-	box.add_child(note("\nRebet puts your last bets back; with chips down it doubles them. Pays back 97.3% over time."))
 	return box
 
 
@@ -335,7 +353,7 @@ func _place(key: String, type: String, arg) -> void:
 		Motion.shake(b)
 		return
 	if total + _chip > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap +")
+		Kit.toast("Not enough chips · tap Buy")
 		Motion.shake(b)
 		return
 	_clear_winners()
@@ -415,7 +433,7 @@ func _on_again() -> void:
 		Motion.shake(_again_b)
 		return
 	if t > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap +")
+		Kit.toast("Not enough chips · tap Buy")
 		Motion.shake(_again_b)
 		return
 	Kit.tick()
@@ -435,7 +453,7 @@ func _on_spin() -> void:
 		Motion.shake(_spin_b)
 		return
 	if total > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap +")
+		Kit.toast("Not enough chips · tap Buy")
 		Motion.shake(_spin_b)
 		return
 	var before := Game.chips()
@@ -560,7 +578,9 @@ func _rebuild_chips() -> void:
 	for ch in _chip_row.get_children():
 		ch.queue_free()
 	if not _denoms.has(_chip):
-		_chip = _denoms[1] if _denoms.size() > 1 else _denoms[0]
+		# The chip you used last time, else the second smallest.
+		var keep := CasinoGame.saved_bet("roulette_chip")
+		_chip = keep if _denoms.has(keep) else (_denoms[1] if _denoms.size() > 1 else _denoms[0])
 	for i in range(_denoms.size()):
 		var v: float = _denoms[i]
 		var cb := ChipButton.new(v, i)
@@ -569,6 +589,7 @@ func _rebuild_chips() -> void:
 		cb.pressed.connect(func():
 			Kit.haptic("selection")
 			_chip = v
+			CasinoGame.save_bet("roulette_chip", v)
 			for o in _chip_row.get_children():
 				if o is ChipButton:
 					(o as ChipButton).selected = is_equal_approx((o as ChipButton).value, v)

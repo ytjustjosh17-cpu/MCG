@@ -35,6 +35,7 @@ func build_game() -> void:
 	_board.picked.connect(_on_pick)
 	area.add_child(_board)
 	_bet = BetBar.new()
+	_bet.key = game_id()
 	dock.add_child(_bet)
 	_seg = Segmented.new(["Easy", "Medium", "Hard"])
 	_seg.index = clampi(int(Game.ui.get("tower_mode", 0)), 0, 2)
@@ -62,14 +63,21 @@ func build_game() -> void:
 		_board.show_empty(_mode)
 
 
+func game_id() -> String:
+	return "tower"
+
+
+func details_text(_extra := "") -> String:
+	return super("The tower is set when you bet. A climb you leave waits for you.")
+
+
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
-	box.add_child(note("Bet once, then climb. Each row hides a bad box: pick a safe one to go up a row and the prize grows. Cash out between rows, or lose the bet on a bad box. Reach the top and it cashes out for you.", UI.TEXT))
+	box.add_child(how_to(["Pick a safe box to climb a row. The prize grows.", "Each row hides a bad box (two on Hard).", "Cash out any time, or lose the bet on a bad box."]))
 	for m in TowerMath.ORDER:
 		var d := TowerMath.mode(m)
 		box.add_child(pay_line(String(d["name"]), "%d rows · %d of %d boxes safe · top ×%s" % [int(d["rows"]), int(d["boxes"]) - int(d["bad"]), int(d["boxes"]), _num(TowerMath.mult(m, int(d["rows"])))], m == _mode))
-	box.add_child(note("The tower is set when you bet, and a climb you leave waits for you. Pays back about 97% over time."))
 	return box
 
 

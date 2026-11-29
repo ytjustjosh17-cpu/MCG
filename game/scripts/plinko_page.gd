@@ -30,7 +30,9 @@ func build_game() -> void:
 	_board.landed.connect(_on_landed)
 	area.add_child(_board)
 	pin_results(_board, true)   # the last five stacked down the board's right edge
+	area.add_child(trim_line())   # the slots' pays are before the jackpot's share
 	_bet = BetBar.new()
+	_bet.key = game_id()
 	dock.add_child(_bet)
 	_seg = Segmented.new(["Low risk", "Medium", "High risk"])
 	_seg.index = clampi(int(Game.ui.get("plinko_risk", 1)), 0, 2)
@@ -45,14 +47,17 @@ func build_game() -> void:
 	dock.add_child(_go)
 
 
+func game_id() -> String:
+	return "plinko"
+
+
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
-	box.add_child(note("Each drop bets once. The ball bounces left or right off 12 rows of pegs and pays the multiplier of the slot it lands in. Drop again while balls are still falling.", UI.TEXT))
+	box.add_child(how_to(["Drop a ball. Each drop is one bet.", "It bounces down and pays the slot it lands in.", "Drop more while balls still fall."]))
 	for i in RISKS.size():
 		var t: Array = PlinkoMath.TABLES[RISKS[i]]
 		box.add_child(pay_line(["Low risk", "Medium", "High risk"][i], "edges ×%s · middle ×%s" % [_num(float(t[0])), _num(float(t[6]))], i == _seg.index))
-	box.add_child(note("Pays back about 97 to 98% over time."))
 	return box
 
 
@@ -98,8 +103,8 @@ func _on_drop() -> void:
 
 func _on_landed(slot: int, paid: float, bet: float) -> void:
 	_hidden_win = maxf(0.0, _hidden_win - paid)
-	record_result(bet, paid)
 	_win_feedback(slot, paid, bet)
+	record_result(bet, paid)   # after win_fx, so a jackpot it paid counts in the net
 	refresh()
 
 

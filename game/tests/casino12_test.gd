@@ -326,6 +326,8 @@ func _pages() -> void:
 	jpp._bet.value = g.casino_max_bet()
 	var jc0: float = g.chips()
 	var jwin: float = g.jackpot_win_for(g.casino_max_bet())
+	var jb0 := float(g.counters.get("casino_bet", 0.0))
+	var jw0 := float(g.counters.get("casino_won", 0.0))
 	g.jp_force = 1
 	var keep_rm: bool = g.reduce_motion
 	g.reduce_motion = true   # the ball lands at once
@@ -338,6 +340,10 @@ func _pages() -> void:
 	g.reduce_motion = keep_rm
 	_ok(g.jackpot_pending() == 0.0 and g.chips() >= jc0 - g.casino_max_bet() + jwin - 1.0, "jackpot: the plinko round pays the pot into chips, even in a losing bucket (%s)" % g.money_short(jwin))
 	_ok(kit._cele_open, "jackpot: a gold celebration shows")
+	# The "Last" strip shows the real net of that round: the win and the jackpot, less the bet.
+	var jlast: Array = g.ui.get("casino_last", {}).get("plinko", [])
+	var jnet := (float(g.counters.get("casino_won", 0.0)) - jw0) - (float(g.counters.get("casino_bet", 0.0)) - jb0)
+	_ok(not jlast.is_empty() and absf(float(jlast[0]) - jnet) < 0.02 and jnet > 0.0, "jackpot: the Last strip shows the real net with the jackpot (%s, paid net %s)" % [str(jlast[0]) if not jlast.is_empty() else "-", g.money_short(jnet)])
 	var jr0 := int(g.counters.get("casino_rounds", 0))
 	await _tap(jpp._go)
 	_ok(int(g.counters.get("casino_rounds", 0)) == jr0 + 1, "jackpot: a real tap on Drop plays while the celebration shows (it never blocks taps)")
@@ -345,6 +351,71 @@ func _pages() -> void:
 		await create_timer(0.2).timeout
 	main.pop()
 	await create_timer(0.6).timeout
+	# Bets: a game opens at about 2% of the table limit, then at the last bet you chose.
+	var mb: float = g.casino_max_bet()
+	g.ui.erase("casino_bets")
+	var dp = load("res://scripts/race_page.gd").new()
+	main.push(dp)
+	await create_timer(0.6).timeout
+	_ok(is_equal_approx(dp._bet.value, CasinoGame.default_bet(mb)) and dp._bet.value <= mb * 0.02 + 0.01 and dp._bet.value >= mb * 0.005, "bets: a new game starts near 2%% of the max bet (%s of %s)" % [g.money_short(dp._bet.value), g.money_short(mb)])
+	dp._bet.plus.pressed.emit()
+	var chose: float = dp._bet.value
+	main.pop()
+	await create_timer(0.5).timeout
+	var dp2 = load("res://scripts/race_page.gd").new()
+	main.push(dp2)
+	await create_timer(0.6).timeout
+	_ok(chose > CasinoGame.default_bet(mb) and is_equal_approx(dp2._bet.value, chose), "bets: coming back keeps the last bet you chose (%s)" % g.money_short(dp2._bet.value))
+	main.pop()
+	await create_timer(0.5).timeout
+	g.ui["casino_bets"]["races"] = mb * 10.0   # a limit that fell (after a rebirth)
+	var dp3 = load("res://scripts/race_page.gd").new()
+	main.push(dp3)
+	await create_timer(0.6).timeout
+	_ok(dp3._bet.value <= mb + 0.01, "bets: a remembered bet over today's limit starts at the default instead")
+	main.pop()
+	await create_timer(0.5).timeout
+	# Quick spins: a switch on the slots and Sun Forge bet bars, kept in Game.ui.
+	g.ui["casino_quick"] = false
+	var qp = load("res://scripts/slots_page.gd").new("classic")
+	main.push(qp)
+	await create_timer(0.6).timeout
+	var qb: Button = null
+	for b in qp._bet.get_children():
+		if b is Button and (b as Button).text == "Quick":
+			qb = b
+	_ok(qb != null and qb.is_visible_in_tree() and qp._machine.speed == 1.0, "quick spins: the slots show a Quick switch, off at first")
+	if qb != null:
+		qb.pressed.emit()
+	_ok(bool(g.ui.get("casino_quick", false)) and qp._machine.speed > 1.0 and CasinoGame.quick_t(1.0) < 1.0, "quick spins: Quick shortens the reels and waits")
+	main.pop()
+	await create_timer(0.5).timeout
+	var qf = load("res://scripts/forge_page.gd").new()
+	main.push(qf)
+	await create_timer(0.6).timeout
+	_ok(qf._grid.speed > 1.0, "quick spins: Sun Forge keeps the switch")
+	main.pop()
+	await create_timer(0.5).timeout
+	g.ui["casino_quick"] = false
+	# Figures the player reads come from Data: the jackpot's share under the
+	# boards, the return on the Details line and in the status row.
+	var trim := int(round(Data.JP_TRIM * 100.0))
+	_ok(CasinoGame.trim_line().text == "Wins pay %d%% (%d%% feeds the jackpot)" % [100 - trim, trim], "plinko and roulette: the wins-pay line reads its figure from Data")
+	for pa in [["res://scripts/plinko_page.gd", "plinko"], ["res://scripts/roulette_page.gd", "roulette"], ["res://scripts/blackjack_page.gd", "blackjack"], ["res://scripts/video_poker_page.gd", "poker"]]:
+		var ip = load(pa[0]).new()
+		main.push(ip)
+		await create_timer(0.6).timeout
+		var want := CasinoGame.return_pct(pa[1])
+		_ok(ip.details_text().contains("Pays back " + want), "%s: Details shows the lobby's return %s" % [pa[1], want])
+		if not ip.in_jackpot():
+			# With a big win beside it, the "No jackpot" line still fits.
+			ip.status.set_win(1.23e6, true)
+			await create_timer(0.8).timeout
+			var jl: Label = ip.status.jp_l
+			var need: float = jl.get_theme_font("font").get_string_size(jl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, jl.get_theme_font_size("font_size")).x
+			_ok(jl.text.contains(want) and need <= jl.size.x + 0.5, "%s: the status line '%s' fits (%d of %d px)" % [pa[1], jl.text, int(need), int(jl.size.x)])
+		main.pop()
+		await create_timer(0.5).timeout
 	# The daily wheel: once a day.
 	g.casino["wheel_day"] = -1
 	_ok(g.wheel_ready(), "wheel: a free spin is ready")

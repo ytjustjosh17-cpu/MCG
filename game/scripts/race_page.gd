@@ -55,6 +55,7 @@ func build_game() -> void:
 		_list.add_child(b)
 		_rows.append(b)
 	_bet = BetBar.new()
+	_bet.key = game_id()
 	dock.add_child(_bet)
 	_go = primary("Race", _on_go)
 	dock.add_child(_go)
@@ -68,12 +69,16 @@ func layout_changed_game(land: bool) -> void:
 		_list.columns = 3 if land else 2
 
 
+func game_id() -> String:
+	return "races"
+
+
+func details_text(_extra := "") -> String:
+	return super("Every car the same, whichever you pick. The odds include your bet. The order is drawn when you bet.")
+
+
 func info_content() -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	box.add_child(note("Six cars race. Back one: if it wins you get your bet times its odds (the odds include your bet). The odds change every race with each car's form.", UI.TEXT))
-	box.add_child(note("The order is drawn when you bet. Every car pays back 95% over time, whichever you pick."))
-	return box
+	return how_to(["Back a car.", "If it wins, you get your bet times its odds.", "The odds change every race."])
 
 
 func _paint_rows() -> void:
@@ -131,18 +136,26 @@ func _on_finished() -> void:
 	var res: Array = _track.get_meta("res", [false, 0.0, []])
 	_racing = false
 	_hidden_win = 0.0
-	var winner: String = RaceMath.RUNNERS[int(res[2][0])][0]
+	var order: Array = res[2]
+	var winner: String = RaceMath.RUNNERS[int(order[0])][0]
 	if bool(res[0]):
-		_result.text = "%s wins, you win" % winner
+		_result.text = "1st %s · You win" % winner
 		_result.add_theme_color_override("font_color", UI.GOLD)
 	else:
-		_result.text = "%s wins" % winner
+		# Your car's place, in plain words, beside the winner.
+		var place := order.find(_pick)
+		_result.text = "1st %s · Yours came %s" % [winner, place_text(place)]
 		_result.add_theme_color_override("font_color", UI.TEXT)
 	win_fx(float(res[1]), _stake, 5.0)
 	_rm.new_form()   # new odds for the next race
 	_paint_rows()
 	Game.flush_changes()
 	refresh()
+
+
+static func place_text(place: int) -> String:
+	## 0 -> "1st", 1 -> "2nd" ... (six cars, so no teens to worry about).
+	return str(place + 1) + (["st", "nd", "rd"][place] if place < 3 else "th")
 
 
 static func car_color(i: int, picked := false) -> Color:
@@ -319,7 +332,6 @@ class Track extends Control:
 				var dark := (k + c2) % 2 == 1
 				draw_rect(Rect2(Vector2(x1 + 2.0 + float(c2) * sq, top + float(k) * sq), Vector2(sq, sq)), UI.SIDE if dark else UI.TEXT)
 		var done := not _running and not _order.is_empty()
-		var f: Font = UI.SEMI
 		for i in 6:
 			var y := top + lane_h * float(i)
 			if done and int(_order[0]) == i:
@@ -333,7 +345,17 @@ class Track extends Control:
 					draw_line(Vector2(px - 26.0 - float(k) * 6.0, sy), Vector2(px - 18.0 - float(k) * 3.0, sy), Color(UI.TEXT, 0.18), 1.0)
 			RacePage.draw_car(self, cp, 0.7, RacePage.car_color(i, i == pick), i + 1)
 		if done:
-			for place in mini(3, _order.size()):
+			# The finishing order, big, in each lane just behind its car: 1st
+			# in gold, 2nd and 3rd in white, the rest quiet.
+			var fs := int(clampf(lane_h * 0.62, 13.0, 24.0))
+			for place in _order.size():
 				var i := int(_order[place])
 				var y := top + lane_h * float(i)
-				draw_string(f, Vector2(40, y + lane_h * 0.62), ["1st", "2nd", "3rd"][place], HORIZONTAL_ALIGNMENT_LEFT, 40, 13, UI.GOLD if place == 0 else UI.SUB)
+				var cx := lerpf(x0, x1 - 20.0, _progress(i))
+				var tx := RacePage.place_text(place)
+				var col: Color = UI.GOLD if place == 0 else (UI.TEXT if place < 3 else UI.SUB)
+				var tw := UI.DISPLAY.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				var bx := cx - 46.0 * 0.7 * 0.5 - 10.0 - tw
+				var pill := Rect2(Vector2(bx - 8.0, y + lane_h * 0.5 - fs * 0.62), Vector2(tw + 16.0, fs * 1.24))
+				draw_colored_polygon(UI.rounded_rect_poly(pill, pill.size.y * 0.5), Color(UI.INK, 0.55))
+				draw_string(UI.DISPLAY, Vector2(bx, y + lane_h * 0.5 + fs * 0.36), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

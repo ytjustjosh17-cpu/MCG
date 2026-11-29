@@ -144,7 +144,7 @@ func build() -> void:
 		if String(grp[0]) == "High tables":
 			_tables_lock = cap
 		_right.add_child(_games_block(true, grp[1]))
-	var fine := UI.label("Pays back is the share of every bet a game returns over time, for blackjack and video poker with the best play. The house keeps the rest.", 13, UI.SUB)
+	var fine := UI.label("Pays back: what you win back from every £100 bet, on average.", 13, UI.SUB)
 	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(fine)
 	_apply_cols()

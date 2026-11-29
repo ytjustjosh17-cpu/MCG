@@ -53,7 +53,11 @@ func build_game() -> void:
 		if _busy or _free_left > 0:
 			return
 		_bet_i = _ladder.size() - 1
+		CasinoGame.save_bet(game_id(), line_bet())
 		_refresh_bet())
+	# Quick spins sit where the ½ and ×2 would be (slots step their own ladder).
+	_bet.add_child(quick_button(func(): _machine.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0))
+	_machine.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0
 	# Auto and Bonus buy first, so the bet sits right above SPIN (one thumb move).
 	# Two rows (mobile slot convention): the bet, then [Auto · SPIN · Bonus]
 	# so the big button sits at the thumb with its two helpers either side.
@@ -101,8 +105,17 @@ func _build_ladder() -> void:
 	_bet_i = clampi(_bet_i, 0, _ladder.size() - 1)
 
 
+func game_id() -> String:
+	return theme_id
+
+
 func _default_bet() -> int:
-	## About 1% of your chips, within the limits.
+	## The line bet you used last time on this machine, if the table still
+	## allows it; else about 1% of your chips, within the limits.
+	var keep := CasinoGame.saved_bet(game_id())
+	for i in range(_ladder.size()):
+		if keep > 0.0 and absf(float(_ladder[i]) - keep) <= keep * 0.001:
+			return i
 	var want := maxf(Game.chips() * 0.01, 0.2)
 	var best := 0
 	for i in range(_ladder.size()):
@@ -131,6 +144,7 @@ func _step_bet(d: int) -> void:
 		return
 	Kit.haptic("selection")
 	_bet_i = ni
+	CasinoGame.save_bet(game_id(), line_bet())
 	_refresh_bet()
 
 
@@ -281,7 +295,7 @@ func _on_stopped() -> void:
 		stop_auto()
 		Kit.toast("Autospin stopped on a big win")
 	_machine.set_free(_free_left, _free_won)
-	await get_tree().create_timer(Motion.d(wait) if paid > 0.0 or awarded > 0 else 0.05).timeout
+	await get_tree().create_timer(Motion.d(CasinoGame.quick_t(wait)) if paid > 0.0 or awarded > 0 else 0.05).timeout
 	if not is_inside_tree():
 		return
 	_busy = false
@@ -297,7 +311,7 @@ func _on_stopped() -> void:
 		if auto_left == 0:
 			stop_auto()
 		elif is_visible_in_tree():
-			await get_tree().create_timer(Motion.d(0.3)).timeout
+			await get_tree().create_timer(Motion.d(CasinoGame.quick_t(0.3))).timeout
 			if auto_on and not _busy and is_inside_tree():
 				if not spin():
 					stop_auto()
@@ -406,11 +420,11 @@ func buy_bonus() -> bool:
 func _show_paytable() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
+	box.add_child(how_to(["20 lines, left to right.", "Wild = any symbol except the scatter.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]]))
 	for sym in ["sun", "wild", "crown", "bar", "seven", "bell", "cherry", "lemon"]:
 		box.add_child(_pay_row(sym, pay_text(sym)))
 	box.add_child(_pay_row("scatter", pay_text("scatter")))
-	var th := math.theoretical()
-	box.add_child(note("20 lines, pay left to right. Wild stands in for everything but the scatter. 3 or more scatters anywhere give 10 free spins with wins ×2, and they can come again. Pays back about %.1f%% over time. One spin pays at most %d× the bet, and the casino caps a round at %s." % [float(th["rtp"]) * 100.0, int(SlotMath.MAX_WIN_X), Game.money_short(Game.casino_max_win())]))
+	box.add_child(details(details_text("One spin pays at most %s× the bet. Free spins can come again." % Game.group(int(SlotMath.MAX_WIN_X)))))
 	box.add_child(jackpot_note())
 	Kit.sheet("Paytable", "", [
 		{"text": "See the 20 lines", "style": "secondary", "keep_open": false, "call": _show_lines},
@@ -436,6 +450,8 @@ func _pay_row(sym: String, text: String) -> Control:
 	h.add_child(ic)
 	var l := UI.label(text, 13, UI.TEXT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # the scatter's row wraps, never runs off the sheet
+	l.custom_minimum_size.x = 200
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(l)
@@ -492,6 +508,7 @@ class LineDiagram extends Control:
 
 
 class SlotMachine extends Control:
+	var speed := 1.0   # Quick spins: the reels run this much faster
 	## The cabinet, the reels and everything drawn on them.
 	signal reels_stopped
 	signal reel_landed(i: int)
@@ -584,15 +601,15 @@ class SlotMachine extends Control:
 		_show_line = -1
 		var grid: Array = res["grid"]
 		var scat_seen := 0
-		var base := 0.55
+		var base := 0.55 / speed
 		var extra := 0.0
 		for r in REELS:
-			var dur := base + 0.17 * r + extra
+			var dur := base + 0.17 / speed * r + extra
 			# Anticipation: two scatters already down, so the next reels slow and glow.
 			_hot[r] = scat_seen >= 2
 			if _hot[r]:
-				extra += 0.55
-				dur += 0.55
+				extra += 0.55 / speed
+				dur += 0.55 / speed
 			var n := int(dur * 24.0) + 3
 			# The tape runs bottom row first, so it scrolls downwards.
 			var tape: Array = (cells[r] as Array).duplicate()

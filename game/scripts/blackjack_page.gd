@@ -95,13 +95,23 @@ func in_jackpot() -> bool:
 	return false
 
 
+func game_id() -> String:
+	return "blackjack"
+
+
+func details_text(_extra := "") -> String:
+	return super("Six decks, shuffled every hand.")
+
+
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
-	box.add_child(note("Get closer to 21 than the dealer without going over. Tap chips to bet, then deal.\n", UI.TEXT))
+	box.add_child(how_to(["Get closer to 21 than the dealer, without going over.", "Dealer stops on 17. Double on any two cards. Split once.", "Tap ? to see the best play."]))
+	var gap := Control.new()   # a small gap before the pays
+	gap.custom_minimum_size.y = 6
+	box.add_child(gap)
 	for p in [["Blackjack", "3 to 2"], ["Win", "1 to 1"], ["Push (a tie)", "bet back"]]:
 		box.add_child(pay_line(p[0], p[1]))
-	box.add_child(note("\nSix decks, shuffled every hand. The dealer stands on all 17s. Double on any two cards, split once. ? shows the best play. Pays back about 99.5% with perfect play."))
 	return box
 
 
@@ -136,7 +146,7 @@ func _rebuild_chips() -> void:
 		cb.pressed.connect(func(): _add_bet(v, cb))
 		_chip_row.add_child(cb)
 	if _bet <= 0.0 or _bet > Game.casino_max_bet():
-		_bet = _denoms[1] if _denoms.size() > 1 else _denoms[0]
+		_bet = CasinoGame.start_bet(game_id(), Game.casino_max_bet(), _denoms[1] if _denoms.size() > 1 else _denoms[0])
 
 
 func _add_bet(v: float, cb: Control) -> void:
@@ -175,7 +185,7 @@ func _on_deal() -> void:
 		Motion.shake(_deal_b)
 		return
 	if _bet > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap +")
+		Kit.toast("Not enough chips · tap Buy")
 		Motion.shake(_deal_b)
 		return
 	if not Game.casino_stake(_bet, 1.0, false):
@@ -183,6 +193,7 @@ func _on_deal() -> void:
 		Motion.shake(_deal_b)
 		return
 	Kit.haptic("medium")
+	CasinoGame.save_bet(game_id(), _bet)   # the next visit starts at this bet
 	_staked = _bet
 	_settled = false
 	_paid = 0.0
@@ -315,10 +326,11 @@ func _sync() -> float:
 	var n_h := hands.size()
 	var py := h - CARD.y - 52.0
 	var centers: Array = [w * 0.5] if n_h <= 1 else [w * 0.27, w * 0.73]
-	var pstep := 24.0 if n_h > 1 else 30.0
+	var room := (w - 40.0) if n_h <= 1 else (w * 0.46 - 8.0)
 	_table.hand_labels = []
 	for hi in range(n_h):
 		var cards: Array = hands[hi]["cards"]
+		var pstep := card_step(cards.size(), room)
 		var span := CARD.x + pstep * float(cards.size() - 1)
 		var x0 := float(centers[hi]) - span * 0.5
 		for ci in range(cards.size()):
@@ -328,12 +340,22 @@ func _sync() -> float:
 		_table.hand_labels.append({"pos": Vector2(float(centers[hi]), py + CARD.y + 22.0), "text": _total_text(cards), "active": not over and hi == _bj.active and n_h > 1, "bet": float(hands[hi]["bet"]), "doubled": bool(hands[hi]["doubled"]), "bust": int(hv["total"]) > 21})
 	# Dealer along the top; the second card stays face down until the end.
 	var dc: Array = _bj.dealer
-	var dspan := CARD.x + 30.0 * float(dc.size() - 1)
+	# The dealer's row stays clear of the shoe at the top right.
+	var dstep := card_step(dc.size(), w - 2.0 * (TableView.SHOE.x + 34.0))
+	var dspan := CARD.x + dstep * float(dc.size() - 1)
 	var dx0 := w * 0.5 - dspan * 0.5
 	for ci in range(dc.size()):
-		want.append([dc[ci], Vector2(dx0 + 30.0 * float(ci), 34.0), over or ci == 0])
+		want.append([dc[ci], Vector2(dx0 + dstep * float(ci), 34.0), over or ci == 0])
 	_table.dealer_label = _total_text(dc) if over else (_total_text([dc[0]]) if not dc.is_empty() else "")
 	return _table.place_cards(want)
+
+
+static func card_step(n: int, room: float) -> float:
+	## How far apart the cards in a hand sit: wide enough that a face card's
+	## picture shows (about 60% of a card), closer when the hand is long.
+	if n <= 1:
+		return 0.0
+	return clampf((room - CARD.x) / float(n - 1), 20.0, CARD.x * 0.6)
 
 
 func _total_text(cards: Array) -> String:
@@ -545,11 +567,12 @@ class TableView extends Control:
 			# An empty table still looks ready: two card places each for the
 			# dealer and for you, with your place named.
 			var cs := BlackjackPage.CARD
-			var dx := size.x * 0.5 - (cs.x + 30.0) * 0.5
+			var st := BlackjackPage.card_step(2, size.x - 2.0 * (SHOE.x + 34.0))   # as the cards will sit
+			var dx := size.x * 0.5 - (cs.x + st) * 0.5
 			var py := size.y - cs.y - 52.0
 			for k in 2:
-				_slot(Rect2(Vector2(dx + 30.0 * float(k), 34.0), cs))
-				_slot(Rect2(Vector2(dx + 30.0 * float(k), py - float(k) * 2.0), cs))
+				_slot(Rect2(Vector2(dx + st * float(k), 34.0), cs))
+				_slot(Rect2(Vector2(dx + st * float(k), py - float(k) * 2.0), cs))
 			_tag(Vector2(size.x * 0.5, py + cs.y + 22.0), "You", UI.SUB, UI.SIDE)
 		# Player totals and outcomes.
 		for i in range(hand_labels.size()):
@@ -558,28 +581,31 @@ class TableView extends Control:
 			var txt := String(hl["text"])
 			var fg := UI.TEXT
 			var bg := UI.SIDE
+			var two := hand_labels.size() > 1   # split: half the width each, so the result word alone
 			if i < outcomes.size():
 				match String(outcomes[i]):
 					"blackjack":
-						txt = "Blackjack · win"
+						txt = "Blackjack · You win"
 						fg = UI.INK
 						bg = UI.GOLD
 					"win":
-						txt += " · win"
+						txt += " · You win"
 						fg = UI.INK
 						bg = UI.GOLD
 					"push":
-						txt += " · push"
+						txt += " · Push"
 						fg = UI.TEXT
 						bg = UI.RAISED
 					"lose":
-						txt += " · lose"
-						fg = UI.SUB
+						txt += " · You lose"
+						fg = UI.TEXT
 						bg = UI.SIDE
 					"bust":
-						txt = String(hl["text"])
+						txt = String(hl["text"]) + " · You lose"
 						fg = UI.DOWN
 						bg = UI.SIDE
+			if two and i < outcomes.size():
+				txt = {"blackjack": "You win", "win": "You win", "push": "Push", "lose": "You lose", "bust": "Bust · You lose"}.get(String(outcomes[i]), txt)
 			if bool(hl["doubled"]):
 				txt += " · x2"
 			_tag(p, txt, fg, bg)
