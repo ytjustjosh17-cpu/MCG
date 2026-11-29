@@ -104,10 +104,16 @@ for l in "${LANES[@]}"; do
 		t="${s//:/_}"
 		code=$(cat "$WORK/$t.code" 2>/dev/null || echo 1)
 		res=$(grep -E "^Failures" "$WORK/$t.log" | tail -1)
+		# A run-time script error stops that check part-way without counting a
+		# failure (the casino celebrations check was silently skipped this way),
+		# so it fails the suite. Compile errors while a -s test script loads
+		# (autoloads such as Kit can't be named yet) are only noise.
+		serr=$(grep -E "SCRIPT ERROR" "$WORK/$t.log" | grep -cv "Compile Error")
+		[ "$serr" != 0 ] && res="$res, $serr script errors"
 		if [ "$code" != 0 ] || [ -z "$res" ] || [ "$res" != "Failures: 0" ]; then
 			FAIL=1
 			echo "FAIL $t ($res, exit $code)"
-			grep -E "^FAIL|SCRIPT ERROR: (Parse|Invalid)" "$WORK/$t.log" | head -8 | sed 's/^/    /'
+			grep -E "^FAIL|SCRIPT ERROR" "$WORK/$t.log" | grep -v "Compile Error" | head -8 | sed 's/^/    /'
 		else
 			echo "ok   $t"
 		fi

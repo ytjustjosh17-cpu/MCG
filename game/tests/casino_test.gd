@@ -32,6 +32,7 @@ func _run() -> void:
 		bj_hands = int(args[1])
 	_slots(spins)
 	print("  (slots %.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	_lobby_returns()
 	_roulette()
 	_tower()
 	_jackpot()
@@ -42,6 +43,19 @@ func _run() -> void:
 	print("Casino test took %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	print("Failures: %d" % fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _lobby_returns() -> void:
+	## The lobby's "Pays back" figures (typed into Data.CASINO_RETURN) match the maths.
+	for th in SlotMath.THEMES.keys():
+		var exact := float(SlotMath.new(th, 1).theoretical()["rtp"]) * 100.0
+		var shown := float(Data.CASINO_RETURN.get(th, -1.0))
+		_ok(absf(shown - exact) < 0.05, "lobby shows %s pays back %.1f%%, maths says %.2f%%" % [th, shown, exact])
+	var lo := 1e9
+	for risk in PlinkoMath.TABLES.keys():
+		lo = minf(lo, PlinkoMath.rtp(String(risk)) * 100.0)
+	_ok(absf(float(Data.CASINO_RETURN["plinko"]) - floorf(lo)) < 0.01, "lobby Plinko figure is its lowest return, rounded down (%.2f%%)" % lo)
+	_ok(absf(float(Data.CASINO_RETURN["roulette"]) - 3600.0 / 37.0) < 0.05, "lobby roulette figure is 36/37")
 
 
 func _jackpot() -> void:
@@ -256,16 +270,19 @@ func _tower() -> void:
 func _celebrations() -> void:
 	## Never celebrate a return at or below the stake (a bought feature paying
 	## back 15x the base bet on a 100x price is a loss, not a "BIG WIN").
-	var ok := true
-	ok = ok and not CasinoGame.is_real_win(100.0, 100.0)
-	ok = ok and not CasinoGame.is_real_win(50.0, 100.0)
-	ok = ok and CasinoGame.is_real_win(100.5, 100.0)
+	# Loaded at run time: casino_game.gd uses the Kit autoload, which a
+	# -s script can't name when it is compiled.
+	var cg: GDScript = load("res://scripts/casino_game.gd")
+	var ok := cg != null
+	ok = ok and not cg.is_real_win(100.0, 100.0)
+	ok = ok and not cg.is_real_win(50.0, 100.0)
+	ok = ok and cg.is_real_win(100.5, 100.0)
 	var bet := 1.0
 	var buy := ForgeMath.BUY_X * bet
-	ok = ok and not CasinoGame.big_tier(15.0 * bet, buy, bet, 15.0)    # 15x the bet on a 100x price
-	ok = ok and not CasinoGame.big_tier(buy, buy, bet, 15.0)           # broke even
-	ok = ok and CasinoGame.big_tier(buy * 1.5, buy, bet, 15.0)         # a real big win
-	ok = ok and CasinoGame.big_tier(20.0 * bet, bet, bet, 15.0)        # a normal spin's big win
+	ok = ok and not cg.big_tier(15.0 * bet, buy, bet, 15.0)    # 15x the bet on a 100x price
+	ok = ok and not cg.big_tier(buy, buy, bet, 15.0)           # broke even
+	ok = ok and cg.big_tier(buy * 1.5, buy, bet, 15.0)         # a real big win
+	ok = ok and cg.big_tier(20.0 * bet, bet, bet, 15.0)        # a normal spin's big win
 	print(("PASS" if ok else "FAIL") + "  celebrations only when a round returns more than it cost")
 	if not ok:
 		fails += 1

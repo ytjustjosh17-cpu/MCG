@@ -316,7 +316,7 @@ class CollectionPage extends Page:
 		_bonus.text = _bonus_text()
 		var g := ItemsPage.gain_h(b)
 		if done:
-			_gain.text = "Permanent" + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
+			_gain.text = "Until you rebirth" + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
 		else:
 			_gain.text = ("+" + Game.money_short(g) + " /h at your income now") if g >= 1.0 else "Adds to all your income"
 		_bar.value = have
@@ -373,7 +373,7 @@ class CollectionPage extends Page:
 			Kit.tick(20)
 			if Game.collection_done(cid):
 				Kit.haptic("success")
-				Kit.toast("Set done · " + _bonus_text() + ", permanent", true)
+				Kit.toast("Set done · " + _bonus_text() + " until you rebirth", true)
 			else:
 				Kit.toast("Bought %s · %d of %d" % [String(it[0]), Game.collection_count(cid), Game.collection(cid)["items"].size()], true)
 		else:
@@ -390,7 +390,7 @@ func _on_move() -> void:
 	if nc <= 0.0:
 		return
 	var nh: Array = Data.HOMES[Game.home + 1]
-	Kit.sheet(nh[0], "+%d%% income, permanent" % int(round(Data.HOME_BONUS * 100.0)), [
+	Kit.sheet(nh[0], "+%d%% income until you rebirth" % int(round(Data.HOME_BONUS * 100.0)), [
 		{"text": "Move for " + Game.money_short(nc), "style": "primary", "call": func():
 			if Game.move_home():
 				Kit.haptic("success")

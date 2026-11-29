@@ -1,5 +1,22 @@
 # Changelog
 
+## Calmer screens
+
+- Company pages: income, stage and condition sit on the page, condition is
+  one bar with Service, and the upgrade, extra and manager share one list.
+- Mergers show the companies they join as pictures, list every merger in one
+  card, and say plainly what's still needed.
+- Head office, mergers, partners and items now say their bonus lasts until
+  you rebirth (it always reset then).
+- Casino lobby: Sun Forge and Red Sun Classic are big picture cards; the
+  other games are rows that show what each pays back. Only Blackjack and
+  Video poker are marked, as they have no jackpot. The sign is taller.
+- Item, miner upgrade and fixed-term prices are plain text. Only the next
+  item you can afford keeps a filled button.
+- Risk on coin and share pages, and the goals streak, are plain text.
+- Picking a coin to mine shows a list with each coin's logo.
+- What's new is written in plain sentences, one change each.
+
 ## Quicker to £10B
 
 - Companies earn about 29% more. A normal player reaches £10B in about

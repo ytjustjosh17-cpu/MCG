@@ -19,13 +19,6 @@ const GAMES := [
 	["tower", "Tower", "Climb, then cash out", "res://scripts/tower_page.gd", "", "tables"],
 ]
 
-# What each game pays back over time, as its own info sheet says (the three
-# reel slots work theirs out from the reel strips: SlotMath.theoretical()).
-# Change a game's return and change it here too.
-const RETURN := {
-	"forge": 96.2, "classic": 95.8, "neon": 95.5, "vault": 95.7, "crash": 97.0, "plinko": 97.0,
-	"roulette": 97.3, "blackjack": 99.5, "poker": 99.5, "races": 95.0, "tower": 97.0,
-}
 # The two games outside the shared jackpot (their pages' in_jackpot() is false).
 const NO_JACKPOT := ["blackjack", "poker"]
 # The two games shown as big picture cards; the rest are list rows.
@@ -34,7 +27,7 @@ const FEATURE_ART := 104.0   # height of a big card's picture
 
 
 static func return_text(gid: String) -> String:
-	var r := float(RETURN.get(gid, 0.0))
+	var r := float(Data.CASINO_RETURN.get(gid, 0.0))
 	return ("%d%%" % int(r)) if is_equal_approx(r, roundf(r)) else ("%.1f%%" % r)
 
 

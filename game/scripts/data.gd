@@ -565,3 +565,12 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Dividends can go straight back into the same share.",
 	"There's a home screen widget that shows your income an hour.",
 ]
+
+
+# What each game pays back over time, as its own info sheet says (the three
+# reel slots work theirs out from the reel strips: SlotMath.theoretical()).
+# Change a game's return and change it here too (casino_test checks the slots, Plinko and roulette).
+const CASINO_RETURN := {
+	"forge": 96.2, "classic": 95.8, "neon": 95.5, "vault": 95.7, "crash": 97.0, "plinko": 97.0,
+	"roulette": 97.3, "blackjack": 99.5, "poker": 99.5, "races": 95.0, "tower": 97.0,
+}
