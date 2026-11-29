@@ -227,7 +227,7 @@ const ACH_BONUS_CAP := 0.15   # but never more than +15% in total
 const UPGRADES := [
 	["tap", "Stronger taps", "Taps earn ×1.5", 5.0e4],
 	["deals", "Dealmaker", "Deals come 25% sooner", 3.0e5],
-	["away1", "Night shift", "Earn while away up to 10 h", 1.0e6],
+	["away1", "Overnight crew", "Earn while away up to 10 h", 1.0e6],
 	["fast1", "Fast builders", "Expansions 15% quicker", 3.0e6],
 	["sun", "Lucky skies", "One more golden sun a day", 2.0e7],
 	["lock", "Better vault", "Locked coins earn 25% more", 1.0e8],

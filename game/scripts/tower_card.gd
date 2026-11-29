@@ -392,6 +392,8 @@ func _combo_tick(pos: Vector2) -> void:
 	_combo_ms = t
 	if _combo_l == null:
 		_combo_l = UI.display("", 30, UI.TEXT)
+		_combo_l.add_theme_color_override("font_outline_color", UI.INK)
+		_combo_l.add_theme_constant_override("outline_size", 8)
 		_combo_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(_combo_l)
 		var timer := Timer.new()
@@ -452,6 +454,9 @@ func _spawn_float(pos: Vector2, v: float) -> void:
 	if Motion.reduced():
 		return  # no rising numbers with Reduce motion on
 	var l := UI.label("+" + Game.money_short(v), 22, UI.TEXT, true)
+	# Dark outline: readable over lit windows and the red sun alike.
+	l.add_theme_color_override("font_outline_color", UI.INK)
+	l.add_theme_constant_override("outline_size", 6)
 	add_child(l)
 	l.position = pos + Vector2(-30, -40)
 	_float_count += 1

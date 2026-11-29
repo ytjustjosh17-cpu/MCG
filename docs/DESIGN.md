@@ -67,7 +67,7 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 | A page | `Page` (`page.gd`): `card()`, `padded()`, `section()`, `separator()`, `button()` |
 | A list row | `Row` (`row.gd`), with `set_texts()`, `set_change()`, `set_lead()` |
 | Personal item picture | `ItemArt` (`item_art.gd`): every watch, painting, car, jet, yacht and island drawn with its own details; dim until owned |
-| Company or coin mark | `AssetTile` (`asset_tile.gd`): coins show their real logo (`assets/coins`, CC0); shares a sector shape with the company initial cut in |
+| Company or coin mark | `AssetTile` (`asset_tile.gd`): coins show their real logo (`assets/coins`, CC0); shares their company's own made-up logo (`assets/logos`); anything else a plain letter disc |
 | Tabs inside a page | `Segmented` |
 | Pop-up card (centred, floats in the middle, 14 px from the sides), alert, toast | `Kit.sheet()`, `Kit.alert()`, `Kit.toast()`. Toasts queue (never replace each other), stay 2.6 to 4.5 s by length, and drop repeats |
 | Buy / sell / convert / lock amounts | `TradeSheet` (`trade_sheet.gd`): what you own, a big live amount, a thick slider with quarter snaps, 25/50/75/Max chips, an £ amount box, "After:" line, one confirm button |
@@ -109,7 +109,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Locked buttons say how long until you can afford them (`Game.eta()`: "~12 min").
 - Hold +1 to keep buying; it speeds up the longer you hold.
 - The game remembers screen choices (`Game.ui`): Invest tab, sector filter, chart range.
-- Welcome back lists what happened while away. A daily streak gives a small gift.
+- A slim "Away" banner on Earn lists what happened while away, with one Claim pill. A daily streak gives a small gift.
 - Long names end in "..." rather than running into art.
 - Business tab: one row, "+ New" and a "More ▾" drop-down (Fill all, Expand N, Mergers).
 - Tap a goal to go where you can do it.

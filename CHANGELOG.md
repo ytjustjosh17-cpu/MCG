@@ -2,6 +2,29 @@
 
 ## 1.3.0: businesses that feel different
 
+- **A cleaner, faster game.** Every screen was reviewed and tidied:
+  - Company pages: a summary at the top, the useful cards first, a model
+    drop-down with each model's numbers, "Night cars" for taxis, running
+    contracts show progress, and two columns with the phone sideways.
+  - Earn: one clear "ready" look, a level pill with your progress, a slim
+    "Away" banner, readable tap numbers.
+  - Casino: a wallet card and game tiles in the lobby, a compact roulette
+    table, Tower shows your row and next prize, Crash shows past rounds,
+    card places on an empty blackjack table, HOLD tags in video poker.
+  - Invest and Bank: lists start higher, holdings show their worth, simple
+    pickers, clearer wording, and two columns sideways.
+  - Items, Rebirth and Home: a bigger rebirth map with the legend and zoom
+    inside it, collections light only the next item, warmer home lights.
+  - Profile, Goals, Rivals, Records, Settings and Stats: tidier, with two
+    columns sideways and pop-ups that keep their buttons in view.
+- **Faster.** Saves take about a tenth of the time, pictures draw with about
+  a third of the work, Invest refreshes faster, and a small memory leak in
+  the buy and sell sheets is gone.
+- **Safer.** Updates check the download's fingerprint before installing;
+  broken backup codes are refused instead of loaded; the problem report no
+  longer includes your phone model.
+- **Fixes.** No free money from shares, restock, manager pay or jobs set
+  ahead with the clock; old saves are never nagged to service.
 - **Models for every company.** Pick Budget, Standard or Premium for new
   units, each with its own name (a Hatchback, Saloon or Executive EV for
   taxis). Budget is cheap and pays back fastest per £; Premium earns most
@@ -13,11 +36,11 @@
 - **Twists for the first six companies**, all starting on Normal (the usual pay); a good pick pays up to double the bonus it used to:
   - Shop: product focus (Snacks, Gadgets with a paid daily Restock, Seasonal).
   - Food trucks: where to trade (Offices at weekday lunch, Market, Festival at weekends).
-  - Taxi: a night shift switch (+40% at night, wears faster).
+  - Taxi: a "Night cars" switch (+40% at night, wears faster).
   - Factory: product (Parts, or Electronics that pay more and wear faster).
   - Shipping: contracts (2, 6 or 12 hours) and Construction: projects
     (house, offices, tower) that pay into To claim when done.
-  - A focus, pitch or shift can change once every 12 hours.
+  - A focus, trading spot or night switch can change once every 12 hours.
 - **Spend smart** (the coins button on Earn): spend 25%, 50% or all of your
   cash on the company buys that pay back fastest, with a list of what it
   bought. Never casino, shares, crypto or property.

@@ -133,7 +133,7 @@ func refresh() -> void:
 	var pend := Game.rebirth_pending()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
-	_sub.text = "Rebirths %d · %d of %d nodes" % [Game.rebirths(), owned, total]
+	_sub.text = "Rebirths %d · %d/%d nodes" % [Game.rebirths(), owned, total]
 	if pend > 0:
 		_go.text = "Rebirth +%s" % Game.group(pend)
 		Page.set_enabled(_go, true)

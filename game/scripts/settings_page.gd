@@ -154,11 +154,6 @@ func _on_sound() -> void:
 		Kit.sound("buy"))
 
 
-func _on_numbers() -> void:
-	## Kept for the screenshot script: numbers are a switch row now.
-	pass
-
-
 func _seg_sheet(title: String, options: Array, cur: int, apply: Callable) -> void:
 	## A short choice (2 to 4 options) as one segmented control; it applies
 	## at once, so the sheet only needs Done.

@@ -88,8 +88,9 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	# 1.3: the condition and twist cards, scrolled into view.
 	g.biz["taxi"]["cond"] = 0.62
+	g.biz["taxi"]["svc"] = true   # serviced before, so its fading bonus is flagged on Earn
 	g.recalc()
-	main._stack[-1].scroll.scroll_vertical = 330
+	await _aim(main._stack[-1], main._stack[-1]._cond_val)
 	await _shot("03c_taxi_condition")
 	main.pop()
 	await create_timer(0.4).timeout
@@ -97,7 +98,7 @@ func _run() -> void:
 		if g.biz.has(jid):
 			main.push(BusinessDetail.new(jid))
 			await create_timer(0.3).timeout
-			main._stack[-1].scroll.scroll_vertical = 330
+			await _aim(main._stack[-1], main._stack[-1]._tw_note)
 			await _shot("03d_%s_twist" % jid)
 			main.pop()
 			await create_timer(0.4).timeout
@@ -212,18 +213,14 @@ func _run() -> void:
 	main._deal_open = false
 	main.push(BusinessDetail.new("taxi"))
 	await create_timer(0.6).timeout
-	main._stack[-1].scroll.scroll_vertical = 520
+	await _aim(main._stack[-1], main._stack[-1]._mgr)
 	await _shot("19_manager")
 	main.show_page(0)
 	await create_timer(0.5).timeout
 	g.away_seconds = 11 * 3600.0
 	g.away_earned = 2.4e6
 	g.away_notes = ["2 expansions finished", "Earnings stop after 8 h away"]
-	g.away_unseen = true
-	main._show_deal()
-	await _shot("20_welcome")
-	root.get_node("Kit").close_top()
-	await create_timer(0.5).timeout
+	g.away_unseen = false   # 1.3: the old welcome sheet is now the Away banner on Earn
 	g.streak_unseen = [3, 52000.0]
 	main._show_deal()
 	await create_timer(0.5).timeout
@@ -274,10 +271,6 @@ func _run() -> void:
 	await create_timer(0.6).timeout
 	main._stack[-1]._on_sound()
 	await _shot("26_sound_pick")
-	root.get_node("Kit").close_top()
-	await create_timer(0.5).timeout
-	main._stack[-1]._on_numbers()
-	await _shot("27_numbers_pick")
 	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
 	main.show_page(1)
@@ -528,7 +521,7 @@ func _run() -> void:
 	for jid in ["factory", "construction", "shipping", "shop"]:
 		main.push(BusinessDetail.new(jid))
 		await create_timer(0.3).timeout
-		main._stack[-1].scroll.scroll_vertical = 600 if jid == "shop" else 330
+		await _aim(main._stack[-1], main._stack[-1]._tw_note)
 		await create_timer(0.2).timeout
 		await _shot({"factory": "03e_factory_twist", "construction": "03e_construction_twist",
 			"shipping": "03e_shipping_running", "shop": "03e_shop_restock"}[jid])
@@ -596,3 +589,11 @@ func _run() -> void:
 	g.ui["guide_done"] = true
 	g.reset_game()
 	quit()
+
+func _aim(page, node) -> void:
+	## Scrolls a page so a card sits near the top (shots follow the layout, not a fixed offset).
+	if page == null or node == null or not is_instance_valid(node):
+		return
+	await process_frame
+	page.scroll.scroll_vertical = int(maxf(0.0, node.global_position.y - page.scroll.global_position.y + page.scroll.scroll_vertical - 120.0))
+	await process_frame
