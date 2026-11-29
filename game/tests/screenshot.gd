@@ -102,6 +102,17 @@ func _run() -> void:
 			await _shot("03d_%s_twist" % jid)
 			main.pop()
 			await create_timer(0.4).timeout
+	# A full company: the units line says the way past it.
+	g.biz["shop"]["units"] = g.capacity("shop")
+	g.recalc()
+	main.push(BusinessDetail.new("shop"))
+	await create_timer(0.3).timeout
+	await _aim(main._stack[-1], main._stack[-1]._units_value)
+	await _shot("03g_shop_full")
+	main.pop()
+	await create_timer(0.4).timeout
+	g.biz["shop"]["units"] = 23
+	g.recalc()
 	main.show_page(0)
 	await _shot("01b_earn_service")
 	main.show_page(1)
@@ -114,6 +125,14 @@ func _run() -> void:
 	await create_timer(0.3).timeout
 	main.push(StartBusinessPage.new())
 	await _shot("04_new_business")
+	# The open sheet: its income is the number the company pays once open.
+	for bb in Data.BUSINESSES:
+		if not g.biz.has(bb["id"]) and float(bb["cost"]) <= g.cash:
+			main._stack[-1]._pick(String(bb["id"]))
+			break
+	await _shot("04b_open_sheet")
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
 	main.pop()
 	await create_timer(0.4).timeout
 	main.push(MergersPage.new())
@@ -122,6 +141,13 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	main.push(load("res://scripts/head_office_page.gd").new())
 	await _shot("05b_head_office")
+	# 1.3.x Away time with every step bought.
+	g.away_lv = Data.AWAY_STEP_PRICES.size()
+	g.flush_changes()
+	main._stack[-1].refresh()
+	await _shot("05c_head_office_away_full")
+	g.away_lv = 0
+	g.flush_changes()
 	main.show_page(2)
 	await _shot("06_invest_shares")
 	var inv = main._pages[2]
@@ -188,13 +214,40 @@ func _run() -> void:
 	g.weekly_tasks()[1]["progress"] = float(g.weekly_tasks()[1]["goal"]) * 0.6
 	g.daily_tasks()[1]["done"] = true
 	g.streak = 12
+	g.counters["best_streak"] = 12.0
+	# 1.3.x rewards calendar: four days played, three gifts claimed, today's waiting.
+	for r in g.rewards.duplicate():
+		if String(r.get("key", "")).begins_with("cal:"):
+			g.rewards.erase(r)
+	g.calendar = {"box": 0, "day": -1, "week": 0}
+	for k in range(4):
+		g._fill_calendar(g._today() - 3 + k)
+	for k in range(3):
+		g.claim("cal:0:%d" % k)
+	g.streak_unseen = []
+	# Monthly goals: one part done, one done and waiting to claim.
+	g.monthly_goals()   # makes this month's list
+	g.monthly["tasks"][0]["progress"] = 5.0
+	var mtask: Dictionary = g.monthly["tasks"][1]
+	mtask["progress"] = float(mtask["goal"])
+	mtask["done"] = true
+	mtask["key"] = "goal:monthly:%d:%s" % [int(g.monthly["month"]), String(mtask["id"])]
+	mtask["amt"] = g.monthly_reward()
+	g.add_reward(String(mtask["key"]), "goal", String(mtask["text"]), float(mtask["amt"]))
 	main.push(GoalsPage.new())
 	await _shot("15_goals")
+	await _aim(main._stack[-1], main._stack[-1]._month_box)
+	await _shot("15b_goals_month")
+	main._stack[-1].scroll.scroll_vertical = 0
 	root.get_node("Kit").celebrate("Daily goal done", "Tap your tower 300 times", "+£12.4K")
 	await create_timer(0.3).timeout
 	await _shot("16_confetti")
 	await create_timer(2.6).timeout
 	main.pop()
+	for r in g.rewards.duplicate():
+		var rk := String(r.get("key", ""))
+		if rk.begins_with("cal:") or rk.begins_with("goal:monthly:"):
+			g.rewards.erase(r)
 	await create_timer(0.4).timeout
 	main.push(RivalsPage.new())
 	await _shot("17_rivals")
@@ -452,6 +505,33 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	main.pop()
 	await create_timer(0.4).timeout
+	# First rebirth: the "waiting pays more" line on the page, then the sheet.
+	var keep_rb: Dictionary = g.rebirth.duplicate(true)
+	g.rebirth = {"count": 0, "earned": 0, "nodes": {}}
+	g._rb_cache = {}
+	main.push(RebirthPage.new())
+	await create_timer(1.0).timeout
+	await _shot("33b_rebirth_first")
+	main._stack[-1]._confirm()
+	await _shot("33c_rebirth_confirm")
+	root.get_node("Kit").close_top()
+	await create_timer(0.4).timeout
+	main.pop()
+	await create_timer(0.4).timeout
+	# Every node owned: the button says so and does nothing.
+	g.rebirth = {"count": 9, "earned": 30000, "nodes": {}}
+	for tn in RebirthTree.nodes():
+		if String(tn["id"]) != "core":
+			g.rebirth["nodes"][String(tn["id"])] = true
+	g._rb_cache = {}
+	main.push(RebirthPage.new())
+	await create_timer(1.0).timeout
+	await _shot("33d_tree_complete")
+	main.pop()
+	await create_timer(0.4).timeout
+	g.rebirth = keep_rb
+	g._rb_cache = {}
+	g.recalc()
 	# Tree unlock content: relics, island estates, frontier companies.
 	g.grant_node("u_frontier")
 	g.grant_node("u_isles")
@@ -578,6 +658,32 @@ func _run() -> void:
 	main._pages[2].scroll.scroll_vertical = 0
 	main.show_page(0)
 	await create_timer(0.4).timeout
+	# 1.3.x Earn: the next-step line (next_step() keeps its answer 3 s).
+	g.streak_unseen = []
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	await create_timer(3.2).timeout
+	g.flush_changes()
+	await _shot("01f_earn_next_step")
+	# The Away card after a long gap with a loan: payments fell due while away,
+	# so its new parts (capped hours, loan repaid, what Claim holds) all show.
+	g.cash = 5.0e6
+	g.bank = {"saved": 0.0, "loan": {}}
+	g.take_loan(g.loan_limit())
+	var ln: Dictionary = g.loan()
+	if not ln.is_empty():
+		ln["next"] = g.now() - 13.0 * 3600.0
+	g.add_reward("shot:away", "ach", "Worth £10M", 41000.0)
+	g.apply_offline(26.0 * 3600.0)
+	g.streak_unseen = []
+	while root.get_node("Kit").close_top():
+		await create_timer(0.3).timeout
+	g.flush_changes()
+	main.show_page(1)
+	await create_timer(0.3).timeout
+	main.show_page(0)
+	await create_timer(0.6).timeout
+	await _shot("49_away_loan")
 	# First-time guide on a brand-new game.
 	g.reset_game()
 	g.ui["guide_done"] = false

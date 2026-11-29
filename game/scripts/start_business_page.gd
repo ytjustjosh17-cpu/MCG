@@ -150,7 +150,7 @@ func _pick(id: String) -> void:
 		return
 	var names: Array = b["names"]
 	var nm: String = names[int(_name_index[id]) % names.size()]
-	var per_h: float = float(b["unit_income"]) * Game.global_mult()
+	var per_h := open_income(id)   # the number it really pays once open
 	Kit.sheet(
 		"Open %s?" % nm,
 		"1 unit · %s /h\nEarns while you're away" % Game.money_short(per_h),
@@ -160,6 +160,24 @@ func _pick(id: String) -> void:
 				_name_index[id] = int(_name_index[id]) + 1
 				_pick(id)},
 		])
+
+
+static func open_income(id: String) -> float:
+	## What a new company pays an hour the moment it opens: the game's own
+	## number. Without Game.open_income_preview(), it opens the company for a
+	## moment on the game's numbers (the same entry open_business makes),
+	## reads its income and puts everything back.
+	if Game.has_method("open_income_preview"):
+		return float(Game.call("open_income_preview", id))
+	if Game.biz.has(id):
+		return Game.biz_income(id)
+	var b := Data.business(id)
+	if b.is_empty():
+		return 0.0
+	Game.biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}
+	var v := Game.biz_income(id)
+	Game.biz.erase(id)
+	return v
 
 
 func _open(id: String, nm: String) -> void:

@@ -4,11 +4,12 @@ extends Page
 ## small groups so the list never reads as a wall.
 
 var _rows := {}
-const ICONS := {"tap": "earn", "deals": "coins", "away1": "clock", "fast1": "level", "sun": "star",
-	"lock": "lock", "mine": "cpu", "away2": "home", "fast2": "gauge", "mgr": "profile"}
+var _away: Row   # Away time: +1 h a step (1.3.x), not a one-off upgrade
+const ICONS := {"tap": "earn", "deals": "coins", "fast1": "level", "sun": "star",
+	"lock": "lock", "mine": "cpu", "fast2": "gauge", "mgr": "profile"}
 const GROUPS := [
 	["Taps and luck", ["tap", "deals", "sun"]],
-	["While away", ["away1", "away2"]],
+	["While away", ["away"]],
 	["Companies", ["fast1", "fast2", "mgr"]],
 	["Crypto", ["lock", "mine"]],
 ]
@@ -19,7 +20,7 @@ func _init() -> void:
 
 
 func build() -> void:
-	var hint := UI.label("Pay once. Each upgrade stays until you rebirth.", 15, UI.SUB)
+	var hint := UI.label("Each upgrade stays until you rebirth.", 15, UI.SUB)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
 	var placed := {}
@@ -28,6 +29,12 @@ func build() -> void:
 		var c := card()
 		var first := true
 		for uid in g[1]:
+			if uid == "away":
+				_away = Row.new("clock", "", false)
+				_away.pressed.connect(_on_away)
+				c.add_child(_away)
+				first = false
+				continue
 			if Game.upgrade(uid).is_empty():
 				continue
 			if not first:
@@ -57,6 +64,15 @@ func _add_row(c: Control, uid: String) -> void:
 
 
 func refresh() -> void:
+	if _away != null:
+		var st := Game.away_steps()
+		var hn := int(st["hours_now"])
+		_away.set_texts("Away time", "Earn while away up to %d h" % hn)
+		if int(st["level"]) >= int(st["max"]):
+			BusinessPage.plain_value(_away, "Full: %d h" % hn)
+		else:
+			var price := float(st["next_price"])
+			BusinessPage.price_pill(_away, "+%d h · %s" % [int(st["next_hours"]) - hn, Game.money_short(price)], Game.cash >= price)
 	for u in Data.UPGRADES:
 		var r: Row = _rows.get(u[0])
 		if r == null:
@@ -80,8 +96,6 @@ static func change_line(uid: String, fallback: String) -> String:
 			var m := Game.mining_value_per_hour()
 			if m > 0.0:
 				return "Mining " + BusinessPage.change_text(m, _with_up(uid, func(): return Game.mining_value_per_hour()))
-		"away1", "away2":
-			return "Away time %d h → %d h" % [int(Game.offline_cap_h()), int(_with_up(uid, func(): return Game.offline_cap_h()))]
 		"fast2":
 			return "Another 15% quicker"
 		"mgr":
@@ -112,6 +126,28 @@ func _on_tap(id: String) -> void:
 			if Game.buy_upgrade(id):
 				Kit.haptic("success")
 				Kit.toast(String(u[1]) + " · done", true)
+				Game.flush_changes()},
+		{"text": "Close", "style": "plain"},
+	])
+
+
+func _on_away() -> void:
+	## Away time: each step lets companies earn one more hour while you're away.
+	Kit.tick()
+	var st := Game.away_steps()
+	var hn := int(st["hours_now"])
+	if int(st["level"]) >= int(st["max"]):
+		Kit.sheet("Away time", "Full: companies earn for up to %d h while you're away.\nResets when you rebirth." % hn,
+			[{"text": "Close", "style": "plain"}])
+		return
+	var price := float(st["next_price"])
+	var can := Game.cash >= price
+	var wait := Game.eta(price)
+	Kit.sheet("Away time", "Companies earn for up to %d h while you're away.\nNext step: %d h. Resets when you rebirth." % [hn, int(st["next_hours"])], [
+		{"text": ("Buy +1 h · " + Game.money_short(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
+			if Game.buy_away_step():
+				Kit.haptic("success")
+				Kit.toast("Away time %d h" % int(Game.away_steps()["hours_now"]), true)
 				Game.flush_changes()},
 		{"text": "Close", "style": "plain"},
 	])

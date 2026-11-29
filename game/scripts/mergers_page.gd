@@ -42,6 +42,10 @@ func build() -> void:
 		row.title_l.get_parent().add_child(chip)
 		var p := padded(c, 16, 6)
 		p.get_parent().add_theme_constant_override("margin_top", 0)
+		# Every company it lifts, by name (the row line only has room for one).
+		var lifts := UI.label(lifts_text(m), 15, UI.SUB)
+		lifts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		p.add_child(lifts)
 		var rows: Array = []
 		for n in m["needs"]:
 			var r := HBoxContainer.new()
@@ -143,14 +147,34 @@ func refresh() -> void:
 
 
 func _reason(m: Dictionary) -> String:
-	## The first thing still missing, in plain words, or the cash still needed.
+	## Everything still missing, one per line in plain words, or the cash
+	## still needed.
+	return "\n".join(_reasons(m))
+
+
+func _reasons(m: Dictionary) -> Array:
+	var out: Array = []
 	for n in m["needs"]:
 		if not Game.need_status(n)[0]:
-			return _todo(n)
-	if Game.cash < float(m["cost"]):
+			out.append(_todo(n))
+	if out.is_empty() and Game.cash < float(m["cost"]):
 		var wait := Game.eta(float(m["cost"]))
-		return "%s more to go" % Game.money_short(float(m["cost"]) - Game.cash) + ("" if wait == "" else ", about " + wait)
-	return ""
+		out.append("%s more to go" % Game.money_short(float(m["cost"]) - Game.cash) + ("" if wait == "" else ", about " + wait))
+	return out
+
+
+static func lifts_text(m: Dictionary) -> String:
+	## Every company the merger lifts, by name: "Income ×1.5 for Shop, Taxi and Gym."
+	var x := "×" + str(snappedf(float(m["mult"]), 0.1))
+	if m["boost"].is_empty():
+		return "Income %s for every company." % x
+	var names: Array = []
+	for bid in m["boost"]:
+		names.append(String(Data.business(bid)["name"]))
+	var list := String(names[0])
+	if names.size() > 1:
+		list = ", ".join(names.slice(0, names.size() - 1)) + " and " + String(names[-1])
+	return "Income %s for %s." % [x, list]
 
 
 static func _todo(n: Array) -> String:
@@ -205,9 +229,9 @@ func _merge(id: String) -> void:
 		for x in Data.MERGERS:
 			if x["id"] == id:
 				m = x
-		var why := _reason(m)
-		if why != "":
-			Kit.toast(why)
+		var why := _reasons(m)
+		if not why.is_empty():
+			Kit.toast(String(why[0]))   # a toast stays short; the card lists the rest
 
 
 class Tick extends Control:

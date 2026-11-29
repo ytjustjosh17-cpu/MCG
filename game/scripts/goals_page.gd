@@ -1,22 +1,30 @@
 class_name GoalsPage
 extends Page
-## Today's and this week's goals. The reward shows once, in each header.
+## The rewards calendar, then today's, this week's and this month's goals.
+## The reward shows once, in each header.
 
 var _day_title: Label
 var _day_note: Label
 var _week_title: Label
 var _week_note: Label
+var _month_note: Label
 var _day_box: VBoxContainer
 var _week_box: VBoxContainer
-var _day_chip: PanelContainer
-var _day_chip_l: Label
+var _month_box: VBoxContainer
 var _day_done: Label
 var _week_done: Label
 var _sig := ""
+var _month_sig := ""
 var _season_bar: SeasonBar
 var _season_title: Label
 var _season_note: Label
 var _season_hint: Label
+# Rewards calendar (1.3.x): seven boxes, a missed day just waits.
+var _cal_best: Label
+var _cal_cols: Array = []   # [box, glyph holder, amount label] per day
+var _cal_claim: Button
+var _cal_next: Label
+var _cal_sig := ""
 
 
 func _init() -> void:
@@ -43,22 +51,27 @@ func build() -> void:
 	_season_hint = UI.label("", 13, UI.SUB)
 	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.add_child(_season_hint)
-	# Finished goals, season rewards, day milestones and the daily gift wait here for a tap.
-	body.add_child(ClaimList.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
+	_build_calendar()
+	# Finished goals, season rewards, day milestones and old gifts wait here
+	# for a tap. Calendar gifts and monthly goals claim in their own cards.
+	body.add_child(GoalsClaims.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
 	var d := _header()
 	_day_title = d[0]
 	_day_note = d[1]
-	_day_chip = d[2]
-	_day_chip_l = d[3]
 	_day_box = card()
 	var w := _header()
 	_week_title = w[0]
 	_week_note = w[1]
 	_week_box = card()
+	var mo := _header()
+	(mo[0] as Label).text = "This month"
+	_month_note = mo[1]
+	_month_box = card()
 
 
 func _header() -> Array:
-	## Section title with a small line under it (reward once, then when it resets).
+	## Section title with a small line under it (reward once, then when it
+	## resets), and a quiet right-hand note (hidden until it has text).
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	body.add_child(v)
@@ -67,21 +80,110 @@ func _header() -> Array:
 	var t := UI.label("", 17, UI.TEXT, true)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(t)
-	# Small right-aligned text (used for the streak); hidden until it has text.
-	var chip := PanelContainer.new()
-	chip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	chip.visible = false
-	var cm := MarginContainer.new()
-	cm.add_theme_constant_override("margin_left", 8)
-	cm.add_theme_constant_override("margin_right", 0)
-	chip.add_child(cm)
-	var cl := UI.label("", 13, UI.TEXT, true)
-	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	cm.add_child(cl)
-	top.add_child(chip)
+	var right := UI.label("", 13, UI.SUB)
+	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	right.visible = false
+	top.add_child(right)
 	var n := UI.label("", 13, UI.SUB)
 	v.add_child(n)
-	return [t, n, chip, cl]
+	return [t, n, right]
+
+
+# ---- rewards calendar --------------------------------------------------------
+
+func _build_calendar() -> void:
+	var hd := _header()
+	(hd[0] as Label).text = "Rewards calendar"
+	(hd[1] as Label).text = "A missed day just waits."
+	_cal_best = hd[2]
+	var c := card()
+	var p := padded(c, 12, 12)
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override("separation", 4)
+	p.add_child(strip)
+	for i in range(Data.CAL_REWARDS.size()):
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 6)
+		strip.add_child(col)
+		var bx := CalBox.new()
+		col.add_child(bx)
+		var amt := UI.label("", 13, UI.SUB)
+		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(amt)
+		_cal_cols.append([bx, amt])
+	_cal_claim = button("Claim", false, _claim_calendar)
+	_cal_claim.custom_minimum_size.y = UI.BTN_H
+	p.add_child(_cal_claim)
+	_cal_next = UI.label("", 13, UI.SUB)
+	_cal_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(_cal_next)
+
+
+func _cal_waiting() -> Array:
+	## [cash waiting, a Rush waiting] in calendar gifts (what Claim pays).
+	var amt := 0.0
+	var rush := false
+	for rw in Game.rewards:
+		if String(rw.get("key", "")).begins_with("cal:"):
+			amt += float(rw.get("amount", 0.0))
+			if String(rw.get("boost", "")) == "rush":
+				rush = true
+	return [amt, rush]
+
+
+static func rush_text() -> String:
+	return "×2 income · %d min" % int(Data.RUSH_S / 60.0)
+
+
+func _refresh_calendar() -> void:
+	var st := Game.calendar_state()
+	var best := maxi(int(float(Game.counters.get("best_streak", 0.0))), Game.streak)
+	_cal_best.visible = best > 1
+	_cal_best.text = "Best run %d days" % best
+	var wt := _cal_waiting()
+	var sig := str(st) + str(wt)
+	if sig == _cal_sig:
+		return
+	_cal_sig = sig
+	var rw: Array = st["rewards"]
+	for i in range(_cal_cols.size()):
+		var r: Dictionary = rw[i]
+		var today := i == int(st["box"])
+		var done := bool(r["done"])
+		var rush := String(r["kind"]) == "rush"
+		(_cal_cols[i][0] as CalBox).set_look(i + 1, done, today, rush)
+		var l: Label = _cal_cols[i][1]
+		l.text = String(r["label"])
+		l.add_theme_color_override("font_color", UI.TEXT if today else UI.SUB)
+	var ready := bool(st["ready"])
+	_cal_claim.visible = ready
+	_cal_next.visible = not ready
+	if ready:
+		var amt := float(wt[0])
+		var parts: Array = []
+		if amt > 0.0:
+			parts.append(Game.money_short(amt))
+		if bool(wt[1]):
+			parts.append("Rush")
+		_cal_claim.text = "Claim " + " and ".join(parts) if not parts.is_empty() else "Claim"
+	else:
+		_cal_next.text = "Next box tomorrow" if bool(st["today"]) else "Next box when you play today"
+
+
+func _claim_calendar() -> void:
+	var wt := _cal_waiting()
+	var got := Game.claim_calendar()
+	if got <= 0.0 and not bool(wt[1]):
+		return
+	Kit.haptic("success")
+	Kit.sound("fanfare")
+	if got > 0.0:
+		Kit.toast("+" + Game.money_short(got), true)
+		Kit.fly_money(_cal_claim.get_global_rect().get_center(), got)
+	if bool(wt[1]):
+		Kit.toast("Rush on · " + rush_text(), true)
+	Game.flush_changes()
 
 
 func refresh() -> void:
@@ -94,14 +196,23 @@ func refresh() -> void:
 	_season_note.text = "Resets in " + Game.clock(Game.season_week_left_s())
 	_season_hint.text = "%d of %d pts. Goals, golden suns and each day's first tap add points." % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
+	_refresh_calendar()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
 	_day_note.text = "+%s each · resets in %s" % [Game.money_short(Game.daily_reward()), Game.clock(left)]
-	_day_chip.visible = Game.streak > 1
-	_day_chip_l.text = "Day %d streak" % Game.streak
 	_week_note.text = "+%s each · resets in %s" % [Game.money_short(Game.weekly_reward()), Game.clock(Game.week_left())]
+	var days := int(ceil(Game.month_left() / 86400.0))
+	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
 	_day_title.text = "Today"
 	refresh_done_text()
 	_week_title.text = "This week"
+	var mg := Game.monthly_goals()
+	# Rebuild on progress or a claim, not on the open reward (it follows income).
+	var msig := ""
+	for g in mg:
+		msig += "%s:%s:%s:%s:%s|" % [g["id"], g["have"], g["done"], g["claimed"], g["reward"] if g["done"] else 0]
+	if msig != _month_sig:
+		_month_sig = msig
+		_fill_month(mg)
 	# Rebuild rows only when something changed, so the page doesn't flicker.
 	var sig := str(Game.daily_tasks()) + str(Game.weekly_tasks())
 	if sig == _sig:
@@ -109,6 +220,31 @@ func refresh() -> void:
 	_sig = sig
 	_fill(_day_box, Game.daily_tasks())
 	_fill(_week_box, Game.weekly_tasks())
+
+
+func _fill_month(goals: Array) -> void:
+	for ch in _month_box.get_children():
+		ch.queue_free()
+	# Same order as the list in the game (claim_monthly takes that index).
+	for i in range(goals.size()):
+		if i > 0:
+			separator(_month_box, 52)
+		var g: Dictionary = goals[i]
+		var t := {"id": g["id"], "text": g["text"], "goal": g["need"], "progress": g["have"],
+			"done": g["done"], "money": false}
+		var idx := i
+		var waiting: bool = g["done"] and not g["claimed"]
+		_month_box.add_child(GoalRow.new(t, float(g["reward"]) if waiting else -1.0, func(): _claim_month(idx)))
+
+
+func _claim_month(i: int) -> void:
+	var got := Game.claim_monthly(i)
+	if got <= 0.0:
+		return
+	Kit.haptic("success")
+	Kit.sound("fanfare")
+	Kit.toast("+" + Game.money_short(got), true)
+	Game.flush_changes()
 
 
 func refresh_done_text() -> void:
@@ -159,18 +295,83 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 		box.add_child(GoalRow.new(order[i]))
 
 
+class GoalsClaims extends ClaimList:
+	## The Goals page's "To claim": calendar gifts and monthly goals have
+	## their own Claim on this page, so they aren't listed twice.
+	func _mine() -> Array:
+		var out: Array = []
+		for r in super():
+			var k := String(r.get("key", ""))
+			if not k.begins_with("cal:") and not k.begins_with("goal:monthly:"):
+				out.append(r)
+		return out
+
+
+class CalBox extends Control:
+	## One calendar day: an outline box with the day number, a tick once
+	## filled, or the bolt for the Rush day. Today's box has a bright edge.
+	var _n := 1
+	var _done := false
+	var _today := false
+	var _rush := false
+	var _ic: Icon
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, 44)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ic = Icon.new("check", UI.TEXT, 20.0)
+		_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_ic)
+		resized.connect(_place)
+
+	func set_look(n: int, done: bool, today: bool, rush: bool) -> void:
+		_n = n
+		_done = done
+		_today = today
+		_rush = rush
+		_ic.visible = done or rush
+		var col := UI.TEXT if (today or done) else UI.SUB
+		_ic.kind = "bolt" if rush else "check"   # the Rush day keeps its bolt, filled once done
+		_ic.set_style(col, done)
+		_ic.queue_redraw()
+		_place()
+		queue_redraw()
+
+	func _place() -> void:
+		_ic.position = (size - Vector2(20, 20)) / 2.0
+
+	func _draw() -> void:
+		var r := Rect2(Vector2(1, 1), size - Vector2(2, 2))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0, 0, 0, 0)
+		sb.border_color = UI.TEXT if _today else (UI.RAISED if _done else UI.DIM)
+		sb.set_border_width_all(2 if _today else 1)
+		sb.set_corner_radius_all(10)
+		draw_style_box(sb, r)
+		if not (_done or _rush):
+			var f := UI.REG
+			var s := str(_n)
+			var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			draw_string(f, Vector2((size.x - w) / 2.0, size.y / 2.0 + 5.5), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.TEXT if _today else UI.SUB)
+
+
 class GoalRow extends Button:
-	## Tap a goal to go where you can work on it.
-	const TAB := {"taps": 0, "earn": 0, "units": 1, "expand": 1, "deal": 1, "invest": 2}
+	## Tap a goal to go where you can work on it. A monthly goal that is done
+	## and waiting shows its Claim here instead (tap the row to claim).
+	const TAB := {"taps": 0, "earn": 0, "boost": 0, "sun": 0, "level": 0, "suns": 0,
+		"units": 1, "expand": 1, "deal": 1, "service": 1, "job": 1, "invest": 2, "item": 3, "wheel": 3}
+	const STAY := ["days", "goals", "weeklies"]   # done by playing or on this page: nowhere to go
 	var t: Dictionary
 
 	static func finished(task: Dictionary) -> bool:
 		## Done, or full and waiting in To claim: either way nothing left to do.
 		return bool(task["done"]) or float(task["progress"]) >= float(task["goal"])
 
-	func _init(task: Dictionary) -> void:
+	func _init(task: Dictionary, claim_amt := -1.0, on_claim: Callable = Callable()) -> void:
 		t = task.duplicate()
 		t["done"] = finished(task)
+		var waiting := claim_amt >= 0.0 and on_claim.is_valid()
+		var stay := STAY.has(String(t["id"]))
 		custom_minimum_size = Vector2(0, 56 if t["done"] else 64)
 		focus_mode = Control.FOCUS_NONE
 		flat = true
@@ -178,12 +379,17 @@ class GoalRow extends Button:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		add_theme_stylebox_override("pressed", UI.box(Color(UI.TEXT, 0.05), 0))
 		pressed.connect(func():
-			if t["done"]:
+			if waiting:
+				on_claim.call()
+				return
+			if t["done"] or stay:
 				return
 			var main := get_tree().root.get_node_or_null("Main")
 			if main and main.has_method("show_page"):
 				Kit.tick()
-				main.show_page(int(TAB.get(String(t["id"]), 0))))
+				main.show_page(int(TAB.get(String(t["id"]), 0)))
+				if String(t["id"]) == "wheel" and main.has_method("push"):
+					main.push(CasinoPage.new()))   # the daily wheel is in the casino
 		var done: bool = t["done"]
 		var ic := Icon.new("check" if done else "goal", UI.TEXT if done else UI.SUB, 22.0)
 		ic.set_style(UI.TEXT if done else UI.SUB, done)
@@ -200,16 +406,28 @@ class GoalRow extends Button:
 		var cnt := UI.label("Done" if done else "%s/%s" % [_n(p, money), _n(g, money)], 13, UI.SUB)
 		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		cnt.name = "Count"
+		if waiting:
+			# The one Claim look of the claim lists: an outline pill with the amount.
+			cnt.text = "Claim +" + Game.money_short(claim_amt)
+			cnt.add_theme_color_override("font_color", UI.TEXT)
+			cnt.add_theme_font_override("font", UI.SEMI)
+			var sb := ClaimList.claim_pill_box()
+			sb.content_margin_left = 12
+			sb.content_margin_right = 12
+			cnt.add_theme_stylebox_override("normal", sb)
+			cnt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			l.add_theme_color_override("font_color", UI.TEXT)
 		add_child(cnt)
 		var chev: Icon = null
-		if not done:
+		if not done and not stay:
 			chev = Icon.new("chevron", UI.DIM, 16.0)
 			add_child(chev)
 		resized.connect(func():
 			var right := size.x - (38.0 if chev else 16.0)
 			var cw := cnt.get_minimum_size().x + 2.0
-			cnt.size = Vector2(cw, 20)
-			cnt.position = Vector2(right - cw, 17 if done else 14)
+			var chh := 32.0 if waiting else 20.0
+			cnt.size = Vector2(cw, chh)
+			cnt.position = Vector2(right - cw, (size.y - chh) / 2.0 if waiting else (17.0 if done else 14.0))
 			l.size = Vector2(maxf(0.0, right - cw - 12 - 52), 22)
 			if chev:
 				chev.position = Vector2(size.x - 14 - 16, 16.0)   # level with the count, not between the title and the bar

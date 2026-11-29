@@ -6,6 +6,7 @@ extends Page
 
 var _rbp: Label
 var _sub: Label
+var _wait: Label   # first rebirth: "waiting pays more" on the page
 var _go: Button
 var _view: TreeView
 var _top_panel: Control
@@ -58,10 +59,15 @@ func build() -> void:
 	info.pressed.connect(_explain)
 	Kit.press_fx(info)
 	_head.add_child(info)
+	_wait = UI.label("", 13, UI.SUB)
+	_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wait.visible = false
+	_head_v.add_child(_wait)
 	_view = TreeView.new()
 	_view.node_tapped.connect(_on_node)
 	body.add_child(_view)
 	_top_panel = top.get_parent()
+	_top_panel.resized.connect(func(): _fit_map.call_deferred())   # a taller card leaves less room for the map
 	_split = HBoxContainer.new()
 	_split.add_theme_constant_override("separation", 16)
 	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -133,40 +139,65 @@ func refresh() -> void:
 	var pend := Game.rebirth_pending()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
-	_sub.text = "Rebirths %d · %d/%d nodes" % [Game.rebirths(), owned, total]
-	if pend > 0:
+	_sub.text = "Rebirth points (RBP)\n%d/%d nodes" % [owned, total]
+	if tree_complete():
+		# Nothing left to buy: a rebirth would wipe everything for nothing.
+		_go.text = "Tree complete"
+		Page.set_enabled(_go, false)
+	elif pend > 0:
 		_go.text = "Rebirth +%s" % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
 		_go.text = "At %s" % Game.money_short(Data.REBIRTH_MIN)
 		Page.set_enabled(_go, false)
+	# First rebirth: say on the page (not only in the sheets) that waiting pays.
+	var first := Game.rebirths() == 0 and not tree_complete()
+	_wait.visible = first
+	if first:
+		_wait.text = _later_line()
 	if _view:
 		_view.queue_redraw()
 
 
+static func tree_complete() -> bool:
+	## Every node owned (the game's own check when it has one).
+	if Game.has_method("tree_complete"):
+		return bool(Game.call("tree_complete"))
+	for n in RebirthTree.nodes():
+		if not Game.node_owned(String(n["id"])):
+			return false
+	return true
+
+
+func _later_line() -> String:
+	## Waiting pays: what ten times today's net worth would give.
+	var nw := maxf(Game.net_worth(), Data.REBIRTH_MIN)
+	return "Waiting pays more: at %s net worth, +%s points." % [Game.money_short(nw * 10.0), Game.group(Game.rbp_for(nw * 10.0))]
+
+
 func _explain() -> void:
 	Kit.tick()
-	# Waiting pays: what ten times today's net worth would give.
-	var nw := maxf(Game.net_worth(), Data.REBIRTH_MIN)
-	var later := "Waiting pays: at %s net worth a rebirth gives +%s RBP.\n\n" % [Game.money_short(nw * 10.0), Game.group(Game.rbp_for(nw * 10.0))]
 	Kit.sheet("How rebirth works",
-		"From %s net worth, rebirth to start again for RBP. Richer means more RBP.\n\n" % Game.money_short(Data.REBIRTH_MIN) + later + "Buy nodes linked to ones you own. They stay forever. Drag to move, pinch or use + and − to zoom, tap a node.",
+		"Rebirth: start again, from %s net worth.\nYou earn rebirth points (RBP). Richer means more.\n%s\nSpend points on nodes. Nodes stay forever.\nDrag to move. Pinch or + and − to zoom." % [Game.money_short(Data.REBIRTH_MIN), _later_line()],
 		[{"text": "Got it", "style": "plain"}])
 
 
 func _confirm() -> void:
 	var pend := Game.rebirth_pending()
-	if pend <= 0:
+	if pend <= 0 or tree_complete():
+		if tree_complete():
+			Kit.toast("Tree complete: nothing left to buy")
 		return
 	Kit.tick()
-	var nw2 := maxf(Game.net_worth(), Data.REBIRTH_MIN)
-	Kit.sheet("Rebirth for %s RBP?" % Game.group(pend),
-		"At %s net worth it would be +%s.\n\n" % [Game.money_short(nw2 * 10.0), Game.group(Game.rbp_for(nw2 * 10.0))] + "Lose: money, companies, property, shares, coins, miners, items, home, level, Head office, unclaimed rewards.\nKeep: the tree, RBP, achievements, stats, settings.",
+	Kit.sheet("Rebirth for %s points?" % Game.group(pend),
+		_later_line() + "\n\nLost: money, companies, property, shares, coins, chips, items, level, waiting rewards and finished terms.\nKept: tree, points, medals, settings.",
 		[{"text": "Rebirth · +%s RBP" % Game.group(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}])
 
 
 func _do_rebirth() -> void:
+	if tree_complete():
+		return
 	var got := Game.do_rebirth()
 	if got <= 0:
 		return

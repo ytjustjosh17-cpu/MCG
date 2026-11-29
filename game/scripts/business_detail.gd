@@ -560,9 +560,9 @@ func refresh() -> void:
 	_stage_bar.value = stage
 	var nt := CompanyBadge.tier_for(stage) + 1
 	if nt < CompanyBadge.STAGES.size():
-		_stage_cap.text = "%s at %d" % [CompanyBadge.NAMES[nt], int(CompanyBadge.STAGES[nt])]
+		_stage_cap.text = "Badge at stage %d" % int(CompanyBadge.STAGES[nt])   # the next medal on the picture
 	else:
-		_stage_cap.text = "Gold"
+		_stage_cap.text = "Gold badge"
 	_scene.lit = 1 + stage / 4
 	var notes: Array = []
 	if Game.merger_mult(id) > 1.0:
@@ -592,8 +592,10 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 	_model_row.visible = not full
 	_buy_row.visible = not full
 	if full:
-		_unit_note.visible = mile_txt != ""
-		_unit_note.text = "Next: income " + mile_txt
+		# Full is the wall early on: say the way past it.
+		var can_grow := int(Game.biz[id]["stage"]) < Data.MAX_STAGE and not Game.expanding(id)
+		_unit_note.visible = can_grow or mile_txt != ""
+		_unit_note.text = "Full: expand to add more" if can_grow else "Next: income " + mile_txt
 		return
 	_unit_note.visible = true
 	var n := _buy_n()
@@ -740,11 +742,12 @@ func _refresh_manager(stage: int) -> void:
 			_mgr.set_lead(Icon.new("check", UI.TEXT, 22.0))
 	else:
 		var inc_now := Game.biz_income(id)
-		var sub := "Expands for you · takes %d%%" % cut
+		var sub := ("Expands for you · takes %d%%" % cut) if cut > 0 else "Expands for you, free"
 		if cut > 0 and inc_now > 0.0:
-			sub = BusinessPage.change_text(inc_now, inc_now * (1.0 - float(cut) / 100.0), " /h", false) + " · expands for you"
+			# Why income drops: the manager's cut, then the change it makes.
+			sub = "Takes %d%%: " % cut + BusinessPage.change_text(inc_now, inc_now * (1.0 - Game.manager_cut()), " /h", false)
 			if sub.length() > 30:
-				sub = BusinessPage.change_text(inc_now, inc_now * (1.0 - float(cut) / 100.0), " /h", false)
+				sub = "Manager takes %d%% of income" % cut
 		_mgr.set_texts("Hire a manager", sub, Game.money_short(Game.manager_cost(id)))
 		_mgr.value_l.add_theme_color_override("font_color", UI.TEXT)
 
