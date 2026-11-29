@@ -2095,6 +2095,15 @@ func _fixwave(game) -> void:
 	var plan: Dictionary = game.afford_plan(need)
 	var want_s: float = need / (game.tap_pace_per_s() + game.income_per_hour / 3600.0)
 	_check(bool(plan["tap"]) and absf(float(plan["s"]) - want_s) < 0.01 and game.afford_text(need) == "~%d min of tapping" % int(ceil(want_s / 60.0)) and game.eta(need) == game.afford_text(need), "a day-1 wait is tapping time (%s)" % game.afford_text(need))
+	# Paid through the real path: that many seconds of plain taps at the pace
+	# (no combo; crits only add) plus the income meanwhile cover the cost.
+	game._tap_heat = 0.0
+	var c_tap0: float = game.cash
+	for ti in int(ceil(float(plan["s"]) * Data.TAP_PACE)):
+		game.tap(1.0)
+	game.advance(float(plan["s"]))
+	_check(game.cash - c_tap0 >= need - 0.01, "the tapping wait is honest: real taps reach the price (%s of %s)" % [game.money(game.cash - c_tap0), game.money(need)])
+	game.cash = 0.0
 	var far: float = game.tap_pace_per_s() * game.tap_fresh_s() * 3.0
 	_check(not game.afford_text(far).contains("tapping"), "never promises more tapping than a hand lasts (%s)" % game.afford_text(far))
 	game.income_per_hour = 1.0e9
@@ -2103,7 +2112,27 @@ func _fixwave(game) -> void:
 	# 8. Opening a company: the preview is what one unit really pays.
 	game.cash = 1.0e9
 	game.home = 2
+	game.mergers["retail"] = true   # lifts food trucks, among others
+	game.grant_node("emp_g")        # tree: company income
 	game.recalc()
+	var food_pre: float = game.open_income_preview("food")
+	game.open_business("food", "Preview Trucks")
+	game.recalc()
+	_check(food_pre > 0.0 and absf(food_pre - game.biz_income("food")) < maxf(0.001, food_pre * 1e-9) and game.merger_mult("food") > 1.0 and game.rb("income") > 0.0, "open preview counts mergers and the tree (%s vs %s)" % [game.money(food_pre), game.money(game.biz_income("food"))])
+	var sbp_path := "res://scripts/start_business_page.gd"
+	if ResourceLoader.exists(sbp_path):
+		var sbp_scr = load(sbp_path)
+		var has_oi := false
+		for mth in sbp_scr.get_script_method_list():
+			if String(mth["name"]) == "open_income":
+				has_oi = true
+		if has_oi:
+			game.biz.erase("taxi")
+			var sbp_pre: float = sbp_scr.open_income("taxi")
+			game.cash = 1.0e9
+			game.open_business("taxi", "Page Taxis")
+			game.recalc()
+			_check(absf(sbp_pre - game.biz_income("taxi")) < maxf(0.001, sbp_pre * 1e-9), "the open sheet shows what the company pays once open (%s)" % game.money(sbp_pre))
 	var oid := ""
 	for b in game.businesses():
 		if not game.biz.has(b["id"]):
@@ -2132,6 +2161,13 @@ func _fixwave(game) -> void:
 	var nrv: Array = game._stock("NRV")
 	var dr_day: float = game.dividend_rate_day("NRV")
 	_check(absf(dr_day - game.dividend_rate("NRV") * 24.0 / game.price("NRV") * 100.0) < 1e-9 and absf(game.dividends_per_hour() - game.holding(game.shares, "NRV") * game.dividend_rate("NRV")) < 1e-6, "dividends: the rate a day shown is the rate paid (%.2f%%)" % dr_day)
+	game.div_reinvest = false
+	game.div_hour = int(floor(game.now() / 3600.0)) - 1
+	var c_div0: float = game.cash
+	game._pay_dividends()
+	var div_paid: float = game.cash - c_div0
+	var div_shown: float = dr_day / 100.0 / 24.0 * game.holding(game.shares, "NRV") * game.price("NRV")
+	_check(div_paid > 0.0 and absf(div_paid - div_shown) < maxf(0.001, div_shown * 1e-6), "dividends: an hour pays the shown %% a day / 24 (%s vs %s)" % [game.money(div_paid), game.money(div_shown)])
 	var p_keep: float = game.price("NRV")
 	game.prices["NRV"] = float(nrv[2]) * 0.5
 	var dip_day: float = game.dividend_rate_day("NRV")
@@ -2197,6 +2233,63 @@ func _fixwave(game) -> void:
 			t_names += String(a["title"]) + "; "
 	_check(t_names.contains("Net worth £1M") and t_names.contains("£1K from locked coins"), "medal names say net worth and locked coins (%s)" % t_names)
 	game.sim_time = -1.0
+	# A run that passed a mark before the records existed: "not known" (-1), no best.
+	game.counters.erase("run_tracked")
+	game.counters.erase("run_1b_s")
+	game.counters.erase("run_10b_s")
+	game.counters.erase("best_1b_s")
+	game.counters.erase("best_10b_s")
+	game.sim_time = 2.0e9 + 400.0 * 86400.0
+	game.cash = 2.0e10
+	game._check_achievements()
+	_check(float(game.counters["run_1b_s"]) == -1.0 and float(game.counters["run_10b_s"]) == -1.0 and not game.counters.has("best_10b_s"), "an old run already past £10B has no made-up time")
+	# Calendar and monthly goals pay what they show (W3's pages).
+	game.reset_game(true)
+	game.cash = 1.0e6
+	game.open_business("shop", "Calendar Shop")
+	game.recalc()
+	game.rewards = []
+	game.rush_until = 0.0
+	var ctoday: int = game._today()
+	game.calendar = {"box": 2, "day": ctoday - 2, "week": 0}
+	game._fill_calendar(ctoday - 1)
+	game._fill_calendar(ctoday)
+	var cal_sum := 0.0
+	for rw in game.rewards:
+		if String(rw["key"]).begins_with("cal:"):
+			cal_sum += float(rw["amount"])
+	var c_cal0: float = game.cash
+	var cal_got: float = game.claim_calendar()
+	_check(cal_sum > 0.0 and absf(cal_got - cal_sum) < 0.01 and absf(game.cash - c_cal0 - cal_sum) < 0.01 and game.rush_active(), "the calendar pays the waiting gifts and starts a Rush on the Rush day (%s)" % game.money(cal_got))
+	game.rush_until = 0.0
+	game._ensure_monthly()
+	var mt: Dictionary = game.monthly["tasks"][0]
+	game._advance(game.monthly, String(mt["id"]), float(mt["goal"]), "monthly")
+	var m_show: float = float(game.monthly_goals()[0]["reward"])
+	var c_m0: float = game.cash
+	var m_got: float = game.claim_monthly(0)
+	_check(m_show > 0.0 and absf(m_got - m_show) < 0.01 and absf(game.cash - c_m0 - m_show) < 0.01, "a monthly goal pays the reward it shows (%s)" % game.money(m_got))
+	game.sim_time = -1.0
 	# A. The tap boost waits long enough that tiny visits can't farm it.
 	_check(game.BOOST_COOLDOWN_S >= 1800.0 and game.BOOST_COOLDOWN_S <= 3600.0, "the tap boost's wait is 30 to 60 minutes (%d min)" % int(game.BOOST_COOLDOWN_S / 60.0))
+	# ...but a long visit still boosts every 11 minutes: 10 minutes of play also make it ready.
+	game.reset_game(true)
+	game.sim_time = 2.0e9
+	game.boost_ready_at = 0.0
+	_check(game.start_boost() and not game.boost_ready(), "boost used: it waits")
+	game.sim_time += 1800.0
+	_check(not game.boost_ready() and game.boost_wait_progress() < 1.0 and absf(game.boost_cooldown_left() - (game.BOOST_LEN_S + game.BOOST_PLAY_S)) < 0.01, "half an hour away: still waiting, 11 minutes of play to go (%s)" % game.clock(game.boost_cooldown_left()))
+	game._boost_play_tick(330.0)
+	_check(absf(game.boost_wait_progress() - 0.5) < 0.01, "half the play done: the ring is half full")
+	game._boost_play_tick(game.BOOST_LEN_S + game.BOOST_PLAY_S)
+	_check(game.boost_ready() and game.boost_wait_progress() == 1.0, "ten minutes of play make it ready")
+	game.start_boost()
+	game.sim_time += game.BOOST_LEN_S + game.BOOST_COOLDOWN_S
+	_check(game.boost_ready(), "or an hour on the clock")
+	game.sim_time = -1.0
+	game._tap_heat = Data.TAP_HEAT_MAX + 30.0 * Data.TAP_HEAT_COOL
+	game._heat_ms = Time.get_ticks_msec()
+	_check(absf(game.tap_rest_s() - 30.0) < 1.0, "tired taps: about 30 s of rest left (%.1f)" % game.tap_rest_s())
+	game._tap_heat = 0.0
+	_check(game.tap_rest_s() == 0.0, "fresh taps need no rest")
 	game.reset_game(true)

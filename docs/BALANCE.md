@@ -56,7 +56,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 
 | Source | Rule | Lever |
 |---|---|---|
-| Tapping | `tap_base(level) + 0.12% of income per hour` per tap (base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, then an hour's wait (1.3.x: was 10 min, see the boost-chaser below) | `tap_value()` |
+| Tapping | `tap_base(level) + 0.12% of income per hour` per tap (base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, ready again after an hour or after 10 minutes of play, whichever comes first (1.3.x: was 10 minutes of clock; see the boost-chaser below) | `tap_value()`, `boost_cooldown_left()` |
 | Companies | units × unit income × stage multiplier × merger × global bonus | `BUSINESSES`, `stage_mult` |
 | Expansions | real-time timers, doubling each stage, max 48 h | `expansion_minutes()` |
 | Property | 2.2% of price per hour, improvements add more | `RENT_PER_H`, `IMPROVEMENTS` |
@@ -168,12 +168,12 @@ Seed 1, every 1.3.x change in (fix wave, below):
 | How you play | Day net worth reaches £10B |
 |---|---|
 | a 1-minute visit every 11 minutes, 7am to 10pm (`SIM_CHASE=11`) | 5.4 |
-| six 30-minute visits (`heavy`) | 6.3 |
+| six 30-minute visits (`heavy`) | 5.6 |
 | six 10-minute visits (`six`) | 7.4 |
 | every 4 hours round the clock (`alarm`) | 7.6 |
 | a 1-minute visit every 30 minutes (`SIM_CHASE=30`) | 8.8 |
 | four short visits (normal robot) | 15.3 to 15.5 |
-| one 15-minute visit a day (`once`) | 30.8 |
+| one 15-minute visit a day (`once`) | 29.8 |
 
 ## Time to £10B (1.2, corrected robot)
 
@@ -254,7 +254,7 @@ The normal player is unchanged. Once-a-day players gain most (about 8% more by d
 ## 1.3.x fix wave (play-tester findings)
 
 What changed for money, all checked with the robot before and after:
-- Tap boost: an hour between boosts (`BOOST_COOLDOWN_S` 3,600, was 600; still x3 for 60 s). A 1-minute visit every 11 minutes reached £10B on day 2.8. Tried 30 minutes (5-minute chaser 4.7, 30-minute chaser 7.7) and 45 minutes with a 90 s boost (normal robot on day 13.8: too quick). The robot's normal visits are hours apart, so they never see the change.
+- Tap boost: ready again an hour after the last one (`BOOST_COOLDOWN_S` 3,600, was 600), or after 10 minutes of play (`BOOST_PLAY_S`, counted only with the app open), whichever comes first; still x3 for 60 s. A 1-minute visit every 11 minutes reached £10B on day 2.8. So a long visit still boosts every 11 minutes as before, and only many tiny visits wait longer. Tried a plain 30 minutes (11-minute chaser 4.7, 30-minute chaser 7.7), a plain hour (heavy 6.3, was 5.6: long visits lost two boosts in three) and 45 minutes with a 90 s boost (normal robot on day 13.8: too quick). The robot now boosts again inside a long visit when the wait is over (before and after runs below both do).
 - Dividends: paid on the base price, or the live price when lower, so a dip no longer pays up to double.
 - Fixed terms: floor £1K (was £10K).
 - Miner preview: `miner_gain()` priced the miner after the one you buy (1.7 times too high). The robot buys miners from this preview, so it now buys a few fewer.
@@ -266,15 +266,17 @@ Robot, £10B day (seed 1 unless named):
 |---|---|---|
 | Normal, seed 1 | 15.34 | 15.52 |
 | Normal, seed 2 | 14.94 | 15.34 |
-| Once a day | 30.80 | 30.80 |
+| Once a day | 29.80 | 29.80 |
 | Six 10-minute visits | 7.42 | 7.42 |
-| Six 30-minute visits (`heavy`) | 6.31 | 6.31 |
+| Six 30-minute visits (`heavy`) | 5.56 | 5.56 |
 | Every 4 hours (`alarm`) | 7.59 | 7.59 |
 | Greedy miner | 15.94 | 15.75 |
+| Ignorer (`SIM_IGNORE=1`) | 16.75 | 16.52 |
+| Gambler with loans, rebirth at £10B | 15.34 (rebirths day 15.3, 29.9) | 15.34 (same) |
 | Boost-chaser, 1 min every 11 min | 2.78 | 5.44 |
 | Boost-chaser, 1 min every 30 min | 5.79 | 8.81 |
 
-Normal seed 1, 50 days: 90% complete day 24.8 before, 25.8 after (seed 2 after: 24.8). Rate-rebirth robot (120 days): first rebirth day 79.3 (+2,500 RBP) before, day 58.3 (+1,356) after, because late net worth grows more slowly.
+Greedy and ignorer are a quarter day quicker: the robot buys miners from the corrected preview, so it buys fewer that don't pay. Normal, 50 days: 25% complete day 9.5 / 7.9 before (seeds 1 / 2), 6.9 / 8.8 after; 90% day 24.8 / 24.3 before, 25.8 / 24.8 after. Rate-rebirth robot (120 days): first rebirth day 79.3 (+2,500 RBP) before, day 58.3 (+1,356) after, because late net worth grows more slowly.
 
 Dividends an hour, normal seed 1 (`SIM_PARTS=1`; best share yield a day in brackets):
 

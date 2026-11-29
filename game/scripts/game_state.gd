@@ -20,6 +20,7 @@ const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
 const BOOST_COOLDOWN_S := 3600.0   # 1.3.x: was 600; 1-minute visits every 11 min reached £10B on day 2.8
+const BOOST_PLAY_S := 600.0        # ...or ready again after this much play (a long visit still boosts every ~11 min)
 const IBOOST_LEN_S := 4.0 * 3600.0
 const IBOOST_COOLDOWN_S := 4.0 * 3600.0
 const HISTORY_EVERY_S := 300.0
@@ -325,7 +326,27 @@ func boost_left() -> float:
 
 
 func boost_cooldown_left() -> float:
-	return maxf(0.0, boost_ready_at - now())
+	## Ready an hour after the last boost, or sooner after 10 minutes of play
+	## (time with the app open), so only many tiny visits wait longer than before.
+	var play := float(counters.get("boost_play", 0.0)) if boost_ready_at > now() else 0.0
+	return maxf(0.0, minf(boost_ready_at - now(), play))
+
+
+func boost_wait_progress() -> float:
+	## 0..1 through the boost's wait (for the button's ring): the hour, or the
+	## 10 minutes of play when that comes sooner.
+	var left := boost_cooldown_left()
+	if left <= 0.0:
+		return 1.0
+	var by_play := float(counters.get("boost_play", 0.0)) < boost_ready_at - now()
+	return clampf(1.0 - left / ((BOOST_LEN_S + BOOST_PLAY_S) if by_play else (BOOST_LEN_S + BOOST_COOLDOWN_S)), 0.0, 1.0)
+
+
+func _boost_play_tick(dt: float) -> void:
+	## Play time counts down the boost's wait (only while the app is open).
+	var left := float(counters.get("boost_play", 0.0))
+	if left > 0.0 and dt > 0.0 and is_finite(dt):
+		counters["boost_play"] = maxf(0.0, left - dt)
 
 
 func boost_ready() -> bool:
@@ -337,6 +358,7 @@ func start_boost() -> bool:
 		return false
 	boost_until = now() + BOOST_LEN_S
 	boost_ready_at = boost_until + BOOST_COOLDOWN_S
+	counters["boost_play"] = BOOST_LEN_S + BOOST_PLAY_S
 	boosts_used += 1
 	_task_progress("boost", 1)
 	_mark()
@@ -366,6 +388,12 @@ func start_ibost() -> bool:
 	ibost_ready_at = ibost_until + IBOOST_COOLDOWN_S
 	recalc()
 	return true
+
+
+func tap_rest_s() -> float:
+	## Seconds until tired taps pay in full again (0 when they already do).
+	var heat := maxf(0.0, _tap_heat - float(Time.get_ticks_msec() - _heat_ms) / 1000.0 * Data.TAP_HEAT_COOL)
+	return maxf(0.0, (heat - Data.TAP_HEAT_MAX) / Data.TAP_HEAT_COOL)
 
 
 func tap_tired() -> bool:
@@ -2716,7 +2744,9 @@ func _work_out_next_step() -> Dictionary:
 		if cash >= float(o0[3]):
 			return _ns_make("%s · %s" % [_buy_text(o0), money_short(float(o0[3]))], "ready", "business", float(o0[3]))
 		var w0 := _afford_s(float(o0[3]))
-		return _ns_make("%s in %s" % [_buy_text(o0), _wait_words(float(o0[3]), w0)] if w0 < INF else "Tap the tower to earn", "wait", "business", float(o0[3]), w0)
+		if w0 == INF:
+			return _ns_make("Tap the tower to earn", "wait", "", float(o0[3]), w0)
+		return _ns_make("%s in %s" % [_buy_text(o0), _wait_words(float(o0[3]), w0)], "wait", "business", float(o0[3]), w0)
 	# 2. A useful buy you can afford now (best payback first).
 	for o in opts:
 		if float(o[3]) <= cash and String(o[1]) != "open":
@@ -3801,10 +3831,16 @@ func run_start() -> float:
 
 func _track_run(nw: float) -> void:
 	## Records how long this run took to reach £1B and £10B net worth (once a
-	## run), and the best time over every run (never cleared).
+	## run), and the best time over every run (never cleared). A run that was
+	## already past a mark before these records existed gets -1 ("not known"),
+	## never its whole age as a time.
+	var known := counters.has("run_tracked")
+	counters["run_tracked"] = 1.0
 	for pair in [[1.0e9, "1b"], [1.0e10, "10b"]]:
 		var key := "run_%s_s" % pair[1]
-		if nw >= float(pair[0]) and not counters.has(key):
+		if nw >= float(pair[0]) and not counters.has(key) and not known:
+			counters[key] = -1.0
+		elif nw >= float(pair[0]) and not counters.has(key):
 			var took := maxf(0.0, now() - run_start())
 			counters[key] = took
 			var best := "best_%s_s" % pair[1]
@@ -3915,6 +3951,7 @@ func _process(delta: float) -> void:
 		# (a long first frame after a pause must not pay twice).
 		_earn((income_per_hour - float(_income_parts.get("div", 0.0))) * minf(delta, 1.0) / 3600.0)
 	tick_deals(delta)
+	_boost_play_tick(delta)
 	tick_sun(delta)
 	auto_tick(delta)
 	if was_boosting != ibost_active():
@@ -5127,6 +5164,7 @@ func reset_game(fresh_market := false) -> void:
 	if fresh_market:
 		# Tests and the robot: a brand new market, so seeds repeat exactly.
 		_reset_state()
+		counters["run_tracked"] = 1.0   # a new game: its run times are known from the start
 		_init_market()
 		recalc()
 		_record_history()
@@ -5150,6 +5188,7 @@ func reset_game(fresh_market := false) -> void:
 	fair_log = keep["fair_log"]
 	news = keep["news"]
 	counters["market_ticks"] = ticks
+	counters["run_tracked"] = 1.0
 	_init_market()
 	recalc()
 	_record_history()
@@ -5669,6 +5708,7 @@ func do_rebirth() -> int:
 	counters["run_started"] = now()
 	counters.erase("run_1b_s")     # this run's times start again (the bests stay)
 	counters.erase("run_10b_s")
+	counters["run_tracked"] = 1.0
 	counters["run_best_day"] = 0.0
 	counters["run_best_day_at"] = 0.0
 	cash = RebirthTree.start_cash(rb("start"))

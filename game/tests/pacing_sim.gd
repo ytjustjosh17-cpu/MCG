@@ -166,6 +166,13 @@ func _session(active_s: float) -> void:
 	# The tap boost lasts BOOST_LEN_S of real time, so only that many seconds
 	# of taps get it (the robot's taps are instant, so end it by count).
 	var boosted := int(g.BOOST_LEN_S * rate) if g.boost_active() else 0
+	# A long visit boosts again each time the wait is over (as a player would).
+	var again := 0
+	if boosted > 0:
+		var nb: float = g.BOOST_LEN_S + minf(g.BOOST_COOLDOWN_S, g.BOOST_PLAY_S)
+		while nb * float(again + 1) < active_s:
+			again += 1
+		boosted = int(g.BOOST_LEN_S * rate) * (again + 1)
 	for i in taps:
 		if i == boosted and g.boost_active():
 			g.boost_until = g.now()
@@ -176,6 +183,15 @@ func _session(active_s: float) -> void:
 		if heat > Data.TAP_HEAT_MAX:
 			g._earn(-v * (1.0 - Data.TAP_TIRED_MULT))
 	var tapped: float = g.total_earned - tap_start
+	if again > 0:
+		g.boosts_used += again
+		var nb2: float = g.BOOST_LEN_S + minf(g.BOOST_COOLDOWN_S, g.BOOST_PLAY_S)
+		g.boost_ready_at = g.now() + float(again) * nb2 + g.BOOST_LEN_S + g.BOOST_COOLDOWN_S
+		g.counters["boost_play"] = g.BOOST_LEN_S + g.BOOST_PLAY_S - (active_s - float(again) * nb2)
+	elif boosted > 0:
+		g.counters["boost_play"] = maxf(0.0, g.BOOST_LEN_S + g.BOOST_PLAY_S - active_s)
+	else:
+		g._boost_play_tick(active_s)   # play time counts down the boost's wait
 	for k in int(active_s):
 		g.auto_tick(1.0)   # the auto clicker runs while the robot plays
 	# Buy the next auto clicker level when it costs under a tenth of cash.
