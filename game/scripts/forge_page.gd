@@ -500,6 +500,9 @@ func _show_info() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	box.add_child(how_to(["Wins burst, new gems drop in.", "4 sigils: %d free spins. 3 sigils in free spins: %d more." % [ForgeMath.FREE_SPINS, ForgeMath.RETRIGGER], "In free spins, orbs add up and multiply your wins."]))
+	var gap := Control.new()   # a small gap before the pays
+	gap.custom_minimum_size.y = 4
+	box.add_child(gap)
 	var b := bet()
 	var head := UI.label("Pays for 8-9 · 10-11 · 12+ anywhere", 13, UI.SUB)
 	box.add_child(head)

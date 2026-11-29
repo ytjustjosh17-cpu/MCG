@@ -138,7 +138,10 @@ func _on_finished() -> void:
 	_hidden_win = 0.0
 	var order: Array = res[2]
 	var winner: String = RaceMath.RUNNERS[int(order[0])][0]
-	if bool(res[0]):
+	if Game.jackpot_pending() > 0.0:   # win_fx pays it just below
+		_result.text = "1st %s · Jackpot" % winner
+		_result.add_theme_color_override("font_color", UI.GOLD)
+	elif bool(res[0]):
 		_result.text = "1st %s · You win" % winner
 		_result.add_theme_color_override("font_color", UI.GOLD)
 	else:

@@ -351,6 +351,42 @@ func _pages() -> void:
 		await create_timer(0.2).timeout
 	main.pop()
 	await create_timer(0.6).timeout
+	# Tower: a jackpot on a climb counts in its Last strip too.
+	var jtp = load("res://scripts/tower_page.gd").new()
+	main.push(jtp)
+	await create_timer(0.6).timeout
+	g.ui.erase("tower_round")
+	var tb0 := float(g.counters.get("casino_bet", 0.0))
+	var tw0 := float(g.counters.get("casino_won", 0.0))
+	g.jp_force = 1
+	jtp._on_go()
+	await jtp.finish_for_test()
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	var tlast: Array = g.ui.get("casino_last", {}).get("tower", [])
+	var tnet := (float(g.counters.get("casino_won", 0.0)) - tw0) - (float(g.counters.get("casino_bet", 0.0)) - tb0)
+	_ok(g.jackpot_pending() == 0.0 and not tlast.is_empty() and absf(float(tlast[0]) - tnet) < 0.02 and tnet > 0.0, "jackpot: the tower's Last strip shows the real net with the jackpot (%s)" % g.money_short(tnet))
+	main.pop()
+	await create_timer(0.5).timeout
+	# Roulette: a jackpot shows in the result line and the Win, and the chips catch up.
+	var jrp = load("res://scripts/roulette_page.gd").new()
+	main.push(jrp)
+	await create_timer(0.6).timeout
+	jrp._place("red", "red", null)
+	var rw0 := float(g.counters.get("casino_won", 0.0))
+	g.jp_force = 1
+	jrp._on_spin()
+	for _w in range(30):
+		await create_timer(0.2).timeout
+		if not jrp._spinning:
+			break
+	await create_timer(0.8).timeout
+	while kit.close_top():
+		await create_timer(0.2).timeout
+	var rwon := float(g.counters.get("casino_won", 0.0)) - rw0
+	_ok(g.jackpot_pending() == 0.0 and jrp._win_l.text.ends_with("jackpot") and jrp.status.win_l.text == g.money_short(rwon) and jrp.status.chips_l.text == g.money(g.chips()), "jackpot: roulette says so, Win shows %s and the chips are current" % g.money_short(rwon))
+	main.pop()
+	await create_timer(0.5).timeout
 	# Bets: a game opens at about 2% of the table limit, then at the last bet you chose.
 	var mb: float = g.casino_max_bet()
 	g.ui.erase("casino_bets")
@@ -463,6 +499,13 @@ func _pages() -> void:
 				rfits = rfits and llp._mat.size.y <= rsc.size.y + 1.0 and not rsc.get_v_scroll_bar().visible
 			var z: Button = llp._cells["straight:0"]
 			_ok(rfits and z.size.y > z.size.x * 2.0, "landscape roulette: both tabs fit with no scrolling, zero is tall (%s)" % str(z.size))
+		if not llp.in_jackpot():
+			# Sideways the column is narrower: the "No jackpot" line still fits beside a wide win.
+			llp.status.set_win(8.88e7, true)
+			await create_timer(0.8).timeout
+			var ljl: Label = llp.status.jp_l
+			var lneed: float = ljl.get_theme_font("font").get_string_size(ljl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, ljl.get_theme_font_size("font_size")).x
+			_ok(lneed <= ljl.size.x + 0.5 and ljl.text.contains(CasinoGame.return_pct("blackjack" if lname == "blackjack_page" else "poker")), "landscape %s: the status line '%s' fits (%d of %d px)" % [lname, ljl.text, int(lneed), int(ljl.size.x)])
 		if lname == "tower_page":
 			_ok(llp._board._row_span(0).y >= 48.0, "landscape tower: the row to pick is at least 48 px (%d)" % int(llp._board._row_span(0).y))
 		main.pop()

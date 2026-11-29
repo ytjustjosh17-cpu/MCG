@@ -642,11 +642,12 @@ static func save_bet(key: String, v: float) -> void:
 	Game.ui["casino_bets"][key] = v
 
 
-static func start_bet(key: String, max_bet: float, fallback := 0.0) -> float:
+static func start_bet(key: String, max_bet: float, fallback := 0.0, min_bet := 0.0) -> float:
 	## The bet a game opens with: the last one you chose, if the table still
-	## allows it (a rebirth lowers the limit), else the game's default.
+	## allows it (a rebirth lowers the limit; income raises the smallest
+	## step), else the game's default.
 	var v := saved_bet(key)
-	if v > 0.0 and v <= max_bet + 0.001:
+	if v > 0.0 and v <= max_bet + 0.001 and v >= min_bet - 0.001:
 		return v
 	return fallback if fallback > 0.0 else default_bet(max_bet)
 
@@ -913,11 +914,32 @@ class StatusRow extends HBoxContainer:
 
 	func hide_jackpot(ret := "") -> void:
 		## Blackjack and video poker are outside the jackpot. The third line
-		## stays (so the card is the same height on every game) and says why.
+		## stays (so the card is the same height on every game) and says why:
+		## the longest wording that fits beside the win (sideways, a big win
+		## leaves room only for the return).
 		_no_jp = true
-		if jp_l != null:
-			jp_l.text = "No jackpot · pays back " + ret if ret != "" else "No jackpot"
-			jp_l.add_theme_color_override("font_color", UI.SUB)
+		if jp_l == null:
+			return
+		_no_jp_texts = ["No jackpot · pays back " + ret, "Pays back " + ret] if ret != "" else ["No jackpot"]
+		jp_l.add_theme_color_override("font_color", UI.SUB)
+		jp_l.resized.connect(_fit_no_jp)
+		_fit_no_jp()
+
+	var _no_jp_texts: Array = []
+
+	func _fit_no_jp() -> void:
+		if _no_jp_texts.is_empty():
+			return
+		var f := jp_l.get_theme_font("font")
+		var fs := jp_l.get_theme_font_size("font_size")
+		var pick := String(_no_jp_texts[0])
+		if jp_l.size.x > 0.0:
+			for t in _no_jp_texts:
+				pick = String(t)
+				if f.get_string_size(pick, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= jp_l.size.x + 0.5:
+					break
+		if jp_l.text != pick:
+			jp_l.text = pick
 
 	func tween_chips(from: float, to: float) -> void:
 		## The chips glide to their new value (slots, after the reels stop).
@@ -1180,7 +1202,7 @@ class BetBar extends HBoxContainer:
 			return
 		_rebuild()
 		if value <= 0.0:
-			value = CasinoGame.start_bet(key, _ladder[_ladder.size() - 1])
+			value = CasinoGame.start_bet(key, _ladder[_ladder.size() - 1], 0.0, _ladder[0])
 		value = minf(value, _ladder[_ladder.size() - 1])
 		_show()
 

@@ -530,7 +530,10 @@ func _finish(n: int, paid: float, total: float) -> void:
 		show_bet("straight:%d" % n)
 	var col := RouletteMath.color(n)
 	var said := "%d %s" % [n, col] if n != 0 else "Zero"
-	if paid > total + 0.001:
+	if Game.jackpot_pending() > 0.0:   # win_fx pays it just below
+		_win_l.text = said + ", jackpot"
+		_win_l.add_theme_color_override("font_color", UI.GOLD)
+	elif paid > total + 0.001:
 		_win_l.text = said + ", you win"
 		_win_l.add_theme_color_override("font_color", UI.GOLD)
 	elif paid > 0.0:
