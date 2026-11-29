@@ -219,7 +219,7 @@ const SYNERGIES := [
 	["launch_fuel", "Rocket fuel", "oil", 6, "space", 1.2, 1.5e12],
 ]
 # One dial for all company income, set so 1.1's new bonuses keep the same pace.
-const INCOME_SCALE := 1.05  # 1.2: companies earn more (owner: money felt slow; 0.8, then 0.85, then 1.05 once the robot stopped over-counting taps)
+const INCOME_SCALE := 1.35  # owner targets £10B in 14-16 days for a normal player (1.3: 1.05 gave about 19; history 0.8, 0.85, 1.05)
 const ACH_BONUS := 0.002      # each achievement adds 0.2% to all income (cap lands near the last ones)
 const ACH_BONUS_CAP := 0.15   # but never more than +15% in total
 # ---- head office (1.1): one-off upgrades that change the rules -----------

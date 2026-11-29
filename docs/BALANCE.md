@@ -12,10 +12,11 @@ Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a 
 | Milestone | Target day | Last measured |
 |---|---|---|
 | First company | under 0.5 | 0.3 |
-| 25% complete | 6 to 10 | 6.8 to 8.9 |
-| 50% complete | 12 to 18 | 13.8 to 14.8 |
-| 75% complete | 21 to 30 | 21.9 to 23.5 |
-| 90% complete | 27 to 38 | 27.3 to 28.3 |
+| £10B net worth | 14 to 16 | 14.9 to 15.9 |
+| 25% complete | 6 to 10 | 6.9 to 7.8 |
+| 50% complete | 12 to 16 | 13.3 to 13.8 |
+| 75% complete | 19 to 25 | 21.3 to 21.8 |
+| 90% complete | 23 to 30 | 24.5 to 25.3 |
 | All 6 mergers | 35 to 50 | 40.3 |
 | All 17 companies | 35 to 45 | 36.3 to 36.8 |
 
@@ -210,3 +211,6 @@ Well kept is now earned only by a Service tap: `cond_factor` = 1 + `WELL_KEPT` (
 
 1.2 for comparison: £10B 19.5 / 19.8, 90% 32.3 / 33.3. Effort saves about 2 days to £10B and about 2.7 days to 90%; ignoring costs nothing. Tried on the way: well kept +10% with new companies at 100% sped the ignorer up 1.5 days (rejected), +15% gave the effort player about 2 days.
 
+## £10B in 14-16 days (owner, after 1.3.0)
+
+`INCOME_SCALE` 1.05 to 1.35. Robot, 45 days: normal (services) £10B day 14.9 / 15.9 (seeds 1234, 99), 90% about day 24.5 / 25.3; ignorer 16.5 / 15.8, 90% 27.3 / 26.8; every feature on 14.5, 90% 24.3; greedy miner 16.3, 90% 24.3; gambler with loans 14.9, 90% 24.3; six 10-minute visits a day 7.3; once a day 29.8. Tried 1.6 (about 13 days) and 1.9 (about 12). The 90% target is now about 25 days (was 27-38).

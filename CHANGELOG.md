@@ -1,5 +1,10 @@
 # Changelog
 
+## Quicker to £10B
+
+- Companies earn about 29% more. A normal player reaches £10B in about
+  15 days (was about 19) and finishes 90% of the game in about 25 days.
+
 ## 1.3.0: businesses that feel different
 
 - **A cleaner, faster game.** Every screen was reviewed and tidied:
