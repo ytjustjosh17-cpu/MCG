@@ -406,20 +406,26 @@ func buy_bonus() -> bool:
 func _show_paytable() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
-	var pt := math.paytable()
-	var lb := line_bet() if _free_left <= 0 else _free_line
 	for sym in ["sun", "wild", "crown", "bar", "seven", "bell", "cherry", "lemon"]:
-		var pays: Array = pt[sym]
-		box.add_child(_pay_row(sym, "5 %s · 4 %s · 3 %s" % [Game.money_short(float(pays[2]) * lb), Game.money_short(float(pays[1]) * lb), Game.money_short(float(pays[0]) * lb)]))
-	var sp: Array = pt["scatter"]
-	var tb := math.total_bet(lb)
-	box.add_child(_pay_row("scatter", "Anywhere: 5 %s · 4 %s · 3 %s + free spins" % [Game.money_short(float(sp[2]) * tb), Game.money_short(float(sp[1]) * tb), Game.money_short(float(sp[0]) * tb)]))
+		box.add_child(_pay_row(sym, pay_text(sym)))
+	box.add_child(_pay_row("scatter", pay_text("scatter")))
 	var th := math.theoretical()
 	box.add_child(note("20 lines, pay left to right. Wild stands in for everything but the scatter. 3 or more scatters anywhere give 10 free spins with wins ×2, and they can come again. Pays back about %.1f%% over time. One spin pays at most %d× the bet, and the casino caps a round at %s." % [float(th["rtp"]) * 100.0, int(SlotMath.MAX_WIN_X), Game.money_short(Game.casino_max_win())]))
 	box.add_child(jackpot_note())
 	Kit.sheet("Paytable", "", [
 		{"text": "See the 20 lines", "style": "secondary", "keep_open": false, "call": _show_lines},
 		{"text": "Close", "style": "plain"}], true, box)
+
+
+func pay_text(sym: String) -> String:
+	## A symbol's pays in chips at the current bet, as they are really paid
+	## (Game.casino_net: after the jackpot's share, within the round cap).
+	var pt := math.paytable()
+	var lb := line_bet() if _free_left <= 0 else _free_line
+	var p: Array = pt[sym]
+	var per := math.total_bet(lb) if sym == "scatter" else lb   # scatters pay on the whole bet
+	var t := "5 %s · 4 %s · 3 %s" % [Game.money_short(Game.casino_net(float(p[2]) * per)), Game.money_short(Game.casino_net(float(p[1]) * per)), Game.money_short(Game.casino_net(float(p[0]) * per))]
+	return ("Anywhere: " + t + " + free spins") if sym == "scatter" else t
 
 
 func _pay_row(sym: String, text: String) -> Control:

@@ -381,6 +381,19 @@ func _pages() -> void:
 		_ok(llp.info_b.is_visible_in_tree() and llp.info_b.get_global_rect().end.y <= lvr.size.y, "landscape %s: the i button shows" % lname)
 		var lsmall := _small(llp)
 		_ok(lsmall.is_empty(), "landscape %s: every button is at least 48 px %s" % [lname, str(lsmall)])
+		if lname == "roulette_page":
+			# Both tabs fit sideways too, with zero as the tall cell on the left.
+			var rfits := true
+			for key in ["straight:17", "red"]:
+				llp.show_bet(key)
+				await process_frame
+				await process_frame
+				var rsc: ScrollContainer = llp._mat_scroll
+				rfits = rfits and llp._mat.size.y <= rsc.size.y + 1.0 and not rsc.get_v_scroll_bar().visible
+			var z: Button = llp._cells["straight:0"]
+			_ok(rfits and z.size.y > z.size.x * 2.0, "landscape roulette: both tabs fit with no scrolling, zero is tall (%s)" % str(z.size))
+		if lname == "tower_page":
+			_ok(llp._board._row_span(0).y >= 48.0, "landscape tower: the row to pick is at least 48 px (%d)" % int(llp._board._row_span(0).y))
 		main.pop()
 		await create_timer(0.5).timeout
 	# Turning the phone mid-round never touches the stake or the pay.

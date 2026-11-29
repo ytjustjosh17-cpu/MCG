@@ -278,7 +278,7 @@ class Graph extends Control:
 	func _draw() -> void:
 		var _face := CasinoGame.draw_frame(self, Rect2(Vector2.ZERO, size), 16.0, UI.SIDE.lerp(UI.PANEL, 0.7))
 		var top := maxf(2.0, now * 1.15)
-		var pad := Vector2(16, 40)
+		var pad := Vector2(16, 56)   # the last crash points ride along the top
 		var w := size.x - pad.x * 2.0
 		var h := size.y - pad.y - 20.0
 		# A fine time grid behind everything, like a flight display.

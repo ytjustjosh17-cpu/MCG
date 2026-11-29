@@ -30,6 +30,7 @@ var ante := false
 var _busy := false
 var _fast := false        # tap Spin while playing: hurry the rest
 var _shown_chips := 0.0
+var _real_win := false    # this round pays back more than it cost (orb sounds wait for that)
 var _last: Dictionary = {}   # last round, for tests: the ForgeMath result plus "paid"
 
 
@@ -270,6 +271,8 @@ func buy_now() -> bool:
 
 func _play_round(res: Dictionary) -> void:
 	_last = res
+	var b := float(res["bet"])
+	_real_win = CasinoGame.is_real_win(float(res.get("paid", 0.0)), math.buy_cost(b) if bool(res.get("bought", false)) else float(res.get("stake", b)))
 	_busy = true
 	_fast = Motion.reduced()
 	status.clear_win()
@@ -372,8 +375,13 @@ func _play_spin(g: Dictionary, b: float, tm_before: int, free: bool, added := 0)
 		await _grid.fly_orbs(_fast)
 		money = tumble * float(mult)
 		_head.text = "%s × %d = %s" % [Game.money_short(tumble), mult, Game.money_short(money)]
-		Kit.sound("crit")
-		Kit.haptic("success")
+		# The orb's big sound only on a round that ends up ahead; a round that
+		# pays back its cost or less gets a quiet tick instead.
+		if _real_win:
+			Kit.sound("crit")
+			Kit.haptic("success")
+		else:
+			Kit.haptic("selection")
 		if free:
 			_tm_l.text = _tm_text(mult)
 		await _wait(0.7)
@@ -482,8 +490,8 @@ func _show_info() -> void:
 	box.add_child(head)
 	for s in [8, 7, 6, 5, 4, 3, 2, 1, 0]:
 		var p: Array = ForgeMath.PAY[s]
-		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(float(p[0]) * b), Game.money_short(float(p[1]) * b), Game.money_short(float(p[2]) * b)]))
-	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(3.0 * b), Game.money_short(5.0 * b), Game.money_short(100.0 * b)]))
+		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b)), Game.money_short(Game.casino_net(float(p[1]) * b)), Game.money_short(Game.casino_net(float(p[2]) * b))]))
+	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
 	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a winning spin"))
 	box.add_child(note("Winners burst and new symbols tumble in until nothing more pays. 4 or more sigils give 15 free spins; there every orb in a win adds to a total multiplier for the whole feature, and 3 sigils give 5 more spins. Ante bet: 1.25× the bet, about twice the chance of free spins. Buy free spins: 100× the bet.\n\nPays back about 96.2%% over time (ante 96.1%%, buy 95.7%%). Max win 5,000× the bet, and the casino caps a round at %s." % Game.money_short(Game.casino_max_win())))
 	box.add_child(jackpot_note())

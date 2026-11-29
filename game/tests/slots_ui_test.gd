@@ -228,6 +228,11 @@ func _run() -> void:
 		await create_timer(0.1).timeout
 		guard += 1
 	_ok(bp._free_left == 0 and not g.ui.has("slots_free"), "the feature ends and clears its saved count")
+	# The paytable shows what a win really pays (after the jackpot's share).
+	var five: float = float(bp.math.paytable()["crown"][2]) * bp.line_bet()
+	var real_paid: float = g.casino_pay(five)
+	var shown: String = bp.pay_text("crown")
+	_ok(shown.begins_with("5 " + g.money_short(real_paid) + " "), "the paytable shows the amount really paid (%s, paid %s)" % [shown, g.money_short(real_paid)])
 	main.pop()
 	await create_timer(0.6).timeout
 	# Less motion: the reels show the result at once.

@@ -211,11 +211,12 @@ func _build_mat() -> void:
 
 var _cols := MAT_COLS
 var _row_h := ROW_H
+var _pad_y := 0.0   # a short tab (Outside) sits in the middle of the felt
 
 
 func _grid_rect(c: int, r: int, wc := 1, hr := 1) -> Rect2:
 	var cw := (_mat.size.x - GAP * float(_cols + 1)) / float(_cols)
-	return Rect2(GAP + float(c) * (cw + GAP), GAP + float(r) * (_row_h + GAP),
+	return Rect2(GAP + float(c) * (cw + GAP), _pad_y + GAP + float(r) * (_row_h + GAP),
 		float(wc) * cw + float(wc - 1) * GAP, float(hr) * _row_h + float(hr - 1) * GAP)
 
 
@@ -226,6 +227,7 @@ func _set_grid(cols: int, rows: int) -> void:
 	var room := _mat_scroll.size.y
 	_row_h = clampf((room - GAP * float(rows + 1)) / float(rows), ROW_H, ROW_MAX)
 	var need := float(rows) * _row_h + float(rows + 1) * GAP
+	_pad_y = maxf(0.0, floorf((room - need) * 0.5))
 	if absf(_mat.custom_minimum_size.y - need) > 0.5:
 		_mat.custom_minimum_size.y = need
 

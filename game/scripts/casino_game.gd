@@ -247,7 +247,9 @@ func _fit_column() -> void:
 		_margin.add_theme_constant_override("margin_left", 16)
 		_margin.add_theme_constant_override("margin_right", 16)
 		_margin.add_theme_constant_override("margin_bottom", 12)
+		_margin.add_theme_constant_override("margin_top", 8 if _band else 4)   # the table clear of the top edge
 	else:
+		_margin.add_theme_constant_override("margin_top", 4)
 		super()
 
 
@@ -470,8 +472,16 @@ func pin_results(on: Control, down_right := false) -> void:
 	_move(results, on)
 	results.vertical = down_right
 	results.grow_horizontal = Control.GROW_DIRECTION_BEGIN if down_right else Control.GROW_DIRECTION_END
-	results.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT if down_right else Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, 12)
-	results.repaint()
+	var preset := Control.PRESET_TOP_RIGHT if down_right else Control.PRESET_TOP_LEFT
+	results.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE, 12)
+	# Only as many as fit: across the width, or down the top third (clear of
+	# plinko's pegs).
+	var fit := func():
+		results.fit = on.size.y * 0.34 if down_right else on.size.x - 24.0
+		results.repaint()
+		results.set_anchors_and_offsets_preset.call_deferred(preset, Control.PRESET_MODE_MINSIZE, 12)
+	on.resized.connect(fit)
+	fit.call()
 
 
 func record_result(stake: float, paid: float) -> void:
@@ -818,6 +828,7 @@ class ResultStrip extends BoxContainer:
 	## A row (newest on the left), or a column down a game's right edge.
 	const KEEP := 5
 	var key := ""
+	var fit := 0.0   # pinned on a game: the room along the strip (0 = no limit)
 
 	func _init(k := "") -> void:
 		key = k
@@ -888,6 +899,14 @@ class ResultStrip extends BoxContainer:
 			l.size_flags_horizontal = end
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(l)
+		# Newest first, so the oldest drop off when there isn't room.
+		if fit > 0.0:
+			var gap := float(get_theme_constant("separation"))
+			var used := 0.0
+			for c in get_children():
+				var m := (c as Control).get_combined_minimum_size()
+				used += (m.y if vertical else m.x) + gap
+				(c as Control).visible = used - gap <= fit
 
 
 class BetBar extends HBoxContainer:

@@ -28,7 +28,8 @@
     row of your last three games (with "Climb waiting" or free spins left),
     games grouped as Slots, Quick games and High tables, and the daily
     wheel shown only when a spin is ready.
-  - Slots: two dock rows, Auto shows spins left, Spin turns into Stop.
+  - Slots: two dock rows, Auto shows spins left, Spin turns into Stop. The
+    slot and Sun Forge pay tables show what a win really pays you.
   - Roulette: "Numbers" and "Outside" tabs, each showing the chips on it,
     so the whole table fits with no scrolling; two dock rows.
   - Tower: the row to pick is taller (easier to tap); cleared rows are
@@ -37,7 +38,8 @@
     choose; sideways, "You hold" shows under the chips.
   - Crash: past crash points ride the top of the graph, and a line shows
     what your target pays. Plinko: the last five results stack on the board.
-  - Blackjack: bigger cards on a tall table. Races: long names fit sideways.
+  - Blackjack: bigger cards on a tall table. Races: long names fit sideways
+    (the odds show as "×13.57" there).
 - **Faster.** Saves take about a tenth of the time, pictures draw with about
   a third of the work, Invest refreshes faster, and a small memory leak in
   the buy and sell sheets is gone.

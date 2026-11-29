@@ -171,6 +171,23 @@ func _apply_cols() -> void:
 	_fit_column()
 
 
+func _title_band() -> void:
+	## Upright, "CASINO" sits in the top band beside the cash pill when it
+	## fits (it always does unless cash runs very long), so the games start a
+	## row higher. Sideways the title is in the left column already.
+	var gap := body.get_child(0) as Control if body.get_child_count() > 0 else null
+	if gap == null or gap is Label or _title_label == null:
+		return
+	var on := false
+	if not Kit.landscape and is_inside_tree():
+		var pill := get_tree().root.find_child("CashPill", true, false) as Control
+		var pw := pill.size.x if pill != null and pill.visible else 200.0
+		var tw := UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, _title_label.get_theme_font_size("font_size")).x
+		on = tw + 16.0 <= Kit.screen().x - 32.0 - pw
+	if gap.visible == on:
+		gap.visible = not on
+
+
 const SHORT_NAMES := {"classic": "Red Sun"}   # for a tile too narrow for the full name
 
 
@@ -433,6 +450,7 @@ func _refresh_recent() -> void:
 func refresh() -> void:
 	if _chips == null:
 		return
+	_title_band()
 	var open := Game.casino_open()
 	_locked.visible = not open
 	_open.visible = open

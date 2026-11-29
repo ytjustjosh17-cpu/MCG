@@ -214,20 +214,23 @@ class RunnerRow extends Button:
 	func _draw() -> void:
 		if picked:
 			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(4, 4), size - Vector2(8, 8)), 12.0), UI.RAISED)
-		RacePage.draw_num(self, Vector2(22, size.y * 0.5), index + 1, picked)
+		# Narrow rows (sideways, three across) tuck the number in to give the name room.
+		var narrow := size.x < 150.0
+		var tx := 32.0 if narrow else 42.0
+		RacePage.draw_num(self, Vector2(17.0 if narrow else 22.0, size.y * 0.5), index + 1, picked)
 		var f: Font = UI.SEMI
-		# Long names end in "..." when the row is narrow (sideways, three across).
+		# A long name that still can't fit ends in "...".
 		var nm := String(RaceMath.RUNNERS[index][0])
-		var room := size.x - 46.0
+		var room := size.x - tx - 4.0
 		# A narrow row first tries the name a size smaller (never under 13).
 		var fs := 15 if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= room else 13
 		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 				nm = nm.substr(0, nm.length() - 1)
 			nm = nm.strip_edges() + "..."
-		draw_string(f, Vector2(42, size.y * 0.45), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.TEXT)
-		var odds_t := ("pays ×%.2f" if room >= 150.0 else "×%.2f") % odds   # narrow: the odds alone
-		draw_string(UI.REG, Vector2(42, size.y * 0.8), odds_t, HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.GOLD if picked else UI.SUB)
+		draw_string(f, Vector2(tx, size.y * 0.45), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.TEXT)
+		var odds_t := ("×%.2f" if narrow else "pays ×%.2f") % odds   # narrow: the odds alone
+		draw_string(UI.REG, Vector2(tx, size.y * 0.8), odds_t, HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.GOLD if picked else UI.SUB)
 
 
 class Track extends Control:
