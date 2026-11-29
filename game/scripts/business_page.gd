@@ -52,14 +52,13 @@ func _arrange() -> void:
 
 
 func build() -> void:
-	# Income: a small caption, then the big Tanker number with "/h" beside it.
+	# Income: the big Tanker number with "/h" beside it (the "/h" says what it is).
 	_head = HBoxContainer.new()
 	_head.add_theme_constant_override("separation", 24)
 	body.add_child(_head)
 	_income_box = VBoxContainer.new()
 	_income_box.add_theme_constant_override("separation", 0)
 	_head.add_child(_income_box)
-	_income_box.add_child(UI.label("Income", 13, UI.SUB))
 	_income_row = HBoxContainer.new()
 	_income_row.add_theme_constant_override("separation", 6)
 	_income_box.add_child(_income_row)
@@ -85,7 +84,7 @@ func build() -> void:
 	_more = Kit.drop_pill("More")
 	_more.add_theme_font_size_override("font_size", 17)
 	_more.custom_minimum_size = Vector2(0, 48)
-	UI.paint(_more, UI.PANEL, UI.TEXT, 24)
+	outline(_more, UI.TEXT)   # one filled button here: + New
 	_more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_more.pressed.connect(_on_more)
 	Kit.press_fx(_more)
@@ -266,6 +265,33 @@ static func price_pill(r: Row, text: String, can: bool) -> void:
 		l.add_theme_color_override("font_color", UI.INK if can else UI.TEXT)
 		l.add_theme_font_override("font", UI.SEMI)
 		l.add_theme_font_size_override("font_size", 15)
+
+
+static func outline(b: Button, fg: Color) -> void:
+	## A second action drawn as a 1 px line in its own surface colour, no
+	## fill, so the one filled button on a screen stays the main action.
+	var key := ["outline", fg]
+	if b.get_meta("ui_paint", []) == key:
+		return
+	b.set_meta("ui_paint", key)
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := UI.box(UI.RAISED if st == "pressed" else UI.BG, 24, 16)
+		sb.bg_color.a = 1.0 if st == "pressed" else 0.0
+		sb.border_color = UI.RAISED
+		sb.set_border_width_all(1)
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
+		b.add_theme_color_override(k, fg)
+
+
+static func set_outline(b: Button, on: bool, block := true) -> void:
+	## Outline button that can be "not yet": SUB label, and (block) a tap
+	## shakes instead of acting. The label stays readable either way.
+	b.disabled = false
+	if block:
+		b.set_meta("blocked", not on)
+	outline(b, UI.TEXT if on else UI.SUB)
 
 
 static func plain_value(r: Row, text: String, color: Color = UI.SUB) -> void:

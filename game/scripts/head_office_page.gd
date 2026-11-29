@@ -19,7 +19,7 @@ func _init() -> void:
 
 
 func build() -> void:
-	var hint := UI.label("Pay once. Each upgrade lasts for good.", 15, UI.SUB)
+	var hint := UI.label("Pay once. Each upgrade stays until you rebirth.", 15, UI.SUB)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
 	var placed := {}
@@ -107,7 +107,7 @@ func _on_tap(id: String) -> void:
 	var cost := float(u[3])
 	var can := Game.cash >= cost
 	var wait := Game.eta(cost)
-	Kit.sheet(u[1], String(u[2]) + ". For good.", [
+	Kit.sheet(u[1], String(u[2]) + ". Stays until you rebirth.", [
 		{"text": ("Buy · " + Game.money_short(cost)) if can else ("Need %s more" % Game.money_short(cost - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_upgrade(id):
 				Kit.haptic("success")

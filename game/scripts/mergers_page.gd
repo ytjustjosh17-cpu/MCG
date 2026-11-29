@@ -1,10 +1,13 @@
 class_name MergersPage
 extends Page
-## Join companies into bigger groups for lasting income bonuses.
-## Only the next one is open; the rest fold into one row each.
+## Join companies into bigger groups for income bonuses (kept until you
+## rebirth). At the top, the open merger's companies as overlapping
+## pictures. One list: only the next one is open, the rest are one row each.
 
 var _cards: Array = []  # [m, row, panel, need_rows, button, chip, reason]
 var _open = null  # merger id shown open; null = the next one not merged
+var _hero: Stack
+var _hero_id := "-"
 
 
 func _init() -> void:
@@ -12,12 +15,19 @@ func _init() -> void:
 
 
 func build() -> void:
-	var intro := UI.label("Join companies for bonus income. Merge once: the bonus lasts for good.", 15, UI.SUB)
+	_hero = Stack.new()
+	body.add_child(_hero)
+	var intro := UI.label("Join companies to lift their income. The bonus stays until you rebirth.", 15, UI.SUB)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
+	pin_left(_hero)   # sideways: pictures and intro stand on the left, the list scrolls
+	pin_left(intro)
+	# One list, like Head office: the open merger unfolds in place.
+	var c := card()
 	for m in Data.MERGERS:
 		var id: String = m["id"]
-		var c := card()
+		if not _cards.is_empty():
+			separator(c)
 		var row := Row.new("check")   # the chevron says it opens
 		row.pressed.connect(func():
 			Kit.tick()
@@ -25,10 +35,9 @@ func build() -> void:
 			refresh())
 		c.add_child(row)
 		row.title_l.add_theme_font_override("font", UI.SEMI)
-		# The bonus as a small chip beside the name; the price is the one value.
+		# The bonus as plain text after the name; the price is the one value.
 		row.title_l.size_flags_horizontal = Control.SIZE_FILL
-		var chip := UI.label("", 13, UI.TEXT, true)
-		chip.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 10, 8, 2))
+		var chip := UI.label("", 15, UI.SUB, true)
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.title_l.get_parent().add_child(chip)
 		var p := padded(c, 16, 6)
@@ -53,7 +62,7 @@ func build() -> void:
 		var btn := button("Merge", true, func(): _merge(id))
 		p.add_child(btn)
 		# Why it can't merge yet, right under the button (never a silent grey).
-		var reason := UI.label("", 13, UI.SUB)
+		var reason := UI.label("", 15, UI.TEXT)
 		reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		p.add_child(reason)
@@ -77,8 +86,9 @@ func _need(n: Array) -> Array:
 	var st: Array = Game.need_status(n)
 	match n[0]:
 		"biz":
-			var stg := int(Game.biz[n[1]]["stage"]) if Game.biz.has(n[1]) else 0
-			return [String(Data.business(n[1])["name"]), "Stage %d / %d" % [stg, n[2]]]
+			if not Game.biz.has(n[1]):
+				return [String(Data.business(n[1])["name"]), "Not owned"]
+			return [String(Data.business(n[1])["name"]), "Stage %d / %d" % [int(Game.biz[n[1]]["stage"]), n[2]]]
 		"props":
 			return ["Properties", "%d / %d" % [Game.props_owned(), n[1]]]
 		"shares":
@@ -103,6 +113,9 @@ func _current_open() -> String:
 
 func refresh() -> void:
 	var open := _current_open()
+	if open != _hero_id:
+		_hero_id = open
+		_hero.set_kinds(_hero_kinds(open))
 	for entry in _cards:
 		var m: Dictionary = entry[0]
 		var row: Row = entry[1]
@@ -133,12 +146,52 @@ func _reason(m: Dictionary) -> String:
 	## The first thing still missing, in plain words, or the cash still needed.
 	for n in m["needs"]:
 		if not Game.need_status(n)[0]:
-			var t := _need(n)
-			return "Needs %s: %s" % [t[0], t[1]]
+			return _todo(n)
 	if Game.cash < float(m["cost"]):
 		var wait := Game.eta(float(m["cost"]))
-		return "Need %s more" % Game.money_short(float(m["cost"]) - Game.cash) + ("" if wait == "" else " · afford in " + wait)
+		return "%s more to go" % Game.money_short(float(m["cost"]) - Game.cash) + ("" if wait == "" else ", about " + wait)
 	return ""
+
+
+static func _todo(n: Array) -> String:
+	## One missing need as a short instruction: "Open Car dealer and get it to stage 3".
+	match n[0]:
+		"biz":
+			var nm := String(Data.business(n[1])["name"])
+			if not Game.biz.has(n[1]):
+				return "Open %s and get it to stage %d" % [nm, int(n[2])]
+			return "Get %s to stage %d" % [nm, int(n[2])]
+		"props":
+			return "Own %d properties (you have %d)" % [int(n[1]), Game.props_owned()]
+		"shares":
+			return "Hold %s in shares (you have %s)" % [Game.money_short(float(n[1])), String(Game.need_status(n)[2])]
+		"crypto":
+			return "Hold %s in crypto (you have %s)" % [Game.money_short(float(n[1])), String(Game.need_status(n)[2])]
+		"collection":
+			return "Finish the %s set" % String(Game.collection(n[1])["name"])
+		"mergers":
+			return "Make %d other mergers first" % int(n[1])
+	return String(Game.need_status(n)[1])
+
+
+func _hero_kinds(mid: String) -> Array:
+	## The companies a merger joins: the ones it needs, then the ones it lifts.
+	## None open (all merged): the last one.
+	var m: Dictionary = Data.MERGERS[-1]
+	for x in Data.MERGERS:
+		if x["id"] == mid:
+			m = x
+	var ids: Array = []
+	for n in m["needs"]:
+		if n[0] == "biz" and not ids.has(n[1]):
+			ids.append(n[1])
+	for bid in m["boost"]:
+		if not ids.has(bid):
+			ids.append(bid)
+	var out: Array = []
+	for bid in ids.slice(0, 4):
+		out.append([String(Data.business(bid)["kind"]), String(bid), not Game.biz.has(bid)])
+	return out
 
 
 func _merge(id: String) -> void:
@@ -177,3 +230,48 @@ class Tick extends Control:
 			draw_polyline(PackedVector2Array([c + Vector2(-4.5, 0.5), c + Vector2(-1.2, 3.8), c + Vector2(5.0, -3.2)]), UI.INK, 2.2, true)
 		else:
 			draw_arc(c, 9.0, 0.0, TAU, 40, UI.SUB, 1.5, true)
+
+
+class Stack extends Control:
+	## The open merger's companies as pictures that overlap, left to right,
+	## each with a thin page-coloured edge so they read as separate cards.
+	## Ones you don't own yet have a quieter sun.
+	var _kinds: Array = []   # [kind, id, muted]
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, 104)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(_place)
+
+	func set_kinds(k: Array) -> void:
+		if k == _kinds:
+			return
+		_kinds = k
+		for ch in get_children():
+			ch.queue_free()
+		for i in range(k.size()):
+			var edge := UI.panel(UI.BG, 19)
+			edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(edge)
+			var sc := Art.Scene.new(String(k[i][0]), 16.0)
+			sc.seed_id = String(k[i][1])
+			sc.muted = bool(k[i][2])
+			sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(sc)
+		_place()
+
+	func _place() -> void:
+		var n := _kinds.size()
+		if n == 0 or get_child_count() < n * 2:
+			return
+		var h := size.y - 6.0
+		var w := minf(h * 1.45, size.x)
+		var step := 0.0 if n == 1 else minf(w * 0.72, (size.x - 6.0 - w) / float(n - 1))
+		for i in range(n):
+			var x := 3.0 + step * float(i)
+			var edge: Control = get_child(i * 2)
+			var sc: Control = get_child(i * 2 + 1)
+			edge.position = Vector2(x - 3.0, 0.0)
+			edge.size = Vector2(w + 6.0, h + 6.0)
+			sc.position = Vector2(x, 3.0)
+			sc.size = Vector2(w, h)
