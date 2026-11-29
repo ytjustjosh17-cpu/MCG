@@ -816,7 +816,7 @@ func _refresh_miner_ups() -> void:
 		if kind == "speed":
 			sub = "Mining +%d%% · level %d of %d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% mining a level · %d levels" % [int(round(float(u["step"]) * 100.0)), mx]
 		else:
-			sub = "Cap %d%% of company income · level %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
+			sub = "Up to %d%% of company income · level %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
 		if lvl >= mx:
 			r.set_texts(String(u["name"]), sub)
 			BusinessPage.plain_value(r, "Max", UI.SUB)
@@ -829,7 +829,7 @@ func _refresh_miner_ups() -> void:
 				if after > now * 1.001:
 					sub = "Mining " + BusinessPage.change_text(now, after)
 				elif kind == "speed" and Game.mining_capped():
-					sub = "At the cap: cooling first · level %d of %d" % [lvl, mx]
+					sub = "At the limit: cooling first · level %d of %d" % [lvl, mx]
 			r.set_texts(String(u["name"]), sub)
 			if Game.rigs_total() < Game.miner_up_need(kind):
 				BusinessPage.plain_value(r, "%d miners" % Game.miner_up_need(kind), UI.SUB)
@@ -866,7 +866,7 @@ func _refresh_mining() -> void:
 		capped = gain < 0.01 or back_h > 24.0 * 365.0
 		# A useless buy shouldn't look like the main action: quiet while capped.
 		Page.set_enabled(_rig_btn, Game.cash >= Game.rig_price(), not capped)
-		note = "At the cap: a new miner adds nothing yet. Try Better cooling." if capped else "Earns it back in ~%s." % Game.clock(back_h * 3600.0)
+		note = "At the limit: a new miner adds nothing yet. Try Better cooling." if capped else "Earns it back in ~%s." % Game.clock(back_h * 3600.0)
 	_mine_note.text = note
 	_mine_note.visible = note != ""
 	_refresh_miner_ups()

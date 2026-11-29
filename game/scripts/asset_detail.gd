@@ -243,9 +243,10 @@ static func lock_after(s: String, extra: float) -> Dictionary:
 	return {"day": day, "hour": amt * p * day / 100.0 / 24.0, "capped": day < full * 0.999}
 
 
-static func lock_earn_text(la: Dictionary) -> String:
-	## "Earns 0.30% a day (+144 /h)." from lock_after().
-	var t := "Earns %s a day" % pct_text(float(la["day"]))
+static func lock_earn_text(la: Dictionary, who := "Earns") -> String:
+	## "Earns 0.30% a day (+144 /h)." from lock_after(); the £ an hour is for
+	## the whole lock, so a preview names it (who: "All your locked XRP then earns").
+	var t := "%s %s a day" % [who, pct_text(float(la["day"]))]
 	if float(la["hour"]) >= 0.01:
 		t += " (%s /h)" % Game.money_short(float(la["hour"]))
 	return t + "."

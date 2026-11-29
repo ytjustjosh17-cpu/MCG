@@ -355,7 +355,7 @@ class CollectionPage extends Page:
 				if sub == "":
 					sub = "Next · %d of %d" % [have + 1, total]
 				if not can and wait != "":
-					sub += " · afford in " + wait
+					sub = "Afford in " + wait   # one idea per line, so "~4 min of tapping" fits
 			r.set_texts(it[0], sub)
 			# Only the next one, when you can pay, is a filled pill (the list's one
 			# action); every other price is plain text, dimmer when out of reach.

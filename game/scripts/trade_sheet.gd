@@ -379,7 +379,7 @@ func _update() -> void:
 		if mode == "lock":
 			# The real rate once these are locked (after the limit on all locks).
 			var la := AssetDetail.lock_after(sym, units)
-			_sub.text = "%s Can't sell for %d hours." % [AssetDetail.lock_earn_text(la), int(Data.STAKE_LOCK_H)]
+			_sub.text = "%s Can't sell for %d hours." % [AssetDetail.lock_earn_text(la, "All your locked %s then earns" % sym), int(Data.STAKE_LOCK_H)]
 			if bool(la["capped"]):
 				_sub.text += "\n" + AssetDetail.lock_limit_text()
 			if Game.staked(sym) > 0.0:
