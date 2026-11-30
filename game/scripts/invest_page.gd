@@ -82,7 +82,7 @@ func build() -> void:
 	_seg.select(int(Game.ui.get("invest_tab", 0)))
 	# Narrow: one column. Wide (Plain.two_cols()): tabs, the summary and what you own
 	# on the left, the market on the right, so both lists show at once.
-	var tc := TwoCol.new(0.47, 0.53)
+	var tc := TwoCol.new(0.5, 0.5)
 	_tc = tc
 	body.add_child(tc)
 	tc.left.add_child(_seg)
