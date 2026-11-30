@@ -516,8 +516,136 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	var pp3 = main._pages[4]
 	_ok(pp3._rank_l.text == String(g.rank_title()["title"]) and pp3._show_box.get_child_count() == Data.SHOWCASE_MAX and pp3._days_row.title_l.text == "Days played", "profile: rank title, four showcase slots and days played")
+	await _company_double_taps(g, main)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _double_tap(p: Vector2) -> void:
+	## Two quick taps on one spot (a frame apart, well under 100 ms).
+	for k in 2:
+		_ev_button(p, true)
+		await process_frame
+		_ev_button(p, false)
+		await process_frame
+	await create_timer(0.6).timeout
+
+
+func _company_double_taps(g, main) -> void:
+	## One-shot buttons on a company act once on a fast double tap.
+	g.cash = 1.0e15
+	for bid in ["shop", "shipping"]:
+		if not g.biz.has(bid):
+			g.open_business(bid, "Test " + bid)
+		g.biz[bid]["stage"] = 6   # upgrades open by stage
+	main.show_page(1)
+	await create_timer(0.4).timeout
+	var bd = BusinessDetail.new("shop")
+	main.push(bd)
+	await create_timer(0.8).timeout
+	bd.scroll.ensure_control_visible(bd._up_btn)
+	await create_timer(0.3).timeout
+	var lv0: int = g.biz_up_level("shop")
+	await _double_tap(bd._up_btn.get_global_rect().get_center())
+	_ok(g.biz_up_level("shop") == lv0 + 1, "company: a double tap on the upgrade buys one, not two (%d -> %d)" % [lv0, g.biz_up_level("shop")])
+	main.pop()
+	await create_timer(0.5).timeout
+	# Contracts: the row (with its chevron) opens a confirm; nothing starts on the tap.
+	g.biz["shipping"].erase("job")
+	var sd = BusinessDetail.new("shipping")
+	main.push(sd)
+	await create_timer(0.8).timeout
+	var jrow: Control = sd._job_box.get_child(0) if sd._job_box.get_child_count() > 0 else null
+	_ok(jrow != null, "company: contract offers show")
+	if jrow != null:
+		# Mid-screen, clear of the floating tab bar.
+		sd.scroll.scroll_vertical += int(jrow.get_global_rect().get_center().y - 400.0)
+		await create_timer(0.3).timeout
+		# One tap here: its small card floats right under the row, so a double
+		# tap can press Start until Kit.sheet waits a moment after opening.
+		await _sheet_double_tap(sd, jrow, "a contract", func(): return g.job("shipping").is_empty(), false)
+	main.pop()
+	await create_timer(0.5).timeout
+	# Merge: one merger per double tap, and the next one (which opens in its
+	# place) isn't folded shut by the second tap.
+	for need in [["dealer", 3], ["factory", 3]]:
+		if not g.biz.has(need[0]):
+			g.open_business(need[0], "Test " + need[0])
+		g.biz[need[0]]["stage"] = need[1]
+	g.mergers.erase("retail")
+	var mp = MergersPage.new()
+	main.push(mp)
+	await create_timer(0.8).timeout
+	var mbtn: Button = mp._cards[0][4]
+	mp.scroll.scroll_vertical += int(mbtn.get_global_rect().get_center().y - 400.0)
+	await create_timer(0.3).timeout
+	var mc0: float = g.cash
+	await _double_tap(mbtn.get_global_rect().get_center())
+	_ok(g.mergers.has("retail") and absf(mc0 - g.cash - 6.0e6) < 1.0e5 and (mp._cards[1][2] as Control).visible, "mergers: a double tap merges once and the next merger stays open")
+	main.pop()
+	await create_timer(0.5).timeout
+	# Things that open a confirm card: the second tap of a double tap must not
+	# press the card's button (it floats where the tap was).
+	var sb = StartBusinessPage.new()
+	main.push(sb)
+	await create_timer(0.8).timeout
+	for b in g.businesses():
+		if not g.owns(b["id"]):
+			var oid: String = b["id"]
+			await _sheet_double_tap(sb, sb._tiles[oid][0], "a company to open", func(): return not g.owns(oid))
+			break
+	main.pop()
+	await create_timer(0.5).timeout
+	var ho = HeadOfficePage.new()
+	main.push(ho)
+	await create_timer(0.8).timeout
+	g.upgrades.erase("deals")
+	await _sheet_double_tap(ho, ho._rows["deals"], "a head office upgrade", func(): return not g.has_up("deals"))
+	main.pop()
+	await create_timer(0.5).timeout
+	g.rebirth["earned"] = int(g.rebirth.get("earned", 0)) + 100000
+	var rp4 = RebirthPage.new()
+	main.push(rp4)
+	await create_timer(1.0).timeout
+	var tv = rp4._view
+	var spot := Vector2.INF
+	var nid := ""
+	for n in RebirthTree.nodes():
+		var at: Vector2 = tv.get_global_rect().position + tv.to_screen(n)
+		if g.node_open(String(n["id"])) and tv.get_global_rect().grow(-60.0).has_point(at) and not tv._on_buttons(at - tv.get_global_rect().position):
+			spot = at
+			nid = String(n["id"])
+			break
+	_ok(nid != "", "rebirth: a node to buy is on the map")
+	if nid != "":
+		var rb0: int = g.rbp_free()
+		var kit = root.get_node("Kit")
+		for k in 2:
+			_ev_button(spot, true)
+			await process_frame
+			_ev_button(spot, false)
+			await process_frame
+		await create_timer(0.6).timeout
+		_ok(g.rbp_free() == rb0 and not g.node_owned(nid) and kit._stack.size() == 1, "rebirth: a double tap on a node opens its card and buys nothing")
+		kit.close_top()
+		await create_timer(0.5).timeout
+	main.pop()
+	await create_timer(0.5).timeout
+
+
+func _sheet_double_tap(page, c: Control, what: String, unchanged: Callable, twice := true) -> void:
+	## Double tap c (moved mid-screen, clear of the tab bar): one card opens
+	## and nothing is bought or started.
+	page.scroll.scroll_vertical += int(c.get_global_rect().get_center().y - 400.0)
+	await create_timer(0.3).timeout
+	var kit = root.get_node("Kit")
+	if twice:
+		await _double_tap(c.get_global_rect().get_center())
+	else:
+		await _wobble_tap(c.get_global_rect().get_center())
+	_ok(bool(unchanged.call()) and kit._stack.size() == 1, "%s on %s opens one card and does nothing yet (%d open)" % ["double tap" if twice else "tap", what, kit._stack.size()])
+	kit.close_top()
+	await create_timer(0.5).timeout
 
 
 func _check_targets(root_c: Control, out: Array) -> void:

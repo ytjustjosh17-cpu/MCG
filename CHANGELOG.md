@@ -1,5 +1,16 @@
 # Changelog
 
+## Smaller details
+
+- Companies: a fast double tap on an upgrade buys that one only, not the
+  next one too. Expand and Merge redraw at once, so a second tap can't land
+  on the next thing.
+- Contracts open a short card first (Start or Not now), so a stray tap
+  can't tie a company up for hours.
+- The unit squares on a company span the card at every stage.
+- Rebirth: the map's +, - and centre buttons are a full finger wide, and
+  the greyed Rebirth button says why when tapped.
+
 ## A faster auto clicker
 
 - Auto clicker: 1 to 6 taps a second over six levels (was one every 2 s up

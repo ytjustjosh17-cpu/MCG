@@ -289,6 +289,7 @@ func _build_units(b: Dictionary) -> void:
 	for i in range(Data.MAX_STAGE * Data.UNITS_PER_STAGE):
 		var sq := ColorRect.new()
 		sq.custom_minimum_size = Vector2(22, 8)
+		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # a full row spans the card, like the bars under it
 		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_slots.add_child(sq)
 	_unit_note = UI.label("", 13, UI.SUB)
@@ -584,8 +585,10 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 	_units_value.text = ("%d / %d · Full" % [units, cap]) if full else ("%d / %d" % [units, cap])
 	for i in range(_slots.get_child_count()):
 		var sq: ColorRect = _slots.get_child(i)
-		sq.visible = i < cap
-		sq.color = UI.TEXT if i < units else UI.TRACK   # red stays for the sun
+		# The first row always keeps its ten places, so a square is the same
+		# width at every stage (the unused ones are just empty).
+		sq.visible = i < maxi(cap, _slots.columns)
+		sq.color = (UI.TEXT if i < units else UI.TRACK) if i < cap else Color(UI.TRACK, 0.0)   # red stays for the sun
 	var nm := Game.next_milestone(id)
 	var mile_txt := "" if nm.is_empty() else "×%s at %d" % [str(nm[1]), int(nm[0])]
 	_model_pill.text = Game.model_name(id, Game.model_of(id)) + "  ▾"
@@ -802,14 +805,32 @@ func _refresh_jobs() -> void:
 		r2.value_l.add_theme_color_override("font_color", UI.TEXT)
 		r2.value_l.add_theme_font_override("font", UI.SEMI)
 		var idx := i
-		r2.pressed.connect(func():
-			Kit.tick()
+		r2.pressed.connect(func(): _on_job(idx))
+		_job_box.add_child(r2)
+
+
+func _on_job(idx: int) -> void:
+	## The row's chevron opens a short confirm: a job holds the company for
+	## hours, so a stray tap (or a double tap) can't start the wrong one.
+	Kit.tick()
+	var offers: Array = Game.job_offers(id)
+	if not Game.job(id).is_empty() or idx >= offers.size():
+		return
+	var o: Dictionary = offers[idx]
+	var nparts := String(o["name"]).split(" · ")
+	var what := (nparts[1] + " · ") if nparts.size() > 1 else ""
+	Kit.sheet("Start %s?" % nparts[0], "%s%d h · pays +%s.\nThe pay waits in To claim." % [what, int(o["h"]), Game.money_short(Game.job_pay(id, o))], [
+		{"text": "Start", "style": "primary", "call": func():
+			var now_offers: Array = Game.job_offers(id)
+			if idx >= now_offers.size() or String(now_offers[idx]["name"]) != String(o["name"]):
+				return   # the offers changed while the card was open
 			if Game.start_job(id, idx):
 				Kit.haptic("success")
 				_job_sig = ""
 				Game.flush_changes()
-				refresh())
-		_job_box.add_child(r2)
+				refresh()},
+		{"text": "Not now", "style": "plain"},
+	])
 
 
 # ---- actions ----------------------------------------------------------------
@@ -817,6 +838,9 @@ func _refresh_jobs() -> void:
 func _on_upgrade() -> void:
 	var nx: Dictionary = Game.biz_up_next(id)
 	if nx.is_empty():
+		return
+	# A fast double tap buys this upgrade only, not the next one unseen.
+	if not BusinessPage.once(_up_btn):
 		return
 	if not bool(nx["ready"]):
 		Kit.toast("Opens at stage %d" % int(nx["need_stage"]))
@@ -826,6 +850,7 @@ func _on_upgrade() -> void:
 		Motion.pop(_up_name, 1.06)
 		Kit.toast("%s · upgrade %d of %d" % [String(nx["name"]), Game.biz_up_level(id), Data.biz_ups(id).size()], true)
 		Game.flush_changes()
+		refresh()   # the next step and its price show at once
 	else:
 		Kit.haptic("error")
 		Motion.shake(_up_btn)
@@ -993,3 +1018,4 @@ func _on_expand() -> void:
 		Kit.haptic("success")
 		Motion.pop(_exp_title, 1.06)
 		Game.flush_changes()
+		refresh()   # the button goes at once, so a second tap finds nothing

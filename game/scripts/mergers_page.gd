@@ -8,6 +8,7 @@ var _cards: Array = []  # [m, row, panel, need_rows, button, chip, reason]
 var _open = null  # merger id shown open; null = the next one not merged
 var _hero: Stack
 var _hero_id := "-"
+var _merged_ms := -100000   # when the last merge went through
 
 
 func _init() -> void:
@@ -30,6 +31,8 @@ func build() -> void:
 			separator(c)
 		var row := Row.new("check")   # the chevron says it opens
 		row.pressed.connect(func():
+			if Time.get_ticks_msec() - _merged_ms < BusinessPage.ONCE_MS:
+				return   # the second half of a double tap on Merge
 			Kit.tick()
 			_open = "" if _current_open() == id else id
 			refresh())
@@ -219,11 +222,17 @@ func _hero_kinds(mid: String) -> Array:
 
 
 func _merge(id: String) -> void:
+	# A fast double tap merges once: the next merger opens in its place, and
+	# the second tap mustn't land on it (or say "more to go" for this one).
+	if not BusinessPage.once(self):
+		return
 	if Game.merge(id):
+		_merged_ms = Time.get_ticks_msec()
 		Kit.tick(40)
 		Kit.toast("Merged", true)
 		_open = null
 		Game.flush_changes()
+		refresh()
 	else:
 		var m: Dictionary = {}
 		for x in Data.MERGERS:

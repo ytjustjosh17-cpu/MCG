@@ -185,8 +185,13 @@ func _explain() -> void:
 func _confirm() -> void:
 	var pend := Game.rebirth_pending()
 	if pend <= 0 or tree_complete():
+		# Greyed, but a tap still says why (never a silent grey button).
+		Motion.shake(_go)
+		Kit.haptic("error")
 		if tree_complete():
 			Kit.toast("Tree complete: nothing left to buy")
+		else:
+			Kit.toast("Rebirth opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
 		return
 	Kit.tick()
 	Kit.sheet("Rebirth for %s points?" % Game.group(pend),
@@ -269,7 +274,7 @@ class TreeView extends Control:
 		custom_minimum_size = Vector2(0, 420)
 		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		# Zoom and centre buttons, 40 px, in a column inside the map's top
+		# Zoom and centre buttons, 48 px (a finger's width), in a column inside the map's top
 		# right corner (branch names keep clear of them; drag the map to see
 		# anything under them).
 		var col := VBoxContainer.new()
@@ -278,11 +283,11 @@ class TreeView extends Control:
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for spec in [["+", 1.25], ["−", 0.8], ["o", 0.0]]:
 			var b := UI.pill("" if spec[0] == "o" else String(spec[0]), UI.RAISED, UI.TEXT, 20, 14)
-			b.custom_minimum_size = Vector2(40, 40)
+			b.custom_minimum_size = Vector2(48, 48)
 			var f: float = spec[1]
 			if spec[0] == "o":
 				var ic := Icon.new("home", UI.TEXT, 22.0)
-				ic.position = Vector2(9, 9)
+				ic.position = Vector2(13, 13)
 				b.add_child(ic)
 			b.pressed.connect(func():
 				Kit.haptic("selection")

@@ -87,6 +87,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Every slide or scale goes through `Motion.d()`, so Reduce motion can switch it off (rule R3). Fades may stay.
 - Pages slide in from the right and leave to the right. Sheets rise from the bottom and leave downwards.
 - Press feedback starts on finger-down (`Kit.press_fx`). Buttons never jump on hover.
+- A one-shot button acts once per tap: a fast double tap must not buy the next upgrade or press what appears under the finger. Guard it with `BusinessPage.once()` and redraw the page at once after the action. Buttons meant to repeat (+1 units, the tower) stay fast.
 - Animations never hide content. If an animation fails, the content must still be visible.
 - Glass panels can't be scaled cleanly. Move or fade them instead.
 

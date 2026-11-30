@@ -251,6 +251,22 @@ func _on_boost() -> void:
 		Kit.toast("Ready in " + Game.clock(Game.ibost_cooldown_left()))
 
 
+# ---- one-shot buttons -------------------------------------------------------
+
+const ONCE_MS := 450   # a second tap this soon is the same tap (a fast double tap)
+
+
+static func once(n: Object, ms := ONCE_MS) -> bool:
+	## For a button that should act once per tap (buy the next upgrade, merge,
+	## start): true for the first tap, false for another within ms, so a fast
+	## double tap can't do it twice before the page has redrawn.
+	var t := Time.get_ticks_msec()
+	if n.has_meta("once_ms") and t - int(n.get_meta("once_ms")) < ms:
+		return false
+	n.set_meta("once_ms", t)
+	return true
+
+
 # ---- price pills (shared by the Business and Items pages) ------------------
 
 static func price_pill(r: Row, text: String, can: bool) -> void:
