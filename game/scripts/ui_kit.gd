@@ -71,6 +71,12 @@ var rail := false
 var wide := false
 var cols := 1
 var detail_pane := false
+# ---- desktop (Windows build) ---------------------------------------------
+# One switch for the PC version: the Windows export adds the custom feature
+# "desktop", and tests or renders pass the user arg `--desktop`. Never test
+# the platform (Linux test runs are PCs too). Pages read Kit.desktop to pick
+# their desktop design; the phone build never sees it on.
+var desktop := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")
 var pane_open := false     # main.gd: a pushed page is showing in the detail pane now
 ## Deprecated: page code must not read this (rule R14). It stays true where
 ## the old two-column landscape layouts still fit (rail and two columns), so
