@@ -254,7 +254,7 @@ func _on_check_finished(found: bool) -> void:
 
 func _check_updates() -> void:
 	Kit.tick()
-	if not OS.has_feature("android"):
+	if not OS.has_feature("android") and not OS.has_feature("desktop"):
 		Kit.toast("Updates are checked on your phone")
 		return
 	_checking = true

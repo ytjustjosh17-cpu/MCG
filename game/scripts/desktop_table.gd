@@ -205,7 +205,6 @@ func _new_row() -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size.y = row_height if row_height > 0 else Kit.row_h()
 	b.set_meta("own_hover", true)
-	b.set_meta("id", null)
 	var line := StyleBoxFlat.new()
 	line.bg_color = Color(0, 0, 0, 0)
 	line.border_width_bottom = 1
@@ -248,7 +247,7 @@ func _new_row() -> Button:
 		slot.add_child(l)
 		h.add_child(slot)
 	b.pressed.connect(func():
-		var id = b.get_meta("id")
+		var id = b.get_meta("id", null)
 		if selectable:
 			select(id)
 		row_clicked.emit(id))
@@ -257,9 +256,9 @@ func _new_row() -> Button:
 		if mb == null or not mb.pressed:
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
-			row_double_clicked.emit(b.get_meta("id"))
+			row_double_clicked.emit(b.get_meta("id", null))
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			row_context.emit(b.get_meta("id"), mb.global_position))
+			row_context.emit(b.get_meta("id", null), mb.global_position))
 	_rows_box.add_child(b)
 	return b
 
@@ -322,7 +321,7 @@ func select(id) -> void:
 	selected = id
 	for b in _pool:
 		if (b as Button).visible:
-			_style_row(b, selectable and id != null and b.get_meta("id") == id)
+			_style_row(b, selectable and id != null and b.get_meta("id", null) == id)
 
 
 func row_count() -> int:
@@ -332,6 +331,6 @@ func row_count() -> int:
 func row_button(id) -> Button:
 	## The row showing this id (for tests and for pointing at it), or null.
 	for b in _pool:
-		if (b as Button).visible and b.get_meta("id") == id:
+		if (b as Button).visible and b.get_meta("id", null) == id:
 			return b
 	return null

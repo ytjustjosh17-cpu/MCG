@@ -242,7 +242,7 @@ func set_crumb(from: String, back := "none") -> void:
 	## "close" (an X, the first page in the inspector) or "none" (a section).
 	if header == null:
 		return
-	_crumb_l.text = from + "  /" if from != "" else ""
+	_crumb_l.text = (from + ("  /" if title != "" else "")) if from != "" else ""
 	_crumb_l.visible = from != ""
 	_back_b.visible = back != "none"
 	var ic := _back_b.get_node_or_null("Icon") as Icon
@@ -312,7 +312,7 @@ func card(parent: Control = null, radius := 16) -> VBoxContainer:
 		# A computer: tighter corners and a 1 px edge, like DeskPanel.
 		sb = UI.box(UI.PANEL, mini(radius, Kit.radius()))
 		sb.set_border_width_all(1)
-		sb.border_color = UI.DESK_LINE
+		sb.border_color = UI.DESK_EDGE
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.mouse_filter = Control.MOUSE_FILTER_PASS
 	(parent if parent else body).add_child(pc)

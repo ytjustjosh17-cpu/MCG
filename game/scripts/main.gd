@@ -208,7 +208,8 @@ func _ready() -> void:
 		return big.get_global_rect().get_center() if big != null else Vector2(get_viewport_rect().size.x * 0.5, 80.0)
 	_apply_safe_area()
 	_pages[0].visible = true
-	_nav.set_active(0)
+	if sidebar == null:
+		_nav.set_active(0)
 	if sidebar != null:
 		sidebar.set_active(0)
 		_crumb(_pages[0], "", "none")
@@ -449,9 +450,10 @@ func show_page(i: int) -> void:
 	var dir := 1.0 if i > _current else -1.0
 	_current = i
 	_update_cash()
-	_nav.set_active(i)
 	if sidebar != null:
 		sidebar.set_active(i)
+	else:
+		_nav.set_active(i)
 		_update_badges()
 	Kit.tick(6)
 	# Old page fades out quickly, new page fades in with a short slide.
@@ -957,8 +959,8 @@ func nav_button(i: int) -> Control:
 static func _desk_section_of(p: Control) -> int:
 	if p is GoalsPage:
 		return 5
-	if p is CasinoPage:
-		return 6
+	if p is CasinoPage and Game.casino_open():
+		return 6   # (a locked casino opens its locked page in the inspector, as on phones)
 	if p is SettingsPage:
 		return 7
 	return -1
@@ -1039,8 +1041,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if k == null or not k.pressed:
 		return
 	var f := get_viewport().gui_get_focus_owner()
-	if f is LineEdit or f is TextEdit:
-		return   # typing an amount
+	var typing := (f is LineEdit or f is TextEdit) and f.is_visible_in_tree()
+	if typing and k.keycode != KEY_ESCAPE:
+		return   # typing an amount: digits, Space and Enter belong to the box
 	var handled := true
 	if k.keycode == KEY_ESCAPE:
 		if not k.echo:

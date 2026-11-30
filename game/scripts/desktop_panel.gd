@@ -1,6 +1,6 @@
 class_name DeskPanel
 extends PanelContainer
-## A titled panel for desktop pages (Kit.desktop): PANEL fill, a 1 px edge,
+## A titled panel for desktop pages (Kit.desktop): PANEL fill, a 1 px DESK_EDGE,
 ## corners Kit.radius(). The header row holds the title on the left and
 ## `header_right` for a figure, a drop-down or a small action; `body` holds
 ## the content. `flush` drops the side padding of the body so a DeskTable
@@ -20,7 +20,7 @@ const PAD := 16
 func _init(title := "", flush := false) -> void:
 	var sb := UI.box(UI.PANEL, Kit.radius())
 	sb.set_border_width_all(1)
-	sb.border_color = UI.DESK_LINE
+	sb.border_color = UI.DESK_EDGE
 	add_theme_stylebox_override("panel", sb)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -80,7 +80,7 @@ class Stat:
 		_size = size if size > 0 else (22 if big else Kit.fs_body() + 1)
 		add_theme_constant_override("separation", 0)
 		alignment = BoxContainer.ALIGNMENT_CENTER
-		mouse_filter = Control.MOUSE_FILTER_PASS if tip_text != "" else Control.MOUSE_FILTER_IGNORE
+		mouse_filter = Control.MOUSE_FILTER_PASS   # so a tooltip set now or later shows
 		tooltip_text = tip_text
 		cap = UI.label(caption_text, Kit.fs_caption(), UI.SUB)
 		add_child(cap)

@@ -200,7 +200,7 @@ here runs, so phones and tablets look exactly as before.
   arrow in the page header (an X for the first page in the inspector), Esc,
   or the mouse's back button.
 - Dialogs (`Kit.sheet`, `Kit.alert`, `Kit.pick`) are centred windows over a
-  dimmed page: 440 wide (640 for `wide_sheet`), a 1 px edge and a shadow, no
+  dimmed page: 440 wide (640 for `wide_sheet`), a 1 px edge and a short shadow from above, no
   drag. Buttons sit in one row at the right in the order given (they stack
   if they don't fit). Esc or a click outside closes one that can be closed;
   Enter presses the focused button (Tab moves focus), else the first primary.
@@ -266,7 +266,7 @@ a real exception):
   page's actions (a primary button, drop-downs). `set_crumb(from, back)` is
   called by main.gd; `set_title(t)` changes the title on both layouts.
 - **`DeskPanel.new(title, flush)`**: a titled panel (PANEL fill, 1 px
-  `DESK_LINE` edge, corners 10). `header_right` for a figure or an action,
+  `DESK_EDGE` edge, corners 10). `header_right` for a figure or an action,
   `body` for content; `flush` lets a table run edge to edge.
 - **`DeskPanel.Stat.new(caption, tip, big)`**: a caption over a value, for
   dashboards; `set_value(text, colour)`.

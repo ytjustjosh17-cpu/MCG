@@ -21,7 +21,8 @@ const FLASH := Color("#FFC2B8")
 # inspector a step lighter, and the washes for hover and the selected row.
 const DESK_SIDE := Color("#021111")
 const DESK_INSPECTOR := Color("#031B1C")
-const DESK_LINE := Color("#163334")      # 1 px edges between the frame's parts
+const DESK_LINE := Color("#163334")      # 1 px edges between the frame's parts, table rows
+const DESK_EDGE := Color("#0F2B2D")      # a panel's own edge: PANEL a hair lighter, felt more than seen
 const HOVER := Color(0.847, 0.902, 0.89, 0.06)      # TEXT at 6%: a row or flat button under the mouse
 const SELECTED := Color(0.847, 0.902, 0.89, 0.10)   # TEXT at 10%: the chosen row, the active section
 const SHADOW := Color(0.0, 0.02, 0.02, 0.55)

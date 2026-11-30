@@ -83,8 +83,6 @@ static func theme_into(th: Theme) -> void:
 	var tp := UI.box(UI.PANEL, 8, 10, 6)
 	tp.set_border_width_all(1)
 	tp.border_color = UI.DESK_LINE
-	tp.shadow_color = UI.SHADOW
-	tp.shadow_size = 8
 	th.set_stylebox("panel", "TooltipPanel", tp)
 	th.set_color("font_color", "TooltipLabel", UI.TEXT)
 	th.set_font_size("font_size", "TooltipLabel", 13)
@@ -110,7 +108,7 @@ static func theme_into(th: Theme) -> void:
 	# LineEdit (amount boxes) on a computer: a caret and a focus edge.
 	var le := UI.box(UI.PANEL, 8, 10, 6)
 	le.set_border_width_all(1)
-	le.border_color = UI.DESK_LINE
+	le.border_color = UI.DESK_EDGE
 	var lf := le.duplicate() as StyleBoxFlat
 	lf.border_color = UI.SUB
 	th.set_stylebox("normal", "LineEdit", le)

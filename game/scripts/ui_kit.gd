@@ -974,9 +974,9 @@ func _desk_dialog_panel() -> Panel:
 	var sb := UI.box(SHEET_TINT, 12)
 	sb.set_border_width_all(1)
 	sb.border_color = UI.DESK_LINE
-	sb.shadow_color = UI.SHADOW
-	sb.shadow_size = 24
-	sb.shadow_offset = Vector2(0, 8)
+	sb.shadow_color = UI.SHADOW   # one light from above: short and tight, not a halo
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0, 6)
 	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	return p
@@ -1326,8 +1326,8 @@ func _desk_toast_box() -> StyleBoxFlat:
 	sb.set_border_width_all(1)
 	sb.border_color = UI.DESK_LINE
 	sb.shadow_color = UI.SHADOW
-	sb.shadow_size = 16
-	sb.shadow_offset = Vector2(0, 6)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 

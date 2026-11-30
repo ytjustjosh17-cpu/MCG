@@ -186,7 +186,9 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   with the one red sun and SOL in Tanker at the top; a status bar along the
   top with cash in Tanker and the other figures in Switzer Semibold; pushed
   pages in an inspector on the right (`DESK_INSPECTOR`, a step lighter). Parts
-  are split by 1 px `DESK_LINE` edges, not by shadows or gaps.
+  are split by 1 px `DESK_LINE` edges, not by shadows or gaps. Panels and
+  cards stand off the page by tone (`PANEL` on `BG`) with an edge in their own
+  colour (`DESK_EDGE`), felt more than seen; never a bright outline.
 - **Red**: the sun mark and the active section's icon. Pages keep their one
   red call to action; nothing else in the frame is red (dots excepted).
 - **Type**: denser. Body 14, secondary 13, captions and table headers 12
@@ -206,7 +208,7 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   selection's page in the inspector. Summaries are `DeskPanel`s with
   `DeskPanel.Stat` figures.
 - **Dialogs**: centred, 440 wide (640 for trade sheets), solid with a 1 px edge
-  and a soft shadow; title 18, body 14, buttons in a row at the right. They
+  and one short shadow from above (no halo); title 18, body 14, buttons in a row at the right. They
   rise 8 px and fade in; Esc, a click outside or the Close button closes them.
 - **Toasts**: bottom-right, slide in 24 px from the right.
 - **Motion**: the same curves, shorter moves (8 to 24 px). No hover animation
