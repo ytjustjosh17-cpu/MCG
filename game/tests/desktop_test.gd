@@ -1061,6 +1061,105 @@ func _tip_numbers() -> void:
 	_ok(shown_next != "" and shown_next == g.money_short(g.tap_value()), "the per tap it promised is the per tap now (%s, now %s)" % [shown_next, g.money_short(g.tap_value())])
 
 
+func _table_cell(t: DeskTable, id, key: String) -> String:
+	## The text a table shows in one cell ("" when the row or column isn't there).
+	var b := t.row_button(id)
+	if b == null:
+		return ""
+	for i in t.columns.size():
+		if str(t.columns[i].get("key", "")) == key:
+			var h: HBoxContainer = (b.get_child(0) as Control).get_child(0)
+			var l := (h.get_child(i + 1) as Control).get_child(0) as Label
+			return l.text if l != null else ""
+	return ""
+
+
+func _menu_item(prefix: String) -> Button:
+	## The open context menu's line that starts with these words, or null.
+	var st = kit.get("_stack")
+	if not (st is Array) or (st as Array).is_empty():
+		return null
+	var m = (st as Array).back()["root"]
+	if not m is ContextMenu:
+		return null
+	for b in (m as Node).find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with(prefix):
+			return b
+	return null
+
+
+func _next_buy_paid() -> void:
+	## Business's table: the Next buy shown is what a unit or an expansion
+	## costs when bought from the row's right-click menu.
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	main.show_page(1)
+	await _settle(0.4)
+	var t = main._pages[1].get("_d_table")
+	if not t is DeskTable:
+		_soft(false, "Business has its company table on a computer")
+		return
+	var id := "shop"
+	var cap: int = g.capacity(id)
+	g.biz[id]["units"] = cap - 2
+	g.recalc()
+	await _settle(0.4)
+	var cost: float = g.bulk_cost(id, 1)
+	var shown := _table_cell(t, id, "next")
+	_ok(shown == g.money_short(cost), "Business's Next buy is the next unit's price (%s, Game.bulk_cost %s)" % [shown, g.money_short(cost)])
+	var pm: Node.ProcessMode = g.process_mode
+	g.process_mode = Node.PROCESS_MODE_DISABLED
+	g.cash = cost * 3.0
+	var row: Button = (t as DeskTable).row_button(id)
+	var at := row.get_global_rect().get_center()
+	_mouse_move(at)
+	await process_frame
+	_mouse_button(at, MOUSE_BUTTON_RIGHT, true)
+	await process_frame
+	_mouse_button(at, MOUSE_BUTTON_RIGHT, false)
+	await _settle(0.2)
+	var item := _menu_item("Buy 1 unit")
+	var found := item != null   # (the item is freed once clicked)
+	var u0: int = int(g.biz[id]["units"])
+	var c0: float = g.cash
+	if found:
+		await _click(item.get_global_rect().get_center())
+	_ok(found and int(g.biz[id]["units"]) == u0 + 1 and is_equal_approx(c0 - g.cash, cost), "the right-click Buy 1 unit charged that price (paid %s of %s, units %d to %d)" % [str(c0 - g.cash), str(cost), u0, int(g.biz[id]["units"])])
+	await _close_all()
+	# Full: the Next buy is the expansion, and that is what Expand charges.
+	g.biz[id]["units"] = cap
+	g.process_mode = pm
+	g.recalc()
+	main.show_page(1)
+	await _settle(0.5)
+	if int(g.biz[id]["stage"]) < Data.MAX_STAGE and not g.expanding(id):
+		var ec: float = g.expansion_cost(id)
+		var shown_e := _table_cell(t, id, "next")
+		_ok(shown_e == "Expand " + g.money_short(ec), "a full company's Next buy is the expansion (%s, Game.expansion_cost %s)" % [shown_e, g.money_short(ec)])
+		g.process_mode = Node.PROCESS_MODE_DISABLED
+		g.cash = ec * 3.0
+		row = (t as DeskTable).row_button(id)
+		at = row.get_global_rect().get_center()
+		_mouse_move(at)
+		await process_frame
+		_mouse_button(at, MOUSE_BUTTON_RIGHT, true)
+		await process_frame
+		_mouse_button(at, MOUSE_BUTTON_RIGHT, false)
+		await _settle(0.2)
+		item = _menu_item("Expand")
+		found = item != null
+		c0 = g.cash
+		if found:
+			await _click(item.get_global_rect().get_center())
+		_ok(found and g.expanding(id) and is_equal_approx(c0 - g.cash, ec), "the right-click Expand charged that price (paid %s)" % g.money_short(c0 - g.cash))
+		g.process_mode = pm
+	else:
+		_soft(false, "a full company can expand for the check (stage %d, expanding %s)" % [int(g.biz[id]["stage"]), g.expanding(id)])
+	g.cash = 4.56789e15
+	g.recalc()
+	await _close_all()
+
+
 func _waking_click() -> void:
 	## The click that brings the player back from away presses nothing: not a
 	## section in the sidebar, not Level up on Earn, not the mouse's back.
@@ -1175,12 +1274,12 @@ func _shell_apis() -> void:
 	await _close_all()
 	# A context menu: on the pop-up stack, Esc closes it, a pick runs once.
 	var hit := [0]
-	kit.context_menu(Vector2(400, 300), [["Open", func(): hit[0] += 1], ["", Callable()], ["Other", func(): pass]])
+	ContextMenu.open(Vector2(400, 300), [{"text": "Open", "call": func(): hit[0] += 1}, {"sep": true}, {"text": "Other"}])
 	await _settle(0.1)
-	_ok(kit.has_open(), "a context menu is open (Kit.context_menu)")
+	_ok(kit.has_open(), "a context menu is open (ContextMenu.open, on Kit's pop-up stack)")
 	await _key(KEY_ESCAPE)
 	_ok(not kit.has_open() and hit[0] == 0, "Esc closes the context menu, picking nothing")
-	var root_m: Control = kit.context_menu(_view() - Vector2(20, 20), [["Open", func(): hit[0] += 1]])
+	var root_m: Control = ContextMenu.open(_view() - Vector2(20, 20), [{"text": "Open", "call": func(): hit[0] += 1}])
 	await _settle(0.1)
 	var item: Button = null
 	for b in root_m.find_children("*", "Button", true, false):
@@ -1299,6 +1398,7 @@ func _run() -> void:
 	await _not_a_port()
 	await _shrinks()
 	await _shell_apis()
+	await _next_buy_paid()
 	await _waking_click()
 	await _earn_keys()
 	await _tip_numbers()

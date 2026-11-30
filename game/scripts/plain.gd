@@ -127,8 +127,12 @@ static func desk_bar(h := 6.0) -> ProgressBar:
 
 
 static func context_menu(at: Vector2, items: Array) -> void:
-	## Moved to Kit.context_menu (kept for pages not yet switched over).
-	Kit.context_menu(at, items)
+	## Moved to ContextMenu.open (kept for pages not yet switched over):
+	## [[label, Callable], ...], an empty label a divider.
+	var out: Array = []
+	for it in items:
+		out.append({"sep": true} if String(it[0]) == "" else {"text": String(it[0]), "call": it[1]})
+	ContextMenu.open(at, out)
 
 
 class DeskTabs extends PanelContainer:

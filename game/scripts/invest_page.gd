@@ -1383,27 +1383,27 @@ func _dk_context(id, at: Vector2) -> void:
 	if _dk_prop(id) >= 0:
 		var i := _dk_prop(id)
 		if Game.prop_owned(i):
-			items.append(["Open", func(): _dk_open_row(id)])
+			items.append({"text": "Open", "call": func(): _dk_open_row(id)})
 		else:
-			items.append(["Buy · " + Game.money_short(Game.prop_price(i)), func(): _property(i)])
-			items.append(["Details", func(): _dk_open_row(id)])
-		Kit.context_menu(at, items)
+			items.append({"text": "Buy · " + Game.money_short(Game.prop_price(i)), "call": func(): _property(i)})
+			items.append({"text": "Details", "call": func(): _dk_open_row(id)})
+		ContextMenu.open(at, items)
 		return
 	var sym := String(id)
 	var k := "share" if not Game._stock(sym).is_empty() else "coin"
 	var book := Game.shares if k == "share" else Game.coins
-	items.append(["Buy " + sym, func():
+	items.append({"text": "Buy " + sym, "call": func():
 		if Game.cash < 0.01:
 			Kit.toast("No cash to spend")
 		else:
-			TradeSheet.open(k, sym, "buy")])
+			TradeSheet.open(k, sym, "buy")})
 	if Game.holding(book, sym) > 0.0:
-		items.append(["Sell " + sym, func(): TradeSheet.open(k, sym, "sell")])
+		items.append({"text": "Sell " + sym, "call": func(): TradeSheet.open(k, sym, "sell")})
 		if k == "coin":
-			items.append(["Lock to earn", func(): TradeSheet.open(k, sym, "lock")])
-	items.append(["", Callable()])
-	items.append(["Open " + String((Game._stock(sym) if k == "share" else Game._coin(sym))[1]), func(): _dk_open_row(sym)])
-	Kit.context_menu(at, items)
+			items.append({"text": "Lock to earn", "call": func(): TradeSheet.open(k, sym, "lock")})
+	items.append({"sep": true})
+	items.append({"text": "Open " + String((Game._stock(sym) if k == "share" else Game._coin(sym))[1]), "call": func(): _dk_open_row(sym)})
+	ContextMenu.open(at, items)
 
 
 func _refresh_desk() -> void:

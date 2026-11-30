@@ -8,8 +8,11 @@ extends Control
 ##       {"text": "Service · £2.2K", "call": f, "disabled": true, "tip": "Need £400 more"},
 ##       {"sep": true},
 ##   ])
-## Esc, a click outside it (not passed on) or a pick closes it. It stays
-## inside the window, opening up or left when there is no room.
+## Esc, a click outside it (not passed on), the mouse's back button or a pick
+## closes it. It stays inside the window, opening up or left when there is no
+## room. While open it is on Kit's pop-up stack (Kit.has_open() is true, so
+## number keys and Enter leave the page alone). The one right-click menu:
+## pages never build their own or reach into Kit's stack.
 
 const W_MIN := 200.0
 const ITEM_H := 32.0
@@ -23,6 +26,7 @@ static func open(at: Vector2, items: Array, min_w := W_MIN) -> ContextMenu:
 	var m := ContextMenu.new()
 	m._build(items, min_w)
 	Kit.add_child(m)
+	Kit.add_overlay(m, m.close)
 	m._place.call_deferred(at)
 	return m
 
@@ -111,6 +115,7 @@ func _place(at: Vector2) -> void:
 func close() -> void:
 	if is_queued_for_deletion():
 		return
+	Kit.remove_overlay(self)
 	queue_free()
 
 
@@ -128,6 +133,7 @@ func _input(e: InputEvent) -> void:
 	var k := e as InputEventKey
 	if k == null:
 		return
+	Game.note_input(e)   # Game's own _input never sees a handled key (LAYOUT.md "Keys")
 	get_viewport().set_input_as_handled()
 	if k.pressed and k.keycode == KEY_ESCAPE:
 		close()
