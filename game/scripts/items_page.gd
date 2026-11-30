@@ -47,6 +47,18 @@ static func bonus_now() -> float:
 static func wait_text(cost: float) -> String:
 	## Roughly how long until you can afford it. Game.afford_text() counts
 	## tapping too (day 1: "a few minutes of tapping"); older games: income only.
+	if Kit.desktop and Game.has_method("afford_plan"):
+		# A computer: the one duration style (UI.dur), "~1d 5h", "~45m of tapping".
+		var plan: Dictionary = Game.call("afford_plan", cost)
+		var s := float(plan.get("s", 0.0))
+		if s <= 0.0 or s == INF:
+			return ""
+		# An estimate reads rounded: whole days from 2 days, whole hours from 2 hours.
+		if s >= 2.0 * 86400.0:
+			s = roundf(s / 86400.0) * 86400.0
+		elif s >= 2.0 * 3600.0:
+			s = roundf(s / 3600.0) * 3600.0
+		return "~" + UI.dur(s) + (" of tapping" if bool(plan.get("tap", false)) else "")
 	if Game.has_method("afford_text"):
 		return String(Game.call("afford_text", cost))
 	return Game.eta(cost)
@@ -483,8 +495,7 @@ class CollectionPage extends Page:
 			var tip := ""
 			if own:
 				bt.text = "Sell"
-				UI.paint(bt, Color(0, 0, 0, 0), Plain.sub_col(), 8)
-				bt.set_meta("blocked", false)
+				Page.set_enabled(bt, true, false)   # the same outlined button as Buy, so it reads as one
 				bt.tooltip_text = "Sell for %s (%d%%)" % [Game.money_short(price * Data.ITEM_RESALE), int(round(Data.ITEM_RESALE * 100.0))]
 				tip = "Owned"
 			else:
@@ -593,7 +604,7 @@ func _build_desk() -> void:
 	body.add_child(sp)
 	_dk_stats = Plain.desk_stats(sp.body, [
 		["Income bonus", "Full sets and your home add to all income until you rebirth", true],
-		["Worth now", "What the bonus adds an hour at your income now"],
+		["Adds to income", ""],
 		["Sets complete", "A set counts once you own every item in it"],
 		["Home", "Each move up adds +%d%% income" % int(round(Data.HOME_BONUS * 100.0))],
 	])
@@ -668,7 +679,7 @@ func _build_desk() -> void:
 	_dk_home.body.add_child(_home_sub)
 	var lad := Plain.desk_row(3)
 	_dk_home.body.add_child(lad)
-	for i in range(1, Data.HOMES.size()):
+	for i in range(Data.HOMES.size()):   # one mark per home, the first included (home 7 of 9, as its page says)
 		var sq := ColorRect.new()
 		sq.custom_minimum_size = Vector2(0, 4)
 		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -801,7 +812,10 @@ func _dk_refresh() -> void:
 	var now := bonus_now()
 	_dk_stats[0].set_value(pct(now))
 	_dk_stats[1].set_value(Plain.per_h(gain_h(now), true) if now > 0.0 and Game.base_income() > 0.0 else "-")
-	_dk_stats[3].set_value("%d of %d" % [Game.home, Data.HOMES.size() - 1])
+	# Name the base: the bonus is a % of income before every bonus (gain_h).
+	var before := gain_h(1.0)
+	_dk_stats[1].tooltip_text = ("%s of %s, your income before bonuses (achievements, sets and home)" % [pct(now), Plain.per_h(before)]) if now > 0.0 and before > 0.0 else "What the bonus adds an hour at your income now"
+	_dk_stats[3].set_value("%d of %d" % [Game.home + 1, Data.HOMES.size()])   # counted as the home's own page counts
 	# Home.
 	var h: Array = Data.HOMES[Game.home]
 	if _home_kind != String(h[3]):
@@ -816,8 +830,8 @@ func _dk_refresh() -> void:
 	var step := int(round(Data.HOME_BONUS * 100.0))
 	_home_sub.text = ("Each move up: +%d%% income" % step) if Game.home == 0 else ("Home bonus +%d%% income" % (step * Game.home))
 	for i in range(_ladder.size()):
-		_ladder[i].color = UI.TEXT if i < Game.home else UI.RAISED
-	_steps.text = "%d / %d" % [Game.home, _ladder.size()]
+		_ladder[i].color = UI.TEXT if i <= Game.home else UI.RAISED
+	_steps.text = "%d / %d" % [Game.home + 1, _ladder.size()]
 	var nc := Game.next_home_cost()
 	_move.visible = nc > 0.0
 	if nc > 0.0:

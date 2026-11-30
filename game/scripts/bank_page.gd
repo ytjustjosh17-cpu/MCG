@@ -146,7 +146,7 @@ func refresh() -> void:
 		var left := int(l["left"])
 		var paid := Data.LOAN_PAYMENTS - left
 		# The one thing that matters soon, in bold: the next payment.
-		_loan_title.text = "Next payment %s in %s" % [Game.money_short(float(l["payment"])), Game.clock(maxf(0.0, float(l["next"]) - Game.now()))]
+		_loan_title.text = "Next payment %s in %s" % [Game.money_short(float(l["payment"])), Plain.dur(maxf(0.0, float(l["next"]) - Game.now()))]
 		_loan_line.text = "Loan: %s left to pay" % Game.money_short(Game.loan_owed())
 		for i in _dots.get_child_count():
 			(_dots.get_child(i) as ColorRect).color = UI.TEXT if i < paid else UI.TRACK
@@ -248,7 +248,7 @@ func _refresh_terms() -> void:
 		if ch is Row and k < ts.size():
 			var t: Dictionary = ts[k]
 			(ch as Row).set_texts("%s for %d day%s" % [Game.money_short(float(t["amount"])), int(t["days"]), "" if int(t["days"]) == 1 else "s"],
-				"%s back in %s" % [Game.money_short(float(t["payout"])), Game.clock(float(t["left_s"]))] if float(t["left_s"]) > 0.0 else "Ready to collect",
+				"%s back in %s" % [Game.money_short(float(t["payout"])), Plain.dur(float(t["left_s"]))] if float(t["left_s"]) > 0.0 else "Ready to collect",
 				"Break")
 			(ch as Row).value_l.add_theme_color_override("font_color", UI.SUB)
 			k += 1
@@ -329,7 +329,7 @@ func _on_break(i: int) -> void:
 	if float(t["left_s"]) <= 0.0:
 		Kit.toast("It's in To claim at the top")
 		return
-	Kit.sheet("Break this term?", "You get %s back now (%s%%), with no interest. Waiting %s gets you %s." % [Game.money_short(float(t["amount"]) * (1.0 - Data.TERM_BREAK_FEE)), back_pct(), Game.clock(float(t["left_s"])), Game.money_short(float(t["payout"]))], [
+	Kit.sheet("Break this term?", "You get %s back now (%s%%), with no interest. Waiting %s gets you %s." % [Game.money_short(float(t["amount"]) * (1.0 - Data.TERM_BREAK_FEE)), back_pct(), Plain.dur(float(t["left_s"])), Game.money_short(float(t["payout"]))], [
 		{"text": "Keep it", "style": "primary"},
 		{"text": "Break early", "style": "plain", "call": func():
 			var got := Game.break_term(i)
@@ -355,6 +355,7 @@ var _dk_pay: DeskPanel
 var _dk_pay_t: DeskTable
 var _dk_rules: Array = []     # value labels of "How the bank works"
 var _dk_how: DeskPanel
+var _dk_how_g: GridContainer   # its lines: one column, or two (savings | loans) under both columns
 var _dk_lc: VBoxContainer
 var _dk_rc: VBoxContainer
 var _dk_terms: DeskTable
@@ -487,9 +488,14 @@ func _build_desk() -> void:
 	var hw := DeskPanel.new("How the bank works")
 	rc.add_child(hw)
 	_dk_how = hw
+	_dk_how_g = GridContainer.new()
+	_dk_how_g.add_theme_constant_override("h_separation", 48)
+	_dk_how_g.add_theme_constant_override("v_separation", 0)
+	hw.body.add_child(_dk_how_g)
 	for spec in [["Savings", "Interest is paid every hour"], ["Fixed terms", "All your running terms together"], ["Break a term early", "Get this part back now, with no interest"], ["Loan", "One at a time, paid back in equal parts"], ["Loan fee", "Already in the payments"], ["A payment due", "It is paid even if your cash runs out"]]:
 		var ln: Array = Plain.desk_line(String(spec[0]), "", String(spec[1]))
-		hw.body.add_child(ln[0])
+		(ln[0] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_dk_how_g.add_child(ln[0])
 		_dk_rules.append(ln[1])
 	_minus = UI.label("", Kit.fs_secondary(), UI.DOWN)
 	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -535,7 +541,7 @@ func _dk_refresh_terms() -> void:
 		var t: Dictionary = ts[i]
 		var ready := float(t["left_s"]) <= 0.0
 		run.append({"id": str(i), "tip": "%s for %d day%s, back on %s" % [Game.money_short(float(t["amount"])), int(t["days"]), "" if int(t["days"]) == 1 else "s", when_text(Game.now() + float(t["left_s"]))],
-			"cells": {"amt": Game.money_short(float(t["amount"])), "pay": Game.money_short(float(t["payout"])), "left": "Ready" if ready else Game.clock(float(t["left_s"])), "brk": "" if ready else _dk_break[i]}})
+			"cells": {"amt": Game.money_short(float(t["amount"])), "pay": Game.money_short(float(t["payout"])), "left": "Ready" if ready else Plain.dur(float(t["left_s"])), "brk": "" if ready else _dk_break[i]}})
 	_dk_run_t.set_rows(run)
 	_dk_refresh_more()
 
@@ -547,19 +553,34 @@ func _dk_refresh_more() -> void:
 	_dk_interest.visible = got >= 0.01
 	var l := Game.loan()
 	_dk_pay.visible = not l.is_empty()
-	# The rules sit under the terms while the loan's payments fill the right
-	# column, else on the right: the two columns stay about as tall.
-	var to: Control = _dk_lc if not l.is_empty() else _dk_rc
+	# The rules: on the right beside the terms while no loan runs; with one,
+	# the payments take the right, so the rules run under both columns in two
+	# halves (savings | loans) and neither column hangs far below the other.
+	var across := not l.is_empty() and not _dk_lower.vertical
+	var to: Control = body if across else _dk_rc
 	if _dk_how.get_parent() != to:
 		_dk_how.get_parent().remove_child(_dk_how)
 		to.add_child(_dk_how)
+		if across:
+			body.move_child(_dk_how, _dk_lower.get_index() + 1)
+	var cols := 2 if across else 1
+	if _dk_how_g.columns != cols:
+		_dk_how_g.columns = cols
+		# Two columns fill row by row: order the lines so the left half is
+		# savings and terms, the right half the loan.
+		var order: Array = [0, 3, 1, 4, 2, 5] if cols == 2 else [0, 1, 2, 3, 4, 5]
+		var lines: Array = []
+		for lb in _dk_rules:
+			lines.append((lb as Control).get_parent())
+		for k in order.size():
+			_dk_how_g.move_child(lines[order[k]], k)
 	if not l.is_empty():
 		var left := int(l["left"])
 		var rows: Array = []
 		for k in range(left):
 			var due := float(l["next"]) + float(k) * Data.LOAN_EVERY_H * 3600.0
 			rows.append({"id": str(k), "cells": {"n": "%d of %d" % [Data.LOAN_PAYMENTS - left + k + 1, Data.LOAN_PAYMENTS],
-				"amt": Game.money_short(float(l["payment"])), "due": when_text(due), "in": Game.clock(maxf(0.0, due - Game.now()))},
+				"amt": Game.money_short(float(l["payment"])), "due": when_text(due), "in": Plain.dur(maxf(0.0, due - Game.now()))},
 				"colors": {"amt": UI.TEXT if k == 0 else Plain.sub_col(), "n": UI.TEXT if k == 0 else Plain.sub_col()}})
 		_dk_pay_t.set_rows(rows)
 	var days: Array = []
@@ -570,7 +591,7 @@ func _dk_refresh_more() -> void:
 		"%s%% an hour, full rate up to %s" % [_pct(Data.BANK_RATE_H), Game.money_short(full_rate_up_to())],
 		"%s days · up to %s locked" % [dl, Game.money_short(Game.term_cap())],
 		"%s%% back, no interest" % back_pct(),
-		"Up to %s · %d payments, one every %d h" % [Game.money_short(Game.loan_limit()), Data.LOAN_PAYMENTS, int(Data.LOAN_EVERY_H)],
+		"Up to %s · %d payments, one every %s" % [Game.money_short(Game.loan_limit()), Data.LOAN_PAYMENTS, Plain.hours(Data.LOAN_EVERY_H)],
 		"%d%%" % int(round(Data.LOAN_FEE * 100.0)),
 		"Comes out of cash, even into the minus",
 	]

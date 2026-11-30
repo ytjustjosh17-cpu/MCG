@@ -154,15 +154,15 @@ func _build_desk() -> void:
 	_dk_owned = up
 	_dk_ups = DeskTable.new([
 		{"key": "name", "title": "Upgrade", "min": 100, "sortable": false},
-		{"key": "eff", "title": "Rent / h", "width": 128, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
-		{"key": "buy", "title": "", "width": 96, "align": "right", "sortable": false},
+		{"key": "eff", "title": "Rent/h", "width": 120, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
+		{"key": "buy", "title": "", "width": 116, "align": "right", "sortable": false},
 	])
 	_dk_ups.selectable = false
 	up.body.add_child(_dk_ups)
 	for k in range(Data.IMPROVEMENTS.size()):
 		var kk := k
 		var b := DeskUI.button("", "secondary")
-		b.custom_minimum_size = Vector2(92, 28)
+		b.custom_minimum_size = Vector2(112, 28)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func(): _dk_improve(kk, b))
 		_dk_up_btns.append(b)
@@ -209,7 +209,7 @@ func _refresh_desk() -> void:
 		_dk_stats[0].set_value(Plain.per_h(rent))
 		_dk_stats[1].cap.text = "Price"
 		_dk_stats[1].set_value(Game.money_short(price))
-		_dk_stats[2].set_value(Game.clock(price / maxf(rent, 0.0001) * 3600.0))
+		_dk_stats[2].set_value(Plain.dur(price / maxf(rent, 0.0001) * 3600.0))
 		_dk_stats[2].tooltip_text = "Price divided by rent, before upgrades"
 		var can := Game.cash >= price
 		var bt := ("Buy · " + Game.money_short(price)) if can else ("Need " + Game.money_short(price - Game.cash))
@@ -226,7 +226,7 @@ func _refresh_desk() -> void:
 	_dk_stats[1].cap.text = "Worth"
 	_dk_stats[1].set_value(Game.money_short(Game.prop_value(index)))
 	_dk_stats[1].tooltip_text = "Sells for %s after %d%% tax" % [Game.money_short(Game.sell_property_value(index)), int(round(Data.SELL_TAX * 100.0))]
-	_dk_stats[2].set_value(Game.clock(price / maxf(rent_now, 0.0001) * 3600.0))
+	_dk_stats[2].set_value(Plain.dur(price / maxf(rent_now, 0.0001) * 3600.0))
 	_dk_stats[2].tooltip_text = "Price divided by rent"
 	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
 	if _sell.text != st:
@@ -243,7 +243,7 @@ func _refresh_desk() -> void:
 			cell = "Done"
 		else:
 			eff = BusinessPage.change_text(rent_now, _rent_with(k), "", false)
-			var t := Game.money_short(cost)
+			var t := "Buy · " + Game.money_short(cost)   # the one price button form
 			if b.text != t:
 				b.text = t
 			Plain.desk_enabled(b, Game.cash >= cost)

@@ -195,6 +195,14 @@ func _cols(c: Control, caps: Array, ratios: Array = []) -> Array:
 static func price_text(p: float) -> String:
 	if p <= 0.0:
 		return Game.CUR + "0.00"
+	if Kit.desktop and p < 1.0:
+		# A computer: one rule under £1, three significant figures with no
+		# trailing zeros (but always pence): £0.60, £0.145, £0.000008.
+		var dec := clampi(int(floor(-log(p) / log(10.0))) + 3, 2, 12)
+		var t := ("%." + str(dec) + "f") % p
+		while t.ends_with("0") and t.length() - t.find(".") - 1 > 2:
+			t = t.left(t.length() - 1)
+		return Game.CUR + t
 	if p < 0.01:
 		# Tiny prices (Shiba Inu, Pepe): three significant figures.
 		var dec := clampi(int(ceil(-log(p) / log(10.0))) + 2, 3, 12)
@@ -284,7 +292,7 @@ func _on_scrub(p: float, i: int, n: int) -> void:
 		_price.text = price_text(p)
 		var steps := n - 1 - i
 		var unit: int = [1, 15, 60][_seg.index]
-		_change.text = "now" if steps == 0 else "%s ago" % Game.clock(float(steps * unit * 60))
+		_change.text = "now" if steps == 0 else "%s ago" % Plain.dur(float(steps * unit * 60))
 		_change.add_theme_color_override("font_color", UI.SUB)
 	else:
 		refresh()
@@ -350,7 +358,7 @@ func refresh() -> void:
 		if locked <= 0.0:
 			_lock_row.set_texts("Lock to earn", "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
 		elif left > 0.0:
-			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Free %s · %s" % [InvestPage.qty_short(free), rate], Game.clock(left))
+			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Free %s · %s" % [InvestPage.qty_short(free), rate], Plain.dur(left))
 		else:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · can unlock", "Unlock")
 		_convert.modulate.a = 1.0 if free > 0.0 else 0.55
@@ -358,7 +366,7 @@ func refresh() -> void:
 	# Why Sell can't be used goes on the button itself, so it can't be missed.
 	var sell_t := "Sell"
 	if free <= 0.0 and locked > 0.0:
-		sell_t = ("Sell · locked " + Game.clock(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "Sell · unlock first"
+		sell_t = ("Sell · locked " + Plain.dur(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "Sell · unlock first"
 	if _sell.text != sell_t:
 		_sell.text = sell_t
 	var why := ""
@@ -392,6 +400,10 @@ func _notification(what: int) -> void:
 		_scrubbing = false
 		if _chart:
 			_chart.set_range(_chart.range_name)
+	if what == NOTIFICATION_PREDELETE:
+		for l in _dk_heads:   # headlines out of the news table go with the page
+			if is_instance_valid(l) and (l as Node).get_parent() == null:
+				(l as Node).free()
 
 
 func _on_buy() -> void:
@@ -407,7 +419,7 @@ func _blocked_sell() -> bool:
 		return false
 	Kit.haptic("error")
 	if kind == "coin" and Game.staked(sym) > 0.0 and Game.stake_left(sym) > 0.0:
-		Kit.toast("All locked · free in " + Game.clock(Game.stake_left(sym)))
+		Kit.toast("All locked · free in " + Plain.dur(Game.stake_left(sym)))
 	elif kind == "coin" and Game.staked(sym) > 0.0:
 		Kit.toast("Unlock them first (tap Locked)")
 	else:
@@ -446,7 +458,7 @@ func _on_stake() -> void:
 	if free <= 0.0 and locked <= 0.0:
 		body_t = "Buy some %s first, then lock them to earn more." % sym
 	elif locked > 0.0 and Game.stake_left(sym) > 0.0:
-		body_t += "\nUnlocks in " + Game.clock(Game.stake_left(sym)) + "."
+		body_t += "\nUnlocks in " + Plain.dur(Game.stake_left(sym)) + "."
 	Kit.sheet("Lock " + sym, body_t, actions)
 
 
@@ -475,6 +487,7 @@ var _dk_conv: Button
 var _dk_pos: DeskPanel
 var _dk_news: DeskPanel
 var _dk_news_t: DeskTable
+var _dk_heads: Array = []    # the news table's headline labels (two lines, reused)
 var _dk_info: Label
 const DK_CHART_ROOM := 550.0   # the inspector's height less this is the chart's (the rest of the quote and the trade ticket)
 
@@ -590,6 +603,7 @@ func _build_desk() -> void:
 		{"key": "move", "title": "Move", "width": 80, "align": "right", "sortable": false},
 	])
 	_dk_news_t.selectable = false
+	_dk_news_t.row_height = 52   # a headline wraps to two lines instead of an ellipsis
 	_dk_news.body.add_child(_dk_news_t)
 	_news_title = _dk_news
 	_news_box = VBoxContainer.new()   # (the phone's list; unused here)
@@ -649,9 +663,9 @@ func _refresh_desk() -> void:
 		# their tooltips say why not.
 		var la := lock_after(sym, 0.0 if locked > 0.0 else free)
 		_dk_pays_cap.text = "Locked earns" if locked > 0.0 else "Lock pays"
-		var when := "%d h lock" % int(Data.STAKE_LOCK_H)
+		var when := "%s lock" % Plain.hours(Data.STAKE_LOCK_H)
 		if locked > 0.0:
-			when = ("unlocks in " + Game.clock(left)) if left > 0.0 else "unlocked"
+			when = ("unlocks in " + Plain.dur(left)) if left > 0.0 else "unlocked"
 		_dk_pays.text = "%s a day · %s" % [pct_text(float(la["day"])), when]
 		(_dk_pays.get_parent() as Control).tooltip_text = lock_earn_text(la) + (("\n" + lock_limit_text()) if bool(la["capped"]) else "")
 	# Sell: the button keeps its name; why it can't be used is in its tooltip.
@@ -662,13 +676,13 @@ func _refresh_desk() -> void:
 	if free <= 0.0:
 		sell_tip = "Nothing to sell yet"
 		if locked > 0.0:
-			sell_tip = ("All locked: unlocks in " + Game.clock(left)) if left > 0.0 else "Unlock them first"
+			sell_tip = ("All locked: unlocks in " + Plain.dur(left)) if left > 0.0 else "Unlock them first"
 	_sell.tooltip_text = sell_tip
 	Plain.desk_enabled(_dk_buy, Game.cash >= 0.01, true)
 	_dk_buy.tooltip_text = "Buy with your cash" if Game.cash >= 0.01 else "No cash to spend"
 	if kind == "coin":
 		var lt := "Lock to earn"
-		var ltip := "Lock coins for %d h to earn more" % int(Data.STAKE_LOCK_H)
+		var ltip := "Lock coins for %s to earn more" % Plain.hours(Data.STAKE_LOCK_H)
 		if locked > 0.0 and left <= 0.0:
 			lt = "Unlock " + InvestPage.qty_short(locked)
 			ltip = "Free them to sell or convert"
@@ -723,7 +737,16 @@ func _refresh_desk() -> void:
 			var mv := change_text(pc)
 			if it.has("mine"):
 				mv = "Mining ×%s" % str(snappedf(1.0 + pc / 100.0, 0.1))
+			while _dk_heads.size() <= i:
+				var hl := UI.label("", Kit.fs_body(), UI.TEXT)
+				hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				hl.max_lines_visible = 2
+				hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				_dk_heads.append(hl)
+			(_dk_heads[i] as Label).text = String(it.get("text", ""))
 			rows.append({"id": str(i), "tip": String(it.get("text", "")),
-				"cells": {"when": NewsPage.ago(float(it.get("t", 0.0))), "head": String(it.get("text", "")), "move": mv},
+				"cells": {"when": NewsPage.ago(float(it.get("t", 0.0))), "head": _dk_heads[i], "move": mv},
 				"colors": {"move": UI.change_color(pc), "when": Plain.sub_col()}})
 		_dk_news_t.set_rows(rows)

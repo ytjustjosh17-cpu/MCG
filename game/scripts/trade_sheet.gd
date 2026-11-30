@@ -374,7 +374,7 @@ func _update() -> void:
 		var pay := amount * (1.0 + Data.LOAN_FEE) / float(Data.LOAN_PAYMENTS)
 		_have.text = "You can borrow up to %s" % Game.money_short(Game.loan_limit())
 		_big.text = Game.money_short(amount)
-		_sub.text = "Pay back %d × %s, one every %d h" % [Data.LOAN_PAYMENTS, Game.money_short(pay), int(Data.LOAN_EVERY_H)]
+		_sub.text = "Pay back %d × %s, one every %s" % [Data.LOAN_PAYMENTS, Game.money_short(pay), Plain.hours(Data.LOAN_EVERY_H)]
 		_after.text = "Total %s (%d%% fee). Short on a payment? Your cash goes into the minus." % [Game.money_short(amount * (1.0 + Data.LOAN_FEE)), int(round(Data.LOAN_FEE * 100.0))]
 		_go.text = "Borrow · " + Game.money_short(amount)
 	elif mode == "chips_in" or mode == "chips_out":

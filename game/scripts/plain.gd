@@ -81,6 +81,28 @@ static func per_h(v: float, plus := false) -> String:
 	return UI.per_h(v, plus)
 
 
+static func dur(s: float) -> String:
+	## A length of time: UI.dur ("1d 18h", "3h 5m", "45m") on a computer,
+	## Game.clock on phones (as they always were).
+	return UI.dur(s) if Kit.desktop else Game.clock(s)
+
+
+static func hours(h: float) -> String:
+	## A set number of hours in a rule ("4h lock", "one every 4h"): UI.dur
+	## on a computer, "4 h" on phones.
+	return UI.dur(h * 3600.0) if Kit.desktop else "%d h" % int(h)
+
+
+static func money(v: float) -> String:
+	## Money in a table or a line beside other money. On a computer, one rule:
+	## three figures (money_short) from £1K, whole pounds from £10, pence only
+	## under £10 ("+£47" beside "£750", not "+£47.17"). Phones: money_short.
+	var a := absf(v)
+	if Kit.desktop and a >= 9.995 and a < 999.5:
+		return ("-" if v < 0.0 else "") + Game.CUR + "%d" % int(round(a))
+	return Game.money_short(v)
+
+
 static func sub_col() -> Color:
 	## Secondary text on a computer (captions, hints, quiet figures): the
 	## shell's lighter desktop token when it has one, else SUB.

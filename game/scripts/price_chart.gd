@@ -160,7 +160,7 @@ const STEP_MIN := {"1H": 1, "1D": 15, "1W": 60}   # minutes between points
 func _draw_tag(p: Vector2, v: float, steps: int, font: Font, fs: int) -> void:
 	## Desktop hover: the price and how long ago, in a small card by the line.
 	draw_dashed_line(Vector2(0, p.y), Vector2(size.x, p.y), Color(UI.SUB, 0.5), 1.0, 3.0)
-	var t := AssetDetail.price_text(v) + "  ·  " + ("now" if steps == 0 else Game.clock(float(steps * int(STEP_MIN.get(range_name, 1)) * 60)) + " ago")
+	var t := AssetDetail.price_text(v) + "  ·  " + ("now" if steps == 0 else Plain.dur(float(steps * int(STEP_MIN.get(range_name, 1)) * 60)) + " ago")
 	var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 16.0
 	var x := p.x + 10.0 if p.x + 10.0 + tw < size.x else p.x - 10.0 - tw
 	var y := clampf(p.y - 32.0, 0.0, size.y - 24.0)
@@ -172,3 +172,55 @@ func _draw_tag(p: Vector2, v: float, steps: int, font: Font, fs: int) -> void:
 
 static func change_pct(s: String, back := 60) -> float:
 	return Game.change_pct(s, back)
+
+
+class Spark extends Control:
+	## A computer's market tables: a share's or coin's last 7 days as one thin
+	## line (the hourly history the game already keeps, Game.series "1W"), a
+	## dot at the end coloured by the week's move. No fill, no text: the row
+	## carries the numbers. Redraws only when the price or the history moves.
+	var sym := ""
+	var _sig := ""
+
+	func _init(s: String) -> void:
+		sym = s
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(72, 22)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		resized.connect(queue_redraw)
+
+	static func week(s: String) -> Array:
+		var h: Array = Game.series(s, "1W").filter(func(v): return float(v) > 0.0)
+		if Game.price(s) > 0.0:
+			h.append(Game.price(s))
+		return h
+
+	static func week_change(s: String) -> float:
+		## The move over those 7 days, in %, for sorting the column.
+		var h := week(s)
+		if h.size() < 2:
+			return 0.0
+		return (float(h[h.size() - 1]) / maxf(float(h[0]), 1e-12) - 1.0) * 100.0
+
+	func poke() -> void:
+		var sig := "%d:%s" % [Game.series(sym, "1W").size(), str(Game.price(sym))]
+		if sig != _sig:
+			_sig = sig
+			queue_redraw()
+
+	func _draw() -> void:
+		var h := week(sym)
+		if h.size() < 2 or size.x < 24.0:
+			return
+		var lo: float = h.min()
+		var hi: float = h.max()
+		if hi - lo <= hi * 1e-6:
+			hi = lo * 1.001 + 1e-12
+		var w := size.x - 8.0   # room for the end dot
+		var pts := PackedVector2Array()
+		for i in h.size():
+			var y := size.y - 3.0 - (float(h[i]) - lo) / (hi - lo) * (size.y - 6.0)
+			pts.append(Vector2(w * i / float(h.size() - 1), y))
+		draw_polyline(pts, UI.sub(), 1.5, true)
+		draw_circle(pts[pts.size() - 1], 2.5, UI.change_color(float(h[h.size() - 1]) - float(h[0])))
