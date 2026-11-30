@@ -2,8 +2,8 @@
 
 ## New home for the game
 
-- The repo is now called Sol-Mobile-Game. Update checks use the new
-  address (the old one still forwards, so older versions keep updating).
+- The repo is now called Sol. Update checks use the new address (the old
+  ones still forward, so older versions keep updating).
 
 ## Every screen size
 

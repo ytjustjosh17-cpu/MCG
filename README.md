@@ -48,7 +48,7 @@ It's a game. There's no real money, no real shares and no real crypto here. Comp
 
 ## Checking it's safe
 
-Every `Sol.apk` is built by GitHub Actions from the code in this repo, never on a personal computer, and each release links to its build log. Each APK also carries a signed GitHub stamp you can check with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/Sol-Mobile-Game`. Each release lists the file's SHA-256, so you can compare it with your download, and the in-game Update does the same check before it installs anything. There's a VirusTotal link for each file too.
+Every `Sol.apk` is built by GitHub Actions from the code in this repo, never on a personal computer, and each release links to its build log. Each APK also carries a signed GitHub stamp you can check with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/Sol`. Each release lists the file's SHA-256, so you can compare it with your download, and the in-game Update does the same check before it installs anything. There's a VirusTotal link for each file too.
 
 The app asks for three permissions:
 
