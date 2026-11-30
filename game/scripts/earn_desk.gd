@@ -102,6 +102,8 @@ class GiftPanel extends DeskPanel:
 	var _note: Label
 	var _claim: Button
 	var _day: Label
+	var _line: Label   # the amounts as one line when they don't fit under the boxes
+	var _strip: HBoxContainer
 	var _sig := ""
 
 	func _init() -> void:
@@ -111,6 +113,8 @@ class GiftPanel extends DeskPanel:
 		var strip := HBoxContainer.new()
 		strip.add_theme_constant_override("separation", 4)
 		body.add_child(strip)
+		_strip = strip
+		strip.resized.connect(func(): _sig = "")
 		for i in range(Data.CAL_REWARDS.size()):
 			var col := VBoxContainer.new()
 			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -126,6 +130,9 @@ class GiftPanel extends DeskPanel:
 			a.clip_text = true
 			col.add_child(a)
 			_amts.append(a)
+		_line = UI.label("", Kit.fs_caption(), UI.SUB)
+		_line.visible = false
+		body.add_child(_line)
 		var foot := HBoxContainer.new()
 		foot.add_theme_constant_override("separation", 12)
 		body.add_child(foot)
@@ -158,6 +165,19 @@ class GiftPanel extends DeskPanel:
 			a.text = String(r["label"])
 			a.add_theme_color_override("font_color", UI.TEXT if i == box else UI.SUB)
 		_day.text = "Day %d of %d" % [box + 1, rw.size()]
+		# Very big amounts don't fit under a box: today's and the next go on one line.
+		var col_w := (_strip.size.x - 4.0 * float(_amts.size() - 1)) / float(_amts.size())
+		var widest := 0.0
+		for a in _amts:
+			var l := a as Label
+			widest = maxf(widest, l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x)
+		var fits := _strip.size.x <= 0.0 or widest + 2.0 <= col_w
+		for a in _amts:
+			(a as Label).visible = fits
+		_line.visible = not fits
+		if not fits:
+			var nb := (box + 1) % rw.size()
+			_line.text = "Day %d: %s · Day %d: %s" % [box + 1, String(rw[box]["label"]), nb + 1, String(rw[nb]["label"])]
 		var ready := bool(st["ready"])
 		_claim.visible = ready
 		if ready:
