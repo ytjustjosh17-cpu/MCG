@@ -47,13 +47,13 @@ func build() -> void:
 	var id := VBoxContainer.new()
 	id.add_theme_constant_override("separation", 0)
 	body.add_child(id)
-	id.add_child(UI.label("Net worth", 13, UI.SUB))
+	id.add_child(UI.label("Net worth", 13, UI.sub()))
 	_fortune = CountLabel.new(Game.money_short)
 	_fortune.add_theme_font_size_override("font_size", 40)
 	_fortune.add_theme_font_override("font", UI.DISPLAY)
 	_fortune.add_theme_color_override("font_color", UI.TEXT)
 	id.add_child(_fortune)
-	_stats = UI.label("", 13, UI.SUB)
+	_stats = UI.label("", 13, UI.sub())
 	id.add_child(_stats)
 	# Rank title for your net worth, with a thin bar to the next one.
 	var rk := VBoxContainer.new()
@@ -68,7 +68,7 @@ func build() -> void:
 	_rank_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 2))
 	_rank_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 2))
 	rk.add_child(_rank_bar)
-	_rank_next = UI.label("", 13, UI.SUB)
+	_rank_next = UI.label("", 13, UI.sub())
 	_rank_next.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_rank_next.clip_text = true
 	rk.add_child(_rank_next)
@@ -215,7 +215,7 @@ func build() -> void:
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		vl.custom_minimum_size = Vector2(84, 0)   # amounts line up in one column
 		line.add_child(vl)
-		var pl := UI.label("", 13, UI.SUB)
+		var pl := UI.label("", 13, UI.sub())
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		pl.custom_minimum_size = Vector2(44, 0)
 		line.add_child(pl)
@@ -553,7 +553,7 @@ func _fill_showcase() -> void:
 			empty.set_border_width_all(2)
 			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 				slot.add_theme_stylebox_override(st, empty)
-			var plus := Icon.new("plus", UI.SUB, 20.0)
+			var plus := Icon.new("plus", UI.sub(), 20.0)
 			plus.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 			plus.offset_left = -10
 			plus.offset_top = -10
@@ -692,7 +692,7 @@ func _build_desk() -> void:
 	# The list of views.
 	var sm := MarginContainer.new()
 	sm.custom_minimum_size.x = SIDE_W
-	sm.add_theme_constant_override("margin_left", 12)
+	sm.add_theme_constant_override("margin_left", 0)
 	sm.add_theme_constant_override("margin_right", 12)
 	sm.add_theme_constant_override("margin_top", 4)
 	sm.add_theme_constant_override("margin_bottom", 16)
@@ -755,6 +755,13 @@ func _fit_side() -> void:
 	## to icons, the names then in tooltips.
 	if _side_m == null:
 		return
+	# The shared content rule: the gutter on the left, at most
+	# Kit.DESK_CONTENT_MAX wide, like every other section.
+	var root := _side_m.get_parent() as Control
+	if root != null and size.x > 0.0:
+		var sides := Kit.desk_sides(size.x, in_inspector())
+		root.offset_left = sides.x
+		root.offset_right = -sides.y
 	var mode := 0
 	if size.x > 0.0 and size.x < 560.0:
 		mode = 2
@@ -770,8 +777,9 @@ func _fit_column() -> void:
 	super()
 	if Kit.desktop and header != null:
 		# The title starts in line with the list of views, not a centred column.
-		header.offset_left = 24.0
-		header.offset_right = -24.0
+		var sides := Kit.desk_sides(size.x, in_inspector())
+		header.offset_left = sides.x
+		header.offset_right = -sides.y
 
 
 static func desk_fit(p: Page) -> void:
@@ -895,7 +903,7 @@ func _build_dash() -> void:
 	uh.add_child(uv)
 	_d_upd_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	uv.add_child(_d_upd_title)
-	_d_upd_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_upd_sub = UI.label("", Kit.fs_caption(), UI.sub())
 	uv.add_child(_d_upd_sub)
 	_d_upd_bar = Meter.new()
 	_d_upd_bar.custom_minimum_size = Vector2(160, 20)
@@ -942,17 +950,17 @@ func _build_dash() -> void:
 	wh.add_child(wv)
 	_d_change = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	wv.add_child(_d_change)
-	_d_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_sub = UI.label("", Kit.fs_caption(), UI.sub())
 	wv.add_child(_d_sub)
 	_d_chart = StatsPage.HistoryChart.new(1)
 	_d_chart.custom_minimum_size = Vector2(0, 200)
 	wp.body.add_child(_d_chart)
 	var ax := HBoxContainer.new()
 	wp.body.add_child(ax)
-	_d_from = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_from = UI.label("", Kit.fs_caption(), UI.sub())
 	_d_from.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ax.add_child(_d_from)
-	ax.add_child(UI.label("Now", Kit.fs_caption(), UI.SUB))
+	ax.add_child(UI.label("Now", Kit.fs_caption(), UI.sub()))
 
 	# Where the money is: one stacked bar, then a small table.
 	var mp := DeskPanel.new("Where your money is", true)
@@ -980,7 +988,7 @@ func _build_dash() -> void:
 	rp.body.add_child(_d_rank)
 	_d_rank_bar = Meter.new()
 	rp.body.add_child(_d_rank_bar)
-	_d_rank_next = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_rank_next = UI.label("", Kit.fs_caption(), UI.sub())
 	_d_rank_next.clip_text = true
 	_d_rank_next.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	rp.body.add_child(_d_rank_next)
@@ -1027,7 +1035,7 @@ func _build_dash() -> void:
 	bg.add_theme_constant_override("v_separation", 8)
 	bp.body.add_child(bg)
 	for i in range(3):
-		var nl := UI.label("", Kit.fs_body(), UI.SUB)
+		var nl := UI.label("", Kit.fs_body(), UI.sub())
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bg.add_child(nl)
 		var vl := UI.label("", Kit.fs_body(), UI.TEXT, true)
@@ -1087,7 +1095,7 @@ func _refresh_desk() -> void:
 		_d_change.add_theme_color_override("font_color", UI.UP if d >= 0.0 else UI.DOWN)
 	else:
 		_d_change.text = "No change yet"
-		_d_change.add_theme_color_override("font_color", UI.SUB)
+		_d_change.add_theme_color_override("font_color", UI.sub())
 	_d_sub.text = ["Over the past day", "Over the past week", "Since this run began"][desk_range] + "  ·  %s taps" % Game.group(Game.taps)
 	var rk: Dictionary = Game.rank_title()
 	_d_rank.text = String(rk["title"])
@@ -1254,10 +1262,10 @@ class SideRow extends Button:
 		h.add_theme_constant_override("separation", 10)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(h)
-		_ic = Icon.new(icon, UI.SUB, 18.0)
+		_ic = Icon.new(icon, UI.sub(), 18.0)
 		_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(_ic)
-		_name = UI.label(text_, Kit.fs_body(), UI.SUB)
+		_name = UI.label(text_, Kit.fs_body(), UI.sub())
 		_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(_name)
@@ -1272,7 +1280,7 @@ class SideRow extends Button:
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(sp)
-		_val = UI.label("", Kit.fs_caption(), UI.SUB)
+		_val = UI.label("", Kit.fs_caption(), UI.sub())
 		_val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_val.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(_val)
@@ -1290,7 +1298,7 @@ class SideRow extends Button:
 		_paint(false)
 
 	func _paint(hover: bool) -> void:
-		var c: Color = UI.TEXT if _on or hover else UI.SUB
+		var c: Color = UI.TEXT if _on or hover else UI.sub()
 		_name.add_theme_color_override("font_color", c)
 		_name.add_theme_font_override("font", UI.SEMI if _on else UI.REG)
 		_ic.set_style(c, _on)
@@ -1299,7 +1307,7 @@ class SideRow extends Button:
 		_val.text = t
 		_bright = bright
 		_paint_tip()
-		_val.add_theme_color_override("font_color", UI.TEXT if bright else UI.SUB)
+		_val.add_theme_color_override("font_color", UI.TEXT if bright else UI.sub())
 		_paint_dot()
 
 	func set_dot(on: bool) -> void:
@@ -1390,7 +1398,7 @@ class DeskTabs extends PanelContainer:
 			b.add_theme_stylebox_override("hover", UI.box(Color(UI.TEXT, 0.14) if on else UI.HOVER, 6, 10, 0))
 			b.add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 6, 10, 0))
 			for k in ["font_color", "font_focus_color", "font_disabled_color"]:
-				b.add_theme_color_override(k, UI.TEXT if on else UI.SUB)
+				b.add_theme_color_override(k, UI.TEXT if on else UI.sub())
 			for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 				b.add_theme_color_override(k, UI.TEXT)
 
@@ -1423,7 +1431,7 @@ class Meter extends Control:
 		var fs := Kit.fs_caption()
 		if text != "":
 			var tw := UI.REG.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			draw_string(UI.REG, Vector2(w - tw, size.y * 0.5 + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+			draw_string(UI.REG, Vector2(w - tw, size.y * 0.5 + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
 			w = maxf(0.0, w - tw - 12.0)
 		var y := floorf(size.y * 0.5 - thick * 0.5)
 		draw_rect(Rect2(0, y, w, thick), UI.TRACK)

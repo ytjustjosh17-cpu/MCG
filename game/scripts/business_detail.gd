@@ -221,7 +221,7 @@ func _build_summary() -> void:
 	_income.add_theme_font_override("font", UI.DISPLAY)
 	_income.add_theme_color_override("font_color", UI.TEXT)
 	ir.add_child(_income)
-	var ph := UI.label("/h", 17, UI.SUB)
+	var ph := UI.label("/h", 17, UI.sub())
 	ph.size_flags_vertical = Control.SIZE_SHRINK_END
 	ir.add_child(ph)
 	# Stage, quieter, at the right: "Stage 3 of 10", its bar, the next medal.
@@ -240,9 +240,9 @@ func _build_summary() -> void:
 	sr.add_child(_badge)
 	_stage_bar = _thin_bar(Data.MAX_STAGE)
 	st.add_child(_stage_bar)
-	_stage_cap = UI.label("", 13, UI.SUB)
+	_stage_cap = UI.label("", 13, UI.sub())
 	st.add_child(_stage_cap)
-	_boost_note = UI.label("", 13, UI.SUB)
+	_boost_note = UI.label("", 13, UI.sub())
 	g.add_child(_boost_note)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)
@@ -261,11 +261,11 @@ func _build_summary() -> void:
 	cl.add_child(ch)
 	_cond_val = UI.label("", 15, UI.TEXT, true)
 	ch.add_child(_cond_val)
-	_cond_cap = UI.label("", 15, UI.SUB)
+	_cond_cap = UI.label("", 15, UI.sub())
 	ch.add_child(_cond_cap)
 	_cond_bar = _thin_bar(1.0)
 	cl.add_child(_cond_bar)
-	_cond_note = UI.label("", 13, UI.SUB)
+	_cond_note = UI.label("", 13, UI.sub())
 	_cond_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cl.add_child(_cond_note)
 	_service_btn = UI.pill("Service", UI.BG, UI.TEXT, 15, 24)
@@ -310,14 +310,14 @@ func _build_units(b: Dictionary) -> void:
 		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # a full row spans the card, like the bars under it
 		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_slots.add_child(sq)
-	_unit_note = UI.label("", 13, UI.SUB)
+	_unit_note = UI.label("", 13, UI.sub())
 	_unit_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	up.add_child(_unit_note)
 	# Which model new units are: one drop-down, its sheet shows the numbers.
 	_model_row = HBoxContainer.new()
 	_model_row.add_theme_constant_override("separation", 8)
 	up.add_child(_model_row)
-	var ml := UI.label("New units", 15, UI.SUB)
+	var ml := UI.label("New units", 15, UI.sub())
 	ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_model_row.add_child(ml)
@@ -383,7 +383,7 @@ func _build_expand() -> void:
 	_exp_title = UI.label("", 17, UI.TEXT, true)
 	_exp_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ep.add_child(_exp_title)
-	_exp_body = UI.label("", 15, UI.SUB)
+	_exp_body = UI.label("", 15, UI.sub())
 	_exp_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ep.add_child(_exp_body)
 	_exp_bar = _thin_bar(1.0)
@@ -392,7 +392,7 @@ func _build_expand() -> void:
 	_exp_btn = button("Expand", false, _on_expand)
 	BusinessPage.outline(_exp_btn, UI.TEXT)
 	ep.add_child(_exp_btn)
-	_exp_eta = UI.label("", 13, UI.SUB)
+	_exp_eta = UI.label("", 13, UI.sub())
 	_exp_eta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ep.add_child(_exp_eta)
 
@@ -413,15 +413,15 @@ func _build_upgrade() -> void:
 	_up_name = UI.label("", 17, UI.TEXT, true)
 	_up_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tx.add_child(_up_name)
-	_up_title = UI.label("", 13, UI.SUB)
+	_up_title = UI.label("", 13, UI.sub())
 	tx.add_child(_up_title)
-	_up_line = UI.label("", 13, UI.SUB)
+	_up_line = UI.label("", 13, UI.sub())
 	_up_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tx.add_child(_up_line)
 	_up_change = UI.label("", 15, UI.TEXT)
 	_up_change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tx.add_child(_up_change)
-	_up_note = UI.label("", 13, UI.SUB)
+	_up_note = UI.label("", 13, UI.sub())
 	tx.add_child(_up_note)
 	_up_btn = button("", false, _on_upgrade)
 	_up_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -468,7 +468,7 @@ func _build_extras() -> void:
 				Kit.toast("You can change this again in %s" % Game.clock(Game.twist_lock_left(id)))
 			refresh())
 		th.add_child(_night)
-	_tw_note = UI.label("", 13, UI.SUB)
+	_tw_note = UI.label("", 13, UI.sub())
 	_tw_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tp.add_child(_tw_note)
 	if id == "shop":
@@ -539,7 +539,7 @@ func _build_rest() -> void:
 		box.add_theme_constant_override("separation", 8)
 		_add(box, "left")
 		box.add_child(UI.label("Partners", 17, UI.TEXT, true))
-		var hint := UI.label("Pay once: another company you own lifts this one until you rebirth.", 13, UI.SUB)
+		var hint := UI.label("Pay once: another company you own lifts this one until you rebirth.", 13, UI.sub())
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(hint)
 		var sc := card(box)
@@ -686,7 +686,7 @@ func _refresh_condition() -> void:
 	_cond_val.text = "%d%%" % int(round(c * 100.0))
 	_cond_bar.value = c
 	# Bright while it earns a bonus, quiet when it doesn't (never red).
-	_cond_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT if bonus > 0 else UI.SUB, 2))
+	_cond_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT if bonus > 0 else UI.sub(), 2))
 	_cond_cap.text = ("condition · +%d%% pay" % bonus) if bonus > 0 else "condition"
 	var line1 := "Wears about %d%% a day." % int(round(Game.wear_per_day(id) * 100.0))
 	if bonus <= 0:

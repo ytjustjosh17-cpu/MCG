@@ -32,7 +32,7 @@ const DESK_STRICT := true
 ## Review 1's content rule (every section starts at the same left edge and
 ## stops at Kit.DESK_CONTENT_MAX) and the 12 px text floor. They warn until
 ## every page has dropped its own centring and small sizes; then turn on.
-const ONE_EDGE_STRICT := false
+const ONE_EDGE_STRICT := true
 const TEXT_FLOOR_STRICT := true
 const TEXT_MIN := 12
 const MIN_CLICK := 28.0        # desktop: a mouse, not a thumb (phones keep 48)
@@ -930,6 +930,13 @@ func _page_edges(where: String) -> Array:
 		if pg is Page:
 			var pp := pg as Page
 			var body_r := pp.body.get_global_rect()
+			if not pp.body.is_visible_in_tree():
+				# A page that lays itself out (Profile's list and view) hides
+				# the scroll: measure its visible content instead.
+				for ch in pp.get_children():
+					if ch is Control and ch != pp.header and (ch as Control).is_visible_in_tree() and (ch as Control).size.y > 200.0:
+						body_r = (ch as Control).get_global_rect()
+						break
 			var hx := pp._title_label.get_global_rect().position.x if pp._title_label != null else want
 			if pp.header != null and pp._back_b != null and pp._back_b.visible:
 				hx = pp.header.get_global_rect().position.x

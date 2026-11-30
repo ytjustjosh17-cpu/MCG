@@ -84,7 +84,7 @@ func build() -> void:
 	_locked = VBoxContainer.new()
 	_locked.add_theme_constant_override("separation", 12)
 	body.add_child(_locked)
-	var l := UI.label("Sol Casino opens with a node in the Rebirth tree.", 15, UI.SUB)
+	var l := UI.label("Sol Casino opens with a node in the Rebirth tree.", 15, UI.sub())
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_locked.add_child(l)
 	_unlock = UI.pill("", UI.TEXT, UI.INK, 17, 24)
@@ -158,13 +158,13 @@ func build() -> void:
 		var gl := UI.label(String(grp[0]), 17, UI.TEXT, true)
 		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hh.add_child(gl)
-		var cap := UI.label("Pays back", 13, UI.SUB)
+		var cap := UI.label("Pays back", 13, UI.sub())
 		cap.size_flags_vertical = Control.SIZE_SHRINK_END
 		hh.add_child(cap)
 		if String(grp[0]) == "High tables":
 			_tables_lock = cap
 		gv.add_child(_games_block(true, grp[1]))
-	var fine := UI.label("Pays back: what you win back from every £100 bet, on average.", 13, UI.SUB)
+	var fine := UI.label("Pays back: what you win back from every £100 bet, on average.", 13, UI.sub())
 	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(fine)
 	_apply_cols()
@@ -332,7 +332,7 @@ func _wallet() -> Control:
 	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(cv)
-	cv.add_child(UI.label("Your chips", 13, UI.SUB))
+	cv.add_child(UI.label("Your chips", 13, UI.sub()))
 	_chips = UI.display("", 24)
 	_chips.clip_text = true
 	_chips.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -459,7 +459,7 @@ func _feature_card(gm: Array) -> Button:
 	h.add_theme_constant_override("separation", 8)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.add_child(h)
-	var sub := UI.label(String(gm[2]), 13, UI.SUB)
+	var sub := UI.label(String(gm[2]), 13, UI.sub())
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# A narrow card (a small phone) wraps how it plays onto a second line
 	# rather than cutting it off; it is one line from 390 units up.
@@ -898,9 +898,9 @@ class CasinoArt extends Control:
 				# Coin tray.
 				draw_rect(Rect2(r.position + Vector2(6, s.y * 0.66), Vector2(r.size.x - 12, 4)), UI.INK)
 				# Lever with a ball (not red: red dots mean "claim").
-				draw_line(Vector2(r.end.x, s.y * 0.5), Vector2(s.x * 0.9, s.y * 0.5), UI.SUB, 2.0)
-				draw_line(Vector2(s.x * 0.9, s.y * 0.5), Vector2(s.x * 0.9, s.y * 0.2), UI.SUB, 2.0)
-				CasinoGame.draw_ball(self, Vector2(s.x * 0.9, s.y * 0.17), 3.5, UI.SUB)
+				draw_line(Vector2(r.end.x, s.y * 0.5), Vector2(s.x * 0.9, s.y * 0.5), UI.sub(), 2.0)
+				draw_line(Vector2(s.x * 0.9, s.y * 0.5), Vector2(s.x * 0.9, s.y * 0.2), UI.sub(), 2.0)
+				CasinoGame.draw_ball(self, Vector2(s.x * 0.9, s.y * 0.17), 3.5, UI.sub())
 			"roulette":
 				var c := s * 0.5
 				var rad := minf(s.x, s.y) * 0.46
@@ -934,7 +934,7 @@ class CasinoArt extends Control:
 						var pts := PackedVector2Array([c])
 						for k in 5:
 							pts.append(c + Vector2(cos(lerpf(a0, a1, float(k) / 4.0)), sin(lerpf(a0, a1, float(k) / 4.0))) * rad)
-						draw_colored_polygon(pts, UI.SUB if i % 2 == 0 else UI.RAISED)
+						draw_colored_polygon(pts, UI.sub() if i % 2 == 0 else UI.RAISED)
 					draw_circle(c, rad * 0.24, UI.PANEL)
 					draw_arc(c, rad * 0.24, 0.0, TAU, 16, UI.TEXT, 1.2, true)
 					draw_colored_polygon(PackedVector2Array([c + Vector2(-3.5, -rad - 3), c + Vector2(3.5, -rad - 3), c + Vector2(0, -rad + 5)]), UI.TEXT)
@@ -957,7 +957,7 @@ class CasinoArt extends Control:
 			"plinko":
 				for row in 4:
 					for k in row + 1:
-						draw_circle(Vector2(s.x * 0.5 + (float(k) - float(row) * 0.5) * s.x * 0.18, s.y * (0.18 + 0.16 * float(row))), 2.5, UI.SUB)
+						draw_circle(Vector2(s.x * 0.5 + (float(k) - float(row) * 0.5) * s.x * 0.18, s.y * (0.18 + 0.16 * float(row))), 2.5, UI.sub())
 				for k in 5:
 					draw_rect(Rect2(Vector2(s.x * (0.1 + 0.165 * float(k)), s.y * 0.82), Vector2(s.x * 0.14, s.y * 0.1)), UI.GOLD if k == 0 or k == 4 else UI.RAISED)
 				CasinoGame.draw_ball(self, Vector2(s.x * 0.56, s.y * 0.42), 3.5)

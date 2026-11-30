@@ -38,16 +38,12 @@ static func two_cols(min_content := TWO_COL_MIN) -> bool:
 # never build them.
 
 
-const DESK_MAX := 1600.0   # the widest a desktop section page's content gets (one rule for every page)
 const DESK_SIDE := 24.0    # the gutter between the sidebar and the content
 
 
 static func desk_max() -> float:
-	## The shared widest content of a desktop page. The shell may own the
-	## number (Kit.desk_content_max()); until then, DESK_MAX.
-	if Kit.has_method("desk_content_max"):
-		return float(Kit.call("desk_content_max"))
-	return DESK_MAX
+	## The shared widest content of a desktop page (Kit.content_max()).
+	return Kit.content_max()
 
 
 static func desk_fit(p: Page, most := -1.0) -> void:
@@ -82,13 +78,13 @@ static func per_h(v: float, plus := false) -> String:
 	## A money rate an hour. On a computer one form everywhere, "£9K/h" (no
 	## space); phones keep their own "£9K /h". (The shell's UI.per_h, once it
 	## lands, gives the same text.)
-	return ("+" if plus else "") + Game.money_short(v) + ("/h" if Kit.desktop else " /h")
+	return UI.per_h(v, plus)
 
 
 static func sub_col() -> Color:
 	## Secondary text on a computer (captions, hints, quiet figures): the
 	## shell's lighter desktop token when it has one, else SUB.
-	return UI.SUB
+	return UI.sub()
 
 
 static func afford_col(can: bool) -> Color:

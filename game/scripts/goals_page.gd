@@ -400,9 +400,8 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 # your record across the foot. Goals are table rows with no header (a glyph for the
 # kind, a bar, the count, the reward in the tooltip); a click goes where you
 # can work on one. The two columns end level. The page starts at the shared
-# left edge and stops at DESK_MAX_W. Phones never build any of this.
+# left edge and stops at Kit.content_max(). Phones never build any of this.
 
-const DESK_MAX_W := 1600.0   # the content's widest (the shell's shared rule; left-aligned)
 
 var _desk := false
 var _dk_left: VBoxContainer
@@ -552,13 +551,13 @@ func _col_h(col: VBoxContainer, skip: Control) -> float:
 
 func _fit_column() -> void:
 	## Desktop: the shared content rule. The page starts at the sidebar plus
-	## Kit's margin and runs to DESK_MAX_W, left-aligned (Page centres wide
+	## Kit's margin and runs to Kit.content_max(), left-aligned (Page centres wide
 	## pages; the title moves with the panels).
 	super()
 	if not _desk or _margin == null or scroll == null:
 		return
 	var m := Kit.margin()
-	var right := maxf(m, _scroll_room() - m - DESK_MAX_W)   # desktop-ok
+	var right := maxf(m, _scroll_room() - m - Kit.content_max())   # desktop-ok
 	_margin.add_theme_constant_override("margin_left", int(m))
 	_margin.add_theme_constant_override("margin_right", int(right))
 	if header != null:

@@ -70,7 +70,7 @@ func build() -> void:
 	_income.add_theme_font_override("font", UI.DISPLAY)
 	_income.add_theme_color_override("font_color", UI.TEXT)
 	_income_row.add_child(_income)
-	var ph := UI.label("/h", 15, UI.SUB)
+	var ph := UI.label("/h", 15, UI.sub())
 	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_income_row.add_child(ph)
 	var c := card()
@@ -307,7 +307,7 @@ static func set_outline(b: Button, on: bool, block := true) -> void:
 	b.disabled = false
 	if block:
 		b.set_meta("blocked", not on)
-	outline(b, UI.TEXT if on else UI.SUB)
+	outline(b, UI.TEXT if on else UI.sub())
 
 
 static func plain_value(r: Row, text: String, color: Color = UI.SUB) -> void:
@@ -352,7 +352,7 @@ static var _desk_cols := {}
 static func dsub() -> Color:
 	## Desktop secondary text: the shell's lighter SUB_DESK token once it is
 	## in ui.gd (UI.sub()), else SUB. Only desktop code calls this.
-	return _desk_col("SUB_DESK", UI.SUB)
+	return _desk_col("SUB_DESK", UI.sub())
 
 
 static func dfaint() -> Color:
@@ -403,7 +403,6 @@ static func unit_gain(id: String, n: int) -> float:
 # head office (how far along, and what's next). A row opens the company in
 # the inspector; right-click offers Open, Buy, Service and Expand.
 
-const DESK_MAX := 1600.0   # widest content on a big monitor (the shell's shared rule)
 const DESK_TABS := ["Companies", "Mergers", "Head office"]
 const MEDAL := 16.0        # the stage medal before a company's name
 const BEST_N := 5          # rows in Best buys
@@ -1321,14 +1320,14 @@ func _d_on_more() -> void:
 
 func _fit_column() -> void:
 	## Desktop: the page starts at the shared left edge (the Kit gutter after
-	## the sidebar) and fills the room up to DESK_MAX, no centring, so its
+	## the sidebar) and fills the room up to Kit.content_max(), no centring, so its
 	## title sits where every section's does. (The shell's Page rule does the
 	## same; this override goes once that lands.)
 	super()
 	if not Kit.desktop or _margin == null or scroll == null or Kit.has_method("desk_sides"):
 		return   # the shell's own rule (Kit.desk_sides) has set the margins
 	var left := Kit.margin()
-	var right := maxf(Kit.margin(), _scroll_room() - DESK_MAX - left)
+	var right := maxf(Kit.margin(), _scroll_room() - Kit.content_max() - left)
 	_margin.add_theme_constant_override("margin_left", int(left))
 	_margin.add_theme_constant_override("margin_right", int(right))
 	if header != null:
@@ -1369,7 +1368,7 @@ class BizCard extends Button:
 		_name = UI.label("", 17, UI.TEXT, true)
 		_name.clip_text = true
 		_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_status = UI.label("", 13, UI.SUB)
+		_status = UI.label("", 13, UI.sub())
 		_income = UI.label("", 17, UI.TEXT, true)
 		_income.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_hint = UI.label("", 13, UI.TEXT, true)

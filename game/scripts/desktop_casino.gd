@@ -317,7 +317,7 @@ func _feature_tile(gm: Array) -> Button:
 	var nm := UI.label(String(gm[1]), Kit.fs_body() + 1, UI.TEXT, true)
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.add_child(nm)
-	var sub := UI.label(String(gm[2]), Kit.fs_caption(), UI.SUB)
+	var sub := UI.label(String(gm[2]), Kit.fs_caption(), UI.sub())
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.add_child(sub)
 	var rv := VBoxContainer.new()
@@ -329,7 +329,7 @@ func _feature_tile(gm: Array) -> Button:
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	val.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rv.add_child(val)
-	var cap := UI.label("pays back", Kit.fs_caption(), UI.SUB)
+	var cap := UI.label("pays back", Kit.fs_caption(), UI.sub())
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rv.add_child(cap)
@@ -416,15 +416,15 @@ func _paint_jackpot() -> void:
 	(_jp_figs["odds"] as DeskPanel.Stat).set_value("1 in %s bets" % Game.group(int(round(1.0 / Data.JP_CHANCE))))
 	(_jp_figs["min"] as DeskPanel.Stat).set_value("%s or more" % Game.money_short(Game.jackpot_min_bet()))
 	var n := int(Game.counters.get("jackpots", 0.0))
-	(_jp_figs["won"] as DeskPanel.Stat).set_value(Game.group(n), UI.TEXT if n > 0 else UI.SUB)
+	(_jp_figs["won"] as DeskPanel.Stat).set_value(Game.group(n), UI.TEXT if n > 0 else UI.sub())
 	var best := float(Game.counters.get("best_jackpot", 0.0))
-	(_jp_figs["best"] as DeskPanel.Stat).set_value(Game.money_short(best) if best > 0.0 else "None yet", UI.TEXT if best > 0.0 else UI.SUB)
+	(_jp_figs["best"] as DeskPanel.Stat).set_value(Game.money_short(best) if best > 0.0 else "None yet", UI.TEXT if best > 0.0 else UI.sub())
 
 
 func _chev(gid: String) -> Control:
 	## The row's ">" at its right end: rows open their game.
 	if not _chevs.has(gid):
-		var ic := Icon.new("chevron", UI.SUB, 14.0)
+		var ic := Icon.new("chevron", UI.sub(), 14.0)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_chevs[gid] = ic
@@ -472,7 +472,7 @@ func _art(store: Dictionary, gid: String) -> Control:
 
 
 func _dim_name(cell: Control, dim: bool) -> void:
-	(cell.get_child(1) as Label).add_theme_color_override("font_color", UI.SUB if dim else UI.TEXT)
+	(cell.get_child(1) as Label).add_theme_color_override("font_color", UI.sub() if dim else UI.TEXT)
 
 
 func refresh() -> void:
@@ -487,7 +487,7 @@ func refresh() -> void:
 	if bet > 0.0:
 		_result.set_value(("+" if net >= 0.0 else "-") + Game.money_short(absf(net)), UI.UP if net >= 0.0 else UI.DOWN)
 	else:
-		_result.set_value("No bets yet", UI.SUB)
+		_result.set_value("No bets yet", UI.sub())
 	var ready := Game.wheel_ready()
 	_wheel_b.visible = ready
 	_wheel_l.visible = not ready
@@ -518,8 +518,8 @@ func refresh() -> void:
 				"net": (("+" if g_net >= 0.0 else "-") + Game.money_short(absf(g_net))) if rounds > 0.0 else "",
 				"last": last_text(at), "go": _chev(gid)},
 			# The odd ones out read brighter: "No" jackpot, a game you have played.
-			"colors": {"net": (UI.UP if g_net >= 0.0 else UI.DOWN) if rounds > 0.0 else UI.SUB, "jp": UI.SUB if jp else UI.TEXT,
-				"last": UI.SUB, "kind": UI.SUB, "plays": UI.SUB},
+			"colors": {"net": (UI.UP if g_net >= 0.0 else UI.DOWN) if rounds > 0.0 else UI.sub(), "jp": UI.sub() if jp else UI.TEXT,
+				"last": UI.sub(), "kind": UI.sub(), "plays": UI.sub()},
 			"sort": {"name": String(gm[1]), "ret": float(Data.CASINO_RETURN.get(gid, 0.0)), "rounds": rounds, "net": g_net if rounds > 0.0 else -INF,
 				"last": at, "jp": 1 if jp else 0}})
 	_games.set_rows(rows)
@@ -543,7 +543,7 @@ func refresh() -> void:
 		var st: Dictionary = Game.casino_game_stats(gid)
 		rr.append({"id": gid, "tip": "Back to %s" % String(gm[1]),
 			"cells": {"name": _art(_recent_arts, gid), "when": wait if wait != "" else last_text(float(st.get("last", 0.0)))},
-			"colors": {"when": UI.TEXT if wait != "" else UI.SUB}})
+			"colors": {"when": UI.TEXT if wait != "" else UI.sub()}})
 	_recent.set_rows(rr)
 	_recent_panel.visible = not rr.is_empty()
 	_point_rows()

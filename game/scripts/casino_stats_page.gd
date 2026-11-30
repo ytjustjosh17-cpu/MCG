@@ -39,10 +39,10 @@ func build() -> void:
 		return
 	var hc := card()
 	var hp := padded(hc, 16, 14)
-	hp.add_child(UI.label("All-time result", 13, UI.SUB))
+	hp.add_child(UI.label("All-time result", 13, UI.sub()))
 	_net = UI.display("", 40, UI.TEXT)
 	hp.add_child(_net)
-	_net_sub = UI.label("", 13, UI.SUB)
+	_net_sub = UI.label("", 13, UI.sub())
 	_net_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hp.add_child(_net_sub)
 	var tc := card()
@@ -58,7 +58,7 @@ func build() -> void:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 0)
-		cell.add_child(UI.label(String(s[1]), 13, UI.SUB))
+		cell.add_child(UI.label(String(s[1]), 13, UI.sub()))
 		var v := UI.label("", 17, UI.TEXT, true)
 		v.clip_text = true
 		v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -84,7 +84,7 @@ func _build_desk() -> void:
 	nv.add_child(DeskUI.caption("Result"))
 	_net = UI.display("", 32, UI.TEXT)
 	nv.add_child(_net)
-	_net_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	_net_sub = UI.label("", Kit.fs_caption(), UI.sub())
 	_net_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_net_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_net_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -204,7 +204,7 @@ func _games_list() -> void:
 		ch.queue_free()
 	if played.is_empty():
 		var m := padded(_games, 16, 0)
-		var l := UI.label("Play a game and its stats show here. Counting started in version 1.2.", 15, UI.SUB)
+		var l := UI.label("Play a game and its stats show here. Counting started in version 1.2.", 15, UI.sub())
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		m.add_child(l)
 		return

@@ -10,13 +10,13 @@ extends RefCounted
 static func per_h(v: float) -> String:
 	## One money-rate format on a computer: "£9K/h", no space (the status
 	## bar's own form). Swap for UI.per_h once the shell has it.
-	return Game.money_short(v) + "/h"
+	return UI.per_h(v)
 
 
 static func sub() -> Color:
 	## The secondary text colour on these panels. One place to swap for the
 	## shell's lighter desktop token (4.5:1 on PANEL) once it lands.
-	return UI.SUB
+	return UI.sub()
 
 
 static func key_cap(key: String) -> PanelContainer:

@@ -2,6 +2,24 @@
 
 ## Sol on PC
 
+- Sol now runs on Windows. Download `Sol.exe` from the release page; it is
+  one file with nothing to install. It has its own computer layout: a
+  sidebar, a status bar along the top, tables you can sort, a panel that
+  opens beside the page, right-click menus and keys for everything. The
+  phone game is unchanged.
+- Earn on PC: a strip under the tower shows income an hour, a meter to your
+  next step and this session's earnings. The right column holds today's
+  goals and a tidier Recent that lists the keys while it is empty. The main
+  button is the pale one, not red.
+- Goals on PC: each kind of goal has its own icon, each list has one header
+  less, and Your record runs across the foot.
+- Invest, Items and Bank on PC line up with the other pages and use the
+  height: upgrades to do, the next item to buy in each set, the loan's
+  payments and the bank's rules. The trade panel fits a laptop screen and
+  shows the lock time once.
+- Business, Profile, Rebirth and the casino on PC got the same review
+  fixes: steadier tables, fuller side panels, and the casino's main button
+  is never a red fill.
 - Every page starts at the same left edge and fills the window up to a
   comfortable width, instead of some pages sitting in a centred column.
 - Easier to read from a desk: no text under 12 px, and grey labels, table

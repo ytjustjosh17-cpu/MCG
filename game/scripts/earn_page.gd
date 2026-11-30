@@ -996,12 +996,11 @@ func _on_boost() -> void:
 # right one column of panels that ends where the tower does (the away card,
 # Tapping with Level up, Boost and the Auto clicker, the daily gift, rewards
 # to claim, the goals in brief when there is room, then Recent). One arrangement
-# at every size, from the left edge up to DESK_MAX_W. Space taps the tower
+# at every size, from the left edge up to Kit.content_max(). Space taps the tower
 # (key_tap). Phones never build any of this.
 
 const DESK_RCOL_MIN := 320.0
 const DESK_RCOL_MAX := 400.0
-const DESK_MAX_W := 1600.0   # the content's widest (the shell's shared rule; left-aligned)
 const DESK_HEAD_H := 56.0
 const DESK_LOG_ROWS := 3     # Recent keeps this many lines before the goals in brief get room
 
@@ -1159,7 +1158,7 @@ func _key_hint(key: String, words: String) -> Control:
 
 
 func _layout_desk() -> void:
-	var w := minf(size.x, DESK_MAX_W + Kit.margin() * 2.0)   # desktop-ok: the shared widest, left-aligned
+	var w := minf(size.x, Kit.content_max() + Kit.margin() * 2.0)   # desktop-ok: the shared widest, left-aligned
 	var h := size.y
 	if w < 10.0 or h < 10.0:
 		return

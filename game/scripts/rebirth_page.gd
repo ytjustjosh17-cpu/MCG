@@ -46,7 +46,7 @@ func build() -> void:
 	_head.add_child(hv)
 	_rbp = UI.display("", 28)
 	hv.add_child(_rbp)
-	_sub = UI.label("", 13, UI.SUB)
+	_sub = UI.label("", 13, UI.sub())
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps instead of widening the page
 	_sub.custom_minimum_size.x = 96
 	hv.add_child(_sub)
@@ -62,7 +62,7 @@ func build() -> void:
 	info.pressed.connect(_explain)
 	Kit.press_fx(info)
 	_head.add_child(info)
-	_wait = UI.label("", 13, UI.SUB)
+	_wait = UI.label("", 13, UI.sub())
 	_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_wait.visible = false
 	_head_v.add_child(_wait)
@@ -571,8 +571,8 @@ class TreeView extends Control:
 			# Owned: solid. Can buy now: a soft halo and a bright ring. Open but
 			# too dear: a grey ring. Locked: barely there.
 			var fill: Color = UI.TEXT if st == 2 else (UI.RAISED if st == 1 else (UI.PANEL if st == 0 else UI.WINDOW))
-			var ring: Color = UI.TEXT if st >= 1 else (UI.SUB if st == 0 else Color(UI.TRACK, 0.6))
-			var ink: Color = UI.INK if st == 2 else (UI.TEXT if st == 1 else (UI.SUB if st == 0 else Color(UI.DIM, 0.45)))
+			var ring: Color = UI.TEXT if st >= 1 else (UI.sub() if st == 0 else Color(UI.TRACK, 0.6))
+			var ink: Color = UI.INK if st == 2 else (UI.TEXT if st == 1 else (UI.sub() if st == 0 else Color(UI.DIM, 0.45)))
 			var pts := _shape(kind, p, r)
 			if st == 1:
 				draw_colored_polygon(_shape(kind, p, r + 5.0), Color(UI.TEXT, 0.14))
@@ -581,7 +581,7 @@ class TreeView extends Control:
 			closed.append(pts[0])
 			draw_polyline(closed, ring, 2.0 if st >= 0 else 1.0, true)
 			if kind == "unlock":
-				draw_arc(p, r + 5.0, 0.0, TAU, 40, UI.TEXT if st >= 1 else UI.SUB, 2.0, true)   # unlocks get an outer ring
+				draw_arc(p, r + 5.0, 0.0, TAU, 40, UI.TEXT if st >= 1 else UI.sub(), 2.0, true)   # unlocks get an outer ring
 			elif kind == "key" and st >= 0:
 				var outer := _shape(kind, p, r + 4.0)
 				outer.append(outer[0])
@@ -692,7 +692,7 @@ class TreeView extends Control:
 			var tp := Vector2(best.position.x, best.end.y - 2.0)
 			# A dark halo keeps the name readable over lines and nodes.
 			draw_string_outline(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(UI.WINDOW, 0.95))
-			draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+			draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
 
 	const LABEL_INSET := 10.0   # desktop: names keep this far inside the map's edges
 	const LABEL_CLEAR := 6.0    # and at least this far from any node
@@ -768,7 +768,7 @@ class TreeView extends Control:
 			label_rects.append(found)
 			var tp := Vector2(found.position.x, found.end.y - 2.0)
 			draw_string_outline(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(UI.WINDOW, 0.95))
-			draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+			draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
 
 	func centre_on(id: String) -> void:
 		## Desktop: glide so a node sits in the middle of the map.
@@ -823,7 +823,7 @@ class Legend:
 				ci.draw_circle(c, 9.0, Color(UI.TEXT, 0.14))
 			ci.draw_circle(c, 6.0, UI.TEXT if st == 2 else (UI.RAISED if st == 1 else UI.WINDOW))
 			ci.draw_arc(c, 6.0, 0.0, TAU, 24, UI.TEXT if st >= 1 else Color(UI.TRACK, 0.6), 1.5, true)
-			ci.draw_string(f, Vector2(cx + 11.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS, UI.SUB)
+			ci.draw_string(f, Vector2(cx + 11.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS, UI.sub())
 			cx += 13.0 + f.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + GAP
 
 
@@ -881,8 +881,8 @@ class KeyStrip extends Control:
 				var pts := TreeView._shape(String(it[1]), mark, 5.0 if String(it[1]) == "notable" else 6.5)
 				var closed := pts.duplicate()
 				closed.append(pts[0])
-				draw_polyline(closed, UI.SUB, 1.5, true)
-			draw_string(f, Vector2(x + 13.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, cw - 22.0, Legend.FS, UI.SUB)
+				draw_polyline(closed, UI.sub(), 1.5, true)
+			draw_string(f, Vector2(x + 13.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, cw - 22.0, Legend.FS, UI.sub())
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
@@ -926,7 +926,7 @@ func _build_desk() -> void:
 	_d_pts = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	_d_pts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_d_pts_box.add_child(_d_pts)
-	_d_nodes = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_nodes = UI.label("", Kit.fs_caption(), UI.sub())
 	_d_nodes.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_d_pts_box.add_child(_d_nodes)
 	var sep := DeskUI.hairline(true)
@@ -986,14 +986,14 @@ func _build_desk() -> void:
 	for st in [_d_pend, _d_owned, _d_count]:
 		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pr.add_child(st)
-	_wait = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_wait = UI.label("", Kit.fs_secondary(), UI.sub())
 	_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pp.body.add_child(_wait)
 	# How it works (nothing picked).
 	var hp := DeskPanel.new("How it works")
 	_d_side.add_child(hp)
 	_d_help = hp.body
-	var how := UI.label("Rebirth starts a new run from %s net worth and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag to move, the wheel zooms." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.SUB)
+	var how := UI.label("Rebirth starts a new run from %s net worth and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag to move, the wheel zooms." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_help.add_child(how)
 	# What the looks mean (on a computer the key sits here, not on the map).
@@ -1026,10 +1026,10 @@ func _build_desk() -> void:
 	_d_fx = UI.label("", Kit.fs_body(), UI.TEXT)
 	_d_fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_node.add_child(_d_fx)
-	_d_state = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_d_state = UI.label("", Kit.fs_secondary(), UI.sub())
 	_d_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_node.add_child(_d_state)
-	_d_leads = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_leads = UI.label("", Kit.fs_caption(), UI.sub())
 	_d_leads.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_node.add_child(_d_leads)
 	_d_buy = DeskUI.button("", "primary")
@@ -1093,7 +1093,7 @@ func _refresh_desk() -> void:
 		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Data.REBIRTH_MIN)
 		Page.set_enabled(_go, false)
 	_go.tooltip_text = "Start a new run for points. Kept: tree, points, medals, settings" if pend > 0 else ("Every node is owned" if tree_complete() else "Opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
-	_d_pend.set_value(("+%s RBP" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.SUB)
+	_d_pend.set_value(("+%s RBP" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
 	_d_owned.set_value("%d / %d" % [owned, total])
 	_d_count.set_value(Game.group(Game.rebirths()))
 	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
@@ -1152,11 +1152,11 @@ func _desk_node_panel() -> void:
 		_d_state.add_theme_color_override("font_color", UI.TEXT)
 	elif not Game.node_open(id):
 		_d_state.text = "%d RBP · buy a node next to it first" % cost
-		_d_state.add_theme_color_override("font_color", UI.SUB)
+		_d_state.add_theme_color_override("font_color", UI.sub())
 	else:
 		buy = true
 		_d_state.text = "%d RBP · you have %s" % [cost, Game.group(Game.rbp_free())]
-		_d_state.add_theme_color_override("font_color", UI.SUB)
+		_d_state.add_theme_color_override("font_color", UI.sub())
 	var ahead: Array = []
 	for l in n["links"]:
 		var ln := RebirthTree.node(String(l))
