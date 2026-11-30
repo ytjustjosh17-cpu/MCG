@@ -19,6 +19,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	# Cash is in the pill at the top; this line only shows when nothing is left.
 	_cash = UI.label("You own every kind of company.", 15, UI.SUB)
 	body.add_child(_cash)
@@ -79,6 +82,9 @@ func build() -> void:
 
 
 func refresh() -> void:
+	if _desk:
+		_d_refresh()
+		return
 	if _cash == null:
 		return
 	# Affordable first, then the rest by price, owned ones last.
@@ -208,6 +214,8 @@ const TILE_MIN := 170.0   # a tile's narrowest: picture, name and price still fi
 
 
 func _fit_cols() -> void:
+	if _desk:
+		return
 	## As many tiles across as the column fits: two on a phone, three or four
 	## on a wider column. Follows the width, so turning, folding or resizing
 	## the window reflows it.
@@ -215,3 +223,115 @@ func _fit_cols() -> void:
 	for gr in [_grid, _grid_lock]:
 		if gr != null and gr.columns != n:
 			gr.columns = n
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# A sortable table of every kind not owned yet: picture, name, price, what it
+# pays an hour once open and how long that takes to pay back. A click opens
+# the same confirm as on a phone. Owned kinds are one line under the table.
+
+var _desk := false
+var _d_table: DeskTable
+var _d_set := ""
+var _d_thumbs := {}
+var _d_owned: Label
+var _d_panel: DeskPanel
+var _d_inc := {}          # id -> income an hour once open (worked out once a second)
+var _d_inc_ms := -100000
+
+
+func _build_desk() -> void:
+	_desk = true
+	_d_panel = DeskPanel.new("", true)
+	body.add_child(_d_panel)
+	_d_panel.resized.connect(_d_fit)
+	_d_owned = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_d_owned.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_d_owned)
+	_d_make("small")
+
+
+func _d_fit() -> void:
+	var want := "full" if _d_panel.size.x >= 470.0 else "small"
+	if want != _d_set:
+		_d_set = want
+		_d_make.call_deferred(want)
+
+
+func _d_make(set_name: String) -> void:
+	var key := "cost"
+	var asc := true
+	if _d_table != null:
+		key = _d_table.sort_key
+		asc = _d_table.sort_asc
+		for id in _d_thumbs.keys():
+			var th: Control = _d_thumbs[id]
+			if th.get_parent() != null:
+				th.get_parent().remove_child(th)
+		_d_table.queue_free()
+	_d_set = set_name
+	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 100, "tip": "Click to open one; a name is picked for you"},
+		{"key": "cost", "title": "Cost", "width": 76, "align": "right", "tip": "What it costs to open"},
+		{"key": "inc", "title": "Pays/h", "width": 72, "align": "right", "tip": "What it earns an hour once open, every bonus in"}]
+	if set_name == "full":
+		cols.append({"key": "pay", "title": "Payback", "width": 68, "align": "right", "tip": "How long it takes to earn back its price"})
+	if key == "pay" and set_name != "full":
+		key = "cost"
+		asc = true
+	_d_table = DeskTable.new(cols, key, asc)
+	_d_table.row_height = 44
+	_d_table.selectable = false
+	_d_table.set_empty_text("You own every kind of company.")
+	_d_table.row_clicked.connect(func(id): _pick(String(id)))
+	_d_panel.body.add_child(_d_table)
+	_d_refresh()
+
+
+func _d_thumb(id: String) -> Control:
+	if not _d_thumbs.has(id):
+		var sc := Art.Scene.new(String(Data.business(id)["kind"]), 5.0)
+		sc.seed_id = id
+		sc.muted = true
+		sc.custom_minimum_size = BusinessPage.THUMB
+		sc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_d_thumbs[id] = sc
+	return _d_thumbs[id]
+
+
+func _d_refresh() -> void:
+	if _d_table == null:
+		return
+	# What a company pays once open moves with bonuses: worked out once a
+	# second, not on every redraw.
+	var now := Time.get_ticks_msec()
+	if now - _d_inc_ms > 1000:
+		_d_inc_ms = now
+		for b in Game.businesses():
+			if not Game.owns(b["id"]):
+				_d_inc[b["id"]] = open_income(String(b["id"]))
+	var rows: Array = []
+	var owned_names: Array = []
+	for b in Game.businesses():
+		var id: String = b["id"]
+		if Game.owns(id):
+			owned_names.append(String(b["name"]))
+			if _d_thumbs.has(id):
+				(_d_thumbs[id] as Control).queue_free()
+				_d_thumbs.erase(id)
+			continue
+		var cost := float(b["cost"])
+		var inc := float(_d_inc.get(id, 0.0))
+		var can := Game.cash >= cost
+		var pay := BusinessPage.payback_text(cost, inc)
+		var wait := Game.eta(cost)
+		var tip := "%s · 1 unit · %s/h once open" % [String(b["name"]), Game.money_short(inc)]
+		if pay != "":
+			tip += "\nPays back its %s in %s" % [Game.money_short(cost), pay]
+		tip += ("\nClick to open it" if can else "\nNeed %s more" % Game.money_short(cost - Game.cash) + ("" if wait == "" else " · " + wait))
+		rows.append({"id": id, "lead": _d_thumb(id), "tip": tip,
+			"cells": {"name": String(b["name"]), "cost": Game.money_short(cost), "inc": Game.money_short(inc), "pay": pay},
+			"sort": {"cost": cost, "inc": inc, "pay": cost / inc if inc > 0.0 else INF},
+			"colors": {"cost": UI.TEXT if can else UI.SUB, "pay": UI.SUB, "name": UI.TEXT if can else UI.SUB}})
+	_d_table.set_rows(rows)
+	_d_owned.visible = not owned_names.is_empty()
+	_d_owned.text = "Owned (%d): %s" % [owned_names.size(), ", ".join(owned_names)]
