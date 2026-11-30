@@ -28,6 +28,7 @@ var _upd_title: Label
 var _upd_btn: Button
 var _upd_bar: ProgressBar
 var _upd_dot: Panel
+var _upd_row: HBoxContainer
 var _new_dot: Panel
 var _upd_ms := -100000   # one tap starts the update; a double tap mustn't open the link twice
 var _cols: TwoCol   # wide: who you are on the left, the links and money on the right
@@ -105,6 +106,7 @@ func build() -> void:
 	uh.offset_left = 16.0
 	uh.offset_right = -170.0   # leaves the action word ("Downloading 42%") its room
 	_upd_btn.add_child(uh)
+	_upd_row = uh
 	_upd_dot = Panel.new()
 	_upd_dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 4))
 	_upd_dot.custom_minimum_size = Vector2(8, 8)
@@ -380,6 +382,10 @@ func _refresh_update() -> void:
 		_:
 			_upd_title.text = "Update ready"
 			_upd_btn.text = "Update"
+	# The title gets all the room the action word doesn't need (170 kept
+	# on phones; less on a fold's cover, so "Update ready" fits).
+	var aw := UI.SEMI.get_string_size(_upd_btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 28.0
+	_upd_row.offset_right = -(170.0 if not Kit.narrow() else aw)
 
 
 func _on_update_pressed() -> void:

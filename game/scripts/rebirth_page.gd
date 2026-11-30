@@ -98,11 +98,13 @@ func _arrange() -> void:
 	var nodes: Array = [_title_label, _top_panel]
 	# The Rebirth button sits beside the RBP upright; under it in the narrow
 	# sideways column.
-	var go_to: Container = _head_v if land else _head
+	# A fold's cover (Kit.narrow) has no room beside the RBP either.
+	var under := land or Kit.narrow()
+	var go_to: Container = _head_v if under else _head
 	if _go.get_parent() != go_to:
 		_go.get_parent().remove_child(_go)
 		go_to.add_child(_go)
-		if not land:
+		if not under:
 			_head.move_child(_go, 1)
 	if land and _split.get_parent() == null:
 		for n in nodes:
