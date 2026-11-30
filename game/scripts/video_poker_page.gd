@@ -103,6 +103,10 @@ func in_jackpot() -> bool:
 	return false
 
 
+func go_word() -> String:
+	return "deal, draw"
+
+
 func game_id() -> String:
 	return "poker"
 

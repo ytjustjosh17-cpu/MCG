@@ -58,7 +58,10 @@ func build() -> void:
 	var margin := body.get_parent() as Control
 	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_title_row()
+	if Kit.desktop:
+		_desk_header()   # the title is the page header's; Rules sits at its right
+	else:
+		_title_row()
 	status = StatusRow.new()
 	if not in_jackpot():
 		status.hide_jackpot(return_pct(game_id()) if Data.CASINO_RETURN.has(game_id()) else "")
@@ -79,7 +82,11 @@ func build() -> void:
 	side.custom_minimum_size.x = SIDE_W
 	side.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_theme_constant_override("separation", 8)
+	if Kit.desktop:
+		_desk_frame()
 	build_game()
+	if Kit.desktop:
+		_desk_keys_line()
 	_apply_layout()
 	Kit.layout_changed.connect(func(_l: bool): _apply_layout())
 	visibility_changed.connect(func():
@@ -139,7 +146,7 @@ func _title_row() -> void:
 func _fit_title() -> void:
 	## Tanker 36, smaller for a long name so it stays on one line (beside, the
 	## title shares the 340 px side column).
-	if _title_label == null:
+	if _title_label == null or Kit.desktop:   # a computer: the page header sizes it
 		return
 	if _band:
 		_title_label.add_theme_font_size_override("font_size", _band_font())
@@ -173,7 +180,10 @@ func _page_size() -> Vector2:
 	if size.x > 1.0 and size.y > 1.0:
 		return size
 	var s := Kit.screen()
-	if Kit.rail:
+	if Kit.desktop:
+		s.x -= Kit.nav_space()
+		s.y -= Kit.TOPBAR_H
+	elif Kit.rail:
 		s.x -= Kit.RAIL_W
 	return s
 
@@ -181,6 +191,8 @@ func _page_size() -> Vector2:
 func _side_m() -> float:
 	## Side margin: 16 on phones (also sideways, where height is short), the
 	## kit's margin on bigger screens.
+	if Kit.desktop:
+		return Kit.margin()
 	return 16.0 if _page_size().y < SHORT_H else Kit.margin()
 
 
@@ -189,7 +201,11 @@ func _wants_beside() -> bool:
 	## than tall (a tablet or window sideways), and the game still gets a fair
 	## width next to the 340 px column. A tall page (a tablet upright) keeps the
 	## controls under the game: the board gets more room that way.
+	## A computer: always beside (the controls are a rail on the right) unless
+	## the page is as narrow as the inspector.
 	var p := _page_size()
+	if Kit.desktop:
+		return p.x - 2.0 * _side_m() >= BOARD_MIN_W + DESK_GAP + DESK_RAIL_W
 	var fits := p.x - 2.0 * _side_m() >= BOARD_MIN_W + 16.0 + SIDE_W
 	return fits and (p.y < SHORT_H or (Kit.wide and p.x > p.y))
 
@@ -197,6 +213,10 @@ func _wants_beside() -> bool:
 func _frame_w() -> float:
 	## Width of the whole table (game plus side column when beside), capped so
 	## it never stretches across a tablet.
+	if Kit.desktop and beside:
+		# The board, the rail and a little air: on a very wide window the
+		# table and its rail stay together in the middle.
+		return minf(_page_size().x - 2.0 * _side_m(), desk_board_max().x + DESK_GAP + DESK_RAIL_W + 64.0)
 	var bm := board_max()
 	var cap := bm.x + 16.0 + SIDE_W if beside else bm.x
 	return minf(_page_size().x - 2.0 * _side_m(), cap)
@@ -240,9 +260,14 @@ func _apply_layout() -> void:
 	if split == null or area == null:
 		return
 	beside = _wants_beside()
+	if beside and _stage != null:
+		# A computer: the board centred on a stage, the controls in a rail.
+		_move(area, _stage)
+		_move(side, _rail_box)
 	if beside:
-		_move(area, split)
-		_move(side, split)
+		if _stage == null:
+			_move(area, split)
+			_move(side, split)
 		for n in [title_row, status, dock]:
 			_move(n, side)
 		# The dock sits at the foot of the side column.
@@ -253,8 +278,13 @@ func _apply_layout() -> void:
 			spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			side.add_child(spacer)
+		if _desk_info != null:
+			side.move_child(_desk_info, side.get_child_count() - 1)   # rules and pays above the spare room
 		side.move_child(spacer, side.get_child_count() - 1)
 		side.move_child(dock, side.get_child_count() - 1)
+		if _keys_l != null:
+			_move(_keys_l, side)
+			side.move_child(_keys_l, side.get_child_count() - 1)
 		area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		split.visible = true
 	else:
@@ -267,7 +297,11 @@ func _apply_layout() -> void:
 				body.move_child(n, i)
 				i += 1
 		split.visible = false
+	if _keys_l != null:
+		_keys_l.visible = beside
 	layout_changed_game(beside)   # games move their own rows first: they count in the height
+	if Kit.desktop:
+		_desk_sizes(side if beside else body)
 	_measure_v()
 	# The title and "i" sit in the top band, left of the cash pill, when they
 	# fit: the game gains the height of a whole row.
@@ -294,7 +328,7 @@ func _measure_v() -> void:
 	## (plus the rows above and below it when upright), centred in the rest.
 	## Counted with the top gap shown, so the band can't flip it back and forth.
 	_v_extra = 0.0
-	if body == null or area == null:
+	if body == null or area == null or Kit.desktop:   # a computer: the stage centres the board
 		return
 	var gap_h := 0.0
 	if _gap != null and not _gap.visible:
@@ -313,6 +347,8 @@ func _measure_v() -> void:
 func _bottom_m() -> float:
 	## Room for the tab bar when there is one; just a little off the edge when
 	## the tabs are a rail on the left.
+	if Kit.desktop:
+		return 20.0
 	return 12.0 if Kit.rail else 104.0
 
 
@@ -334,6 +370,311 @@ func _fit_column() -> void:
 	var half := int(_v_extra * 0.5)
 	_margin.add_theme_constant_override("margin_top", (8 if beside and _band else 4) + half)
 	_margin.add_theme_constant_override("margin_bottom", int(_bottom_m()) + half)
+	if header != null:   # a computer: the header lines up with the table
+		header.offset_left = side_px
+		header.offset_right = -side_px
+
+
+# ---- a computer (Kit.desktop) ------------------------------------------------------
+# The same frame, laid out as a PC game: the board centred on a stage that
+# takes the page (never bigger than desk_board_max()), the controls in a rail
+# on the right (a panel: chips, the game's own rows, then the bet and the main
+# button at its foot, the keys under them), Rules in the page header. Buttons
+# take desktop sizes, and the keys play: Space or Enter the main button, Up
+# and Down the bet, I the rules, A autoplay, Q quick spins, Esc back. Games
+# add their own in desk_key(). Phones never run any of this.
+
+const DESK_RAIL_W := 344.0   # the rail, padding included
+const DESK_GAP := 24.0       # between the stage and the rail
+const DESK_BOARD_K := 1.5    # the board may grow this much past board_max() on a big window
+const DESK_GO_H := 44.0      # the main button
+const DESK_BTN_H := 34.0     # every other button in the rail
+var _stage: Stage
+var _rail: PanelContainer
+var _rail_box: MarginContainer
+var _keys_l: Label
+var rules_b: Button
+
+
+static func rad(phone: int) -> int:
+	## A button's corner: the phone's pill, or a computer's 8.
+	return 8 if Kit.desktop else phone
+
+
+func desk_board_max() -> Vector2:
+	## The biggest the board gets on a computer (the stage is often bigger).
+	return board_max() * DESK_BOARD_K
+
+
+func _desk_header() -> void:
+	if header_right == null:
+		return
+	rules_b = DeskUI.button("Rules and pays", "secondary", "How %s plays and what it pays  (I)" % title)
+	rules_b.pressed.connect(func():
+		Kit.tick()
+		show_info())
+	header_right.add_child(rules_b)
+
+
+func _desk_frame() -> void:
+	_stage = Stage.new()
+	_stage.cap = desk_board_max()
+	_stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_child(_stage)
+	split.add_theme_constant_override("separation", int(DESK_GAP))
+	_rail = PanelContainer.new()
+	var sb := UI.box(UI.PANEL, Kit.radius())
+	sb.set_border_width_all(1)
+	sb.border_color = UI.DESK_EDGE
+	_rail.add_theme_stylebox_override("panel", sb)
+	_rail.custom_minimum_size.x = DESK_RAIL_W
+	_rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_rail.mouse_filter = Control.MOUSE_FILTER_PASS
+	split.add_child(_rail)
+	_rail_box = MarginContainer.new()
+	for sd in ["left", "right", "top", "bottom"]:
+		_rail_box.add_theme_constant_override("margin_" + sd, 16)
+	_rail.add_child(_rail_box)
+	side.custom_minimum_size.x = DESK_RAIL_W - 34.0
+	side.add_theme_constant_override("separation", 10)
+	status.desk = true
+
+
+func _desk_keys_line() -> void:
+	## The keys this game answers, quietly under the main button; and the
+	## rules and pays in the rail's spare room (shown only when they fit).
+	_keys_l = UI.label(desk_keys_text(), Kit.fs_caption(), UI.SUB)
+	_keys_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_keys_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_keys_l.custom_minimum_size.x = DESK_RAIL_W - 34.0   # (a wrapped label with no width stands very tall)
+	side.add_child(_keys_l)
+	var info := info_content()
+	if info is Label and (info as Label).text == "":
+		info.free()   # (slots show their pays in their own sheet)
+		return
+	_desk_info = VBoxContainer.new()
+	_desk_info.add_theme_constant_override("separation", 6)
+	_desk_info.add_child(DeskUI.hairline())
+	_desk_info.add_child(DeskUI.caption("How it plays"))
+	_desk_info.add_child(info)
+	_desk_small_text(info)
+	side.add_child(_desk_info)
+	resized.connect(_fit_rail_info)
+	side.minimum_size_changed.connect(_fit_rail_info.call_deferred)
+
+
+var _desk_info: VBoxContainer
+
+
+static func _desk_small_text(n: Node) -> void:
+	## The rules in the rail: body size, not the sheet's 15.
+	for c in n.get_children():
+		if c is Label:
+			(c as Label).add_theme_font_size_override("font_size", Kit.fs_secondary())
+			if (c as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+				(c as Label).custom_minimum_size.x = DESK_RAIL_W - 34.0   # a wrapped line needs a width up front
+		_desk_small_text(c)
+
+
+func _fit_rail_info() -> void:
+	## Rules and pays only when the rail has the height for them.
+	if _desk_info == null or _rail == null or not beside:
+		return
+	var sep := float(side.get_theme_constant("separation"))
+	var info_h := _desk_info.get_combined_minimum_size().y + sep
+	var rest := side.get_combined_minimum_size().y - (info_h if _desk_info.visible else 0.0)
+	# The rail grows to fit what's in it, so measure the page, not the rail.
+	var room := _page_size().y - HEADER_H - 24.0 - _bottom_m() - 32.0
+	var on := rest + info_h <= room
+	if _desk_info.visible != on:
+		_desk_info.visible = on
+
+
+func desk_keys_text() -> String:
+	## Games with other keys override this (and desk_key()).
+	var t := "Space %s" % go_word()
+	if find_bet_bar() != null:
+		t += "  ·  Up/Down bet"
+	if find_meta_button("auto") != null:
+		t += "  ·  A auto"
+	if find_meta_button("quick") != null:
+		t += "  ·  Q quick"
+	return t + "  ·  I rules  ·  Esc back"
+
+
+func go_word() -> String:
+	## What Space does, in one word, for the keys line.
+	return "plays"
+
+
+func _desk_sizes(root: Node) -> void:
+	## Phone sizes (56 px main button, 48 to 52 px pills, round ends) to a
+	## computer's: 44 for the main button, 34 for the rest, corners of 8.
+	for n in root.get_children():
+		if n is ChipButton:
+			continue
+		if n is Segmented and not n.has_meta("desk_hover"):
+			_desk_seg_hover(n)
+		if n is Button and not n.has_meta("desk_sized"):
+			var b := n as Button
+			b.set_meta("desk_sized", true)   # once: a second pass would take 44 for a 34
+			var m := b.custom_minimum_size
+			if m.y >= PRIMARY_H - 0.5:
+				m.y = DESK_GO_H
+			elif m.y >= 40.0:
+				m.y = DESK_BTN_H
+			if m.x >= 40.0 and m.x <= 56.0 and b.text.length() <= 2:
+				m.x = DESK_BTN_H + 2.0   # a square icon button stays square
+			b.custom_minimum_size = m
+			if b.has_theme_font_size_override("font_size") and b.get_theme_font_size("font_size") > 15 and b.text.length() > 2:
+				b.add_theme_font_size_override("font_size", 15)
+			for st in ["normal", "hover", "pressed", "disabled"]:
+				if b.has_theme_stylebox_override(st):
+					var sbf := b.get_theme_stylebox(st) as StyleBoxFlat
+					if sbf != null and sbf.corner_radius_top_left > 12:
+						sbf.set_corner_radius_all(8)
+		elif n is BoxContainer and not n is BetBar and (n as Control).custom_minimum_size.y >= 44.0:
+			(n as Control).custom_minimum_size.y = 0.0   # rows take their buttons' height
+		_desk_sizes(n)
+
+
+static func _desk_seg_hover(seg: Segmented) -> void:
+	## Segmented choices (risk, mode, the roulette mat's halves) light up
+	## under the mouse: the word in TEXT on a faint wash. Leaving puts the
+	## choice's own look back.
+	seg.set_meta("desk_hover", true)
+	for k in seg._buttons.size():
+		var b: Button = seg._buttons[k]
+		b.set_meta("own_hover", true)
+		b.mouse_entered.connect(func():
+			if k != seg.index:
+				b.add_theme_color_override("font_color", UI.TEXT)
+				for st in ["normal", "hover"]:
+					b.add_theme_stylebox_override(st, UI.box(UI.HOVER, 8)))
+		b.mouse_exited.connect(func(): seg.select(seg.index))
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not Kit.desktop or not is_visible_in_tree():
+		return
+	var k := e as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return   # holding a key never plays round after round
+	if k.ctrl_pressed or k.alt_pressed or k.meta_pressed or Kit.has_open():
+		return
+	var f := get_viewport().gui_get_focus_owner()
+	if (f is LineEdit or f is TextEdit) and f.is_visible_in_tree():
+		return
+	if desk_key(k.keycode):
+		get_viewport().set_input_as_handled()
+
+
+func desk_key(code: Key) -> bool:
+	## One key on a computer; true when it did something. Games override it
+	## for their own keys and call super for the rest.
+	match code:
+		KEY_ESCAPE:
+			if has_meta("desk_hosted") and not Kit.pane_open:   # opened over the lobby (CasinoPage._host); the inspector closes first
+				pop_page.emit()
+				return true
+			return false
+		KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
+			return press_key(go_button())
+		KEY_UP, KEY_EQUAL, KEY_KP_ADD:
+			return _bet_key(1)
+		KEY_DOWN, KEY_MINUS, KEY_KP_SUBTRACT:
+			return _bet_key(-1)
+		KEY_I:
+			Kit.tick()
+			show_info()
+			return true
+		KEY_A:
+			return press_key(find_meta_button("auto"))
+		KEY_Q:
+			return press_key(find_meta_button("quick"))
+	return false
+
+
+func _bet_key(d: int) -> bool:
+	var bb := find_bet_bar()
+	if bb == null or not bb.is_visible_in_tree():
+		return false
+	bb._step(d)
+	return true
+
+
+static func press_key(b: BaseButton) -> bool:
+	## A key presses a button as a click would (its own checks and shake run).
+	if b == null or not b.is_visible_in_tree():
+		return false
+	b.button_down.emit()
+	b.pressed.emit()
+	b.button_up.emit()
+	return true
+
+
+func go_button() -> Button:
+	## The main button showing now (blackjack swaps Deal and Stand).
+	for b in _buttons_with("go"):
+		if b.is_visible_in_tree():
+			return b
+	return null
+
+
+func find_meta_button(key: String) -> Button:
+	var all := _buttons_with(key)
+	return all[0] if not all.is_empty() else null
+
+
+func _buttons_with(key: String) -> Array:
+	var out: Array = []
+	var todo: Array = [dock, side]
+	while not todo.is_empty():
+		var n: Node = todo.pop_back()
+		if n == null:
+			continue
+		if n is Button and n.has_meta(key):
+			out.append(n)
+		todo.append_array(n.get_children())
+	return out
+
+
+func find_bet_bar() -> BetBar:
+	var todo: Array = [dock]
+	while not todo.is_empty():
+		var n: Node = todo.pop_back()
+		if n is BetBar:
+			return n
+		if n != null:
+			todo.append_array(n.get_children())
+	return null
+
+
+class Stage extends Container:
+	## Centres its child at most `cap` big (never under the child's own
+	## minimum): the board on a computer, with the room round it left plain.
+	var cap := Vector2(620, 620)
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_PASS
+
+	func _get_minimum_size() -> Vector2:
+		var m := Vector2.ZERO
+		for c in get_children():
+			if c is Control and (c as Control).visible:
+				m = m.max((c as Control).get_combined_minimum_size())
+		return m
+
+	func _notification(what: int) -> void:
+		if what != NOTIFICATION_SORT_CHILDREN:
+			return
+		for c in get_children():
+			if not (c is Control and (c as Control).visible):
+				continue
+			var m := (c as Control).get_combined_minimum_size()
+			var s := Vector2(clampf(size.x, m.x, maxf(m.x, cap.x)), clampf(size.y, m.y, maxf(m.y, cap.y)))
+			fit_child_in_rect(c, Rect2(((size - s) * 0.5).floor(), s))
 
 
 # ---- the "i" sheet ---------------------------------------------------------------
@@ -443,6 +784,9 @@ func primary(text: String, call: Callable) -> Button:
 	var b := UI.pill(text, UI.TEXT, UI.INK, 17, 28)
 	b.custom_minimum_size = Vector2(0, PRIMARY_H)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.set_meta("go", true)   # Space and Enter press it on a computer
+	if Kit.desktop:
+		b.tooltip_text = "Space or Enter"
 	# A "not yet" button still calls the page, which says why (and may offer chips).
 	# A second tap right after the button changed its job (Deal to Draw, Bet to
 	# Cash out, Stand to Deal) is the same finger: it is dropped (hold_taps).
@@ -474,16 +818,16 @@ static func set_go(b: Button, on: bool, live := false) -> void:
 	b.disabled = false
 	b.set_meta("blocked", not on)
 	if not on:
-		UI.paint(b, UI.RAISED, UI.SUB, 28)
+		UI.paint(b, UI.RAISED, UI.SUB, rad(28))
 	elif live:
-		UI.paint(b, UI.RED, UI.TEXT, 28)
+		UI.paint(b, UI.RED, UI.TEXT, rad(28))
 	else:
-		UI.paint(b, UI.TEXT, UI.INK, 28)
+		UI.paint(b, UI.TEXT, UI.INK, rad(28))
 
 
 static func quiet(text: String, call: Callable) -> Button:
 	## A second action (Auto, Bonus, Undo, Clear...): RAISED, 48 px, 15 px text.
-	var b := UI.pill(text, UI.RAISED, UI.TEXT, 15, 24)
+	var b := UI.pill(text, UI.RAISED, UI.TEXT, 15 if not Kit.desktop else Kit.fs_body(), rad(24))
 	b.custom_minimum_size = Vector2(48, 48)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if call.is_valid():
@@ -494,12 +838,14 @@ static func quiet(text: String, call: Callable) -> Button:
 
 static func icon_quiet(kind: String, call: Callable) -> Button:
 	## A 48 px quiet button with a drawn icon (minus, plus): never an ASCII dash.
-	var b := UI.pill("", UI.RAISED, UI.TEXT, 15, 24)
+	var b := UI.pill("", UI.RAISED, UI.TEXT, 15, rad(24))
 	b.custom_minimum_size = Vector2(48, 48)
-	var ic := Icon.new(kind, UI.TEXT, 22.0)
+	var ic := Icon.new(kind, UI.TEXT, 22.0 if not Kit.desktop else 18.0)
 	ic.position = Vector2(13, 13)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(ic)
+	if Kit.desktop:
+		b.resized.connect(func(): ic.position = ((b.size - ic.size) * 0.5).round())
 	if call.is_valid():
 		b.pressed.connect(call)
 	Kit.press_fx(b)
@@ -771,11 +1117,17 @@ static func quick_button(on_change: Callable) -> Button:
 	## A small switch for quick spins, gold when on. Kept in Game.ui.
 	var b := UI.pill("Quick", UI.RAISED, UI.TEXT, 15, 14)
 	b.custom_minimum_size = Vector2(68, 52)
+	b.set_meta("quick", true)   # Q on a computer
+	var r := 8 if Kit.desktop else 14
+	if Kit.desktop:
+		b.custom_minimum_size = Vector2(60, DESK_BTN_H)
+		b.add_theme_font_size_override("font_size", Kit.fs_body())
+		b.tooltip_text = "Quick spins: shorter reels  (Q)"
 	var paint := func():
 		if quick_on():
-			UI.paint(b, UI.GOLD, UI.INK, 14)
+			UI.paint(b, UI.GOLD, UI.INK, r)
 		else:
-			UI.paint(b, UI.RAISED, UI.TEXT, 14)
+			UI.paint(b, UI.RAISED, UI.TEXT, r)
 	paint.call()
 	b.pressed.connect(func():
 		Kit.haptic("selection")
@@ -844,6 +1196,8 @@ static func draw_chip_stack(ci: CanvasItem, c: Vector2, r: float, tier: int, tex
 static func draw_table(ci: CanvasItem, r: Rect2, radius := 20.0, rail := 7.0) -> Rect2:
 	## A card table: a padded rail around green felt with a soft pool of light
 	## in the middle and a faint weave. Returns the felt rect inside the rail.
+	if r.size.x < radius * 2.0 + rail * 2.0 or r.size.y < radius * 2.0 + rail * 2.0:
+		return r.grow(-rail)   # not laid out yet (a first frame): nothing to draw
 	ci.draw_colored_polygon(UI.rounded_rect_poly(r, radius), UI.SIDE)
 	ci.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-1.0), radius - 1.0), UI.SIDE.lerp(UI.RAISED, 0.35))
 	ci.draw_polyline(_top_edge(r.grow(-1.5), radius - 1.5), Color(UI.TEXT, 0.18), 1.2, true)   # light on the rail's top edge
@@ -886,6 +1240,8 @@ static func _top_edge(r: Rect2, radius: float) -> PackedVector2Array:
 static func draw_frame(ci: CanvasItem, r: Rect2, radius := 16.0, face: Color = UI.PANEL) -> Rect2:
 	## A bevelled machine frame: dark outer edge, a lit top bevel, a shadowed
 	## lower bevel and a recessed face. Returns the face rect.
+	if r.size.x < radius * 2.0 + 10.0 or r.size.y < radius * 2.0 + 10.0:
+		return r.grow(-5.0)   # not laid out yet (a first frame): nothing to draw
 	ci.draw_colored_polygon(UI.rounded_rect_poly(r, radius), UI.SIDE)
 	ci.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-1.0), radius - 1.0), face.lerp(UI.RAISED, 0.5))
 	ci.draw_polyline(_top_edge(r.grow(-1.5), radius - 1.5), Color(UI.TEXT, 0.22), 1.2, true)
@@ -943,6 +1299,19 @@ class StatusRow extends HBoxContainer:
 	var buy_b: Button
 	var _tw: Tween
 	var _ctw: Tween
+	## A computer: the row sits in the rail's panel, so no panel of its own,
+	## a hairline under it and a smaller Buy.
+	var desk := false:
+		set(v):
+			desk = v
+			if v:
+				buy_b.custom_minimum_size = Vector2(56, 32)
+				UI.paint(buy_b, UI.RAISED, UI.TEXT, 8)
+				buy_b.add_theme_font_size_override("font_size", Kit.fs_body())
+				buy_b.tooltip_text = "Buy chips with cash"
+				DeskUI.tip(chips_l, "Your chips")
+				DeskUI.tip(win_l, "This round's win")
+			queue_redraw()
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 52)
@@ -998,6 +1367,9 @@ class StatusRow extends HBoxContainer:
 	func _draw() -> void:
 		# A quiet panel behind chips, limits and win, so they read as one unit.
 		var r := Rect2(Vector2.ZERO, size)
+		if desk:
+			draw_line(Vector2(0, size.y - 0.5), Vector2(size.x, size.y - 0.5), UI.DESK_LINE, 1.0)
+			return
 		draw_colored_polygon(UI.rounded_rect_poly(r, 16.0), UI.PANEL)
 		draw_polyline(CasinoGame._top_edge(r.grow(-1.0), 15.0), Color(UI.TEXT, 0.06), 1.0, true)
 
@@ -1224,7 +1596,16 @@ class BetBar extends HBoxContainer:
 		dbl.pressed.connect(func(): _scale(2.0))
 		add_child(dbl)
 		mx = _b("Max", 56)
-		mx.add_theme_font_size_override("font_size", 15)
+		mx.add_theme_font_size_override("font_size", 15 if not Kit.desktop else 14)
+		if Kit.desktop:
+			custom_minimum_size.y = CasinoGame.DESK_BTN_H
+			add_theme_constant_override("separation", 4)
+			half.tooltip_text = "Halve the bet"
+			minus.tooltip_text = "Lower the bet  (Down)"
+			plus.tooltip_text = "Raise the bet  (Up)"
+			dbl.tooltip_text = "Double the bet"
+			mx.tooltip_text = "Bet the table limit"
+			_l.add_theme_font_size_override("font_size", 20)
 		mx.pressed.connect(func():
 			if locked:
 				Motion.shake(mx)
@@ -1242,15 +1623,22 @@ class BetBar extends HBoxContainer:
 	func _icon_b(kind: String, w: float) -> Button:
 		## Minus and plus as drawn icons (an ASCII "-" read as a dash).
 		var b := _b("", w)
-		var ic := Icon.new(kind, UI.TEXT, 22.0)
+		var ic := Icon.new(kind, UI.TEXT, 22.0 if not Kit.desktop else 16.0)
 		ic.position = Vector2((w - 22.0) * 0.5, 15.0)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(ic)
+		if Kit.desktop:
+			b.resized.connect(func(): ic.position = ((b.size - ic.size) * 0.5).round())
 		return b
 
 	func _b(t: String, w: float) -> Button:
 		var b := UI.pill(t, UI.RAISED, UI.TEXT, 22, 14)
 		b.custom_minimum_size = Vector2(w, 52)
+		if Kit.desktop:
+			# A computer: compact steps, corners of 8, a tooltip each.
+			UI.paint(b, UI.RAISED, UI.TEXT, 8)
+			b.custom_minimum_size = Vector2(maxf(32.0, w - 16.0), CasinoGame.DESK_BTN_H)
+			b.add_theme_font_size_override("font_size", 15)
 		Kit.press_fx(b)
 		return b
 
@@ -1264,7 +1652,7 @@ class BetBar extends HBoxContainer:
 		## The amount shrinks (24 down to 15) rather than run out of its slot.
 		if _l == null or _mid == null or _mid.size.x <= 0.0:
 			return
-		var fs := 24
+		var fs := 24 if not Kit.desktop else 20
 		while fs > 15 and UI.DISPLAY.get_string_size(_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > _mid.size.x - 2.0:
 			fs -= 1
 		_l.add_theme_font_size_override("font_size", fs)
@@ -1351,9 +1739,26 @@ class ChipButton extends Button:
 		custom_minimum_size = Vector2(52, 52)
 		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		if Kit.desktop:
+			# A computer: a size smaller, lifted a touch under the mouse, and named.
+			custom_minimum_size = Vector2(44, 46)
+			set_meta("own_hover", true)
+			tooltip_text = "%s chip" % Game.money_short(v)
+			mouse_entered.connect(func():
+				_hover = true
+				queue_redraw())
+			mouse_exited.connect(func():
+				_hover = false
+				queue_redraw())
+
+	var _hover := false
 
 	func _draw() -> void:
-		var c := size * 0.5 - Vector2(0, 3.0 if selected else 0.0)
+		var r := 22.0 if not Kit.desktop else 18.0
+		var lift := 3.0 if selected or _hover else 0.0
+		var c := size * 0.5 - Vector2(0, lift)
 		if selected:
-			draw_circle(c + Vector2(0, 3), 26.0, UI.GOLD)
-		CasinoGame.draw_chip(self, c, 22.0, tier, CasinoGame.chip_text(value))
+			draw_circle(c + Vector2(0, lift), r + 4.0, UI.GOLD)
+		elif _hover:
+			draw_circle(c + Vector2(0, lift), r + 3.0, Color(UI.TEXT, 0.35))
+		CasinoGame.draw_chip(self, c, r, tier, CasinoGame.chip_text(value))

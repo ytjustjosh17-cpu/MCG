@@ -106,6 +106,8 @@ func build_game() -> void:
 	# The layout sits on its own felt with a printed gold line, like a real table.
 	_mat.draw.connect(func():
 		var r := Rect2(Vector2.ZERO, _mat.size)
+		if r.size.x < 24.0 or r.size.y < 24.0:
+			return   # not laid out yet
 		_mat.draw_colored_polygon(UI.rounded_rect_poly(r, 10.0), UI.FELT.darkened(0.2))
 		_mat.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-1.0), 9.0), UI.FELT.darkened(0.08))
 		_mat.draw_polyline(UI.rounded_rect_poly(r.grow(-1.0), 9.0), Color(UI.GOLD, 0.35), 1.0, true))
@@ -157,6 +159,10 @@ func build_game() -> void:
 		(b as Button).size_flags_horizontal = Control.SIZE_FILL
 		(b as Button).custom_minimum_size = Vector2(72, PRIMARY_H)
 	dock_row([_undo_b, _spin_b, _again_b])
+	if Kit.desktop:
+		_undo_b.tooltip_text = "Undo the last chip  (Backspace)"
+		_clear_b.tooltip_text = "Take every chip off  (C)"
+		_again_b.tooltip_text = "Rebet the last spin, or double the table  (R)"
 
 
 func layout_changed_game(land: bool) -> void:
@@ -188,6 +194,43 @@ func show_bet(key: String) -> void:
 	if _tabs.index != _tab_of(key):
 		_tabs.select(_tab_of(key))
 		_layout_mat()
+
+
+func go_word() -> String:
+	return "spin"
+
+
+func desk_board_max() -> Vector2:
+	## A computer: the mat is wide and low (rows stop at ROW_MAX), so the
+	## felt doesn't stand tall and empty.
+	return Vector2(880, 7.0 * ROW_MAX + 8.0 * GAP + 24.0)
+
+
+func desk_keys_text() -> String:
+	return "Space spin  ·  Left/Right chip  ·  Tab numbers or outside  ·  Backspace undo  ·  C clear  ·  R rebet  ·  I rules"
+
+
+func desk_key(code: Key) -> bool:
+	## A computer: chips with Left and Right, the mat's halves with Tab,
+	## Backspace undoes, C clears, R rebets (or doubles).
+	match code:
+		KEY_LEFT, KEY_RIGHT:
+			var i := _denoms.find(_chip)
+			var j := clampi(i + (1 if code == KEY_RIGHT else -1), 0, _denoms.size() - 1)
+			if j != i and j < _chip_row.get_child_count():
+				press_key(_chip_row.get_child(j) as BaseButton)
+			return true
+		KEY_TAB:
+			_tabs.select(1 - _tabs.index)
+			_layout_mat()
+			return true
+		KEY_BACKSPACE:
+			return press_key(_undo_b)
+		KEY_C, KEY_DELETE:
+			return press_key(_clear_b)
+		KEY_R:
+			return press_key(_again_b)
+	return super(code)
 
 
 func game_id() -> String:
@@ -304,6 +347,12 @@ func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) 
 	b.mouse_filter = Control.MOUSE_FILTER_PASS   # lets the mat scroll; a still tap still presses
 	b.set_meta("bg", bg)
 	_paint_cell(b, bg, false)
+	if Kit.desktop:
+		# What the bet pays, from the maths (36 over the numbers it covers).
+		var nums := RouletteMath.covered(type, arg)
+		var pays := int(round(36.0 / float(maxi(1, nums.size()))))
+		var what := ("Number %s" % text) if type == "straight" else text
+		b.tooltip_text = "%s · pays %d× your chip (wins pay %d%%)" % [what, pays, 100 - int(round(Data.JP_TRIM * 100.0))]
 	b.pressed.connect(func(): _place(key, type, arg))
 	_mat.add_child(b)
 	_cells[key] = b
@@ -315,7 +364,10 @@ func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) 
 
 func _paint_cell(b: Button, bg: Color, win: bool) -> void:
 	for st in ["normal", "hover", "pressed", "disabled"]:
-		var sb := UI.box(bg.lerp(UI.INK, 0.2) if st == "pressed" else bg, 8)
+		var fill := bg.lerp(UI.INK, 0.2) if st == "pressed" else bg
+		if st == "hover" and Kit.desktop:
+			fill = bg.lightened(0.12)   # a computer: the cell under the mouse lifts
+		var sb := UI.box(fill, 8)
 		sb.border_color = UI.GOLD if win else bg.lightened(0.18).lerp(UI.FELT_LINE, 0.5)
 		sb.set_border_width_all(3 if win else 1)
 		if not win:
@@ -592,7 +644,8 @@ func _rebuild_chips() -> void:
 	for i in range(_denoms.size()):
 		var v: float = _denoms[i]
 		var cb := ChipButton.new(v, i)
-		cb.custom_minimum_size = Vector2(48, 52)   # five chips and Clear in one row
+		if not Kit.desktop:
+			cb.custom_minimum_size = Vector2(48, 52)   # five chips and Clear in one row
 		cb.selected = is_equal_approx(v, _chip)
 		cb.pressed.connect(func():
 			Kit.haptic("selection")
