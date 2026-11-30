@@ -551,7 +551,7 @@ static func _desk_columns(set_name: String) -> Array:
 	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 110,
 		"tip": "Click to open a company · right-click for more"}]
 	if set_name == "full":
-		cols.append({"key": "stage", "title": "Stage", "width": 56, "align": "right", "tip": "Stage of %d. A medal at 4, 7 and 10" % Data.MAX_STAGE})
+		cols.append({"key": "stage", "title": "Stage", "width": 56, "align": "right", "tip": "Stage of %d. A medal at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
 	cols.append({"key": "units", "title": "Units", "width": 76 if small else 96, "align": "right", "tip": "Units filled of the room this stage has"})
 	if set_name == "full":
 		cols.append({"key": "cond", "title": "Condition", "width": 80, "align": "right",

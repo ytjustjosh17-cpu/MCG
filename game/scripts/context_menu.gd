@@ -123,7 +123,11 @@ func _gui_input(e: InputEvent) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	# While open, keys belong to the menu: Esc closes it, the rest (number
+	# keys, Space) do nothing underneath it.
 	var k := e as InputEventKey
-	if k != null and k.pressed and k.keycode == KEY_ESCAPE:
-		get_viewport().set_input_as_handled()
+	if k == null:
+		return
+	get_viewport().set_input_as_handled()
+	if k.pressed and k.keycode == KEY_ESCAPE:
 		close()
