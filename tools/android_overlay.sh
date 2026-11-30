@@ -10,6 +10,11 @@ SRC="$ROOT/game/android_src"
 DST="$ROOT/game/android/build"
 VER="4.4.1.stable"
 ZIP="${GODOT_TEMPLATES:-$HOME/.local/share/godot/export_templates/$VER}/android_source.zip"
+# Every screen (1.3): Godot writes android:resizeableActivity from this
+# setting (default on). Off would letterbox tablets and block split screen.
+if grep -q '^window/size/resizable=false' "$ROOT/game/project.godot"; then
+	echo "display/window/size/resizable must stay on (split screen, foldables, tablets)"; exit 1
+fi
 if [ ! -f "$DST/AndroidManifest.xml" ]; then
 	[ -f "$ZIP" ] || { echo "Missing $ZIP (install the Godot $VER export templates)"; exit 1; }
 	mkdir -p "$DST"

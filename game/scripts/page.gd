@@ -84,39 +84,52 @@ func build() -> void:
 
 
 var _margin: MarginContainer
-var wide := false   # landscape: use the full width instead of the 600 px column (e.g. the rebirth tree)
-## Landscape, opt-in: a smaller 28 px title, so the first card shows sooner.
+var wide := false   # opt-in: use the page's full width instead of the reading column (e.g. the rebirth tree)
+## Opt-in: a smaller 28 px title when the window is short (a phone held
+## sideways), so the first card shows sooner.
 var compact_title_land := false
-## Landscape, opt-in two columns: nodes passed to pin_left() (and the title)
-## stand in a fixed column on the left while the rest scrolls on the right.
-## Portrait is untouched: they go back to their places in the one column.
-const LAND_LEFT_W := 250.0
+## Opt-in two columns when the page area is wide (Kit.wide): nodes passed to
+## pin_left() (and the title) stand in a fixed column on the left while the
+## rest scrolls on the right. One column: they go back to their places.
+const LAND_LEFT_W := 250.0    # the left column on a phone held sideways
+const WIDE_LEFT_W := 320.0    # and on bigger screens
 var _left_nodes: Array = []   # [Control, index in body]
 var _left_box: VBoxContainer
 
 
+static func left_width() -> float:
+	return LAND_LEFT_W if Kit.short else WIDE_LEFT_W
+
+
 func _fit_column() -> void:
-	## Portrait: 16 px gutters and room for the tab bar at the bottom.
-	## Landscape: the column is centred and at most Kit.COLUMN_MAX wide, and
-	## the tab bar is a rail on the left, so the bottom needs little room.
+	## Side margins from Kit.margin(); on a wide page area the column is
+	## centred and at most Kit.column_max() wide. With the bottom bar the
+	## content keeps room for it at the end; with the rail it needs little.
 	if _margin == null:
 		return
-	var side := 16.0
-	if Kit.landscape and scroll != null and not wide:
-		side = maxf(16.0, (scroll.size.x - Kit.COLUMN_MAX) * 0.5)
-	if Kit.landscape and not _left_nodes.is_empty():
-		side = 16.0   # the right column of a two-column page uses its full width
+	var side := Kit.margin()
+	if scroll != null and not _split_on():
+		# A `wide` page still stops at the widest content for its columns
+		# (1040 for two, 1400 for three), except on a phone held sideways.
+		var most := Kit.column_max()
+		if wide:
+			most = INF if Kit.short else float(Kit.COLS_MAX[clampi(Kit.cols, 1, 3) - 1])
+		side = maxf(side, (scroll.size.x - most) * 0.5)
 	_margin.add_theme_constant_override("margin_left", int(side))
 	_margin.add_theme_constant_override("margin_right", int(side))
-	_margin.add_theme_constant_override("margin_bottom", 24 if Kit.landscape else 104)
+	_margin.add_theme_constant_override("margin_bottom", 24 if Kit.rail else 104)
 	if _title_label != null and compact_title_land:   # opt-in only: other pages size their own titles
-		_title_label.add_theme_font_size_override("font_size", 28 if Kit.landscape else 40)
+		_title_label.add_theme_font_size_override("font_size", 28 if Kit.short else 40)
 	if _left_box != null and _left_box.visible:
-		_left_box.size = Vector2(LAND_LEFT_W, maxf(0.0, size.y - 16.0))
+		_left_box.size = Vector2(left_width(), maxf(0.0, size.y - 16.0))
+
+
+func _split_on() -> bool:
+	return _left_box != null and _left_box.visible
 
 
 func pin_left(n: Control) -> void:
-	## Opt-in two columns in landscape (call from build()). The title joins
+	## Opt-in two columns when wide (call from build()). The title joins
 	## the left column automatically.
 	if _title_label != null and _left_nodes.is_empty():
 		_left_nodes.append([_title_label, -1])
@@ -126,7 +139,7 @@ func pin_left(n: Control) -> void:
 func _apply_split() -> void:
 	if _left_nodes.is_empty() or body == null:
 		return
-	var split: bool = Kit.landscape
+	var split: bool = Kit.wide
 	if split and _left_box == null:
 		_left_box = VBoxContainer.new()
 		_left_box.add_theme_constant_override("separation", 12)
@@ -140,9 +153,9 @@ func _apply_split() -> void:
 				body.remove_child(n)
 				_left_box.add_child(n)
 		_left_box.visible = true
-		_left_box.position = Vector2(16, 8)
-		_left_box.size = Vector2(LAND_LEFT_W, size.y - 16.0)
-		scroll.offset_left = LAND_LEFT_W + 24.0
+		_left_box.position = Vector2(Kit.margin(), 8)
+		_left_box.size = Vector2(left_width(), size.y - 16.0)
+		scroll.offset_left = left_width() + Kit.margin() + 8.0
 	else:
 		# Back into the one column, each at its old place (lowest first).
 		var back: Array = _left_nodes.duplicate()

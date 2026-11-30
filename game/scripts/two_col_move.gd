@@ -1,9 +1,10 @@
 class_name TwoColMove
 extends RefCounted
-## Landscape for a page with a picture or summary and a list: the summary
-## stays in a left column and the list fills the right, so the list shows
-## without scrolling past the picture first. Upright, the same nodes go back
-## into the page's one column in their old order. Nothing is rebuilt.
+## A wide page area (Kit.wide) for a page with a picture or summary and a
+## list: the summary stays in a left column and the list fills the right, so
+## the list shows without scrolling past the picture first. In one column the
+## same nodes go back into the page's column in their old order. Nothing is
+## rebuilt. Pages call apply(Kit.wide) once after building.
 
 var _body: VBoxContainer
 var _left: Array
@@ -42,9 +43,9 @@ func _init(body: VBoxContainer, left: Array, right: Array, left_ratio := 0.42) -
 			Kit.layout_changed.disconnect(_on_layout))
 
 
-func _on_layout(l: bool) -> void:
+func _on_layout(_l: bool) -> void:
 	if is_instance_valid(_body) and is_instance_valid(_split):
-		apply(l)
+		apply(Kit.wide)
 
 
 func apply(land: bool) -> void:

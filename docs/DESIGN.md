@@ -49,8 +49,11 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 
 ## Layout
 
-- Portrait, designed at 390 × 844. 16 px side gutter everywhere.
-- Landscape (1.2), designed at 844 × 390 so text is the same size on the phone. The tab bar is a 64 px rail on the left with Back under it; pages are a centred column up to 600 px (`Kit.COLUMN_MAX`; a page can set `wide`). Pop-ups are at most 420 px wide (720 for trade sheets) and scroll when taller than the screen. Earn, the casino games, the rebirth tree and the trade sheets have their own side-by-side layouts. Rotation re-lays out live and never rebuilds. Settings > Auto-rotate turns it off.
+- Every screen (1.3): one unit is about one dp, and the layout follows the window's size class, never the device. The rules, numbers and components are in [LAYOUT.md](LAYOUT.md).
+- Upright phone, drawn at 390 wide (a Galaxy S23). 16 px side gutter (`Kit.margin()`; 24 on bigger screens).
+- Phone held sideways: the tab bar is a 64 px rail on the left with Back under it; pages are a centred column up to 600 px; two-column layouts where the page area is 600+ wide. Pop-ups are at most 420 px wide (720 for trade sheets) and scroll when taller than the screen.
+- Tablets and unfolded phones: two or three columns, the rail from 840 wide, and pages pushed from a tab open in a pane beside it (list and detail). Pop-ups are a centred 520 card (720 wide).
+- Turning, folding or resizing re-lays out live and never rebuilds. Settings > Auto-rotate turns rotation off on phones; Settings > Text size makes everything bigger or smaller.
 - Cards: `PANEL`, radius 16, 12 px between cards. Rows 56 px (60 with a sub-line), dividers inset to the text.
 - Buttons and controls are at least 48 px each way (Android's 48 dp touch target): primary 52, secondary 48, segmented 48, drop-downs 48; the casino's main button is 56.
 - The tab bar floats over content. Pages keep 104 px of bottom space, and a soft fade sits behind the bar.
@@ -157,7 +160,7 @@ One word per idea, everywhere: "units" (not outlets/spaces), "Stage", "Expand", 
 
 ## Before calling a screen done
 
-1. Take screenshots at 390 × 844 (TESTING.md) and look at every one.
+1. Take screenshots at 390 × 844 and on the other devices (`tools/shots.sh --devices`, TESTING.md) and look at every one.
 2. Check: one clear main thing, 16 px gutters, nothing clipped, nothing under the tab bar, text readable on its background.
 3. Check with Reduce motion on.
 4. Run `python3 tools/check_rules.py`.

@@ -11,30 +11,6 @@ var bottom_inset := 0.0
 var left_inset := 0.0
 var right_inset := 0.0
 
-# ---- orientation (1.2) -----------------------------------------------------
-# Portrait is designed at 390 x 844 game units, landscape at 844 x 390, so text
-# keeps the same size on the phone either way. A square window counts as
-# portrait. main.gd lays the frame out again on `layout_changed`.
-signal layout_changed(landscape: bool)
-const PORTRAIT_SIZE := Vector2i(390, 844)
-const LANDSCAPE_SIZE := Vector2i(844, 390)
-const RAIL_W := 72.0         # the tab rail on the left in landscape
-const COLUMN_MAX := 600.0    # page content never gets wider than this
-var landscape := false
-# ---- screen size classes (1.3, all Android screens) ------------------------
-# Decided once here from the live window (in game units) and read by every
-# page; nothing else asks "is this a tablet". `layout_changed` fires when any
-# of these change. Pages: use `wide`/`cols` for columns, `rail` for the
-# navigation side, `detail_pane` for list-detail. `landscape` stays for the
-# old meaning (rail and phone held sideways) and will be retired.
-enum {COMPACT, MEDIUM, EXPANDED, LARGE}
-const CLASS_W := [600.0, 840.0, 1200.0]   # Android width classes (dp)
-var size_class := COMPACT
-var rail := false          # navigation rail on the left instead of the bottom bar
-var wide := false          # the page area fits two columns
-var cols := 1              # how many columns the page area fits (1 to 3)
-var detail_pane := false   # pushed pages open beside the tab page
-var _orient_busy := false
 var _stack: Array = []  # [{"root": Control, "close": Callable}]
 var _toast: Control
 var _toast_q: Array = []     # waiting toasts: each gets its full time on screen
@@ -56,50 +32,214 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	add_child(sfx)
 	get_tree().node_added.connect(_on_node_added)
+	_read_dp_override()
 	get_tree().root.size_changed.connect(_sync_orientation)
 	_sync_orientation()
-	layout_changed.connect(func(_l: bool): _refit_sheets.call_deferred())
 	apply_rotation_setting()
 
 
+# ---- screen size and layout (1.3, every Android screen) --------------------
+# One game unit is about one dp on every device (see docs/LAYOUT.md). The
+# window is measured in units and sorted into classes here, in ONE place;
+# pages read the results and never ask what device they are on.
+#   size_class  COMPACT / MEDIUM / EXPANDED / LARGE (Android width classes)
+#   short       height under 480 units (a phone held sideways)
+#   rail        navigation rail on the left instead of the bottom bar
+#   cols, wide  columns the page area fits (1 to 3); wide = cols >= 2
+#   detail_pane pushed pages open beside the tab page
+# `layout_changed` fires whenever any of these change (turn, fold, split
+# screen, window resize, text size). Re-lay out on it; never rebuild.
+signal layout_changed(landscape: bool)
+const UNIT_DP := 1.055       # one unit in dp: a 411 dp phone (Galaxy S23) is 390 units wide, as designed
+const MIN_SIDE := 360.0      # the window's shorter side is at least this many units...
+const MIN_UNIT_DP := 0.9     # ...unless a unit would then be smaller than 0.9 dp
+const HYST := 16.0           # a class only changes back once the size is this far past its edge
+const TEXT_SIZES := [[0.9, "Small"], [1.0, "Normal"], [1.15, "Large"], [1.3, "Extra"]]
+const RAIL_W := 72.0         # the tab rail on the left
+const RAIL_SPACE := 84.0     # the rail and its gap: what the page area loses to it
+const COLUMN_MAX := 600.0    # one column of reading never gets wider than this
+const COLS_MAX := [600.0, 1040.0, 1400.0]   # page content width for 1, 2 and 3 columns
+const PANE_MIN := 360.0      # each side of a list and detail pair is at least this wide
+enum {COMPACT, MEDIUM, EXPANDED, LARGE}
+const CLASS_W := [600.0, 840.0, 1200.0]   # Android width classes (dp)
+var size_class := COMPACT
+var short := false         # height compact: a phone held sideways, or a short split screen
+var rail := false
+var wide := false
+var cols := 1
+var detail_pane := false
+var pane_open := false     # main.gd: a pushed page is showing in the detail pane now
+## Deprecated: page code must not read this (rule R14). It stays true where
+## the old two-column landscape layouts still fit (rail and two columns), so
+## pages not yet moved to `wide`/`cols`/`rail` keep working.
+var landscape := false
+var units := Vector2(390, 844)   # the window in units
+var px_per_unit := 1.0
+## Pretend safe areas on a computer (top, bottom, left, right in units);
+## x < 0 means none. Set it, or `--fake-insets=t,b,l,r` after `--`. main.gd
+## uses it instead of the screen's, and keeps it across resizes.
+var fake_insets := Vector4(-1, 0, 0, 0)
+var dp_scale := 0.0        # px per dp; 0 = automatic (the phone's density, or 1 / UNIT_DP on a computer)
+var _orient_busy := false
+var _first_classes := true
+var _logged_scale := ""
+
+
 func _sync_orientation() -> void:
-	## Pick the design size that matches how the phone is held. The root's
-	## content scale then keeps one game unit the same size on screen.
+	## Sets the scale (px per unit) from the screen density, the window and
+	## Settings > Text size, then sorts the window into classes. The root's
+	## content scale factor does the scaling, so nothing is rebuilt.
 	if _orient_busy:
 		return
 	var root := get_tree().root
 	var win := Vector2(root.size)
-	var land := win.x > win.y * 1.05
-	var want := LANDSCAPE_SIZE if land else PORTRAIT_SIZE
+	if win.x < 2.0 or win.y < 2.0:
+		return
+	var s := _scale_for(win)
+	var csz := root.size
+	var u := win / s
+	if win.x < 200.0 and win.y < 200.0 and not OS.has_feature("mobile"):
+		# A headless test with no window size given (64 x 64): lay out as
+		# the 390 x 844 phone, as tests always have.
+		csz = Vector2i(390, 844)
+		s = 1.0
+		u = Vector2(390, 844)
 	_orient_busy = true
-	if root.content_scale_size != want:
-		root.content_scale_size = want
+	if root.content_scale_size != csz:
+		root.content_scale_size = csz
+	if absf(root.content_scale_factor - s) > 0.0005:
+		root.content_scale_factor = s
 	_orient_busy = false
-	var changed := land != landscape
-	landscape = land
-	changed = _update_classes(Vector2(want)) or changed
-	if changed:
+	px_per_unit = s
+	units = u
+	var note := "%.3f" % s
+	if note != _logged_scale and has_node("/root/GameLog"):
+		_logged_scale = note
+		GameLog.info("ui", "Screen %dx%d px, %d dpi, %.3f px per unit, %dx%d units" % [int(win.x), int(win.y), DisplayServer.screen_get_dpi(), s, int(units.x), int(units.y)])
+	if _update_classes(units):
 		layout_changed.emit(landscape)
+	_refit_sheets.call_deferred()
 
 
-func _update_classes(units: Vector2) -> bool:
-	## Size class, rail, columns and detail pane from the window in units.
-	## Returns true when anything changed. (Base version: keeps today's
-	## behaviour; the multi-screen work refines the numbers.)
+func _density() -> float:
+	## px per dp. Tests and tools can pretend to be a phone: `--dp-scale=2.625`
+	## after `--`, SOL_DP_SCALE=2.625, or Kit.set_dp_scale(2.625).
+	if dp_scale > 0.0:
+		return dp_scale
+	if OS.has_feature("mobile"):
+		# Android's densityDpi bucket (follows the phone's Display size choice).
+		var dpi := DisplayServer.screen_get_dpi()
+		if dpi >= 100:
+			return clampf(float(dpi), 100.0, 800.0) / 160.0
+		return 2.625
+	return 1.0 / UNIT_DP   # a computer: one window pixel is one unit at Normal text
+
+
+func _scale_for(win: Vector2) -> float:
+	var d := _density()
+	var s := d * UNIT_DP * text_scale()
+	# A narrow or short window: shrink a little so the shorter side still
+	# fits MIN_SIDE units, but never so far that text gets tiny.
+	var side := minf(win.x, win.y)
+	if side / s < MIN_SIDE:
+		s = maxf(side / MIN_SIDE, d * MIN_UNIT_DP)
+	return s
+
+
+func text_scale() -> float:
+	## Settings > Text size (kept in Game.ui): 0.9, 1.0, 1.15 or 1.3.
+	if not has_node("/root/Game"):
+		return 1.0
+	var v := float(get_node("/root/Game").ui.get("text_size", 1.0))
+	return clampf(v, 0.8, 1.4)
+
+
+func set_dp_scale(px_per_dp: float) -> void:
+	## Pretend to be a screen of this density (0 = automatic). For tests.
+	dp_scale = maxf(0.0, px_per_dp)
+	_sync_orientation()
+
+
+func relayout() -> void:
+	## Text size changed, or main.gd changed the insets or opened the pane.
+	_sync_orientation()
+
+
+func _read_dp_override() -> void:
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--fake-insets="):
+			var v := String(a).get_slice("=", 1).split(",")
+			if v.size() == 4:
+				fake_insets = Vector4(v[0].to_float(), v[1].to_float(), v[2].to_float(), v[3].to_float())
+	for a in OS.get_cmdline_user_args():
+		if String(a).begins_with("--dp-scale="):
+			dp_scale = maxf(0.0, String(a).get_slice("=", 1).to_float())
+			return
+	var env := OS.get_environment("SOL_DP_SCALE")
+	if env != "":
+		dp_scale = maxf(0.0, env.to_float())
+
+
+static func _class_of(w: float, cur: int) -> int:
 	var cls := COMPACT
 	for i in CLASS_W.size():
-		if units.x >= CLASS_W[i]:
+		var edge: float = CLASS_W[i]
+		if cur > i:
+			edge -= HYST   # already above this edge: stay until clearly below
+		if w >= edge:
 			cls = i + 1
-	var r := landscape
-	var c := 2 if landscape else 1
-	var dp := false
-	var changed := cls != size_class or r != rail or c != cols or dp != detail_pane
+	return cls
+
+
+func _update_classes(u: Vector2) -> bool:
+	## Size class, rail, columns and detail pane from the window in units.
+	## Returns true when anything changed. Hysteresis keeps a window that
+	## sits on an edge from flipping back and forth.
+	var first := _first_classes
+	_first_classes = false
+	var cls := _class_of(u.x, COMPACT if first else size_class)
+	var sh := u.y < (480.0 + HYST if short and not first else 480.0)
+	var r := cls >= EXPANDED or (sh and cls >= MEDIUM)
+	var full := u.x - left_inset - right_inset - (RAIL_SPACE if r else 0.0)
+	var dp := cls >= EXPANDED and not sh and full >= PANE_MIN * 2.0 + 24.0
+	var area := full
+	if dp and pane_open:
+		area = minf(pane_widths(full).x, pane_widths(full).y)
+	var c := 1
+	var two := 600.0 - (HYST if cols >= 2 and not first else 0.0)
+	var three := 1080.0 - (HYST if cols >= 3 and not first else 0.0)
+	if area >= three:
+		c = 3
+	elif area >= two:
+		c = 2
+	var land := r and c >= 2
+	var changed := cls != size_class or r != rail or c != cols or dp != detail_pane or sh != short or land != landscape
 	size_class = cls
+	short = sh
 	rail = r
 	cols = c
 	wide = c >= 2
 	detail_pane = dp
-	return changed
+	landscape = land
+	return changed or first
+
+
+func pane_widths(full := -1.0) -> Vector2:
+	## List and detail widths when the detail pane is open: the list keeps a
+	## phone-like width, the detail page gets the rest.
+	if full < 0.0:
+		full = units.x - left_inset - right_inset - (RAIL_SPACE if rail else 0.0)
+	var list := clampf(full * 0.4, PANE_MIN, 440.0)
+	return Vector2(list, maxf(PANE_MIN, full - list))
+
+
+func page_width() -> float:
+	## Width of the area one page gets (its slot): the window less the rail
+	## and safe areas, or one side of the list and detail pair.
+	var full := units.x - left_inset - right_inset - (RAIL_SPACE if rail else 0.0)
+	if detail_pane and pane_open:
+		return pane_widths(full).y
+	return full
 
 
 func apply_rotation_setting() -> void:
@@ -112,30 +252,52 @@ func apply_rotation_setting() -> void:
 	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR if on else DisplayServer.SCREEN_PORTRAIT)
 
 
+func column_max() -> float:
+	## The widest page content may get for the columns it has. A phone held
+	## sideways keeps the 600 unit column it always had.
+	if short:
+		return COLUMN_MAX
+	return COLS_MAX[clampi(cols, 1, 3) - 1]
+
+
 func column_width() -> float:
-	## Width of the page column: the full screen in portrait, capped in landscape.
-	var w := screen().x
-	if landscape:
-		w = minf(COLUMN_MAX, w - RAIL_W - 32.0 - left_inset - right_inset)
-	return w
+	## Width of the page's content: the page area less its margins, at most
+	## column_max().
+	return minf(column_max(), page_width() - margin() * 2.0)
+
+
+func art_max() -> float:
+	## Widest a picture that fills its width (tower card, company art, slot
+	## reels, card table) should get, so it doesn't grow very tall on a wide
+	## upright screen. Centre the art in the spare room.
+	return minf(column_width(), 420.0 if short else 560.0)
 
 
 func margin() -> float:
 	## Side margin of page content: 16 on phones, 24 on bigger screens.
-	return 16.0 if size_class == COMPACT else 24.0
+	return 16.0 if size_class == COMPACT or short else 24.0
 
 
 func gap() -> float:
 	## Space between cards in a group (between groups use about twice this).
-	return 12.0 if size_class == COMPACT else 16.0
+	return 12.0 if size_class == COMPACT or short else 16.0
 
 
-func sheet_width(wide := false) -> float:
-	## Pop-up card width. In landscape cards stay narrow (420) unless their
-	## content asks for room (an `extra` with meta "wide_sheet", e.g. TradeSheet).
-	if not landscape:
-		return screen().x - SHEET_MARGIN * 2.0
-	return minf(screen().x - SHEET_MARGIN * 2.0, 720.0 if wide else 420.0)
+func cols_for(width: float, most := 3) -> int:
+	## Columns a box of this width fits (about 300 units each), at most Kit.cols.
+	return clampi(int((width + gap()) / 300.0), 1, mini(most, cols))
+
+
+func sheet_width(wide_card := false) -> float:
+	## Pop-up card width. Phones upright: the full width less the margins.
+	## A phone held sideways: 420 (720 for cards that ask for room, meta
+	## "wide_sheet", e.g. TradeSheet). Bigger screens: a centred 520 card.
+	var full := screen().x - SHEET_MARGIN * 2.0
+	if size_class == COMPACT and not short:
+		return full
+	if short:
+		return minf(full, 720.0 if wide_card else 420.0)
+	return minf(full, 720.0 if wide_card else 520.0)
 
 
 func _on_node_added(n: Node) -> void:
@@ -395,8 +557,8 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 
 	# A card that floats in the middle of the screen (owner's choice).
 	var pad := 20.0
-	var wide := extra != null and extra.has_meta("wide_sheet")
-	var w := sheet_width(wide)
+	var wide_card := extra != null and extra.has_meta("wide_sheet")
+	var w := sheet_width(wide_card)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	col.position = Vector2(pad, 22)
@@ -419,7 +581,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 	var closing := [false]
 	var buttons: Array = []   # the action buttons, in order (pinned on a tall card)
 	var panel := GlassPanel.new(28.0, SHEET_TINT, 10.0)
-	panel.set_meta("wide_sheet", wide)
+	panel.set_meta("wide_sheet", wide_card)
 	var close := func(after: Callable = Callable()):
 		if closing[0]:
 			return

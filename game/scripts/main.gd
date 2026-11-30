@@ -3,6 +3,8 @@ extends Control
 ## handling and the update prompt.
 
 var _content: Control
+var _pane: Control        # big screens: pushed pages open here, beside the tab page (list and detail)
+var _laying := false
 var _pages: Array = []
 var _nav: NavBar
 var _current := 0
@@ -33,6 +35,18 @@ func _ready() -> void:
 	_content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_content.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_content)
+	_pane = Control.new()
+	_pane.name = "DetailPane"
+	_pane.mouse_filter = Control.MOUSE_FILTER_PASS
+	_pane.clip_contents = true
+	_pane.visible = false
+	add_child(_pane)
+	var line := ColorRect.new()   # a hairline between the list and the detail
+	line.color = UI.RAISED
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.anchor_bottom = 1.0
+	line.offset_right = 1.0
+	_pane.add_child(line)
 
 	var earn := EarnPage.new()
 	_pages = [earn, BusinessPage.new(), InvestPage.new(), ItemsPage.new(), ProfilePage.new()]
@@ -40,7 +54,7 @@ func _ready() -> void:
 		_content.add_child(p)
 		p.visible = false
 		if p.has_signal("push_page"):
-			p.push_page.connect(push)
+			p.push_page.connect(func(q: Control): push(q, true))
 	earn.open_tab.connect(tab_request)   # the next step line can open a tab
 	(_pages[1] as BusinessPage).deal_open.connect(open_waiting_deal)
 	# Achievements are quiet: the round dot on Profile says one is waiting.
@@ -188,16 +202,25 @@ func _ready() -> void:
 	Guide.maybe_start.call_deferred(self)   # first-time guide for a brand-new game
 
 
-func push(p: Control) -> void:
-	## Slides a detail page in from the right, over the current tab.
+func push(p: Control, from_tab := false) -> void:
+	## Slides a detail page in from the right, over the current tab. On big
+	## screens (Kit.detail_pane) it opens in the pane beside the tab page
+	## instead; a new pick on the tab page replaces what the pane shows.
 	## Repeated taps while a page is sliding in don't stack copies.
 	var now_ms := Time.get_ticks_msec()
+	var in_pane := Kit.detail_pane
+	var replace := in_pane and from_tab and not _stack.is_empty()
 	var same: bool = not _stack.is_empty() and _stack.back().get_script() == p.get_script()
-	if now_ms - _last_push_ms < 450 or (same and p.get_script() != AssetDetail):
+	if now_ms - _last_push_ms < 450 or (same and p.get_script() != AssetDetail and not replace):
 		p.queue_free()
 		return
 	_last_push_ms = now_ms
-	_content.add_child(p)
+	if replace:
+		for q in _stack:
+			_stop_push(q)
+			q.queue_free()
+		_stack.clear()
+	(_pane if in_pane else _content).add_child(p)
 	GameLog.info("ui", "Open %s" % (p.title if "title" in p else p.name))
 	Game.note_screen(_screen_name(p))
 	p.push_page.connect(push)
@@ -206,6 +229,10 @@ func push(p: Control) -> void:
 	var under: Control = _stack.back() if not _stack.is_empty() else _pages[_current]
 	_stack.append(p)
 	_sync_back()
+	if in_pane:
+		_apply_safe_area()   # opens the pane (the tab page narrows beside it)
+		_slide_into_pane(p, null if under == _pages[_current] else under)
+		return
 	p.position.x = w
 	if p.has_method("entered"):
 		p.entered.call_deferred()
@@ -242,6 +269,23 @@ func _play_after_build(t: Tween) -> void:
 		t.play()
 
 
+func _slide_into_pane(p: Control, prev: Control) -> void:
+	## The pane's page fades in with a short slide; the tab page stays put.
+	if p.has_method("entered"):
+		p.entered.call_deferred()
+	p.modulate.a = 0.0
+	p.position.x = 0.0 if Motion.reduced() else 24.0
+	var t := p.create_tween().set_parallel(true)
+	p.set_meta("push_tw", t)
+	t.tween_property(p, "modulate:a", 1.0, Motion.d(0.22))
+	t.tween_property(p, "position:x", 0.0, Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	t.pause()
+	_play_after_build(t)
+	t.chain().tween_callback(func():
+		if prev != null and is_instance_valid(prev) and not _stack.is_empty() and _stack.back() == p:
+			prev.visible = false)
+
+
 func _pop_from(p: Control) -> void:
 	## Only the page on top may close itself (stops double back taps skipping pages).
 	if not _stack.is_empty() and _stack.back() == p:
@@ -254,6 +298,9 @@ func pop() -> void:
 	var p: Control = _stack.pop_back()
 	_stop_push(p)
 	_sync_back()
+	if p.get_parent() == _pane:
+		_pop_pane(p)
+		return
 	var under: Control = _stack.back() if not _stack.is_empty() else _pages[_current]
 	var w := _content.size.x
 	under.visible = true
@@ -265,6 +312,25 @@ func pop() -> void:
 	t.tween_property(under, "position:x", 0.0, Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	t.tween_property(under, "modulate:a", 1.0, Motion.d(0.28))
 	t.chain().tween_callback(p.queue_free)
+
+
+func _pop_pane(p: Control) -> void:
+	## Back in the pane: the page fades out; the last one closes the pane.
+	var under: Control = _stack.back() if not _stack.is_empty() else null
+	if under != null:
+		under.visible = true
+		under.modulate.a = 1.0
+		under.position.x = 0.0
+	Game.note_screen(_screen_name(under) if under != null else NavBar.TABS[_current][1])
+	Kit.tick(5)
+	var t := p.create_tween().set_parallel(true)
+	t.tween_property(p, "modulate:a", 0.0, Motion.d(0.18))
+	if not Motion.reduced():
+		t.tween_property(p, "position:x", 24.0, Motion.d(0.22)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	t.chain().tween_callback(func():
+		p.queue_free()
+		if _stack.is_empty():
+			_apply_safe_area())   # closes the pane: the tab page gets its full width back
 
 
 func _kill_tab_tween(page: Control) -> void:
@@ -294,6 +360,7 @@ func _clear_stack() -> void:
 	base.position.x = 0.0
 	base.modulate.a = 1.0
 	base.visible = true
+	_apply_safe_area()   # closes the detail pane if it was open
 
 
 const TAB_DEBOUNCE_MS := 350
@@ -416,39 +483,95 @@ func _on_update(version: String) -> void:
 
 
 func _apply_safe_area() -> void:
-	## Lays the frame out for how the phone is held. Portrait: tab bar along the
-	## bottom, back on its right. Landscape: a rail down the left with back
-	## under it, and the pages to its right. Nothing is rebuilt, so open pages,
-	## pop-ups and scroll positions survive a turn of the phone.
+	## Lays the frame out for the window (see docs/LAYOUT.md). Kit.rail: a
+	## rail down the left with back under it, pages to its right. Otherwise
+	## the tab bar along the bottom with back on its right. Kit.detail_pane:
+	## pushed pages show in a pane beside the tab page. Nothing is rebuilt,
+	## so open pages, pop-ups and scroll positions survive a turn, a fold or
+	## a split screen.
+	if _laying:
+		return
+	_laying = true
+	var ins := _read_insets()
+	Kit.top_inset = ins.x
+	Kit.bottom_inset = ins.y
+	Kit.left_inset = ins.z
+	Kit.right_inset = ins.w
+	Kit.pane_open = Kit.detail_pane and not _stack.is_empty()
+	Kit.relayout()   # classes with these insets (layout_changed fires if anything changed)
+	var want := Kit.detail_pane and not _stack.is_empty()
+	if want != Kit.pane_open:
+		Kit.pane_open = want
+		Kit.relayout()
+	_laying = false
+	_layout_frame()
+
+
+const GESTURE_MARGIN := 6.0   # a little room above the system's swipe-up line
+
+
+func _read_insets() -> Vector4:
+	## Top, bottom, left and right safe-area insets in game units, read fresh
+	## for the window as it is now (cut-outs, status bar, split screen).
+	if Kit.fake_insets.x >= 0.0:
+		return Kit.fake_insets
 	var top := 0.0
 	var bottom := 0.0
 	var left := 0.0
 	var right := 0.0
 	if OS.has_feature("mobile"):
-		var win := DisplayServer.window_get_size()
-		var safe := DisplayServer.get_display_safe_area()
-		if win.y > 0 and win.x > 0:
-			var vp := get_viewport_rect().size
-			var ky := vp.y / float(win.y)
-			var kx := vp.x / float(win.x)
-			top = clampf(safe.position.y * ky, 0.0, 80.0)
-			bottom = clampf((win.y - safe.end.y) * ky, 0.0, 60.0)
-			left = clampf(safe.position.x * kx, 0.0, 80.0)
-			right = clampf((win.x - safe.end.x) * kx, 0.0, 80.0)
-	Kit.top_inset = top
-	Kit.bottom_inset = bottom
-	Kit.left_inset = left
-	Kit.right_inset = right
-	var land := Kit.landscape
-	_nav.set_vertical(land)
+		var win := Vector2(DisplayServer.window_get_size())
+		var safe := Rect2(DisplayServer.get_display_safe_area())
+		if win.x > 0.0 and win.y > 0.0 and safe.size.x > 0.0 and safe.size.y > 0.0:
+			# Some systems give the safe area in screen pixels: move it into the window.
+			if safe.end.x > win.x + 1.0 or safe.end.y > win.y + 1.0:
+				safe.position -= Vector2(DisplayServer.window_get_position())
+			safe = safe.intersection(Rect2(Vector2.ZERO, win))
+			var k := 1.0 / maxf(0.01, Kit.px_per_unit)
+			top = clampf(safe.position.y * k, 0.0, 80.0)
+			bottom = clampf((win.y - safe.end.y) * k, 0.0, 60.0)
+			left = clampf(safe.position.x * k, 0.0, 80.0)
+			right = clampf((win.x - safe.end.x) * k, 0.0, 80.0)
+		bottom = maxf(bottom, GESTURE_MARGIN)
+	return Vector4(top, bottom, left, right)
+
+
+func _layout_frame() -> void:
+	var top := Kit.top_inset
+	var bottom := Kit.bottom_inset
+	var left := Kit.left_inset
+	var right := Kit.right_inset
+	var r := Kit.rail
+	_nav.set_vertical(r)
 	var fade := get_node_or_null("BottomFade")
 	if fade != null:
-		fade.visible = not land
-	if land:
-		_content.offset_left = left + 12.0 + Kit.RAIL_W
-		_content.offset_right = -right
-		_content.offset_top = top
-		_content.offset_bottom = -bottom
+		fade.visible = not r
+	_place_stack(Kit.pane_open)
+	var x0 := left + 12.0 + Kit.RAIL_W if r else 0.0
+	_content.anchor_left = 0.0
+	_content.anchor_top = 0.0
+	_content.anchor_bottom = 1.0
+	_content.offset_left = x0
+	_content.offset_top = top
+	_content.offset_bottom = -bottom
+	if Kit.pane_open:
+		var pw := Kit.pane_widths()
+		_content.anchor_right = 0.0
+		_content.offset_right = x0 + pw.x
+		_pane.visible = true
+		_pane.anchor_left = 0.0
+		_pane.anchor_right = 1.0
+		_pane.anchor_top = 0.0
+		_pane.anchor_bottom = 1.0
+		_pane.offset_left = x0 + pw.x
+		_pane.offset_right = -right
+		_pane.offset_top = top
+		_pane.offset_bottom = -bottom
+	else:
+		_content.anchor_right = 1.0
+		_content.offset_right = -right if r else 0.0
+		_pane.visible = false
+	if r:
 		_nav.anchor_left = 0.0
 		_nav.anchor_right = 0.0
 		_nav.anchor_top = 0.0
@@ -465,23 +588,12 @@ func _apply_safe_area() -> void:
 		back_btn.offset_bottom = -(12.0 + bottom)
 		back_btn.offset_top = back_btn.offset_bottom - 64.0
 	else:
-		_content.offset_left = 0.0
-		_content.offset_right = 0.0
-		_content.offset_top = top
-		_content.offset_bottom = -bottom
-		_nav.anchor_left = 0.0
-		_nav.anchor_right = 1.0
 		_nav.anchor_top = 1.0
 		_nav.anchor_bottom = 1.0
-		_nav.offset_left = 16
 		_nav.offset_bottom = -(12 + bottom)
 		_nav.offset_top = _nav.offset_bottom - 64
-		back_btn.anchor_left = 1.0
-		back_btn.anchor_right = 1.0
 		back_btn.anchor_top = 1.0
 		back_btn.anchor_bottom = 1.0
-		back_btn.offset_right = -16
-		back_btn.offset_left = -16 - 64
 		back_btn.offset_bottom = _nav.offset_bottom
 		back_btn.offset_top = _nav.offset_top
 	var tf := get_node_or_null("TopFade")
@@ -490,6 +602,70 @@ func _apply_safe_area() -> void:
 	_sync_back()
 	_cash_len = -1
 	_update_cash()
+
+
+func _place_stack(pane: bool) -> void:
+	## Moves open pages between the pane and the full-screen stack when the
+	## window crosses the edge (unfold, split screen, rotate). The same page
+	## objects move, so their scroll and typed text stay.
+	if _stack.is_empty():
+		return
+	var holder: Control = _pane if pane else _content
+	if (_stack[0] as Control).get_parent() == holder:
+		return
+	for i in _stack.size():
+		var p: Control = _stack[i]
+		_stop_push(p)
+		var sc = p.get("scroll")
+		var keep := int(sc.scroll_vertical) if sc is ScrollContainer else 0
+		p.get_parent().remove_child(p)
+		holder.add_child(p)
+		p.position = Vector2.ZERO
+		p.modulate.a = 1.0
+		p.visible = i == _stack.size() - 1
+		if sc is ScrollContainer and keep > 0:
+			_restore_scroll.call_deferred(sc, keep)
+	var base: Control = _pages[_current]
+	_kill_tab_tween(base)
+	base.position.x = 0.0
+	base.modulate.a = 1.0
+	base.visible = pane   # beside the pane it shows; full screen the open page covers it
+
+
+func _restore_scroll(sc: ScrollContainer, v: int) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(sc):
+		sc.scroll_vertical = v
+
+
+func _place_bar() -> void:
+	## The bottom bar (and back beside it when a page is open). Phones: the
+	## full width less 16 at each side. Bigger screens: centred, at most 480.
+	## With the rail, the rail stops above back.
+	var open := not _stack.is_empty()
+	if Kit.rail:
+		_nav.offset_bottom = -(12.0 + Kit.bottom_inset + (64.0 + 8.0 if open else 0.0))
+		return
+	if Kit.size_class == Kit.COMPACT:
+		_nav.anchor_left = 0.0
+		_nav.anchor_right = 1.0
+		_nav.offset_left = 16
+		_nav.offset_right = -(16 + 64 + 8) if open else -16
+		back_btn.anchor_left = 1.0
+		back_btn.anchor_right = 1.0
+		back_btn.offset_right = -16
+		back_btn.offset_left = -16 - 64
+		return
+	var w := get_viewport_rect().size.x - 32.0
+	var group := minf(w, 480.0 + (72.0 if open else 0.0))
+	_nav.anchor_left = 0.5
+	_nav.anchor_right = 0.5
+	_nav.offset_left = -group * 0.5
+	_nav.offset_right = group * 0.5 - (72.0 if open else 0.0)
+	back_btn.anchor_left = 0.5
+	back_btn.anchor_right = 0.5
+	back_btn.offset_right = group * 0.5
+	back_btn.offset_left = group * 0.5 - 64.0
 
 
 var _cash_len := -1
@@ -522,17 +698,13 @@ func _update_cash() -> void:
 
 
 func _sync_back() -> void:
-	## With a page open, the tab bar makes room for the back button on its right.
+	## With a page open, the tab bar makes room for the back button.
 	var open := not _stack.is_empty()
 	if back_btn == null:
 		return
 	back_btn.visible = open
 	_update_cash()
-	if Kit.landscape:
-		# The rail stops above the back button.
-		_nav.offset_bottom = -(12.0 + Kit.bottom_inset + (64.0 + 8.0 if open else 0.0))
-	else:
-		_nav.offset_right = -(16 + 64 + 8) if open else -16
+	_place_bar()
 
 
 var _deal_open := false

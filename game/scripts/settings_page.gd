@@ -12,6 +12,7 @@ var _news: Switch
 var _awake: Switch
 var _rotate: Switch
 var _sound_row: Row
+var _text_row: Row
 var _sci: Switch
 var _upd_row: Row
 var _report_row: Row
@@ -61,6 +62,10 @@ func build() -> void:
 	_rotate = _switch_row(st, "update", "Auto-rotate", bool(Game.ui.get("rotate", true)), func(on: bool):
 		Game.ui["rotate"] = on
 		Kit.apply_rotation_setting())
+	separator(st, 50)
+	# Bigger text makes everything bigger, the same on every screen.
+	_text_row = _row(st, "list", true)
+	_text_row.pressed.connect(_on_text_size)
 
 	section("Game")
 	var hc := card()
@@ -130,6 +135,7 @@ func refresh() -> void:
 	if _vib == null:
 		return
 	_sound_row.set_texts("Sound", "", _vol_label())
+	_text_row.set_texts("Text size", "", _text_label())
 	_sync(_sci, Game.sci)
 	_sync(_vib, Game.vibrate)
 	_sync(_tap_vib, Kit.tap_buzz_on())
@@ -172,6 +178,26 @@ func _on_sound() -> void:
 	_seg_sheet("Sound", VOLUMES, cur, func(v):
 		Game.ui["vol"] = float(v)
 		Kit.sound("buy"))
+
+
+static func _text_label() -> String:
+	var v := Kit.text_scale()
+	var best: Array = Kit.TEXT_SIZES[1]
+	for o in Kit.TEXT_SIZES:
+		if absf(float(o[0]) - v) < absf(float(best[0]) - v):
+			best = o
+	return best[1]
+
+
+func _on_text_size() -> void:
+	Kit.tick()
+	var cur := 1
+	for i in range(Kit.TEXT_SIZES.size()):
+		if Kit.TEXT_SIZES[i][1] == _text_label():
+			cur = i
+	_seg_sheet("Text size", Kit.TEXT_SIZES, cur, func(v):
+		Game.ui["text_size"] = float(v)
+		Kit.relayout())
 
 
 func _seg_sheet(title: String, options: Array, cur: int, apply: Callable) -> void:
