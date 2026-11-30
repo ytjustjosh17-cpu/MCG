@@ -35,7 +35,12 @@ FAIL=0
 echo "== rules"
 if [ -n "$ONLY" ]; then
 	echo "(rules run in their own CI job)"
-elif ! python3 "$ROOT/tools/check_rules.py" >/tmp/sol_rules.txt 2>&1; then cat /tmp/sol_rules.txt; FAIL=1; else tail -1 /tmp/sol_rules.txt; fi
+else
+	# Its own file: other runs at once (other helpers) used to overwrite a shared one.
+	RULES_OUT="$(mktemp)"
+	if ! python3 "$ROOT/tools/check_rules.py" >"$RULES_OUT" 2>&1; then cat "$RULES_OUT"; FAIL=1; else tail -1 "$RULES_OUT"; fi
+	rm -f "$RULES_OUT"
+fi
 
 # Import once in the real project, then copy it per lane (fast: a few MB).
 ( cd "$ROOT/game" && "$G" --headless --path . --import >/dev/null 2>&1 )
