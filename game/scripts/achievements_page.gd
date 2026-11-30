@@ -386,6 +386,19 @@ func _desk_row(grp: Dictionary) -> Dictionary:
 		"colors": {"next": UI.SUB}}
 
 
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE:
+		return
+	## Cells a filter left out of the table have no parent: free them too.
+	for d in [_badges, _meters]:
+		for c in (d as Dictionary).values():
+			if is_instance_valid(c) and (c as Node).get_parent() == null:
+				(c as Node).queue_free()
+	for a in _acts.values():
+		if is_instance_valid(a[0]) and (a[0] as Node).get_parent() == null:
+			(a[0] as Node).queue_free()
+
+
 func _desk_claim(metric) -> void:
 	## A click on a row claims what it has waiting (nothing otherwise).
 	for grp in Game.medal_groups():

@@ -129,6 +129,7 @@ var _dt: DeskTable
 var _dbox: VBoxContainer
 var _narrow := false
 var _tiny := false
+var _heads := {}   # row key -> headline Label (the inspector wraps headlines)
 var _tiles := {}   # row key -> AssetTile (each row keeps its own)
 
 
@@ -165,6 +166,9 @@ func _desk_fit() -> void:
 		for t in _tiles.values():
 			if (t as Control).get_parent() != null:
 				(t as Control).get_parent().remove_child(t)
+		for h in _heads.values():
+			(h as Node).queue_free()
+		_heads.clear()
 		desk_sort = [_dt.sort_key, _dt.sort_asc]
 		_dt.queue_free()
 	var cols: Array = [{"key": "text", "title": "Headline", "min": 110 if tiny else 160}]
@@ -174,6 +178,8 @@ func _desk_fit() -> void:
 	cols.append({"key": "when", "title": "When", "width": 52, "align": "right"})
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
 	_dt.selectable = false
+	if narrow:
+		_dt.row_height = 56
 	_dt.sort_changed.connect(func(k: String, asc: bool): desk_sort = [k, asc])
 	_dt.row_clicked.connect(_desk_open)
 	_dbox.add_child(_dt)
@@ -207,6 +213,18 @@ func _refresh_desk() -> void:
 				lead = Control.new()   # sector news: no logo, the headlines stay in line
 				lead.custom_minimum_size = Vector2(24, 24)
 			_tiles[key] = lead
+		var head: Variant = String(item.get("text", ""))
+		if _narrow:
+			# The inspector: a headline takes two lines instead of an ellipsis.
+			if not _heads.has(key):
+				var hl := UI.label(String(head), Kit.fs_body(), UI.TEXT)
+				hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				hl.max_lines_visible = 2
+				hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				_heads[key] = hl
+			head = _heads[key]
 		var pct := float(item.get("pct", 0.0))
 		var move := AssetDetail.change_text(pct)
 		if item.has("mine"):
@@ -215,13 +233,14 @@ func _refresh_desk() -> void:
 		var age := ago(t)
 		rows.append({"id": key, "lead": _tiles[key],
 			"tip": String(item.get("text", "")) + ("\n%s · %s" % [sym, "just now" if age == "now" else age + " ago"]) + ("\nClick to open %s" % sym if opens else ""),
-			"cells": {"text": String(item.get("text", "")), "sym": sym, "move": move, "when": age},
-			"sort": {"when": t, "move": pct},
+			"cells": {"text": head, "sym": sym, "move": move, "when": age},
+			"sort": {"when": t, "move": pct, "text": String(item.get("text", ""))},
 			"colors": {"move": UI.change_color(pct), "when": UI.SUB}})
-	for k in _tiles.keys():
-		if not keep.has(k):
-			(_tiles[k] as Node).queue_free()
-			_tiles.erase(k)
+	for d in [_tiles, _heads]:
+		for k in (d as Dictionary).keys():
+			if not keep.has(k):
+				((d as Dictionary)[k] as Node).queue_free()
+				(d as Dictionary).erase(k)
 	_dt.set_rows(rows)
 
 

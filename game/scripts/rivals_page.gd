@@ -316,7 +316,7 @@ static var desk_sort := ["rank", true]
 
 var _dt: DeskTable
 var _dbox: BoxContainer
-var _side: VBoxContainer
+var _side: BoxContainer
 var _s_place: Label
 var _s_of: Label
 var _s_next: Label
@@ -330,7 +330,8 @@ func _build_desk() -> void:
 	_dbox = BoxContainer.new()
 	_dbox.add_theme_constant_override("separation", 16)
 	body.add_child(_dbox)
-	_side = VBoxContainer.new()
+	_side = BoxContainer.new()
+	_side.vertical = true
 	_side.add_theme_constant_override("separation", 16)
 	_dbox.add_child(_side)
 	var sp := DeskPanel.new("Your place")
@@ -393,6 +394,8 @@ func _desk_fit() -> void:
 	var narrow := size.x > 0.0 and size.x < 1100.0
 	_dbox.vertical = narrow
 	_side.custom_minimum_size.x = 0.0 if narrow else 320.0
+	# A middle width (a small window): standing and podium side by side over the table.
+	_side.vertical = not narrow or size.x < 700.0
 	var tiny := size.x > 0.0 and size.x < 560.0   # the inspector on a small window
 	if _dt != null and narrow == _narrow and tiny == _tiny:
 		return
@@ -454,7 +457,7 @@ func _refresh_desk() -> void:
 			"colors": {"sub": UI.SUB, "gap": UI.TEXT if gap > 0.0 else UI.SUB}})
 	_dt.set_rows(out)
 	_dt.select("me")
-	if not _scrolled and _narrow:
+	if not _scrolled and _tiny:
 		_scrolled = true
 		_scroll_to_me.call_deferred()
 
