@@ -135,6 +135,7 @@ func build() -> void:
 	hp.add_child(_move)
 	_next = UI.label("", 13, UI.SUB)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # one line on phones; two on a fold's cover
 	hp.add_child(_next)
 
 	# The casino lives with your lifestyle.
