@@ -118,9 +118,16 @@ func _place_dot(i: int) -> void:
 
 
 func _paint(i: int, hover := false) -> void:
+	## Every item answers the mouse, the open section too: its highlight
+	## deepens by half a hover step.
 	var on := i == _active
 	var b: Button = _btns[i]
-	var bg := UI.box(UI.SELECTED if on else (UI.HOVER if hover else Color(0, 0, 0, 0)), 8)
+	var fill := Color(0, 0, 0, 0)
+	if on:
+		fill = Color(UI.SELECTED, UI.SELECTED.a + (UI.HOVER.a * 0.5 if hover else 0.0))
+	elif hover:
+		fill = UI.HOVER
+	var bg := UI.box(fill, 8)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, bg)
 	(_icons[i] as Icon).set_style(UI.RED if on else (UI.TEXT if hover else UI.SUB), on)
@@ -131,7 +138,7 @@ func _paint(i: int, hover := false) -> void:
 func set_active(i: int) -> void:
 	_active = i
 	for k in _btns.keys():
-		_paint(k)
+		_paint(k, (_btns[k] as Button).is_hovered())
 
 
 func set_badge(i: int, on: bool) -> void:

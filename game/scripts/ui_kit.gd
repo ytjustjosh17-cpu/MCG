@@ -1304,21 +1304,26 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 		return
 	var y := top_inset + 62.0   # under the cash pill, never on top of it
 	pill.position = Vector2((scr.x - w) / 2.0, y - 60.0)
+	# In, wait, out: one step after another (parallel() pairs each fade with
+	# its slide). A parallel tween here once ran the way out during the wait.
 	var tw := pill.create_tween()
-	tw.set_parallel(true)
 	tw.tween_property(pill, "position:y", y, Motion.d(0.4)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-	tw.tween_property(pill, "modulate:a", 1.0, 0.2)
+	tw.parallel().tween_property(pill, "modulate:a", 1.0, 0.2)
 	# Long enough to read: at least 2.6 s, longer for longer messages.
-	tw.chain().tween_interval(clampf(1.4 + 0.045 * float(l.text.length()), 2.6, 4.5))
-	tw.chain().set_parallel(true)
+	tw.tween_interval(toast_time(l.text))
 	tw.tween_property(pill, "position:y", y - 40.0, Motion.d(0.3)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(pill, "modulate:a", 0.0, 0.3)
-	tw.chain().tween_callback(func():
+	tw.parallel().tween_property(pill, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func():
 		pill.queue_free()
 		_toast = null
 		if not _toast_q.is_empty():
 			var nx: Array = _toast_q.pop_front()
 			toast(String(nx[0]), bool(nx[1])))
+
+
+func toast_time(text: String) -> float:
+	## Seconds a toast stays fully shown on a phone (tests read it).
+	return clampf(1.4 + 0.045 * float(text.length()), 2.6, 4.5)
 
 
 func _desk_toast_box() -> StyleBoxFlat:

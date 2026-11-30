@@ -4,6 +4,7 @@ extends SceneTree
 
 var out := "/tmp"
 var main
+var _home := 0   # desktop: the section to go back to from Goals, Casino or Settings
 
 
 func _initialize() -> void:
@@ -11,6 +12,14 @@ func _initialize() -> void:
 
 
 func _shot(name: String) -> void:
+	if _desk() and name != "16_confetti":
+		# A goal finished by the set-up's cash shows its card; let it go, so
+		# the page is not under it (the computer layout only; phones as before).
+		var k = root.get_node("Kit")
+		for i in 60:
+			if not bool(k.get("_cele_open")) or k.has_open():   # (behind a dialog it waits anyway)
+				break
+			await create_timer(0.1).timeout
 	await create_timer(0.6).timeout
 	root.get_texture().get_image().save_png(out + "/" + name + ".png")
 	print("saved ", name)
@@ -83,7 +92,7 @@ func _run() -> void:
 	await _shot("02_business")
 	main.push(BusinessDetail.new("taxi"))
 	await _shot("03_taxi")
-	main._stack[-1]._on_hire()
+	_top()._on_hire()
 	await _shot("03b_manager")
 	root.get_node("Kit").close_top()
 	await create_timer(0.4).timeout
@@ -91,7 +100,7 @@ func _run() -> void:
 	g.biz["taxi"]["cond"] = 0.62
 	g.biz["taxi"]["svc"] = true   # serviced before, so its fading bonus is flagged on Earn
 	g.recalc()
-	await _aim(main._stack[-1], main._stack[-1]._cond_val)
+	await _aim(_top(), _top()._cond_val)
 	await _shot("03c_taxi_condition")
 	main.pop()
 	await create_timer(0.4).timeout
@@ -99,7 +108,7 @@ func _run() -> void:
 		if g.biz.has(jid):
 			main.push(BusinessDetail.new(jid))
 			await create_timer(0.3).timeout
-			await _aim(main._stack[-1], main._stack[-1]._tw_note)
+			await _aim(_top(), _top()._tw_note)
 			await _shot("03d_%s_twist" % jid)
 			main.pop()
 			await create_timer(0.4).timeout
@@ -108,7 +117,7 @@ func _run() -> void:
 	g.recalc()
 	main.push(BusinessDetail.new("shop"))
 	await create_timer(0.3).timeout
-	await _aim(main._stack[-1], main._stack[-1]._units_value)
+	await _aim(_top(), _top()._units_value)
 	await _shot("03g_shop_full")
 	main.pop()
 	await create_timer(0.4).timeout
@@ -129,7 +138,7 @@ func _run() -> void:
 	# The open sheet: its income is the number the company pays once open.
 	for bb in Data.BUSINESSES:
 		if not g.biz.has(bb["id"]) and float(bb["cost"]) <= g.cash:
-			main._stack[-1]._pick(String(bb["id"]))
+			_top()._pick(String(bb["id"]))
 			break
 	await _shot("04b_open_sheet")
 	root.get_node("Kit").close_top()
@@ -145,8 +154,8 @@ func _run() -> void:
 	# 1.3.x Away time with every step bought.
 	g.away_lv = Data.AWAY_STEP_PRICES.size()
 	g.flush_changes()
-	main._stack[-1].refresh()
-	await _aim(main._stack[-1], main._stack[-1]._away)
+	_top().refresh()
+	await _aim(_top(), _top()._away)
 	await _shot("05c_head_office_away_full")
 	g.away_lv = 0
 	g.flush_changes()
@@ -159,7 +168,7 @@ func _run() -> void:
 	await _shot("08_invest_crypto")
 	main.push(AssetDetail.new("coin", "XRP"))
 	await _shot("09_coin")
-	main._stack[-1].scroll.scroll_vertical = 600
+	_top().scroll.scroll_vertical = 600
 	await _shot("09b_coin_staking")
 	g.buy_asset("coin", "XRP", 2.0e4)
 	TradeSheet.open("coin", "XRP", "sell")
@@ -236,16 +245,16 @@ func _run() -> void:
 	mtask["key"] = "goal:monthly:%d:%s" % [int(g.monthly["month"]), String(mtask["id"])]
 	mtask["amt"] = g.monthly_reward()
 	g.add_reward(String(mtask["key"]), "goal", String(mtask["text"]), float(mtask["amt"]))
-	main.push(GoalsPage.new())
+	_section(GoalsPage.new())
 	await _shot("15_goals")
-	await _aim(main._stack[-1], main._stack[-1]._month_box)
+	await _aim(_top(), _top()._month_box)
 	await _shot("15b_goals_month")
-	main._stack[-1].scroll.scroll_vertical = 0
+	_top().scroll.scroll_vertical = 0
 	root.get_node("Kit").celebrate("Daily goal done", "Tap your tower 300 times", "+£12.4K")
 	await create_timer(0.3).timeout
 	await _shot("16_confetti")
 	await create_timer(2.6).timeout
-	main.pop()
+	_back()
 	for r in g.rewards.duplicate():
 		var rk := String(r.get("key", ""))
 		if rk.begins_with("cal:") or rk.begins_with("goal:monthly:"):
@@ -268,7 +277,7 @@ func _run() -> void:
 	main._deal_open = false
 	main.push(BusinessDetail.new("taxi"))
 	await create_timer(0.6).timeout
-	await _aim(main._stack[-1], main._stack[-1]._mgr)
+	await _aim(_top(), _top()._mgr)
 	await _shot("19_manager")
 	main.show_page(0)
 	await create_timer(0.5).timeout
@@ -285,13 +294,13 @@ func _run() -> void:
 	await _shot("22_combo")
 	main.show_page(4)
 	await create_timer(0.6).timeout
-	main.push(SettingsPage.new())
+	_section(SettingsPage.new())
 	await _shot("23_settings")
-	main._stack[-1]._on_backup_menu()
+	_top()._on_backup_menu()
 	await _shot("23b_backup")
 	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
-	main.pop()
+	_back()
 	await create_timer(0.6).timeout
 	g.streak_unseen = []
 	while root.get_node("Kit").close_top():
@@ -315,9 +324,9 @@ func _run() -> void:
 	await _shot("25_whats_new")
 	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
-	main.push(SettingsPage.new())
+	_section(SettingsPage.new())
 	await create_timer(0.6).timeout
-	main._stack[-1]._on_sound()
+	_top()._on_sound()
 	await _shot("26_sound_pick")
 	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
@@ -328,7 +337,7 @@ func _run() -> void:
 	g.biz["taxi"]["stage"] = 3
 	main.push(load("res://scripts/business_detail.gd").new("food"))
 	await create_timer(0.8).timeout
-	main._stack[-1].scroll.scroll_vertical = 600
+	_top().scroll.scroll_vertical = 600
 	await _shot("28_synergies")
 	main.show_page(0)
 	await create_timer(0.5).timeout
@@ -348,7 +357,7 @@ func _run() -> void:
 	g.sim_time = -1.0
 	main.push(AssetDetail.new("coin", "AVAX"))
 	await create_timer(0.8).timeout
-	main._stack[-1].scroll.scroll_vertical = 420
+	_top().scroll.scroll_vertical = 420
 	await _shot("30_mining")
 	main.pop()
 	await create_timer(0.5).timeout
@@ -384,6 +393,10 @@ func _run() -> void:
 	g.counters["casino_won"] = 1.62e5
 	g.flush_changes()
 	await create_timer(0.4).timeout
+	if _desk():
+		# Open, the casino is a section of its own on a computer.
+		_section(CasinoPage.new())
+		await create_timer(0.9).timeout
 	await _shot("36_casino")
 	for cg_id in ["forge", "plinko", "roulette", "crash"]:
 		g.casino_game = cg_id
@@ -465,7 +478,7 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.6).timeout
 	g.reduce_motion = keep_rm
-	main.pop()
+	_back()
 	await create_timer(0.5).timeout
 	# Bank with savings and a loan running.
 	g.cash = 2.0e6
@@ -494,7 +507,7 @@ func _run() -> void:
 	main.push(RebirthPage.new())
 	await create_timer(1.0).timeout
 	await _shot("33_rebirth_tree")
-	main._stack[-1]._on_node("emp_t4")
+	_top()._on_node("emp_t4")
 	await _shot("34_tree_node")
 	root.get_node("Kit").close_top()
 	await create_timer(0.4).timeout
@@ -507,7 +520,7 @@ func _run() -> void:
 	main.push(RebirthPage.new())
 	await create_timer(1.0).timeout
 	await _shot("33b_rebirth_first")
-	main._stack[-1]._confirm()
+	_top()._confirm()
 	await _shot("33c_rebirth_confirm")
 	root.get_node("Kit").close_top()
 	await create_timer(0.4).timeout
@@ -545,7 +558,7 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	main.push(StartBusinessPage.new())
 	await create_timer(0.9).timeout
-	main._stack[-1].scroll.scroll_vertical = 2000
+	_top().scroll.scroll_vertical = 2000
 	await _shot("41_frontier")
 	main.pop()
 	await create_timer(0.5).timeout
@@ -593,10 +606,13 @@ func _run() -> void:
 	g.restock("shop")
 	g.cash = 2.4e5
 	g.recalc()
+	if _desk():
+		main.show_page(1)   # the companies open in the inspector beside Business
+		await create_timer(0.4).timeout
 	for jid in ["factory", "construction", "shipping", "shop"]:
 		main.push(BusinessDetail.new(jid))
 		await create_timer(0.3).timeout
-		await _aim(main._stack[-1], main._stack[-1]._tw_note)
+		await _aim(_top(), _top()._tw_note)
 		await create_timer(0.2).timeout
 		await _shot({"factory": "03e_factory_twist", "construction": "03e_construction_twist",
 			"shipping": "03e_shipping_running", "shop": "03e_shop_restock"}[jid])
@@ -698,3 +714,27 @@ func _aim(page, node) -> void:
 	await process_frame
 	page.scroll.scroll_vertical = int(maxf(0.0, node.global_position.y - page.scroll.global_position.y + page.scroll.scroll_vertical - 120.0))
 	await process_frame
+
+
+func _desk() -> bool:
+	return bool(root.get_node("Kit").desktop)
+
+
+func _top():
+	## The page in front: the top pushed page, else the current section
+	## (on a computer Goals, Casino and Settings are sections, not pushed).
+	return main._stack[-1] if not main._stack.is_empty() else main._pages[main._current]
+
+
+func _section(p) -> void:
+	## Opens Goals, Casino or Settings: pushed on a phone, a section on a computer.
+	_home = main._current
+	main.push(p)
+
+
+func _back() -> void:
+	## Leaves what _section opened: a pop on a phone, the section before on a computer.
+	if _desk() and main._stack.is_empty() and main._current > 4:
+		main.show_page(_home)
+		return
+	main.pop()
