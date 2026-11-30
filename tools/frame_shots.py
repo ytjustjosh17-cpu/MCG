@@ -33,7 +33,7 @@ SCALE = 0.62                  # final width of an upright phone: about 560 px
 UPRIGHT = ["01c_earn_city", "15_goals", "03_taxi", "06_invest_shares", "36_casino", "33_rebirth_tree"]
 SIDEWAYS = ["03_taxi"]
 HERO = ["01c_earn_city", "03_taxi", "36_casino"]
-DESKTOP = ["01_earn", "06_invest_shares", "36_casino", "33_rebirth_tree"]
+DESKTOP = ["01_earn", "06_invest_shares", "36_casino"]
 DESK_WIDTH = 1280             # final width of a framed monitor, in px
 
 
