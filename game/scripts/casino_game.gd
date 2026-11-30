@@ -214,9 +214,9 @@ func _frame_w() -> float:
 	## Width of the whole table (game plus side column when beside), capped so
 	## it never stretches across a tablet.
 	if Kit.desktop and beside:
-		# The board, the rail and a little air: on a very wide window the
-		# table and its rail stay together in the middle.
-		return minf(_page_size().x - 2.0 * _side_m(), desk_board_max().x + DESK_GAP + DESK_RAIL_W + 64.0)
+		# A computer: from the section's left edge to the shared content
+		# width, like every other page (the stage centres the board in it).
+		return minf(_page_size().x - 2.0 * _side_m(), desk_content_max())
 	var bm := board_max()
 	var cap := bm.x + 16.0 + SIDE_W if beside else bm.x
 	return minf(_page_size().x - 2.0 * _side_m(), cap)
@@ -280,6 +280,8 @@ func _apply_layout() -> void:
 			side.add_child(spacer)
 		if _desk_info != null:
 			side.move_child(_desk_info, side.get_child_count() - 1)   # rules and pays above the spare room
+		if _desk_play != null:
+			side.move_child(_desk_play, side.get_child_count() - 1)   # then your numbers at this game
 		side.move_child(spacer, side.get_child_count() - 1)
 		side.move_child(dock, side.get_child_count() - 1)
 		if _keys_l != null:
@@ -365,19 +367,24 @@ func _fit_column() -> void:
 		_apply_layout.call_deferred()
 		return
 	var side_px := int((_page_size().x - _frame_w()) * 0.5)
+	var right_px := side_px
+	if Kit.desktop and beside:   # one left edge for every section; the spare room on the right
+		side_px = int(_side_m())
+		right_px = int(maxf(_side_m(), _page_size().x - _side_m() - _frame_w()))
 	_margin.add_theme_constant_override("margin_left", side_px)
-	_margin.add_theme_constant_override("margin_right", side_px)
+	_margin.add_theme_constant_override("margin_right", right_px)
 	var half := int(_v_extra * 0.5)
 	_margin.add_theme_constant_override("margin_top", (8 if beside and _band else 4) + half)
 	_margin.add_theme_constant_override("margin_bottom", int(_bottom_m()) + half)
 	if header != null:   # a computer: the header lines up with the table
 		header.offset_left = side_px
-		header.offset_right = -side_px
+		header.offset_right = -right_px
 
 
 # ---- a computer (Kit.desktop) ------------------------------------------------------
-# The same frame, laid out as a PC game: the board centred on a stage that
-# takes the page (never bigger than desk_board_max()), the controls in a rail
+# The same frame, laid out as a PC game: from the section's left edge to the
+# shared content width (desk_content_max()), the board centred on a stage that
+# takes that room (never bigger than desk_board_max()), the controls in a rail
 # on the right (a panel: chips, the game's own rows, then the bet and the main
 # button at its foot, the keys under them), Rules in the page header. Buttons
 # take desktop sizes, and the keys play: Space or Enter the main button, Up
@@ -392,13 +399,20 @@ const DESK_BTN_H := 34.0     # every other button in the rail
 var _stage: Stage
 var _rail: PanelContainer
 var _rail_box: MarginContainer
-var _keys_l: Label
+var _keys_l: Control   # a computer: the keys line under the main button (keys_flow)
 var rules_b: Button
 
 
 static func rad(phone: int) -> int:
 	## A button's corner: the phone's pill, or a computer's 8.
 	return 8 if Kit.desktop else phone
+
+
+static func desk_content_max() -> float:
+	## The widest a section's content gets on a computer (the shell's number).
+	if Kit.has_method("content_max"):
+		return float(Kit.call("content_max"))
+	return 1600.0
 
 
 func desk_board_max() -> Vector2:
@@ -442,53 +456,150 @@ func _desk_frame() -> void:
 
 
 func _desk_keys_line() -> void:
-	## The keys this game answers, quietly under the main button; and the
-	## rules and pays in the rail's spare room (shown only when they fit).
-	_keys_l = UI.label(desk_keys_text(), Kit.fs_caption(), UI.SUB)
-	_keys_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_keys_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_keys_l.custom_minimum_size.x = DESK_RAIL_W - 34.0   # (a wrapped label with no width stands very tall)
+	## The keys this game answers, quietly under the main button; the rules
+	## and pays, and your own numbers at this game, in the rail's spare room
+	## (each shown only when it fits).
+	_keys_l = keys_flow(desk_keys_text(), DESK_RAIL_W - 34.0)
 	side.add_child(_keys_l)
+	_desk_play = PlayStats.new(self)
+	side.add_child(_desk_play)
+	resized.connect(_fit_rail_info)
+	side.minimum_size_changed.connect(_fit_rail_info.call_deferred)
 	var info := info_content()
 	if info is Label and (info as Label).text == "":
 		info.free()   # (slots show their pays in their own sheet)
 		return
 	_desk_info = VBoxContainer.new()
-	_desk_info.add_theme_constant_override("separation", 6)
+	_desk_info.add_theme_constant_override("separation", 8)
 	_desk_info.add_child(DeskUI.hairline())
 	_desk_info.add_child(DeskUI.caption("How it plays"))
 	_desk_info.add_child(info)
 	_desk_small_text(info)
 	side.add_child(_desk_info)
-	resized.connect(_fit_rail_info)
-	side.minimum_size_changed.connect(_fit_rail_info.call_deferred)
 
 
 var _desk_info: VBoxContainer
+var _desk_play: PlayStats
+
+
+static func keys_flow(text: String, w: float) -> HFlowContainer:
+	## The keys line ("Space deal  ·  H hit  ·  ...") as a centred flow of
+	## pairs: a pair never breaks over two lines, its key in brighter type.
+	var f := HFlowContainer.new()
+	f.alignment = FlowContainer.ALIGNMENT_CENTER
+	f.add_theme_constant_override("h_separation", 14)
+	f.add_theme_constant_override("v_separation", 2)
+	f.custom_minimum_size.x = w
+	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for part in text.split("  ·  ", false):
+		var p := String(part).strip_edges()
+		var cut := p.find(" ")
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 4)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var k := UI.label(p if cut < 0 else p.substr(0, cut), Kit.fs_caption(), UI.TEXT, true)
+		k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(k)
+		if cut >= 0:
+			var d := UI.label(p.substr(cut + 1), Kit.fs_caption(), UI.SUB)
+			d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(d)
+		f.add_child(h)
+	return f
 
 
 static func _desk_small_text(n: Node) -> void:
-	## The rules in the rail: body size, not the sheet's 15.
+	## The rules in the rail: the how-to lines at body size, pays and notes
+	## a step smaller (the sheet's 15 and 13 are phone sizes).
 	for c in n.get_children():
 		if c is Label:
-			(c as Label).add_theme_font_size_override("font_size", Kit.fs_secondary())
-			if (c as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
-				(c as Label).custom_minimum_size.x = DESK_RAIL_W - 34.0   # a wrapped line needs a width up front
+			var l := c as Label
+			var big := l.has_theme_font_size_override("font_size") and l.get_theme_font_size("font_size") >= 15 and l.autowrap_mode != TextServer.AUTOWRAP_OFF
+			l.add_theme_font_size_override("font_size", Kit.fs_body() if big else Kit.fs_secondary())
+			if l.autowrap_mode != TextServer.AUTOWRAP_OFF:
+				l.custom_minimum_size.x = DESK_RAIL_W - 34.0   # a wrapped line needs a width up front
 		_desk_small_text(c)
 
 
 func _fit_rail_info() -> void:
-	## Rules and pays only when the rail has the height for them.
-	if _desk_info == null or _rail == null or not beside:
+	## Rules and pays, then your numbers here, only when the rail has the
+	## height for them (the main button stays in the window).
+	if _rail == null or not beside:
 		return
 	var sep := float(side.get_theme_constant("separation"))
-	var info_h := _desk_info.get_combined_minimum_size().y + sep
-	var rest := side.get_combined_minimum_size().y - (info_h if _desk_info.visible else 0.0)
+	var info_h := (_desk_info.get_combined_minimum_size().y + sep) if _desk_info != null else 0.0
+	var play_h := (_desk_play.get_combined_minimum_size().y + sep) if _desk_play != null else 0.0
+	var rest := side.get_combined_minimum_size().y
+	if _desk_info != null and _desk_info.visible:
+		rest -= info_h
+	if _desk_play != null and _desk_play.visible:
+		rest -= play_h
 	# The rail grows to fit what's in it, so measure the page, not the rail.
 	var room := _page_size().y - HEADER_H - 24.0 - _bottom_m() - 32.0
-	var on := rest + info_h <= room
-	if _desk_info.visible != on:
-		_desk_info.visible = on
+	var info_on := _desk_info != null and rest + info_h <= room
+	var play_on := _desk_play != null and rest + (info_h if info_on else 0.0) + play_h <= room
+	if _desk_info != null and _desk_info.visible != info_on:
+		_desk_info.visible = info_on
+	if _desk_play != null and _desk_play.visible != play_on:
+		_desk_play.visible = play_on
+
+
+class PlayStats extends VBoxContainer:
+	## A computer's rail: your own numbers at this game (rounds, result,
+	## best win), so the rail's middle says something. Reads the per-game
+	## stats twice a second; draws nothing new unless they changed.
+	var game: CasinoGame
+	var _vals := {}
+	var _none: Label
+	var _row: HBoxContainer
+	var _sig := "-"
+	var _acc := 1.0
+
+	func _init(g: CasinoGame) -> void:
+		game = g
+		add_theme_constant_override("separation", 8)
+		add_child(DeskUI.hairline())
+		add_child(DeskUI.caption("Your play here"))
+		_none = UI.label("No rounds yet. Your rounds, result and best win show here.", Kit.fs_secondary(), UI.SUB)
+		_none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_none.custom_minimum_size.x = DESK_RAIL_W - 34.0
+		add_child(_none)
+		_row = HBoxContainer.new()
+		_row.add_theme_constant_override("separation", 12)
+		add_child(_row)
+		for k in [["rounds", "Rounds"], ["net", "Result"], ["best", "Best win"]]:
+			var st := DeskPanel.Stat.new(String(k[1]))
+			st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_row.add_child(st)
+			_vals[k[0]] = st
+		_paint()
+
+	func _process(d: float) -> void:
+		_acc += d
+		if _acc < 0.5 or not is_visible_in_tree():
+			return
+		_acc = 0.0
+		_paint()
+
+	func _gid() -> String:
+		return Game.casino_game if Game.casino_game != "" else game.game_id()
+
+	func _paint() -> void:
+		var st: Dictionary = Game.casino_game_stats(_gid())
+		var rounds := float(st.get("rounds", 0.0))
+		var net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0))
+		var best := float(st.get("best", 0.0))
+		var sig := "%s|%s|%s" % [rounds, net, best]
+		if sig == _sig:
+			return
+		_sig = sig
+		_none.visible = rounds <= 0.0
+		_row.visible = rounds > 0.0
+		if rounds <= 0.0:
+			return
+		(_vals["rounds"] as DeskPanel.Stat).set_value(Game.group(int(rounds)))
+		(_vals["net"] as DeskPanel.Stat).set_value(("+" if net >= 0.0 else "-") + Game.money_short(absf(net)), UI.UP if net >= 0.0 else UI.DOWN)
+		(_vals["best"] as DeskPanel.Stat).set_value(Game.money_short(best) if best > 0.0 else "None yet", UI.TEXT if best > 0.0 else UI.SUB)
 
 
 func desk_keys_text() -> String:
@@ -751,7 +862,10 @@ static func how_to(lines: Array) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	for t in lines.slice(0, 3):
-		var l := UI.label(String(t), 15, UI.TEXT)
+		var txt := String(t)
+		if Kit.desktop:   # a computer clicks
+			txt = txt.replace("Tap ", "Click ").replace(" tap ", " click ")
+		var l := UI.label(txt, 15, UI.TEXT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 300
 		v.add_child(l)

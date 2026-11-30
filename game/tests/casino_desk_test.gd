@@ -135,8 +135,37 @@ func _run() -> void:
 		return
 	var desk = lobby._desk
 	_ok(desk._games.row_count() == lobby.GAMES.size(), "the games table lists every game (%d)" % desk._games.row_count())
-	var actions: Array = lobby.header_right.get_children().map(func(b): return String((b as Button).text))
+	var actions: Array = lobby.header_right.get_children().filter(func(b): return b is Button).map(func(b): return String((b as Button).text))
 	_ok(actions.has("Buy chips") and actions.has("Cash out") and actions.has("Stats"), "Buy chips, Cash out and Stats are the header's actions %s" % [actions])
+	# The chip rate beside them is the rate the game uses: buy X, chips up X
+	# and cash down X; cash out X, cash up X.
+	_ok(desk._rate_l != null and desk._rate_l.is_visible_in_tree() and desk._rate_l.text == desk.RATE_TEXT, "the chip rate shows beside Buy chips")
+	var cash0: float = g.cash
+	var k0: float = g.chips()
+	g.buy_chips(1000.0)
+	var bought: bool = absf(g.chips() - k0 - 1000.0) < 0.001 and absf(cash0 - g.cash - 1000.0) < 0.001
+	g.cash_out(500.0)
+	var sold: bool = absf(g.cash - (cash0 - 500.0)) < 0.001
+	_ok(bought and sold and desk.RATE_TEXT.contains("1 to 1") and desk.RATE_TEXT.contains("no fee"), "chips really swap 1 to 1 with cash, no fee")
+	# A fresh casino: no empty columns, no empty Continue, rows point.
+	lobby.refresh()
+	await _settle(0.2)
+	_ok(not desk._games.is_column_visible("rounds") and not desk._games.is_column_visible("net") and not desk._games.is_column_visible("last"), "before any round the Rounds, Result and Last played columns are hidden")
+	_ok(desk._games.is_column_visible("jp") == desk._jp_varies(), "the Jackpot column shows only because games differ")
+	_ok(not desk._recent_panel.visible, "no Continue panel before a game is played")
+	var rb: Button = desk._games.row_button("forge")
+	_ok(rb != null and rb.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND and desk._chevs.has("forge") and desk._chevs["forge"].is_visible_in_tree(), "a game's row shows a hand cursor and a chevron")
+	# A 1366 x 768 laptop sees most of the library without scrolling.
+	root.size = Vector2i(1366, 768)
+	await _settle(0.4)
+	var seen := 0
+	for gm in lobby.GAMES:
+		var r: Button = desk._games.row_button(String(gm[0]))
+		if r != null and r.get_global_rect().end.y <= 768.0:
+			seen += 1
+	_ok(seen >= 8, "at 1366 x 768 %d of %d games are in view (at least 8)" % [seen, lobby.GAMES.size()])
+	root.size = Vector2i(1440, 900)
+	await _settle(0.3)
 	# A click on a row opens that game over the lobby.
 	lobby.scroll.ensure_control_visible(desk._games.row_button("plinko"))
 	await _settle(0.2)
@@ -167,6 +196,17 @@ func _run() -> void:
 		await _settle(1.5)
 		await _key(KEY_ESCAPE)
 		_ok(lobby.hosted_game() == null and lobby.scroll.visible, "Esc goes back to the lobby")
+	lobby.refresh()
+	await _settle(0.2)
+	_ok(desk._games.is_column_visible("rounds") and desk._games.is_column_visible("last"), "after a round the Rounds and Last played columns show")
+	_ok(desk._recent_panel.visible and desk._recent.row_count() >= 1, "Continue shows the game just played")
+	var unplayed: Button = desk._games.row_button("vault")
+	var cells_txt: Array = []
+	if unplayed != null:
+		for l in unplayed.find_children("*", "Label", true, false):
+			if (l as Label).is_visible_in_tree():
+				cells_txt.append((l as Label).text)
+	_ok(cells_txt.has("Not played") and not cells_txt.has("-"), "an unplayed game says Not played, no dashes %s" % [cells_txt])
 	# Hover on everything clickable in the lobby, and the lobby uses the width.
 	var no_hover := _no_hover([lobby])
 	_ok(no_hover.is_empty(), "every button in the lobby has a hover look %s" % [no_hover])
@@ -195,6 +235,12 @@ func _run() -> void:
 				and go.size.y >= 28.0 and gp.title_row == null and gp._title_label.text == gp.title \
 				and gp.rules_b != null and gp.rules_b.is_visible_in_tree() and _inside(gp.area)
 			_ok(ok, "%s: board beside a rail in the window, main button %s, title in the header" % [tag, go.size if go != null else Vector2.ZERO])
+			var keys_ok: bool = gp._keys_l is HFlowContainer and gp._keys_l.get_child_count() >= 3
+			for pr in gp._keys_l.get_children():
+				var labs: Array = (pr as Node).find_children("*", "Label", true, false)
+				if labs.size() > 1 and absf((labs[0] as Control).get_global_rect().position.y - (labs[labs.size() - 1] as Control).get_global_rect().position.y) > 1.0:
+					keys_ok = false
+			_ok(keys_ok, "%s: the keys line keeps each key with its word" % tag)
 			if size.x == 1920:
 				var span: float = gp._rail.get_global_rect().end.x - gp.area.get_global_rect().position.x
 				_ok(span >= 0.6 * 1920.0, "%s: the table and rail span %d (at least 60%%)" % [tag, int(span)])

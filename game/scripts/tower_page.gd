@@ -79,10 +79,56 @@ func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	box.add_child(how_to(["Pick a safe box to climb a row. The prize grows.", "Each row hides a bad box (two on Hard).", "Cash out any time, or lose the bet on a bad box."]))
+	if Kit.desktop:
+		box.add_child(_mode_table())
+		return box
 	for m in TowerMath.ORDER:
 		var d := TowerMath.mode(m)
 		box.add_child(pay_line(String(d["name"]), "%d rows · %d of %d boxes safe · top ×%s" % [int(d["rows"]), int(d["boxes"]) - int(d["bad"]), int(d["boxes"]), _num(TowerMath.mult(m, int(d["rows"])))], m == _mode))
 	return box
+
+
+var _mode_cells := {}   # a computer: mode -> its row's labels in the rules table (the chosen one lit)
+
+
+func _mode_table() -> GridContainer:
+	## A computer: the three modes as a small table (rows, safe boxes, top
+	## prize) instead of one long line each.
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 14)
+	g.add_theme_constant_override("v_separation", 4)
+	for t in ["Mode", "Rows", "Safe boxes", "Top prize"]:
+		var h := UI.label(t, Kit.fs_caption(), UI.SUB)
+		if t != "Mode":
+			h.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		g.add_child(h)
+	for m in TowerMath.ORDER:
+		var d := TowerMath.mode(m)
+		var cells: Array = []
+		for t in [String(d["name"]), "%d" % int(d["rows"]), "%d of %d" % [int(d["boxes"]) - int(d["bad"]), int(d["boxes"])], "×" + _num(TowerMath.mult(m, int(d["rows"])))]:
+			var l := UI.label(t, Kit.fs_secondary(), UI.TEXT, cells.size() == 0)
+			if cells.size() == 0:
+				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			else:
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			g.add_child(l)
+			cells.append(l)
+		# The rail's table and the Rules sheet's both stay lit (a sheet's labels go when it closes).
+		_mode_cells[m] = (_mode_cells.get(m, []) as Array).filter(func(x): return is_instance_valid(x)) + cells
+	_light_mode()
+	return g
+
+
+func _light_mode() -> void:
+	## The chosen mode's row in gold (the rest in TEXT and SUB).
+	for m in _mode_cells.keys():
+		var on := String(m) == _mode
+		var k := 0
+		for l in _mode_cells[m]:
+			if is_instance_valid(l):
+				(l as Label).add_theme_color_override("font_color", UI.GOLD if on else (UI.TEXT if k % 4 == 0 else UI.SUB))
+			k += 1
 
 
 static func _num(x: float) -> String:
@@ -104,6 +150,8 @@ func refresh() -> void:
 	_bet.locked = live
 	_bet.refresh()
 	_seg.modulate.a = 0.4 if live else 1.0
+	if not _mode_cells.is_empty():
+		_light_mode()
 	status.set_chips(Game.chips())
 	var stake := float(_round().get("stake", _bet.value)) if live else _bet.value
 	_board.stake = stake
@@ -361,7 +409,14 @@ class Board extends Control:
 					col = UI.RAISED
 				elif live and row > step:
 					col = UI.PANEL.lerp(UI.SIDE, 0.5)   # rows still to climb sit back
+				var ready := Kit.desktop and rnd.is_empty() and not reveal
+				if ready:
+					# A computer, before a bet: the boxes look ready, not
+					# switched off, and the bottom row (the first pick) stands out.
+					col = UI.RAISED if row == 0 else UI.PANEL.lerp(UI.RAISED, 0.4)
 				_tile(c, col, live and row == step, live and row < step)
+				if ready and row == 0:
+					draw_polyline(UI.rounded_rect_poly(c, 10.0), Color(UI.TEXT, 0.3), 1.2, true)
 				var mid := c.get_center()
 				var r := minf(c.size.x, c.size.y) * 0.18
 				if live and row == step:

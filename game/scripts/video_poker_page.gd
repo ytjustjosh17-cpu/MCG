@@ -202,7 +202,7 @@ func _on_go() -> void:
 	_holds = [false, false, false, false, false]
 	_phase = "hold"
 	status.clear_win()
-	_result.text = "Tap cards to hold, then draw"
+	_result.text = ("Click" if Kit.desktop else "Tap") + " cards to hold, then draw"
 	_result.add_theme_color_override("font_color", UI.TEXT)
 	for i in 5:
 		_cards[i].held = false

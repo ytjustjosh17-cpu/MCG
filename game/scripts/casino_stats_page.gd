@@ -112,7 +112,19 @@ func _build_desk() -> void:
 	_table.selectable = false
 	_table.set_empty_text("Play a game and its stats show here.")
 	gp.body.add_child(_table)
+	resized.connect(_fit_table)
 	refresh()
+
+
+func _fit_table() -> void:
+	## A narrow inspector: drop How often it paid, then Best, so the table
+	## never runs past the pane's edge.
+	if _table == null or size.x < 1.0:
+		return
+	var room := size.x - 2.0 * Kit.margin() - 2.0 - 2.0 * float(_table.pad)
+	var need := 24.0 + 12.0 + 96.0 + 60.0 + 72.0 + 3.0 * 12.0   # picture, name, Rounds, Result
+	_table.set_column_visible("best", room >= need + 64.0 + 12.0)
+	_table.set_column_visible("paid", room >= need + 64.0 + 48.0 + 24.0)
 
 
 func _desk_rows() -> void:
@@ -127,13 +139,15 @@ func _desk_rows() -> void:
 		var paid := float(st.get("wins", 0.0)) / rounds
 		var jps := int(st.get("jackpots", 0.0))
 		if not _arts.has(gid):
-			_arts[gid] = CasinoPage.CasinoArt.new(gid, 24.0)
+			var a := CasinoPage.CasinoArt.new(gid, 24.0)
+			a.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # square, not stretched to the row
+			_arts[gid] = a
 		rows.append({"id": gid, "lead": _arts[gid],
 			"tip": "Bet %s, won %s%s.%s" % [Game.money_short(float(st.get("bet", 0.0))), Game.money_short(float(st.get("won", 0.0))),
 				(", %d jackpot%s" % [jps, "" if jps == 1 else "s"]) if jps > 0 else "",
 				(" Last played " + DeskCasino.last_text(float(st.get("last", 0.0))).to_lower() + ".") if float(st.get("last", 0.0)) > 0.0 else ""],
 			"cells": {"name": String(gm[1]), "rounds": Game.group(int(rounds)), "paid": "%d%%" % int(round(paid * 100.0)),
-				"best": Game.money_short(float(st.get("best", 0.0))) if float(st.get("best", 0.0)) > 0.0 else "-",
+				"best": Game.money_short(float(st.get("best", 0.0))) if float(st.get("best", 0.0)) > 0.0 else "None",
 				"net": ("+" if g_net >= 0.0 else "-") + Game.money_short(absf(g_net))},
 			"colors": {"net": UI.UP if g_net >= 0.0 else UI.DOWN},
 			"sort": {"rounds": rounds, "paid": paid, "best": float(st.get("best", 0.0)), "net": g_net}})
@@ -151,18 +165,19 @@ func refresh() -> void:
 	_net.text = ("+" if net >= 0.0 else "-") + Game.money_short(absf(net))   # colour says up or down (the display font has no arrows)
 	_net.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)
 	_net_sub.text = "Won %s from %s bet. The house keeps a small edge, so over time you lose a little." % [Game.money_short(won), Game.money_short(bet)]
+	var none := "None yet" if Kit.desktop else "-"   # a computer says it in words
 	var best_at := float(c.get("casino_best_at", 0.0))
 	var vals := {
 		"rounds": Game.group(int(c.get("casino_rounds", 0))),
-		"return": ("%.1f%%" % (won / bet * 100.0)) if bet > 0.0 else "-",
+		"return": ("%.1f%%" % (won / bet * 100.0)) if bet > 0.0 else none,
 		"bet": Game.money_short(bet),
 		"won": Game.money_short(won),
-		"best": (Game.money_short(float(c.get("casino_best", 0.0))) + (("  " + RecordsPage.when_text(best_at, "").trim_prefix("Set ")) if best_at > 0.0 else "")) if float(c.get("casino_best", 0.0)) > 0.0 else "-",
+		"best": (Game.money_short(float(c.get("casino_best", 0.0))) + (("  " + RecordsPage.when_text(best_at, "").trim_prefix("Set ")) if best_at > 0.0 else "")) if float(c.get("casino_best", 0.0)) > 0.0 else none,
 		"jackpots": Game.group(int(c.get("jackpots", 0.0))),
-		"best_jp": Game.money_short(float(c.get("best_jackpot", 0.0))) if float(c.get("best_jackpot", 0.0)) > 0.0 else "-",
+		"best_jp": Game.money_short(float(c.get("best_jackpot", 0.0))) if float(c.get("best_jackpot", 0.0)) > 0.0 else none,
 		"wheel": Game.group(int(c.get("wheel_spins", 0.0))),
 		"chips_in": Game.money_short(float(c.get("chips_in", 0.0))),
-		"chips_out": Game.money_short(float(c.get("chips_out", 0.0))) if float(c.get("chips_out", 0.0)) > 0.0 else "-",
+		"chips_out": Game.money_short(float(c.get("chips_out", 0.0))) if float(c.get("chips_out", 0.0)) > 0.0 else none,
 	}
 	for k in vals.keys():
 		(_cells[k] as Label).text = String(vals[k])

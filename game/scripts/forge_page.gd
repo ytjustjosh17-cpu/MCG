@@ -92,6 +92,13 @@ func show_info() -> void:
 	_show_info()
 
 
+func info_content() -> Control:
+	## A computer's rail: the sheet's three lines (the pays stay in the sheet).
+	if not Kit.desktop:
+		return super()
+	return how_to(["Wins burst, new gems drop in.", "4 sigils: %d free spins. 3 sigils in free spins: %d more." % [ForgeMath.FREE_SPINS, ForgeMath.RETRIGGER], "In free spins, orbs add up and multiply your wins."])
+
+
 func auto_spin() -> bool:
 	return spin()
 

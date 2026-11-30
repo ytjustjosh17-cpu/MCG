@@ -83,6 +83,13 @@ func show_info() -> void:
 	_show_paytable()
 
 
+func info_content() -> Control:
+	## A computer's rail: the pay table's three lines (the pays stay in it).
+	if not Kit.desktop:
+		return super()
+	return how_to(["20 lines, left to right.", "Wild = any symbol except the scatter.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]])
+
+
 func auto_spin() -> bool:
 	return spin()
 

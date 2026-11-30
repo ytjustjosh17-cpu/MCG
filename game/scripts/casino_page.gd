@@ -671,6 +671,7 @@ class CasinoArt extends Control:
 	const BOARD_BOTTOM := 0.8
 	var kind := "sign"
 	var feature := false
+	var mono := false        # the wheel in the page's teal and cream (a computer's lobby)
 	var bg: Color = UI.BG    # what shows round the rounded corners (a desktop tile is lighter)
 	var corner := 16.0       # their radius (a desktop panel's is Kit.radius())
 	var _t := 0.0
@@ -924,6 +925,20 @@ class CasinoArt extends Control:
 						var a := lerpf(a0, a1, float(k) / 4.0)
 						pts.append(c + Vector2(cos(a), sin(a)) * rad)
 					draw_colored_polygon(pts, UI.CHIP_COL[i % UI.CHIP_COL.size()] if i % 2 == 0 else UI.RAISED)
+				if mono:
+					# A computer's lobby: the wheel in the page's own teal and
+					# cream, so it sits with the icons round it.
+					for i in 8:
+						var a0 := TAU * float(i) / 8.0
+						var a1 := TAU * float(i + 1) / 8.0
+						var pts := PackedVector2Array([c])
+						for k in 5:
+							pts.append(c + Vector2(cos(lerpf(a0, a1, float(k) / 4.0)), sin(lerpf(a0, a1, float(k) / 4.0))) * rad)
+						draw_colored_polygon(pts, UI.SUB if i % 2 == 0 else UI.RAISED)
+					draw_circle(c, rad * 0.24, UI.PANEL)
+					draw_arc(c, rad * 0.24, 0.0, TAU, 16, UI.TEXT, 1.2, true)
+					draw_colored_polygon(PackedVector2Array([c + Vector2(-3.5, -rad - 3), c + Vector2(3.5, -rad - 3), c + Vector2(0, -rad + 5)]), UI.TEXT)
+					return
 				draw_circle(c, rad * 0.22, UI.GOLD)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -rad - 3), c + Vector2(4, -rad - 3), c + Vector2(0, -rad + 6)]), UI.RED)
 			"crash":

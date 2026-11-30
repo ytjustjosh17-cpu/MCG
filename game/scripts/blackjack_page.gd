@@ -223,7 +223,7 @@ func _on_deal() -> void:
 		Motion.shake(_deal_b)   # the last hand is still turning over
 		return
 	if _bet <= 0.0:
-		Kit.toast("Tap a chip to bet")
+		Kit.toast(("Click" if Kit.desktop else "Tap") + " a chip to bet")
 		Motion.shake(_deal_b)
 		return
 	if _bet > Game.chips() + 0.001:
@@ -657,6 +657,14 @@ class TableView extends Control:
 
 	func _slot(r: Rect2) -> void:
 		## An empty card place printed on the felt.
+		if Kit.desktop:
+			# A computer: a solid place with a clear printed edge, so the
+			# second one covers the first's line (no crossed outlines) and
+			# both read from across the desk.
+			draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), UI.FELT.darkened(0.3))
+			draw_polyline(UI.rounded_rect_poly(r.grow(-0.5), 6.0), Color(UI.TEXT, 0.34), 1.5, true)
+			draw_polyline(UI.rounded_rect_poly(r.grow(-5.0), 3.0), Color(UI.GOLD, 0.16), 1.0, true)
+			return
 		draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), Color(UI.INK, 0.16))
 		draw_polyline(UI.rounded_rect_poly(r, 6.0), Color(UI.TEXT, 0.16), 1.2, true)
 
