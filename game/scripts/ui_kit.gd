@@ -60,6 +60,8 @@ const RAIL_W := 72.0         # the tab rail on the left
 const RAIL_SPACE := 84.0     # the rail and its gap: what the page area loses to it
 const COLUMN_MAX := 600.0    # one column of reading never gets wider than this
 const COLS_MAX := [600.0, 1040.0, 1400.0]   # page content width for 1, 2 and 3 columns
+const TWO_COLS_AT := 704.0  # page area for two columns: each keeps 320 of content (2 x 320 + gap 16 + margins 2 x 24)
+const THREE_COLS_AT := 1080.0
 const PANE_MIN := 360.0      # each side of a list and detail pair is at least this wide
 enum {COMPACT, MEDIUM, EXPANDED, LARGE}
 const CLASS_W := [600.0, 840.0, 1200.0]   # Android width classes (dp)
@@ -212,8 +214,8 @@ func _update_classes(u: Vector2) -> bool:
 	if dp and pane_open:
 		area = minf(pane_widths(full).x, pane_widths(full).y)
 	var c := 1
-	var two := 600.0 - (HYST if cols >= 2 and not first else 0.0)
-	var three := 1080.0 - (HYST if cols >= 3 and not first else 0.0)
+	var two := TWO_COLS_AT - (HYST if cols >= 2 and not first else 0.0)
+	var three := THREE_COLS_AT - (HYST if cols >= 3 and not first else 0.0)
 	if area >= three:
 		c = 3
 	elif area >= two:

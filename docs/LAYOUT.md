@@ -37,13 +37,15 @@ sitting on an edge does not flip back and forth.
 | Window (units) | size_class | short | Navigation | cols | detail_pane |
 |---|---|---|---|---|---|
 | under 600 wide | `COMPACT` | | bottom bar | 1 | no |
-| sideways phone (under 480 high, 600+ wide) | any | yes | rail | 2 if the page area is 600+, else 1 | no |
-| 600 to 840 wide, 480+ high | `MEDIUM` | | bottom bar (centred, at most 480) | 2 | no |
+| sideways phone (under 480 high, 600+ wide) | any | yes | rail | 2 if the page area is 704+, else 1 | no |
+| 600 to 840 wide, 480+ high | `MEDIUM` | | bottom bar (centred, at most 480) | 2 if the page area is 704+, else 1 | no |
 | 840 to 1200 wide | `EXPANDED` | | rail | 2 | yes |
 | 1200+ wide | `LARGE` | | rail | 3 | yes |
 
 `cols` is worked out from the **page area** (the window less the rail and the
-safe areas). While the detail pane is open both sides are phone width, so
+safe areas): two columns from 704 (`Kit.TWO_COLS_AT`, so each column keeps
+320 units of content, the narrowest a phone gets), three from 1080. So a 7 inch
+tablet (600), a 640 split screen and a 673 fold stay one centred column. While the detail pane is open both sides are phone width, so
 `cols` drops to 1 and pages fall back to their one-column layout.
 
 ## The API (all on `Kit`)

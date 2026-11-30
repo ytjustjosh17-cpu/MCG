@@ -15,6 +15,10 @@ func _init(most := 2) -> void:
 	add_theme_constant_override("h_separation", int(Kit.gap()))
 	add_theme_constant_override("v_separation", int(Kit.gap()))
 	_reflow(false)
+	# Children added at any time fill their cell, not only those there at a reflow.
+	child_entered_tree.connect(func(n: Node):
+		if n is Control and n.get_parent() == self:
+			(n as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL)
 
 
 func _ready() -> void:

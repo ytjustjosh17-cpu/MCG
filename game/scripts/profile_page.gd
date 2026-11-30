@@ -330,7 +330,16 @@ func refresh() -> void:
 	var done_txt := "%d of %d done" % [Game.achieved.size(), Game.achievements().size()]
 	if waiting > 0:
 		# The thing to act on is the bright value on the right.
-		_ach_row.set_texts("Achievements", done_txt, "%d to claim" % waiting)
+		var claim := "%d to claim" % waiting
+		if _ach_row.title_l.size.x > 1.0 and _ach_row.title_l.text == "Achievements":
+			# A very narrow row (a fold's cover): the number alone, so the title fits.
+			var f: Font = _ach_row.title_l.get_theme_font("font")
+			var need := f.get_string_size("Achievements", HORIZONTAL_ALIGNMENT_LEFT, -1, _ach_row.title_l.get_theme_font_size("font_size")).x
+			var vf: Font = _ach_row.value_l.get_theme_font("font")
+			var extra := vf.get_string_size(claim, HORIZONTAL_ALIGNMENT_LEFT, -1, _ach_row.value_l.get_theme_font_size("font_size")).x - _ach_row.value_l.size.x
+			if _ach_row.title_l.size.x - maxf(0.0, extra) < need:
+				claim = str(waiting)
+		_ach_row.set_texts("Achievements", done_txt, claim)
 	else:
 		_ach_row.set_texts("Achievements", na_txt if na_txt != "" else "All done", "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 	var pend := Game.rebirth_pending()

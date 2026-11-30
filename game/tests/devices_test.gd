@@ -22,7 +22,7 @@ const STRICT_ALL := false
 ## Device groups whose layout problems fail the suite even while STRICT_ALL is off.
 const STRICT_GROUPS := ["phone", "land"]
 const MIN_TAP := 48.0
-const MIN_COL := 280.0     # narrowest sensible column when the page shows two or three
+const MIN_COL := 320.0     # narrowest sensible column when the page shows two or three (Kit.TWO_COLS_AT)
 const HYST := 48.0         # most a size class may lag behind the window (hysteresis)
 const TWO_PANE_MIN_H := 480.0   # Android: no list-detail when the height is compact
 
