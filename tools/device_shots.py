@@ -9,7 +9,14 @@ pixels with the user arg --dp-scale=k, so the game lays it out as a w x h dp
 screen. Writes <out>/<device>/*.png (every screen, as tools/shots.sh does) and
 <out>/sheets/<device>.png: the key screens of that device side by side, so a
 designer can look over all sizes at once. --only takes group names (phone,
-fold, tablet, land, split) or device names.
+fold, tablet, land, split, desktop) or device names.
+
+The desktop group (the Windows build) is different: its sizes are window
+pixels, each rendered at exactly w x h with the user arg --desktop and
+--dp-scale = scale / 1.055 (its "scale" is the Windows display scale, so a
+3840x2160 screen at 2 lays out as 1920x1080 units); --dp-scale here does not
+apply to it. A bare run leaves the desktop group out (the phone sizes as
+before): ask for it with --only desktop, or `tools/shots.sh --desktop`.
 """
 import argparse
 import json
@@ -33,13 +40,29 @@ TEXT = (226, 236, 233)
 SUB = (128, 158, 154)
 
 
+UNIT_DP = 1.055   # Kit.UNIT_DP: one game unit in dp
+
+
+def is_desktop(dev):
+    return dev.get("group") == "desktop"
+
+
 def load_devices(only):
     with open(DEVICES, encoding="utf-8") as f:
         devs = json.load(f)["devices"]
     if only:
         want = set(only)
         devs = [d for d in devs if d["group"] in want or d["name"] in want]
+    else:
+        devs = [d for d in devs if not is_desktop(d)]
     return devs
+
+
+def size_of(dev, k):
+    """Pixels to render and the user args that make the game lay it out right."""
+    if is_desktop(dev):
+        return (dev["w"], dev["h"]), ["--dp-scale=%g" % (float(dev.get("scale", 1)) / UNIT_DP), "--desktop"]
+    return (round(dev["w"] * k), round(dev["h"] * k)), ["--dp-scale=%g" % k]
 
 
 def game_copy(work, name):
@@ -59,13 +82,13 @@ def game_copy(work, name):
 
 def render(godot, work, out, dev, k):
     name = dev["name"]
-    w, h = round(dev["w"] * k), round(dev["h"] * k)
+    (w, h), args = size_of(dev, k)
     dest = os.path.join(out, name)
     os.makedirs(dest, exist_ok=True)
     gdir = game_copy(work, name)
     scr = "-screen 0 %dx%dx24" % (max(w, 1280) + 64, max(h, 1024) + 64)
     cmd = ["xvfb-run", "-a", "-s", scr, godot, "--path", gdir, "--resolution", "%dx%d" % (w, h),
-           "-s", "res://tests/screenshot.gd", "--", dest, "--dp-scale=%g" % k]
+           "-s", "res://tests/screenshot.gd", "--", dest] + args   # the out dir stays the first user arg
     env = dict(os.environ)
     with open(os.path.join(dest, "run.log"), "w") as log:
         try:
@@ -98,7 +121,11 @@ def contact_sheet(out, dev, size, k):
         big = ImageFont.truetype(os.path.join(GAME, "assets", "fonts", "Inter-Regular.ttf"), 28)
     except OSError:
         font = big = ImageFont.load_default()
-    d.text((pad, 18), "%s  %d x %d dp  (%s, %g px per dp)" % (dev["name"], dev["w"], dev["h"], dev["group"], k), fill=TEXT, font=big)
+    if is_desktop(dev):
+        head_text = "%s  %d x %d px  (desktop, scale %g)" % (dev["name"], dev["w"], dev["h"], float(dev.get("scale", 1)))
+    else:
+        head_text = "%s  %d x %d dp  (%s, %g px per dp)" % (dev["name"], dev["w"], dev["h"], dev["group"], k)
+    d.text((pad, 18), head_text, fill=TEXT, font=big)
     odd = []
     for i, s in enumerate(have):
         im = Image.open(os.path.join(src, s + ".png")).convert("RGB")
@@ -144,7 +171,7 @@ def main():
                     bad += 1
                 for o in odd:
                     note += "\n    size: " + o
-                print("%-13s %4dx%-4d dp  %3d screens%s" % (name, d["w"], d["h"], len(shots), note))
+                print("%-13s %4dx%-4d %s  %3d screens%s" % (name, d["w"], d["h"], "px" if is_desktop(d) else "dp", len(shots), note))
     finally:
         shutil.rmtree(work, ignore_errors=True)
         for d in devs:

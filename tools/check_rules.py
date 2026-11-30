@@ -133,13 +133,16 @@ v = re.search(r"const SAVE_VERSION := (\d+)", gs)
 if v and f"if v < {v.group(1)}:" not in gs:
     fail("R7", gs_path, 0, f"SAVE_VERSION {v.group(1)} has no 'if v < {v.group(1)}:' step in _migrate")
 
-# R8  No throwaway files in git (agent scripts, debug scripts, overrides, keys).
+# R8  No throwaway files in git (agent scripts, debug scripts, overrides, keys,
+#     built games: Sol.exe and its .pck).
 for f in tracked_files():
     base = os.path.basename(f)
     if base.startswith(("_agent", "_dbg", "_bench", "_touch", "_stress", "_ld", "_mk")) or base == "override.cfg":
         fail("R8", os.path.join(ROOT, f), 0, "throwaway file is tracked")
     if f.endswith((".keystore", ".jks")):
         fail("R8", os.path.join(ROOT, f), 0, "signing key in git (it lives in the repo Secrets)")
+    if f.lower().endswith((".exe", ".pck")):
+        fail("R8", os.path.join(ROOT, f), 0, "a built game in git (Sol.exe is built by CI and published, never committed)")
 
 # R9  No leftover debug prints in game code (use GameLog instead).
 for p in SCRIPTS:
@@ -158,7 +161,7 @@ for p in SCRIPTS:
             fail("R10", p, 0, "pushed page without a back button; use super(title, true)")
 
 # R11 Tests exist for each test suite CI runs.
-for t in ("smoke_test.gd", "stress_test.gd", "scroll_test.gd", "pacing_sim.gd", "market_test.gd", "casino_test.gd", "slots_ui_test.gd", "tables_ui_test.gd", "casino12_test.gd", "fit_test.gd", "forge_test.gd", "forge_ui_test.gd", "landscape_test.gd", "bank_ui_test.gd", "devices_test.gd"):
+for t in ("smoke_test.gd", "stress_test.gd", "scroll_test.gd", "pacing_sim.gd", "market_test.gd", "casino_test.gd", "slots_ui_test.gd", "tables_ui_test.gd", "casino12_test.gd", "fit_test.gd", "forge_test.gd", "forge_ui_test.gd", "landscape_test.gd", "bank_ui_test.gd", "devices_test.gd", "desktop_test.gd", "updater_test.gd"):
     if not os.path.exists(os.path.join(GAME, "tests", t)):
         fail("R11", None, 0, f"missing tests/{t}")
 
@@ -221,6 +224,10 @@ for f in tracked_files():
 #     line that truly needs a fixed width. R14_FAIL = False only warns (-v
 #     lists the places), while
 #     pages are being moved over; set it to True once they all pass.
+#     Desktop exception (the Windows build lays out for a mouse and a big
+#     window): fixed widths are allowed in desktop_*.gd files, on lines marked
+#     "# desktop-ok", and inside an `if Kit.desktop:` block (or its elif). It
+#     never excuses Kit.landscape.
 R14_FAIL = True
 R14_ALLOW = ("ui_kit.gd", "main.gd")
 WIDE_RES = [
@@ -228,15 +235,31 @@ WIDE_RES = [
     re.compile(r"(?:custom_minimum_size|\bsize)\s*=\s*Vector2i?\(\s*(\d+(?:\.\d+)?)\s*,"),
     re.compile(r"\bsize\.x\s*=\s*(\d+(?:\.\d+)?)"),
 ]
+# `if Kit.desktop:` or `elif Kit.desktop and ...:` (never `not` or `or`: those run on phones too).
+DESK_IF = re.compile(r"^\s*(?:el)?if\b(?!.*\b(?:not|or)\b).*\bKit\.desktop\b.*:\s*$")
+
+
+def indent_of(line):
+    return len(line) - len(line.lstrip("\t "))
+
+
 r14 = []
 for p in SCRIPTS + sorted(glob.glob(os.path.join(GAME, "scripts", "*", "*.gd"))):
     if os.path.basename(p) in R14_ALLOW:
         continue
+    desk_file = os.path.basename(p).startswith("desktop_")
+    desk_indent = -1   # inside an `if Kit.desktop:` block opened at this indent
     for i, l in enumerate(read(p).split("\n"), 1):
         code = code_part(l)
+        if code.strip():
+            if desk_indent >= 0 and indent_of(l) <= desk_indent:
+                desk_indent = -1
+            m = DESK_IF.match(code)
+            if m and desk_indent < 0:
+                desk_indent = indent_of(l)
         if re.search(r"\bKit\.landscape\b", code):
             r14.append(("R14", p, i, "Kit.landscape in page code; use Kit.wide / Kit.cols / AdaptiveCols, or Kit.rail"))
-        if "width-ok" in l:
+        if "width-ok" in l or "desktop-ok" in l or desk_file or desk_indent >= 0:
             continue
         for rx in WIDE_RES:
             for m in rx.finditer(code):
@@ -250,10 +273,37 @@ elif r14 and "-v" in sys.argv:
     for rule, path, line, msg in r14:
         print(f"  {rule}  {os.path.relpath(path, ROOT)}:{line}  {msg}")
 
+# R15 The Windows save folder never changes once set, or every PC install
+#     loses its save (the desktop twin of R6). The folder is
+#     %APPDATA%\\<application/config/custom_user_dir_name> when
+#     use_custom_user_dir is on, else %APPDATA%\\Godot\\app_userdata\\<config/name>.
+#     Feature overrides (custom_user_dir_name.windows=...) count too. Tests
+#     set their own folder in an untracked override.cfg, never read here.
+R15_DIR = "Sol"
+pg_path = os.path.join(GAME, "project.godot")
+pg = read(pg_path)
+custom = re.findall(r'^config/custom_user_dir_name(\.[\w.]+)?\s*=\s*"([^"]*)"', pg, re.M)
+for tag, val in custom:
+    if val != R15_DIR:
+        fail("R15", pg_path, 0, 'Windows save folder custom_user_dir_name%s is "%s", must stay "%s"' % (tag, val, R15_DIR))
+use_custom = re.search(r"^config/use_custom_user_dir(\.[\w.]+)?\s*=\s*true", pg, re.M)
+if custom and not use_custom:
+    fail("R15", pg_path, 0, "custom_user_dir_name is set but use_custom_user_dir is not on")
+# Once there is a Windows build, the folder must be set (Sol's own folder,
+# %APPDATA%\\Sol), not left to the Godot default.
+if 'platform="Windows Desktop"' in ep and (not custom or not use_custom):
+    fail("R15", pg_path, 0, 'the Windows build needs config/custom_user_dir_name="%s" with use_custom_user_dir on (.desktop)' % R15_DIR)
+if not use_custom:
+    name = re.search(r'^config/name\s*=\s*"([^"]*)"', pg, re.M)
+    if not name or name.group(1) != R15_DIR:
+        fail("R15", pg_path, 0, 'config/name names the Windows save folder (no custom folder set); it must stay "%s"' % R15_DIR)
+if re.search(r"custom_user_dir_name", ep) and not re.search(r'custom_user_dir_name[^\n]*"%s"' % R15_DIR, ep):
+    fail("R15", os.path.join(GAME, "export_presets.cfg"), 0, 'an export preset changes the save folder from "%s"' % R15_DIR)
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R14)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

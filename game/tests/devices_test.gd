@@ -1,6 +1,7 @@
 extends SceneTree
 ## Device test: every screen size in tests/devices.json (phones, foldables,
-## tablets, sideways, split-screen; sizes in dp). For each size it opens every
+## tablets, sideways, split-screen; sizes in dp). The desktop group is left to
+## tests/desktop_test.gd. For each size it opens every
 ## tab, the key pushed pages and a trade sheet in a rich late game, and checks:
 ##   - the size class, rail, columns and detail pane are sane for the window,
 ##   - nothing (text, buttons, scroll views) sits off the page area,
@@ -500,6 +501,9 @@ func _load_devices() -> void:
 	var f := FileAccess.open("res://tests/devices.json", FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text()) if f != null else null
 	devices = data["devices"] if data is Dictionary else []
+	# The desktop group is window pixels for the Windows build: desktop_test.gd
+	# checks it with --desktop. The phone layout here never sees it.
+	devices = devices.filter(func(d): return String(d.get("group", "")) != "desktop")
 	_ok(devices.size() >= 20, "the device list loads (%d sizes)" % devices.size())
 
 

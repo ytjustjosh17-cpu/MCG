@@ -5,7 +5,10 @@
 # Every device size at once (the list in game/tests/devices.json), with one
 # contact sheet of the key screens per device in <dir>/sheets/:
 #   tools/shots.sh --devices [dir] [--only phone,tablet] [--jobs N] [--dp-scale 1]
-#   (default dir /tmp/sol-devices; --only takes groups or device names)
+#   (default dir /tmp/sol-devices; --only takes groups or device names; the
+#   desktop group only when asked: --only desktop renders it with --desktop)
+# The Windows build's layout at 1440x900 and 1920x1080, with contact sheets:
+#   tools/shots.sh --desktop [dir] [--jobs N]   (default dir /tmp/sol-desktop)
 # Look at the ones you changed before committing a screen change.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,6 +17,12 @@ for c in "$G" "$HOME/.cache/sol-godot/Godot_v4.4.1-stable_linux.x86_64" /tmp/cla
 	[ -n "$c" ] && [ -x "$c" ] && { G="$c"; break; }
 done
 [ -x "$G" ] || { echo "Run tools/check_all.sh once first (it fetches Godot)."; exit 2; }
+if [ "${1:-}" = "--desktop" ]; then
+	shift
+	OUT="/tmp/sol-desktop"
+	case "${1:-}" in ""|--*) ;; *) OUT="$1"; shift ;; esac
+	exec python3 "$ROOT/tools/device_shots.py" "$G" "$OUT" --only desk-1440,desk-1920 "$@"
+fi
 if [ "${1:-}" = "--devices" ]; then
 	shift
 	OUT="/tmp/sol-devices"

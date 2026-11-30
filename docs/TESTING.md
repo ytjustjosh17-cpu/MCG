@@ -16,7 +16,7 @@ Run them yourself first. A release with a failing test is never pushed.
 
 ## Every screen size
 
-One list holds every size Sol is checked on: `game/tests/devices.json` (in dp): phones from 360 x 640 to 480 x 1040, foldables (cover 280 x 653, inner 673 x 841, 884 x 1104, 802 x 802), tablets from 600 x 960 to 1600 x 900 both ways up, phones held sideways, and split-screen or free windows. Each entry has a `group`: `phone`, `fold`, `tablet`, `land` or `split`. Add a size there and both tools below pick it up.
+One list holds every size Sol is checked on: `game/tests/devices.json` (in dp): phones from 360 x 640 to 480 x 1040, foldables (cover 280 x 653, inner 673 x 841, 884 x 1104, 802 x 802), tablets from 600 x 960 to 1600 x 900 both ways up, phones held sideways, and split-screen or free windows. Each entry has a `group`: `phone`, `fold`, `tablet`, `land`, `split` or `desktop` (the Windows build, in window pixels; see Desktop below). Add a size there and both tools below pick it up.
 
 Preview all sizes with one command (needs `xvfb-run` and Pillow):
 ```
@@ -35,26 +35,73 @@ For every size it opens each tab, five pushed pages and a trade sheet in a rich 
 
 A problem on any size fails the suite (`STRICT_ALL = true` at the top of the test, since the all-screens work). The fold cover is checked at 328 units here and at its real 320 with `--dp-scale=2.625`; check both after changing a narrow layout. Safe-area checks only bite when insets are set (they are zero off a phone).
 
-Rule R14 (`tools/check_rules.py`): page code must not read `Kit.landscape` for layout (use `Kit.wide`, `Kit.cols`, `AdaptiveCols` or `Kit.rail`) or set a content width over 400 as a number (use `Kit.column_width()` or `Kit.sheet_width()`; mark a real exception `# width-ok`). It only warns (a count; `python3 tools/check_rules.py -v` lists the places) until the pages are moved over; then set `R14_FAIL = True`.
+Rule R14 (`tools/check_rules.py`): page code must not read `Kit.landscape` for layout (use `Kit.wide`, `Kit.cols`, `AdaptiveCols` or `Kit.rail`) or set a content width over 400 as a number (use `Kit.column_width()` or `Kit.sheet_width()`; mark a real exception `# width-ok`). It fails (`R14_FAIL = True`). The desktop layout may set wider fixed widths: in `desktop_*.gd` files, inside an `if Kit.desktop:` block (or `elif Kit.desktop ...:`, never with `not` or `or`), or on a line marked `# desktop-ok`. `Kit.landscape` is never excused.
+
+## Desktop (the Windows build)
+
+The Windows build is the same project with one switch, `Kit.desktop` (the export's custom feature `desktop`, or the user arg `--desktop` after `--`). Tests and renders pass `--desktop`; never test the platform (test runs on Linux are PCs too). With the switch off, every phone check and picture must stay exactly as it was.
+
+Sizes: the `desktop` group in `game/tests/devices.json`, in window pixels (not dp): 1024 x 640 (the smallest window), 1280 x 800, 1366 x 768, 1440 x 900, 1920 x 1080, 2560 x 1440, and 3840 x 2160 at `scale` 2 (Windows display scaling at 200%, so it lays out as 1920 x 1080 units). The test pretends the scale with `Kit.set_dp_scale(scale / Kit.UNIT_DP)`. `devices_test` leaves this group out.
+
+The desktop test, `tests/desktop_test.gd`, runs in check_all and CI (lane `e`, after the device test, about 50 s):
+```
+$G --headless --path . -s res://tests/desktop_test.gd -- --desktop
+$G --headless --path . -s res://tests/desktop_test.gd -- --desktop --only=desk-1024,desk-4k
+```
+Without `--desktop` it fails at once. At every desktop size, in a rich late game, it opens every section from the sidebar (clicking it like a mouse) and five pushed pages, a trade sheet and an alert, and checks:
+- the sidebar and the status bar (along the top or bottom edge) are there; the phone tab bar, rail and the floating back pill are not;
+- every sidebar item opens a section, the five tabs among them;
+- nothing sits off the page area or the window, no text is cut off, nothing clickable is under 28 units (the phone minimum stays 48);
+- pop-ups are centred cards, never attached to the bottom.
+
+Then once: every button and row (up to 30 per screen, in every tab, the sidebar and a company page, at 1440 x 900) has a hover state; Esc goes back from a pushed page and closes a pop-up (only the pop-up); number keys 1 to 5 switch sections (1 is Earn) and do nothing under a pop-up; the mouse wheel scrolls a list down and back up; a resize from 1920 x 1080 to 1024 x 640 and back keeps the open page and its scroll; the window can't shrink below 1024 x 640 (only with a display: headless runs skip it); and "not a mobile port": at 1920 x 1080 each tab's text, buttons and drawn art span at least 60% of the window width, and no strip 45% of the window wide holds 90% of them by area (one phone column in the middle; `PORT_SPAN`, `PORT_COLUMN`, `PORT_SHARE`).
+
+How it finds the shell (the constants at the top of the test): the sidebar is `main.sidebar` (or `_sidebar`, or a node named `Sidebar`), its items are its `buttons`, `_buttons` or `_btns` (an Array in order, or a Dictionary of section index to button; else every button in it); the status bar is `main.topbar` (or `status_bar`, or a node named `TopBar` or `StatusBar`). Keys go in as real key events through `root.push_input`, so main can handle Esc and the number keys in `_unhandled_key_input`. Hover: the test moves the mouse onto the button with a real mouse event (Godot then fires `mouse_entered`) and passes it when anything about its paint changes: its own hover style or hover text colour, or the colour, modulate, scale, visibility or child count of anything inside it. A button that animates by itself, or one that something on top keeps the mouse from, is not judged (counted as such).
+
+The shell is being built, so the checks on the game's desktop layout warn (`WARN`, counted at the end) until `DESK_STRICT = true` at the top of the test. The self-checks always fail the suite: a planted 20 unit button, an off-screen button, a button with no hover (and two with one), a bottom sheet and an off-centre card, and a single 400 unit column at 1920 must all be caught.
+
+Pictures of the desktop layout (needs `xvfb-run` and Pillow):
+```
+tools/shots.sh --desktop /tmp/sol-desktop                 # 1440 x 900 and 1920 x 1080, about 5 min
+tools/shots.sh --devices /tmp/sol-desktop --only desktop  # all seven sizes
+```
+Both render every screen with `--desktop` at the exact window size (`<dir>/<size>/*.png`) and one contact sheet per size (`<dir>/sheets/`). A bare `tools/shots.sh --devices` renders the phone sizes only, as before. README pictures of the desktop build: `python3 tools/frame_shots.py --desktop /tmp/sol-desktop/desk-1920` puts each screen in its list (`DESKTOP`) in a plain dark monitor (slim bezel, short stand, no brand) and writes `docs/screenshots/readme/desktop_*.png`; add `--out <dir>` for a trial run.
+
+Rule R15 (`tools/check_rules.py`): the Windows save folder never changes, or every PC install loses its save (the desktop twin of R6). The folder is `%APPDATA%\Sol`: `config/custom_user_dir_name="Sol"` with `config/use_custom_user_dir.desktop=true` in `game/project.godot` (only the desktop build uses it; the phone keeps its own folder). `custom_user_dir_name` and any feature override of it must stay `Sol`; once `export_presets.cfg` has a Windows preset, both lines must be there. Before that, the folder follows `config/name`, which must then stay `Sol`. The expected name is `R15_DIR` in the script. Test runs set their own folder in an untracked `override.cfg`, which the rule never reads. Rule R8 refuses any `.exe` or `.pck` in git: CI builds and publishes `Sol.exe`.
+
+### The updater, both builds
+
+`tests/updater_test.gd` checks the in-game updater offline (no network), in check_all lane `e`, twice:
+```
+$G --headless --path . -s res://tests/updater_test.gd               # phone
+$G --headless --path . -s res://tests/updater_test.gd -- --desktop  # PC
+```
+The phone asks a release for `Sol.apk` and the PC for `Sol.exe`; a release with only `Sol.apk` is not an update on the PC; the words on each state; and on the PC the download is checked against its sha256 and size, renamed from `.part` only when it matches, deleted when it doesn't, and `update.apk` is never written. Until the Windows preset exists it skips an updater without the desktop path; after that a missing path fails.
+
+### The Windows build on CI
+
+The `smoke_windows` CI job (`.github/workflows/android.yml`, on `windows-latest`) runs the exported `Sol.exe` headless with `-- --smoke-exit` and checks that `%APPDATA%\Sol\smoke.txt` says `SMOKE OK`: the real Windows build starts, loads, writes its save folder where R15 says, and quits. It can't run locally on Linux; read the job's log when it fails.
 
 ## One command
 
 `SHOT_LAND=1 tools/shots.sh <dir>` renders every screen in landscape (844 x 390). `fit_test -- land` and `landscape_test` check every screen sideways (both run in check_all and CI); `casino12_test`, `scroll_test` and `smoke_test` include landscape and live-rotation checks.
 
-`tools/check_all.sh` runs the rules and every suite (14 suites, 15 runs: `fit_test` runs upright and sideways) in 5 parallel lanes, each in its own copy of the game and user folder, about 4 minutes. Lane `e` is the device test. A full pass is remembered by the tested files' tree id, so `tools/release.sh` skips the local run for exactly those files. `--quick` runs rules, smoke and the touch test. `tools/shots.sh` renders the screenshots. `tools/release.sh` checks, pushes and waits for the build.
+`tools/check_all.sh` runs the rules and every suite (16 suites, 18 runs: `fit_test` runs upright and sideways, `updater_test` as the phone and the PC) in 5 parallel lanes, each in its own copy of the game and user folder, about 4 minutes. Lane `e` is the device test, the desktop test (`desktop_test:--desktop`) and the updater test. A full pass is remembered by the tested files' tree id, so `tools/release.sh` skips the local run for exactly those files. `--quick` runs rules, smoke and the touch test. `tools/shots.sh` renders the screenshots. `tools/release.sh` checks, pushes and waits for the build.
 
 ## The checks
 
 | Check | Command (from `game/` unless noted) | What it covers | Time |
 |---|---|---|---|
-| Rules | `python3 tools/check_rules.py` (repo root) | R1 to R14 in CLAUDE.md (R14 only warns for now) | 1 s |
+| Rules | `python3 tools/check_rules.py` (repo root) | R1 to R15 in CLAUDE.md | 1 s |
 | Smoke | `$G --headless --path . -s res://tests/smoke_test.gd` | Every system, every page builds, saves, migrations, exploits, update flow, storage limits | 15 s |
 | Stress | `$G --headless --path . -s res://tests/stress_test.gd` | Spam buying, odd input, clock going backwards, a year away, huge numbers | 10 s |
 | Touch | see below | Scrolling over buttons, wobbly taps, chart drags, sheets, the trade slider, typing an amount, the Lock sheet | 20 s |
 | Market | `market_test.gd -- 20` | 20 simulated days of prices: drift, news, fair value | 20 s |
 | Fit | `fit_test.gd` (and `-- land`) | Every screen and pop-up at 390 px (and 844 x 390): nothing cut off or under 13 px | 40 s |
 | Landscape | `landscape_test.gd` | Every screen sideways, live rotation | 20 s |
-| Devices | `devices_test.gd` | Every size in `tests/devices.json`: tabs, key pages and a sheet; size classes, breakpoints, a resize sequence | 70 s |
+| Devices | `devices_test.gd` | Every phone, fold, tablet and split size in `tests/devices.json`: tabs, key pages and a sheet; size classes, breakpoints, a resize sequence | 70 s |
+| Updater | `updater_test.gd` (and `-- --desktop`) | Which file each build downloads, the update words, the PC download check (sha256, size, rename, never update.apk) | 5 s |
+| Desktop | `desktop_test.gd -- --desktop` | The Windows layout at every desktop size: sidebar, status bar, 28 unit clicks, hover, Esc and number keys, wheel, centred pop-ups, resize, not a mobile port | 50 s |
 | Casino | `casino_test.gd`, `forge_test.gd` | Game maths: payback over many rounds, jackpot, caps | 30 s |
 | Casino UI (touch) | `tables_ui_test.gd`, `slots_ui_test.gd`, `forge_ui_test.gd`, `casino12_test.gd` | Every game's buttons by touch, the shared layout, fast double taps on every one-shot button (one round, one charge) | 60 s |
 | Bank UI (touch) | `bank_ui_test.gd` | Savings, loans and fixed terms by touch | 15 s |
