@@ -126,6 +126,26 @@ static func per_h_unit() -> String:
 	return "/h" if Kit.desktop else " /h"
 
 
+static func dur(s: float) -> String:
+	## One duration style for the computer: "2d 5h", "8h", "3h 59m", "45m",
+	## "30s". Two parts at most, no leading zeros, no spaces inside a part.
+	## Countdowns, waits, lock times and away times all use it on a computer;
+	## phones keep the wording each page always had.
+	var t := int(ceil(maxf(0.0, s)))
+	if t < 60:
+		return "%ds" % t
+	var m := int(ceil(t / 60.0))
+	if m < 60:
+		return "%dm" % m
+	var h := m / 60
+	var mm := m % 60
+	if h < 24:
+		return "%dh" % h if mm == 0 else "%dh %dm" % [h, mm]
+	var d := h / 24
+	var hh := h % 24
+	return "%dd" % d if hh == 0 else "%dd %dh" % [d, hh]
+
+
 # ---- shared spec (1.2 design pass): use these, don't invent new sizes ----
 # Type scale: 40 (display), 28 (big value), 17 (body/title), 15 (secondary),
 # 13 (captions, never smaller). Rows: 56 px, 60 px with a second line.
