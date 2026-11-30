@@ -911,7 +911,7 @@ func _build_away_cue() -> void:
 	## in the background) and the screen stands still. A quiet veil says how
 	## to come back. That click only brings you back (main.gd _input swallows
 	## it), so it never buys or opens what happens to be under the mouse.
-	_away_cue = Control.new()
+	_away_cue = AwayCue.new()
 	_away_cue.name = "AwayCue"
 	_away_cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_away_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -944,6 +944,29 @@ func _build_away_cue() -> void:
 	add_child(_away_cue)
 	_away_cue.visible = Game.desk_away()
 	Game.desk_away_changed.connect(_on_desk_away)
+
+
+class AwayCue extends Control:
+	## The away veil's node. It sits after every page in the tree, so its
+	## _input runs before theirs (Godot calls _input from the last node
+	## back): the click that brings the player back only does that. It never
+	## presses what is under the mouse (a buy, a claim, a section, a page's
+	## own mouse-back), and its release is swallowed too. The wheel passes
+	## (scrolling buys nothing). Game is told here, as it never sees a
+	## handled event.
+	var _wake_button := MOUSE_BUTTON_NONE
+
+	func _input(e: InputEvent) -> void:
+		var mb := e as InputEventMouseButton
+		if mb == null or mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+			return
+		if mb.pressed and Game.desk_away():
+			_wake_button = mb.button_index
+			Game.note_input(e)
+			get_viewport().set_input_as_handled()
+		elif not mb.pressed and mb.button_index == _wake_button:
+			_wake_button = MOUSE_BUTTON_NONE
+			get_viewport().set_input_as_handled()
 
 
 func _on_desk_away(away: bool) -> void:
@@ -1103,27 +1126,10 @@ func _desk_back() -> void:
 		_pop_from(_stack.back())
 
 
-var _wake_button := MOUSE_BUTTON_NONE   # the mouse button whose press woke the PC (its release is swallowed too)
-
-
 func _input(e: InputEvent) -> void:
 	if not Kit.desktop:
 		return
 	var mb := e as InputEventMouseButton
-	# The click that brings the player back from away only does that: it never
-	# presses what is under the mouse (a buy, a claim, a section). The wheel
-	# passes (scrolling buys nothing). Main sees input before Game, so Game
-	# is told here.
-	if mb != null and mb.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
-		if mb.pressed and Game.desk_away():
-			_wake_button = mb.button_index
-			Game.note_input(e)
-			get_viewport().set_input_as_handled()
-			return
-		if not mb.pressed and mb.button_index == _wake_button:
-			_wake_button = MOUSE_BUTTON_NONE
-			get_viewport().set_input_as_handled()
-			return
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_XBUTTON1:
 		Game.note_input(e)   # it never reaches Game's own _input once handled here
 		_desk_back()

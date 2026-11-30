@@ -1209,6 +1209,25 @@ func _waking_click() -> void:
 	await _settle(0.2)
 	_ok(not g.desk_away() and had == 1 and _stack_size() == had, "the mouse's back button only wakes the PC (%d pages, then %d)" % [had, _stack_size()])
 	await _close_all()
+	# A page's own _input (the casino's mouse back closes a game) never sees it either.
+	main.set("_last_tab_ms", -100000)
+	main.show_page(6)
+	await _settle(0.4)
+	var lobby = main._pages[6] if main._pages.size() > 6 else null
+	if lobby != null and lobby.has_method("hosted_game"):
+		lobby._on_game("plinko")
+		await _settle(0.4)
+		g.desk_go_away()
+		await _settle(0.1)
+		_mouse_button(p, MOUSE_BUTTON_XBUTTON1, true)
+		await process_frame
+		_mouse_button(p, MOUSE_BUTTON_XBUTTON1, false)
+		await _settle(0.2)
+		_ok(not g.desk_away() and lobby.hosted_game() != null, "the waking mouse back leaves a casino game open (open %s)" % [lobby.hosted_game() != null])
+		lobby.close_game()
+	await _close_all()
+	main.show_page(0)
+	await _settle(0.2)
 
 
 func _shell_apis() -> void:

@@ -252,7 +252,7 @@ A PC left open goes away (Game, see BALANCE.md): no input for a while, or the
 window in the background. The screen stands still and main.gd shows a quiet
 veil, "Click to continue" (`Game.desk_away()`, `Game.desk_away_changed`). That
 click is the return, which pays the time away, and it does nothing else:
-main.gd's `_input` tells Game and swallows the press and its release, so it
+the veil's node (`main.gd` `AwayCue`, after every page in the tree, so its `_input` runs before any page's) tells Game and swallows the press and its release, so it
 never buys, claims or opens what is under the mouse (the wheel still
 scrolls). On return main.gd refreshes the status bar and Earn, so the away
 card (`Game.away_unseen`) shows at once.
