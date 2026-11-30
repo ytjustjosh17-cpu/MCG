@@ -79,7 +79,7 @@ xvfb-run -a -s "-screen 0 1280x1024x24" $G --path . --rendering-driver opengl3 \
   --resolution 390x844 -s res://tests/screenshot.gd -- /some/output/folder
 ```
 Rebirth: shots 33 (tree) and 34 (a node). Trade pop-ups are shots 09e (sell), 09f (convert), 09g (buy) and 09h (lock); 31 shows the miner rack.
-README pictures live in `docs/screenshots/readme/`. Render the screens at twice the size (`SHOT_RES=780x1688` upright and `1688x780` sideways), then run `python3 tools/frame_shots.py <upright dir> <sideways dir>`: it puts each one in a plain phone frame with a shadow and builds `hero.png`. The list of screens is at the top of that script. Do this when one of those screens changes.
+README pictures live in `docs/screenshots/readme/`. Render the screens at twice the size (`SHOT_SCALE=2 tools/shots.sh <dir>`, and with `SHOT_LAND=1` for sideways), then run `python3 tools/frame_shots.py <upright dir> <sideways dir>`: it puts each one in a plain phone frame with a shadow and builds `hero.png`. The list of screens is at the top of that script. Do this when one of those screens changes.
 
 Lines saying `Identifier not found: Game` at the start are harmless (scripts compiling before the autoloads load).
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Render every screen to PNGs:  tools/shots.sh [out_dir]   (default /tmp/sol-shots)
 #   SHOT_LAND=1 tools/shots.sh dir   renders them with the phone held sideways
+#   SHOT_SCALE=2 tools/shots.sh dir  the same phone at twice the pixels (README)
 # Every device size at once (the list in game/tests/devices.json), with one
 # contact sheet of the key screens per device in <dir>/sheets/:
 #   tools/shots.sh --devices [dir] [--only phone,tablet] [--jobs N] [--dp-scale 1]
@@ -20,8 +21,12 @@ if [ "${1:-}" = "--devices" ]; then
 	exec python3 "$ROOT/tools/device_shots.py" "$G" "$OUT" "$@"
 fi
 OUT="${1:-/tmp/sol-shots}"
-RES=390x844
-[ "${SHOT_LAND:-}" = 1 ] && RES=844x390
+K="${SHOT_SCALE:-1}"
+W=390; H=844
+[ "${SHOT_LAND:-}" = 1 ] && { W=844; H=390; }
+RES="$(python3 -c "print(f'{round($W*$K)}x{round($H*$K)}')")"
+# One game unit is Kit.UNIT_DP (1.055) dp, so k pixels per unit is k/1.055 px per dp.
+DPS="$(python3 -c "print($K/1.055)")"
 rm -rf "$OUT"; mkdir -p "$OUT"
-cd "$ROOT/game" && "$G" --headless --path . --import >/dev/null 2>&1; timeout 900 xvfb-run -a "$G" --path . --resolution "$RES" -s res://tests/screenshot.gd -- "$OUT" >"$OUT/run.log" 2>&1
+cd "$ROOT/game" && "$G" --headless --path . --import >/dev/null 2>&1; timeout 900 xvfb-run -a "$G" --path . --resolution "$RES" -s res://tests/screenshot.gd -- "$OUT" "--dp-scale=$DPS" >"$OUT/run.log" 2>&1
 echo "$(ls "$OUT"/*.png 2>/dev/null | wc -l) screens in $OUT"

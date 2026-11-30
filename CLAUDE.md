@@ -7,6 +7,7 @@ Read this file first, then the doc for the area you touch:
 - [docs/BALANCE.md](docs/BALANCE.md): economy, pace targets, the pacing robot
 - [docs/TESTING.md](docs/TESTING.md): every test and how to run it
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): where things live and how they connect
+- [docs/LAYOUT.md](docs/LAYOUT.md): how screens fit every Android size (read before any screen change)
 
 ## Working style
 
@@ -31,8 +32,9 @@ Read this file first, then the doc for the area you touch:
 ## Commands
 
 - `tools/check_all.sh --quick`: rules, smoke and touch tests (about 1 min) while working.
-- `tools/check_all.sh`: rules and all 13 suites, 14 runs in 4 lanes (about 4 min). Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1. A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
+- `tools/check_all.sh`: rules and all 14 suites, 15 runs in 5 lanes (about 4 to 6 min). Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1. A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
+- `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
 - `tools/release.sh`: checks (unless these exact files already passed), pushes, waits for the build, prints the version. Never releases.
 - Hook once: `cp tools/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit`
 - Follow the `sol-feature` skill (`.claude/skills/sol-feature/SKILL.md`) for every change.
@@ -53,6 +55,7 @@ Read this file first, then the doc for the area you touch:
 | R10 | Pushed pages use `super(title, true)`; the back button sits in the bottom bar |
 | R11 | Every suite CI runs exists |
 | R12 | No secrets in git: private keys, tokens, passwords, pasted keystores |
+| R14 | Pages lay out from `Kit.wide`, `Kit.cols`, `AdaptiveCols`, `Kit.rail` and `Kit.short`, never `Kit.landscape`; no content width over 400 and no `Kit.screen().x` as a page width (use `Kit.page_width()`, `column_width()`, `sheet_width()`; `# width-ok` for real exceptions). See docs/LAYOUT.md. |
 | R13 | No private details in git: emails (except no-reply), phone numbers, and any word in the untracked `.git/sol-private.txt` (owner's name, email; one per line, whole words) |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
