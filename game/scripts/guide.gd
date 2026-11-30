@@ -262,6 +262,11 @@ func _place_card() -> void:
 		var ar := art.get_global_rect()
 		x = ar.position.x - global_position.x + 12.0
 		w = ar.size.x - 24.0
+	elif strip != null:
+		# One column: as wide as the strip (centred on big portrait screens).
+		var sr := strip.get_global_rect()
+		x = sr.position.x - global_position.x
+		w = sr.size.x
 	_card.size = Vector2(w, 0)
 	_card.size = Vector2(w, _card.get_combined_minimum_size().y)
 	var foot := size.y - (16.0 if Kit.rail else 92.0) - 72.0 - 12.0   # EarnPage _bottom(), STRIP_H, gap

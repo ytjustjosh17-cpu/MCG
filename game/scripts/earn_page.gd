@@ -17,7 +17,8 @@ const STRIP_H := 72.0
 const LAND_COL := 340.0     # wide: width of the cash and actions column...
 const LAND_COL_MAX := 400.0 # ...growing a little on big screens
 const LAND_ROW_H := 56.0    # wide: each action is one row of the strip
-const CARD_MAX_W := 600.0   # wide: the tower art never stretches wider than this
+const CARD_MAX_W := 600.0   # wide: the tower art never stretches wider than this...
+const CARD_MAX_TALL := 1.8  # ...or taller than this times its width (tall tablets)
 const NEXT_H := 48.0        # the next step line: one quiet line, a 48 px tap area
 const GAP_LONG_S := 4.0 * 3600.0   # visits usually this far apart: a "long gap" player
 
@@ -101,7 +102,7 @@ func _ready() -> void:
 	# Big number is cash to the penny; net worth sits on the line below.
 	_worth = CountLabel.new(Game.cash_text)
 	_worth.name = "CashLabel"   # claimed money flies here (Kit.fly_money)
-	_worth.fit_width = 358.0
+	_worth.fit_width = minf(Kit.column_width() - 32.0, CARD_MAX_W)   # _layout refits it
 	_worth.add_theme_font_size_override("font_size", 44)
 	_worth.add_theme_font_override("font", UI.DISPLAY)
 	_worth.add_theme_color_override("font_color", UI.TEXT)
@@ -320,30 +321,36 @@ func _layout() -> void:
 		return
 	var w := size.x
 	var h := size.y
-	_refit_cash(w - 32.0)
-	_tasks.position = Vector2(12, 2)
+	# One column: as wide as the page column (16 side margins on a phone),
+	# never wider than CARD_MAX_W and centred on big portrait screens.
+	var cw := minf(minf(w, Kit.column_width()) - 32.0, CARD_MAX_W)
+	var x0 := (w - cw) * 0.5
+	_refit_cash(cw)
+	_tasks.position = Vector2(x0 - 4.0, 2)
 	_tasks.size = Vector2(52, 52)
 	_pill.size = Vector2(112, 48)
-	_pill.position = Vector2(w - 16 - 112, 4)
+	_pill.position = Vector2(x0 + cw - 112, 4)
 	_lv_track.position = Vector2(16, 34)
-	_worth.position = Vector2(20, 58)
-	_rate.position = Vector2(22, 112)
-	_spend.position = Vector2(66, 2)
+	_worth.position = Vector2(x0 + 4.0, 58)
+	_rate.position = Vector2(x0 + 6.0, 112)
+	_spend.position = Vector2(x0 + 50.0, 2)
 	_spend.size = Vector2(52, 52)
-	_place_service(Vector2(126, 4), _pill.position.x - 8.0 - 126.0)
+	_place_service(Vector2(x0 + 110.0, 4), _pill.position.x - 8.0 - (x0 + 110.0))
 	var top := 148.0
 	if _next.visible:
-		_place_next(Vector2(16, 128), w - 32.0)
+		_place_next(Vector2(x0, 128), cw)
 		top = 128.0 + NEXT_H + 4.0
 	if _away.visible:
-		_away.position = Vector2(16, top)
-		_place_away(w - 32)
+		_away.position = Vector2(x0, top)
+		_place_away(cw)
 		top += _away.size.y + 10.0
 	var strip_y := maxf(top + 260.0 + 12.0, h - _bottom() - STRIP_H)
-	_strip.position = Vector2(16, strip_y)
-	_strip.size = Vector2(w - 32, STRIP_H)
-	_card.position = Vector2(16, top)
-	_card.size = Vector2(w - 32, strip_y - 12.0 - top)
+	_strip.position = Vector2(x0, strip_y)
+	_strip.size = Vector2(cw, STRIP_H)
+	# A very tall card (big portrait screens) sits on the strip, not stretched.
+	var ch := minf(strip_y - 12.0 - top, cw * CARD_MAX_TALL)
+	_card.position = Vector2(x0, strip_y - 12.0 - ch)
+	_card.size = Vector2(cw, ch)
 	var tw := (_strip.size.x - 16.0) / 3.0
 	for i in 3:
 		var b: IconButton = [_level_btn, _boost_btn, _auto_btn][i]
@@ -354,8 +361,8 @@ func _layout() -> void:
 
 
 func _layout_land() -> void:
-	## The column on the left, the tower on the right (844 x 390 minus the
-	## rail on a phone held sideways; more room on tablets).
+	## The column on the left, the tower on the right, sized from this
+	## page's own width and height (a phone held sideways, a tablet...).
 	var w := size.x
 	var h := size.y
 	var bottom := _bottom()
@@ -405,8 +412,10 @@ func _layout_land() -> void:
 		var b: IconButton = [_level_btn, _boost_btn, _auto_btn][i]
 		b.position = Vector2(8.0, 8.0 + row_h * i)
 		b.size = Vector2(col - 16.0, row_h)
-	_card.position = Vector2(cx, ctop)
-	_card.size = Vector2(cw, maxf(120.0, h - ctop - bottom))
+	# A very tall card sits at the foot, level with the actions.
+	var ch := minf(maxf(120.0, h - ctop - bottom), cw * CARD_MAX_TALL)
+	_card.position = Vector2(cx, maxf(ctop, h - bottom - ch))
+	_card.size = Vector2(cw, ch)
 	_set_titles()
 	_refresh()
 
