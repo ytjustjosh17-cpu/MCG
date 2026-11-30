@@ -155,3 +155,137 @@ Godot's template already lists the config changes (orientation, screen size,
 smallest screen size, screen layout, density), so a turn or fold never restarts
 the game. The orientation follows the sensor; Settings > Auto-rotate can hold
 it upright on phones (tablets on Android 16 may ignore that, which is fine).
+
+## Desktop (the Windows build)
+
+The PC version is the same game and the same save, with its own frame and
+denser controls. One switch turns it on: `Kit.desktop` is true when the export
+has the custom feature `desktop`, or the user arg `--desktop` is given after
+`--` (tests and renders). Never test the platform. With the switch off nothing
+here runs, so phones and tablets look exactly as before.
+
+### Scale
+
+- One unit is one pixel times the **UI scale** times Text size. The UI scale
+  is automatic (Windows dpi / 96, rounded to a quarter: 100% to 250%) or set in
+  Settings > Display > Interface size (Automatic, 100% to 200%). It is kept on
+  that computer in `user://window.cfg`, never in the save.
+- The window never lays out smaller than `Kit.DESK_MIN` (960 x 600 units): a
+  smaller window shrinks the scale instead.
+- `--ui-scale=1.5` after `--` sets the scale for a render. A headless
+  `--desktop` run lays out at 1440 x 900 (`Kit.DESK_HEADLESS`).
+
+### The window (`DeskWindow`, `desktop_window.gd`)
+
+- First start: 80% of the screen, at most 1600 x 1000 units, centred. Minimum
+  1024 x 640 units. Title "Sol". F11 (or Alt+Enter) toggles full screen.
+- Size, position, maximised and full screen are remembered in
+  `user://window.cfg`. A saved place on a screen that is gone is centred again.
+- Only the real PC build (feature `desktop`) or `--manage-window` touches the
+  window or the file; `--desktop` renders and tests never do.
+
+### The frame (`main.gd`)
+
+| Part | Size | What it holds |
+|---|---|---|
+| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, Earn, Business, Invest, Items, Profile, then Goals and Casino (once open), Settings at the foot. Dots as on the tab bar; Goals carries the "reward to claim" dot |
+| Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | Cash (big), income per hour, net worth, level with its bar, and the next step on the right (click to go there). Each figure has a tooltip |
+| Section page | the rest | The page for the chosen section, with a fixed header (`Page.header`) |
+| Inspector | 400 to 560 wide (40% of the page area) | Pushed pages, on `DESK_INSPECTOR`, when the page area is at least 760 (`Kit.detail_pane`). Else they cover the section page |
+
+- Goals, Casino and Settings are sections (5, 6, 7), made the first time they
+  open. A page that pushes `GoalsPage`, `CasinoPage` or `SettingsPage` opens
+  the section instead.
+- No bottom bar, no cash pill, no floating back button, no fades. Back is the
+  arrow in the page header (an X for the first page in the inspector), Esc,
+  or the mouse's back button.
+- Dialogs (`Kit.sheet`, `Kit.alert`, `Kit.pick`) are centred windows over a
+  dimmed page: 440 wide (640 for `wide_sheet`), a 1 px edge and a shadow, no
+  drag. Buttons sit in one row at the right in the order given (they stack
+  if they don't fit). Esc or a click outside closes one that can be closed;
+  Enter presses the focused button (Tab moves focus), else the first primary.
+- Toasts are small notes in the bottom-right corner.
+- No haptics, and no drag-to-scroll: Kit's drag-versus-tap handling is off,
+  so a click that moves a few pixels is still a click. The mouse wheel and a
+  slim scroll bar scroll pages.
+
+### Keys
+
+| Key | Does |
+|---|---|
+| 1 to 7 | Earn, Business, Invest, Items, Profile, Goals, Casino (when open) |
+| Ctrl+, | Settings |
+| Esc, mouse back | Close the dialog, else go back a page |
+| Enter | The dialog's focused or main button |
+| Tab | Move between a dialog's buttons |
+| Space | Taps the tower on Earn, through `EarnPage.key_tap()` or `Game.key_tap()` when they exist (no key repeat) |
+| F11, Alt+Enter | Full screen |
+
+Keys are ignored while an amount box has focus, and 1 to 7 while a dialog is open.
+
+### Size tokens (Kit)
+
+Read these instead of typing sizes, so one page reads right on both.
+
+| Function | Phone | Desktop |
+|---|---|---|
+| `row_h()`, `row_h(true)` | 56, 60 | 40, 44 |
+| `ctrl_h()` | 48 | 32 |
+| `primary_h()` | 52 | 36 |
+| `fs_body()` | 17 | 14 |
+| `fs_secondary()` | 15 | 13 |
+| `fs_caption()` | 13 | 12 |
+| `fs_section()` | 17 | 15 |
+| `fs_title()` | 40 | 28 |
+| `fs_figure()` | 28 | 24 |
+| `radius()` | 16 | 10 |
+
+`UI.primary_btn()`, `secondary_btn()`, `text_btn()`, `Page.button()`,
+`Page.section()`, `Page.card()`, `Row`, `Kit.list_row()` and `Kit.drop_pill()`
+already follow these on a computer.
+
+### Layout values on a computer
+
+| Name | Desktop meaning |
+|---|---|
+| `Kit.rail` | always true (no bottom bar: pages keep little bottom room) |
+| `Kit.nav_space()` | the sidebar's width (224 or 64); the rail and its gap (84) or 0 on phones. Use it instead of `Kit.RAIL_W` |
+| `Kit.sidebar_full` | the sidebar shows labels |
+| `Kit.main_width()` | the section page's width (left of the inspector when it is open) |
+| `Kit.inspector_width()` | the inspector's width (0 when it can't open) |
+| `Kit.page_width()`, `cols`, `wide` | as on phones: with the inspector open, the narrower side. A section page that wants its real width reads `Kit.main_width()` or its own `size` |
+| `Kit.pane_widths()` | `x` the section page, `y` the inspector |
+
+### Building a desktop page
+
+Branch on `Kit.desktop` in `build()` and build the desktop layout from these
+(new files `desktop_*.gd`; R14's width limit still applies, `# width-ok` for
+a real exception):
+
+- **`Page.header`**: the fixed header. `header_right` (an HBox) takes the
+  page's actions (a primary button, drop-downs). `set_crumb(from, back)` is
+  called by main.gd; `set_title(t)` changes the title on both layouts.
+- **`DeskPanel.new(title, flush)`**: a titled panel (PANEL fill, 1 px
+  `DESK_LINE` edge, corners 10). `header_right` for a figure or an action,
+  `body` for content; `flush` lets a table run edge to edge.
+- **`DeskPanel.Stat.new(caption, tip, big)`**: a caption over a value, for
+  dashboards; `set_value(text, colour)`.
+- **`DeskTable.new(columns, sort_key, ascending)`**: a sortable table. Columns
+  `{key, title, width (0 = share the rest), align, sortable, tip, semibold}`;
+  `set_rows([{id, cells, sort, tip, lead, dim, colors}])` reuses rows, so call
+  it on every refresh. Signals `row_clicked`, `row_double_clicked`,
+  `row_context` (right click), `sort_changed`. `select(id)`, `row_button(id)`.
+- **`DeskUI`**: `button(text, style, tip)`, `icon_button(icon, tip)`,
+  `caption()`, `value()`, `hairline()`, `tip(control, text)`.
+- **Inspector**: push the detail page (`push_page.emit(p)`) as on phones; on a
+  computer it opens in the inspector beside the section page, and a new pick
+  replaces it.
+- Use `TwoCol`, `AdaptiveCols` and `GridContainer` for dashboards; a reading
+  column still stops at about 600.
+
+### Rendering
+
+`godot --path game --resolution 1440x900 -s <script> -- <out> --desktop`
+(add `--ui-scale=1.5` to check scaling). Check 1280 x 800, 1440 x 900,
+1920 x 1080 and 2560 x 1440 for any desktop change, and that 390 x 844 phone
+renders are unchanged.

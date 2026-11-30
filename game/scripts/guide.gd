@@ -78,7 +78,7 @@ func _ready() -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_text)
 	_skip = UI.pill("Skip", UI.PANEL, UI.TEXT, 15, 16)
-	_skip.custom_minimum_size = Vector2(72, 48)
+	_skip.custom_minimum_size = Vector2(72, Kit.ctrl_h())
 	_skip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_skip.pressed.connect(func():
 		Kit.tick()
@@ -166,7 +166,9 @@ func _target_rect(t: String) -> Rect2:
 			var i := int(t.substr(3))
 			if main._current == i:
 				return Rect2()   # already there: no ring on the tab you're on
-			if main._nav != null and i < main._nav._buttons.size():
+			if Kit.desktop and main.has_method("nav_button"):
+				c = main.nav_button(i)   # the sidebar
+			elif main._nav != null and i < main._nav._buttons.size():
 				c = main._nav._buttons[i]
 	if c == null or not c.is_visible_in_tree():
 		return Rect2()
@@ -210,7 +212,7 @@ func _set_slim(on: bool) -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_OFF if on else TextServer.AUTOWRAP_WORD_SMART
 	_text.clip_text = on
 	_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if on else TextServer.OVERRUN_NO_TRIMMING
-	_text.add_theme_font_size_override("font_size", 15 if on else 17)
+	_text.add_theme_font_size_override("font_size", (13 if on else 15) if Kit.desktop else (15 if on else 17))
 	_card.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 14 if on else 18, 14 if on else 16, 6 if on else 10))
 
 
@@ -222,6 +224,14 @@ func _place_slim() -> void:
 	var w := minf(size.x - 32.0, Kit.column_width())
 	var x := (size.x - w) * 0.5
 	var foot := size.y - 92.0
+	if Kit.desktop:
+		# A computer: a slim line at the foot of the section page, beside the sidebar.
+		x = Kit.nav_space() + 24.0
+		w = clampf(Kit.main_width() - 48.0, 200.0, 520.0)
+		_card.size = Vector2(w, 0)
+		_card.size = Vector2(w, _card.get_combined_minimum_size().y)
+		_card.position = Vector2(x, size.y - 20.0 - _card.size.y)
+		return
 	if main != null and main._nav != null:
 		var nr: Rect2 = main._nav.get_global_rect()
 		if Kit.rail:

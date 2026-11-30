@@ -16,6 +16,13 @@ var _cash_l: Label
 var _last_push_ms := -10000
 var _last_tab := -1        # the tab asked for last, and when (tab_request)
 var _last_tab_ms := -10000
+# Desktop (Kit.desktop): a sidebar, a status bar and an inspector replace the
+# tab bar, the cash pill and back. Sections 5 to 7 (Goals, Casino, Settings)
+# are made the first time they open.
+var sidebar: DeskSidebar
+var topbar: DeskTopBar
+var _pane_bg: ColorRect
+const DESK_SECTIONS := ["Goals", "Casino", "Settings"]   # sections 5, 6, 7
 
 
 func _ready() -> void:
@@ -24,6 +31,8 @@ func _ready() -> void:
 	# Default font for everything, including overlays.
 	var th := Theme.new()
 	th.default_font = UI.REG
+	if Kit.desktop:
+		DeskUI.theme_into(th)   # tooltips, scroll bars, amount boxes
 	get_tree().root.theme = th
 	var bg := ColorRect.new()
 	bg.color = UI.BG
@@ -41,8 +50,15 @@ func _ready() -> void:
 	_pane.clip_contents = true
 	_pane.visible = false
 	add_child(_pane)
+	if Kit.desktop:
+		# The inspector is a step lighter than the page beside it.
+		_pane_bg = ColorRect.new()
+		_pane_bg.color = UI.DESK_INSPECTOR
+		_pane_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_pane_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_pane.add_child(_pane_bg)
 	var line := ColorRect.new()   # a hairline between the list and the detail
-	line.color = UI.RAISED
+	line.color = UI.DESK_LINE if Kit.desktop else UI.RAISED
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.anchor_bottom = 1.0
 	line.offset_right = 1.0
@@ -178,10 +194,14 @@ func _ready() -> void:
 	add_child(cash_pill)
 	Game.changed.connect(_update_cash)
 
+	if Kit.desktop:
+		_build_desk_frame()
 	get_viewport().size_changed.connect(_apply_safe_area)
 	Kit.layout_changed.connect(func(_l: bool): _apply_safe_area())
 	# Claimed money flies here: the cash pill, or Earn's big number when the pill is hidden.
 	Kit.cash_target = func() -> Vector2:
+		if topbar != null:
+			return topbar.cash_center()
 		if cash_pill.visible:
 			return cash_pill.get_global_rect().get_center()
 		var big := _pages[0].find_child("CashLabel", true, false) as Control
@@ -189,6 +209,9 @@ func _ready() -> void:
 	_apply_safe_area()
 	_pages[0].visible = true
 	_nav.set_active(0)
+	if sidebar != null:
+		sidebar.set_active(0)
+		_crumb(_pages[0], "", "none")
 
 	# After updating to a new release, a quiet dot on Profile says there is
 	# something new to read (never a toast over the page). Opening What's new
@@ -209,6 +232,13 @@ func push(p: Control, from_tab := false) -> void:
 	## instead; a new pick on the tab page replaces what the pane shows.
 	## Repeated taps while a page is sliding in don't stack copies.
 	var now_ms := Time.get_ticks_msec()
+	if Kit.desktop:
+		var sec := _desk_section_of(p)
+		if sec >= 0:
+			# Goals, Casino and Settings are sections of their own on a computer.
+			p.queue_free()
+			tab_request(sec)
+			return
 	var in_pane := Kit.detail_pane
 	var replace := in_pane and from_tab and not _stack.is_empty()
 	var same: bool = not _stack.is_empty() and _stack.back().get_script() == p.get_script()
@@ -229,6 +259,8 @@ func push(p: Control, from_tab := false) -> void:
 	var w := _content.size.x
 	var under: Control = _stack.back() if not _stack.is_empty() else _pages[_current]
 	_stack.append(p)
+	if Kit.desktop:
+		_crumb(p, String(under.get("title")) if under.get("title") != null and String(under.get("title")) != "" else _tab_name(_current), "close" if in_pane and _stack.size() == 1 else "back")
 	_sync_back()
 	if in_pane:
 		_apply_safe_area()   # opens the pane (the tab page narrows beside it)
@@ -305,7 +337,7 @@ func pop() -> void:
 	var under: Control = _stack.back() if not _stack.is_empty() else _pages[_current]
 	var w := _content.size.x
 	under.visible = true
-	Game.note_screen(_screen_name(under) if not _stack.is_empty() else NavBar.TABS[_current][1])
+	Game.note_screen(_screen_name(under) if not _stack.is_empty() else _tab_name(_current))
 	Kit.tick(5)
 	var t := p.create_tween().set_parallel(true)
 	# Same curve as the push, in reverse: smooth, no snap at the end.
@@ -322,7 +354,7 @@ func _pop_pane(p: Control) -> void:
 		under.visible = true
 		under.modulate.a = 1.0
 		under.position.x = 0.0
-	Game.note_screen(_screen_name(under) if under != null else NavBar.TABS[_current][1])
+	Game.note_screen(_screen_name(under) if under != null else _tab_name(_current))
 	Kit.tick(5)
 	var t := p.create_tween().set_parallel(true)
 	t.tween_property(p, "modulate:a", 0.0, Motion.d(0.18))
@@ -380,6 +412,9 @@ func tab_request(i: int) -> void:
 
 
 func show_page(i: int) -> void:
+	if i >= _pages.size() or _pages[i] == null:
+		if not _ensure_section(i):
+			return
 	var leaving: Control = null   # an open detail page fades out with the tab
 	if not _stack.is_empty():
 		if i == _current:
@@ -409,12 +444,15 @@ func show_page(i: int) -> void:
 		return
 	var old: Control = _pages[_current]
 	var new: Control = _pages[i]
-	GameLog.info("ui", "Tab %s" % NavBar.TABS[i][1])
-	Game.note_screen(NavBar.TABS[i][1])
+	GameLog.info("ui", "Tab %s" % _tab_name(i))
+	Game.note_screen(_tab_name(i))
 	var dir := 1.0 if i > _current else -1.0
 	_current = i
 	_update_cash()
 	_nav.set_active(i)
+	if sidebar != null:
+		sidebar.set_active(i)
+		_update_badges()
 	Kit.tick(6)
 	# Old page fades out quickly, new page fades in with a short slide.
 	_kill_tab_tween(old)
@@ -461,6 +499,8 @@ func _on_back() -> void:
 	if not _stack.is_empty():
 		pop()
 		return
+	if Kit.desktop:
+		return   # Esc on a section page: nothing to close, and never quits
 	if _current != 0:
 		show_page(0)
 		return
@@ -493,7 +533,7 @@ func _apply_safe_area() -> void:
 	if _laying:
 		return
 	_laying = true
-	var ins := _read_insets()
+	var ins := _read_insets() if not Kit.desktop else Vector4.ZERO
 	Kit.top_inset = ins.x
 	Kit.bottom_inset = ins.y
 	Kit.left_inset = ins.z
@@ -538,6 +578,9 @@ func _read_insets() -> Vector4:
 
 
 func _layout_frame() -> void:
+	if Kit.desktop:
+		_layout_desk()
+		return
 	var top := Kit.top_inset
 	var bottom := Kit.bottom_inset
 	var left := Kit.left_inset
@@ -691,6 +734,9 @@ func _update_cash() -> void:
 	## Top-right cash pill: hidden on Earn (the big number is there already).
 	if cash_pill == null:
 		return
+	if Kit.desktop:
+		cash_pill.visible = false   # the status bar shows cash on a computer
+		return
 	cash_pill.visible = _current != 0 or not _stack.is_empty()
 	# Earn doesn't scroll, and the top fade dimmed its level pill and the
 	# Goals and Spend buttons: it only shows over pages that scroll.
@@ -718,7 +764,7 @@ func _sync_back() -> void:
 	var open := not _stack.is_empty()
 	if back_btn == null:
 		return
-	back_btn.visible = open
+	back_btn.visible = open and not Kit.desktop
 	_update_cash()
 	_place_bar()
 
@@ -806,4 +852,219 @@ func _update_badges() -> void:
 		if i == _current or n < int(seen.get(key, 0)):
 			seen[key] = n
 		_nav.set_badge(i, n > int(seen.get(key, 0)) and i != _current)
+		if sidebar != null and i != 0:
+			sidebar.set_badge(i, n > int(seen.get(key, 0)) and i != _current)
+	if sidebar != null:
+		# A computer: rewards to claim mark Goals, where they are claimed.
+		var g := int(counts.get(0, 0))
+		if _current == 5 or g < int(seen.get("5", 0)):
+			seen["5"] = g
+		sidebar.set_badge(5, g > int(seen.get("5", 0)) and _current != 5)
+		sidebar.set_shown(6, Game.casino_open())
 	Game.ui["dots_seen"] = seen
+
+
+# ---- desktop frame (Kit.desktop) ---------------------------------------------
+# Sidebar on the left, status bar along the top, the section page under it,
+# and the inspector on the right for pushed pages when there is room (else
+# they cover the section page). Back is the arrow in each page's header,
+# Esc or the mouse's back button. See docs/LAYOUT.md "Desktop".
+
+func _build_desk_frame() -> void:
+	for n in [_nav, back_btn, cash_pill, get_node_or_null("BottomFade"), get_node_or_null("TopFade")]:
+		if n != null:
+			(n as CanvasItem).visible = false
+	_nav.process_mode = Node.PROCESS_MODE_DISABLED
+	sidebar = DeskSidebar.new()
+	sidebar.name = "Sidebar"
+	sidebar.section_selected.connect(tab_request)
+	add_child(sidebar)
+	topbar = DeskTopBar.new()
+	topbar.name = "TopBar"
+	topbar.next_pressed.connect(_open_target)
+	add_child(topbar)
+	for p in _pages:
+		_crumb(p, "", "none")
+	sidebar.set_shown(6, Game.casino_open())
+
+
+func _layout_desk() -> void:
+	var sw := Kit.nav_space()
+	sidebar.set_full(Kit.sidebar_full)
+	sidebar.anchor_bottom = 1.0
+	sidebar.offset_left = 0.0
+	sidebar.offset_top = 0.0
+	sidebar.offset_right = sw
+	sidebar.offset_bottom = 0.0
+	topbar.anchor_right = 1.0
+	topbar.offset_left = sw
+	topbar.offset_top = 0.0
+	topbar.offset_right = 0.0
+	topbar.offset_bottom = Kit.TOPBAR_H
+	_place_stack(Kit.pane_open)
+	_content.anchor_left = 0.0
+	_content.anchor_top = 0.0
+	_content.anchor_bottom = 1.0
+	_content.offset_left = sw
+	_content.offset_top = Kit.TOPBAR_H
+	_content.offset_bottom = 0.0
+	if Kit.pane_open:
+		var pw := Kit.pane_widths()
+		_content.anchor_right = 0.0
+		_content.offset_right = sw + pw.x
+		_pane.visible = true
+		_pane.anchor_left = 0.0
+		_pane.anchor_right = 1.0
+		_pane.anchor_top = 0.0
+		_pane.anchor_bottom = 1.0
+		_pane.offset_left = sw + pw.x
+		_pane.offset_right = 0.0
+		_pane.offset_top = Kit.TOPBAR_H
+		_pane.offset_bottom = 0.0
+	else:
+		_content.anchor_right = 1.0
+		_content.offset_right = 0.0
+		_pane.visible = false
+	# The first page in the inspector closes it; under it, Back.
+	for i in _stack.size():
+		var p: Control = _stack[i]
+		var from := _tab_name(_current) if i == 0 else String(_stack[i - 1].get("title"))
+		_crumb(p, from, "close" if Kit.pane_open and i == 0 else "back")
+	_sync_back()
+
+
+func _crumb(p: Control, from: String, back: String) -> void:
+	if p != null and p.has_method("set_crumb"):
+		p.set_crumb(from, back)
+
+
+func _tab_name(i: int) -> String:
+	## A section's name: the five tabs, then Goals, Casino and Settings.
+	if i < NavBar.TABS.size():
+		return String(NavBar.TABS[i][1])
+	return String(DESK_SECTIONS[clampi(i - NavBar.TABS.size(), 0, DESK_SECTIONS.size() - 1)])
+
+
+func nav_button(i: int) -> Control:
+	## The button that opens section i (the guide points at it).
+	if sidebar != null:
+		return sidebar.button(i)
+	if i < _nav._buttons.size():
+		return _nav._buttons[i]
+	return null
+
+
+static func _desk_section_of(p: Control) -> int:
+	if p is GoalsPage:
+		return 5
+	if p is CasinoPage:
+		return 6
+	if p is SettingsPage:
+		return 7
+	return -1
+
+
+func _ensure_section(i: int) -> bool:
+	## Desktop: makes Goals (5), Casino (6) or Settings (7) the first time.
+	if not Kit.desktop or i < NavBar.TABS.size() or i > 7:
+		return false
+	if i == 6 and not Game.casino_open():
+		return false
+	while _pages.size() <= i:
+		_pages.append(null)
+	if _pages[i] != null:
+		return true
+	var p: Control
+	match i:
+		5:
+			p = GoalsPage.new()
+		6:
+			p = CasinoPage.new()
+		_:
+			p = SettingsPage.new()
+	_pages[i] = p
+	p.visible = false
+	_content.add_child(p)
+	if p.has_signal("push_page"):
+		p.push_page.connect(func(q: Control): push(q, true))
+	_crumb(p, "", "none")
+	return true
+
+
+func _open_target(tg: String) -> void:
+	## The status bar's next step: the same places Earn's line opens.
+	match tg:
+		"goals":
+			tab_request(5)
+		"achievements":
+			push(AchievementsPage.new(), true)
+		"business":
+			tab_request(1)
+		"office":
+			push(HeadOfficePage.new(), true)
+		"bank":
+			push(BankPage.new(), true)
+		"rebirth":
+			push(RebirthPage.new(), true)
+		_:
+			if Game.biz.has(tg):
+				push(BusinessDetail.new(tg), true)
+			else:
+				tab_request(1)
+
+
+func _desk_back() -> void:
+	## Esc and the mouse's back button: close a dialog, else go back a page.
+	if Kit.close_top():
+		return
+	if not _stack.is_empty():
+		_pop_from(_stack.back())
+
+
+func _input(e: InputEvent) -> void:
+	if not Kit.desktop:
+		return
+	var mb := e as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_XBUTTON1:
+		_desk_back()
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	## Desktop keys: 1 to 7 sections, Ctrl+, Settings, Esc back or close,
+	## Enter the dialog's main button, Space taps the tower on Earn.
+	if not Kit.desktop:
+		return
+	var k := e as InputEventKey
+	if k == null or not k.pressed:
+		return
+	var f := get_viewport().gui_get_focus_owner()
+	if f is LineEdit or f is TextEdit:
+		return   # typing an amount
+	var handled := true
+	if k.keycode == KEY_ESCAPE:
+		if not k.echo:
+			_desk_back()
+	elif k.keycode == KEY_ENTER or k.keycode == KEY_KP_ENTER:
+		handled = not k.echo and Kit.confirm_top()
+	elif k.keycode == KEY_COMMA and k.is_command_or_control_pressed():
+		if not Kit.has_open():
+			tab_request(7)
+	elif k.keycode == KEY_SPACE and not k.ctrl_pressed and not k.alt_pressed:
+		handled = false
+		if not k.echo and _current == 0 and _stack.is_empty() and not Kit.has_open():
+			var earn: Control = _pages[0]
+			if earn.has_method("key_tap"):
+				earn.call("key_tap")
+				handled = true
+			elif Game.has_method("key_tap"):
+				Game.call("key_tap")
+				handled = true
+	elif k.keycode >= KEY_1 and k.keycode <= KEY_7 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed:
+		var i := int(k.keycode - KEY_1)
+		if not k.echo and not Kit.has_open() and (i < 5 or sidebar.is_shown(i)):
+			tab_request(i)
+	else:
+		handled = false
+	if handled:
+		get_viewport().set_input_as_handled()

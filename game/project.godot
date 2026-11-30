@@ -15,6 +15,9 @@ boot_splash/bg_color=Color(0, 0.0784, 0.0784, 1)
 boot_splash/show_image=false
 config/quit_on_go_back=false
 config/auto_accept_quit=false
+config/use_custom_user_dir.desktop=true
+config/custom_user_dir_name="Sol"
+config/windows_native_icon="res://assets/icon.ico"
 
 [autoload]
 
@@ -34,6 +37,9 @@ file_logging/max_log_files=3
 
 window/size/viewport_width=390
 window/size/viewport_height=844
+window/size/viewport_width.desktop=1440
+window/size/viewport_height.desktop=900
+window/energy_saving/keep_screen_on.desktop=false
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=6
@@ -42,6 +48,7 @@ window/handheld/orientation=6
 
 theme/custom_font="res://assets/fonts/Inter-Regular.ttf"
 common/drop_mouse_on_gui_input_disabled=true
+timers/tooltip_delay_sec.desktop=0.35
 
 [input_devices]
 

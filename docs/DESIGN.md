@@ -174,3 +174,42 @@ One word per idea, everywhere: "units" (not outlets/spaces), "Stage", "Expand", 
 - Earn's tray icons are bare glyphs with a short bar under them for "ready".
 - Wording: say what a bonus really does ("until you rebirth"), never
   "permanent" for something a rebirth resets.
+
+## Desktop (the Windows build)
+
+The same world on a bigger, mouse-driven screen. It must not read as a phone
+port: no bottom tab bar, no floating back pill, no bottom sheets, no fat
+buttons, no lone centred column where a table fits. The frame, the numbers and
+the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
+
+- **Frame**: a sidebar on the left (`DESK_SIDE`, a step darker than the page)
+  with the one red sun and SOL in Tanker at the top; a status bar along the
+  top with cash in Tanker and the other figures in Switzer Semibold; pushed
+  pages in an inspector on the right (`DESK_INSPECTOR`, a step lighter). Parts
+  are split by 1 px `DESK_LINE` edges, not by shadows or gaps.
+- **Red**: the sun mark and the active section's icon. Pages keep their one
+  red call to action; nothing else in the frame is red (dots excepted).
+- **Type**: denser. Body 14, secondary 13, captions and table headers 12
+  (only on a computer; phones keep 13 as the floor), panel titles 15, page
+  titles 28 in Tanker, dashboard figures 24. Read them from Kit (`fs_body()`
+  ...), never type them.
+- **Controls**: 32 high (primary 36), corners 8; rows 40 (44 with a second
+  line); panels corners 10 with a 1 px edge. Every button and row has a hover
+  look (a 6% `TEXT` wash, `UI.HOVER`; a filled shape lifts toward `TEXT`), a
+  pressed look, a pointer cursor and, where it can take focus, a 1 px focus
+  ring (`UI.focus_ring()`). Buttons never move or grow on hover.
+- **Tooltips**: on icons with no words, on every status figure, and on table
+  headers and rows where a number needs its working (cost, rate, payback).
+  A solid `PANEL` card, 1 px edge, 13 px text.
+- **Tables before cards**: lists of companies, shares, coins, properties and
+  items are `DeskTable`s (sortable, hairlines, hover, a selected row), with the
+  selection's page in the inspector. Summaries are `DeskPanel`s with
+  `DeskPanel.Stat` figures.
+- **Dialogs**: centred, 440 wide (640 for trade sheets), solid with a 1 px edge
+  and a soft shadow; title 18, body 14, buttons in a row at the right. They
+  rise 8 px and fade in; Esc, a click outside or the Close button closes them.
+- **Toasts**: bottom-right, slide in 24 px from the right.
+- **Motion**: the same curves, shorter moves (8 to 24 px). No hover animation
+  beyond the colour change.
+- **No phone habits**: no haptics, no "Swipe again to exit", no drag to scroll,
+  no 48 px minimum; the scroll bar is slim and shows when there is more.

@@ -10,6 +10,14 @@ var title := ""
 var scroll: ScrollContainer
 var body: VBoxContainer
 var _title_label: Label
+## Desktop only (Kit.desktop): a fixed header above the scroll with Back (or
+## Close in the inspector), where you came from, the title, and room on the
+## right for the page's own actions. Null on phones.
+var header: HBoxContainer
+var header_right: HBoxContainer   # put page actions here (DeskUI.button, drop-downs)
+var _crumb_l: Label
+var _back_b: Button
+const HEADER_H := 56.0
 
 
 func _init(t := "", _back := false) -> void:   # _back: pushed pages pass true (rule R10)
@@ -25,6 +33,12 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	add_child(scroll)
+	if Kit.desktop:
+		# A slim scroll bar shows when there is more (the wheel and the bar
+		# scroll; nothing is dragged), and the header stays put above it.
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		scroll.offset_top = HEADER_H
+		_build_header()
 	var bar := scroll.get_v_scroll_bar()
 	bar.value_changed.connect(_on_scrolled)
 	bar.changed.connect(_on_scroll_range)
@@ -50,9 +64,9 @@ func _ready() -> void:
 	margin.add_child(body)
 	# Back lives in the bottom bar now (main.gd), so every page starts with the same gap.
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 48)   # room for the cash pill at the top right
+	gap.custom_minimum_size = Vector2(0, 4 if Kit.desktop else 48)   # room for the cash pill at the top right
 	body.add_child(gap)
-	if title != "":
+	if title != "" and not Kit.desktop:
 		_title_label = UI.display(title, 40)
 		_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(_title_label)
@@ -126,8 +140,11 @@ func _fit_column() -> void:
 		side = maxf(side, (scroll.size.x - most) * 0.5)
 	_margin.add_theme_constant_override("margin_left", int(side))
 	_margin.add_theme_constant_override("margin_right", int(side))
-	_margin.add_theme_constant_override("margin_bottom", 24 if Kit.rail else 104)
-	if _title_label != null and compact_title_land:   # opt-in only: other pages size their own titles
+	_margin.add_theme_constant_override("margin_bottom", 32 if Kit.desktop else (24 if Kit.rail else 104))
+	if header != null:
+		header.offset_left = side
+		header.offset_right = -side
+	if _title_label != null and compact_title_land and not Kit.desktop:   # opt-in only: other pages size their own titles
 		_title_label.add_theme_font_size_override("font_size", 28 if Kit.short else 40)
 	if _left_box != null and _left_box.visible:
 		_left_box.size = Vector2(left_width(), maxf(0.0, size.y - 16.0))
@@ -186,6 +203,63 @@ func refresh() -> void:
 	pass
 
 
+# ---- desktop header (Kit.desktop) --------------------------------------------
+
+func _build_header() -> void:
+	header = HBoxContainer.new()
+	header.name = "DeskHeader"
+	header.anchor_right = 1.0
+	header.offset_left = 24
+	header.offset_right = -24
+	header.offset_bottom = HEADER_H
+	header.add_theme_constant_override("separation", 10)
+	header.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(header)
+	_back_b = DeskUI.icon_button("back", "Back (Esc)")
+	_back_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_back_b.visible = false
+	_back_b.pressed.connect(func(): pop_page.emit())
+	header.add_child(_back_b)
+	_crumb_l = UI.label("", 14, UI.SUB)
+	_crumb_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_crumb_l.visible = false
+	header.add_child(_crumb_l)
+	_title_label = UI.display(title, Kit.fs_title())
+	_title_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_label.clip_text = true
+	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	header.add_child(_title_label)
+	header_right = HBoxContainer.new()
+	header_right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_right.add_theme_constant_override("separation", 8)
+	header.add_child(header_right)
+
+
+func set_crumb(from: String, back := "none") -> void:
+	## Desktop header (main.gd calls this): `from` is where you came from
+	## ("Business"), shown before the title; `back` is "back" (an arrow),
+	## "close" (an X, the first page in the inspector) or "none" (a section).
+	if header == null:
+		return
+	_crumb_l.text = from + "  /" if from != "" else ""
+	_crumb_l.visible = from != ""
+	_back_b.visible = back != "none"
+	var ic := _back_b.get_node_or_null("Icon") as Icon
+	if ic != null:
+		ic.kind = "close" if back == "close" else "back"
+		ic.queue_redraw()
+	_back_b.tooltip_text = "Close (Esc)" if back == "close" else "Back (Esc)"
+
+
+func set_title(t: String) -> void:
+	## Change the page title (both layouts).
+	title = t
+	if _title_label != null:
+		_title_label.text = t
+		_title_label.add_theme_font_override("font", UI.caps_font(t))
+
+
 # ---- keeping the scroll position across window changes ------------------------
 # A window change (turn, fold, split screen, moving into the detail pane) can
 # shrink the scroll range so far that the position is clamped, even to 0
@@ -233,7 +307,13 @@ func scroll_wish() -> int:
 
 func card(parent: Control = null, radius := 16) -> VBoxContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, radius))
+	var sb := UI.box(UI.PANEL, radius)
+	if Kit.desktop:
+		# A computer: tighter corners and a 1 px edge, like DeskPanel.
+		sb = UI.box(UI.PANEL, mini(radius, Kit.radius()))
+		sb.set_border_width_all(1)
+		sb.border_color = UI.DESK_LINE
+	pc.add_theme_stylebox_override("panel", sb)
 	pc.mouse_filter = Control.MOUSE_FILTER_PASS
 	(parent if parent else body).add_child(pc)
 	var v := VBoxContainer.new()
@@ -256,10 +336,10 @@ func padded(parent: Control, pad := 16, gap := 8) -> VBoxContainer:
 func section(text: String, right := "") -> Label:
 	var h := HBoxContainer.new()
 	body.add_child(h)
-	var l := UI.label(text, 17, UI.TEXT, true)
+	var l := UI.label(text, Kit.fs_section(), UI.TEXT, true)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
-	var r := UI.label(right, 13, UI.SUB)
+	var r := UI.label(right, Kit.fs_caption(), UI.SUB)
 	h.add_child(r)
 	return r
 
@@ -276,10 +356,11 @@ func separator(parent: Control, indent := 16) -> void:
 
 
 func button(text: String, primary := true, call: Callable = Callable()) -> Button:
-	var b := UI.pill(text, UI.TEXT if primary else Color(0, 0, 0, 0), UI.INK if primary else UI.TEXT, 17, 24)
+	var r := 8 if Kit.desktop else 24
+	var b := UI.pill(text, UI.TEXT if primary else Color(0, 0, 0, 0), UI.INK if primary else UI.TEXT, Kit.fs_body(), r)
 	if not primary:
-		UI.paint_outline(b, UI.TEXT, 24)
-	b.custom_minimum_size = Vector2(0, 48)
+		UI.paint_outline(b, UI.TEXT, r)
+	b.custom_minimum_size = Vector2(0, (Kit.primary_h() if primary else Kit.ctrl_h()) if Kit.desktop else 48)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if call.is_valid():
 		b.pressed.connect(func():
@@ -296,12 +377,13 @@ static func set_enabled(b: Button, on: bool, primary := true) -> void:
 	## Greyed out but still tappable, so a tap can say "not yet" with a shake.
 	b.disabled = false
 	b.set_meta("blocked", not on)
+	var r := 8 if Kit.desktop else 24
 	if on and primary:
-		UI.paint(b, UI.TEXT, UI.INK, 24)
+		UI.paint(b, UI.TEXT, UI.INK, r)
 	elif on:
-		UI.paint_outline(b, UI.TEXT, 24)
+		UI.paint_outline(b, UI.TEXT, r)
 	else:
-		UI.paint_off(b, 24)
+		UI.paint_off(b, r)
 
 
 func entered() -> void:

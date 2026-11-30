@@ -1,0 +1,180 @@
+class_name DeskSidebar
+extends Control
+## The desktop navigation (Kit.desktop): the sun and the name at the top,
+## the five sections, then Goals and Casino (once open), and Settings at the
+## foot. Labels show from Kit.SIDEBAR_AT units wide; below that it is a
+## strip of icons with tooltips. Keys 1 to 7 pick the same sections
+## (main.gd), Ctrl+, opens Settings.
+
+signal section_selected(index: int)
+
+# index (main.gd's section), icon, label. 0 to 4 are NavBar.TABS.
+const ITEMS := [
+	[0, "earn", "Earn"], [1, "business", "Business"], [2, "invest", "Invest"],
+	[3, "items", "Items"], [4, "profile", "Profile"],
+	[5, "goal", "Goals"], [6, "diamond", "Casino"],
+]
+const SETTINGS := [7, "gear", "Settings"]
+const ITEM_H := 36.0
+
+var _btns := {}      # index -> Button
+var _icons := {}     # index -> Icon
+var _labels := {}    # index -> Label
+var _dots := {}      # index -> Panel
+var _want_dot := {}
+var _active := 0
+var _full := true
+var _word: Label
+var _sun: Control
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var bg := ColorRect.new()
+	bg.color = UI.DESK_SIDE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var edge := ColorRect.new()
+	edge.color = UI.DESK_LINE
+	edge.anchor_left = 1.0
+	edge.anchor_right = 1.0
+	edge.anchor_bottom = 1.0
+	edge.offset_left = -1.0
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(edge)
+	# The mark: one red sun and the name, on the status bar's line.
+	_sun = SunMark.new()
+	_sun.position = Vector2(22, (Kit.TOPBAR_H - 20.0) * 0.5)
+	add_child(_sun)
+	_word = UI.display("SOL", 22)
+	_word.position = Vector2(52, (Kit.TOPBAR_H - 30.0) * 0.5)
+	add_child(_word)
+	var col := VBoxContainer.new()
+	col.name = "Items"
+	col.add_theme_constant_override("separation", 2)
+	col.anchor_right = 1.0
+	col.anchor_bottom = 1.0
+	col.offset_left = 10
+	col.offset_right = -11
+	col.offset_top = Kit.TOPBAR_H + 8.0
+	col.offset_bottom = -10
+	add_child(col)
+	for it in ITEMS:
+		if int(it[0]) == 5:
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 14
+			col.add_child(gap)
+		col.add_child(_item(it))
+	var spring := Control.new()
+	spring.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(spring)
+	col.add_child(_item(SETTINGS))
+	set_active(0)
+
+
+func _item(it: Array) -> Button:
+	var i := int(it[0])
+	var b := Button.new()
+	b.name = "Section%d" % i
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, ITEM_H)
+	b.set_meta("own_hover", true)
+	b.tooltip_text = "%s  (%s)" % [String(it[2]), "Ctrl+," if i == 7 else str(i + 1)]
+	b.pressed.connect(func(): section_selected.emit(i))
+	var ic := Icon.new(String(it[1]), UI.SUB, 18.0)
+	ic.position = Vector2(12, (ITEM_H - 18.0) * 0.5)
+	b.add_child(ic)
+	var l := UI.label(String(it[2]), 14, UI.SUB, true)
+	l.position = Vector2(42, 0)
+	l.size = Vector2(140, ITEM_H)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	b.add_child(l)
+	var dot := Panel.new()
+	dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 3))
+	dot.size = Vector2(6, 6)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.visible = false
+	b.add_child(dot)
+	b.resized.connect(func(): _place_dot(i))
+	b.mouse_entered.connect(func(): _paint(i, true))
+	b.mouse_exited.connect(func(): _paint(i, false))
+	_btns[i] = b
+	_icons[i] = ic
+	_labels[i] = l
+	_dots[i] = dot
+	_want_dot[i] = false
+	return b
+
+
+func _place_dot(i: int) -> void:
+	var b: Button = _btns[i]
+	var d: Panel = _dots[i]
+	if _full:
+		d.position = Vector2(b.size.x - 18.0, (ITEM_H - 6.0) * 0.5)
+	else:
+		d.position = Vector2(12.0 + 15.0, (ITEM_H - 18.0) * 0.5 - 2.0)
+
+
+func _paint(i: int, hover := false) -> void:
+	var on := i == _active
+	var b: Button = _btns[i]
+	var bg := UI.box(UI.SELECTED if on else (UI.HOVER if hover else Color(0, 0, 0, 0)), 8)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, bg)
+	(_icons[i] as Icon).set_style(UI.RED if on else (UI.TEXT if hover else UI.SUB), on)
+	(_labels[i] as Label).add_theme_color_override("font_color", UI.TEXT if on or hover else UI.SUB)
+	(_dots[i] as Panel).visible = bool(_want_dot[i]) and not on
+
+
+func set_active(i: int) -> void:
+	_active = i
+	for k in _btns.keys():
+		_paint(k)
+
+
+func set_badge(i: int, on: bool) -> void:
+	if _btns.has(i):
+		_want_dot[i] = on
+		(_dots[i] as Panel).visible = on and i != _active
+
+
+func set_shown(i: int, on: bool) -> void:
+	## Casino shows once it is open.
+	if _btns.has(i):
+		(_btns[i] as Button).visible = on
+
+
+func is_shown(i: int) -> bool:
+	return _btns.has(i) and (_btns[i] as Button).visible
+
+
+func button(i: int) -> Button:
+	return _btns.get(i, null)
+
+
+func set_full(on: bool) -> void:
+	## Labels (wide window) or icons only (narrow).
+	_full = on
+	_word.visible = on
+	_sun.position.x = 22.0 if on else (Kit.SIDEBAR_SLIM - 20.0) * 0.5
+	for i in _btns.keys():
+		(_labels[i] as Label).visible = on
+		(_icons[i] as Icon).position.x = 12.0 if on else (Kit.SIDEBAR_SLIM - 21.0 - 18.0) * 0.5
+		_place_dot(i)
+
+
+class SunMark:
+	extends Control
+	## The one red sun: a flat disc with a thin cut through its lower half,
+	## like the sun sitting behind the skyline.
+	func _init() -> void:
+		custom_minimum_size = Vector2(20, 20)
+		size = Vector2(20, 20)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_circle(Vector2(10, 10), 10.0, UI.RED, true, -1.0, true)
+		draw_rect(Rect2(0, 13, 20, 2), UI.DESK_SIDE)
+		draw_rect(Rect2(0, 17, 20, 1.5), UI.DESK_SIDE)

@@ -19,15 +19,18 @@ var _right: VBoxContainer
 func _init(icon := "", art := "", chevron := true) -> void:
 	focus_mode = Control.FOCUS_NONE
 	flat = true
+	var desk := Kit.desktop
 	add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	add_theme_stylebox_override("hover", StyleBoxEmpty.new())
-	add_theme_stylebox_override("pressed", UI.box(Color(1, 1, 1, 0.05), 0))
+	add_theme_stylebox_override("hover", UI.box(UI.HOVER, 6) if desk else StyleBoxEmpty.new())
+	add_theme_stylebox_override("pressed", UI.box(Color(1, 1, 1, 0.05), 6 if desk else 0))
 	add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	custom_minimum_size = Vector2(0, 60)
+	if desk:
+		set_meta("own_hover", true)
+	custom_minimum_size = Vector2(0, Kit.row_h(true) if desk else 60)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	m.add_theme_constant_override("margin_left", 16)
-	m.add_theme_constant_override("margin_right", 14)
+	m.add_theme_constant_override("margin_left", 12 if desk else 16)
+	m.add_theme_constant_override("margin_right", 12 if desk else 14)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(m)
 	_m = m
@@ -37,12 +40,12 @@ func _init(icon := "", art := "", chevron := true) -> void:
 	m.add_child(h)
 	_h = h
 	if icon != "":
-		lead = Icon.new(icon, UI.TEXT, 22.0)
+		lead = Icon.new(icon, UI.TEXT, 18.0 if desk else 22.0)
 		lead.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(lead)
 	elif art != "":
 		lead = Art.Scene.new(art, 8.0)
-		lead.custom_minimum_size = Vector2(52, 40)
+		lead.custom_minimum_size = Vector2(40, 30) if desk else Vector2(52, 40)
 		lead.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(lead)
 	var left := VBoxContainer.new()
@@ -56,7 +59,7 @@ func _init(icon := "", art := "", chevron := true) -> void:
 	th.add_theme_constant_override("separation", 6)
 	th.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(th)
-	title_l = UI.label("", 17)
+	title_l = UI.label("", Kit.fs_body())
 	# A long name ends in "..." instead of pushing the value off the card.
 	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# A long one-line name trims with "..." (set in set_texts, so titles a
@@ -69,7 +72,7 @@ func _init(icon := "", art := "", chevron := true) -> void:
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mark.visible = false
 	th.add_child(mark)
-	sub_l = UI.label("", 13, UI.SUB)
+	sub_l = UI.label("", Kit.fs_caption(), UI.SUB)
 	sub_l.clip_text = true
 	sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	left.add_child(sub_l)
@@ -88,14 +91,14 @@ func _init(icon := "", art := "", chevron := true) -> void:
 	lock_i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lock_i.visible = false
 	vh.add_child(lock_i)
-	value_l = UI.label("", 17)
+	value_l = UI.label("", Kit.fs_body())
 	value_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	vh.add_child(value_l)
-	note_l = UI.label("", 13, UI.SUB)
+	note_l = UI.label("", Kit.fs_caption(), UI.SUB)
 	note_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.add_child(note_l)
 	if chevron:
-		var c := Icon.new("chevron", UI.DIM, 16.0)
+		var c := Icon.new("chevron", UI.DIM, 14.0 if desk else 16.0)
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(c)
 
@@ -106,7 +109,7 @@ func set_texts(t: String, s := "", v := "", n := "") -> void:
 	# One row height everywhere: 56 px, 60 with a second line (a page can pin
 	# its own with set_meta("fixed_h", true)).
 	if not has_meta("fixed_h"):
-		custom_minimum_size.y = UI.ROW_H_SUB if s != "" else UI.ROW_H
+		custom_minimum_size.y = Kit.row_h(s != "")
 	sub_l.text = s
 	sub_l.visible = s != ""
 	value_l.text = v
@@ -184,7 +187,7 @@ func grow_to_fit() -> void:
 
 
 func _grow() -> void:
-	custom_minimum_size.y = maxf(UI.ROW_H, _m.get_combined_minimum_size().y)
+	custom_minimum_size.y = maxf(Kit.row_h(), _m.get_combined_minimum_size().y)
 
 
 func caption_on_top() -> void:

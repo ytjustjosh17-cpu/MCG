@@ -18,6 +18,9 @@ var _upd_row: Row
 var _report_row: Row
 var _checking := false
 var _storage := ""
+var _desk := false          # the desktop layout (Kit.desktop)
+var _full_sw: Switch
+var _scale_row: Row
 
 
 func _init() -> void:
@@ -26,6 +29,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	# On/off settings use switches; rows with a chevron open a choice.
 	section("Play")
 	var st := card()
@@ -96,7 +102,10 @@ func build() -> void:
 	Updater.check_finished.connect(_on_check_finished)
 
 	# Reset: a quiet row of its own, with a confirm. Never next to the rest.
-	var rc := card()
+	_reset_row(card())
+
+
+func _reset_row(rc: Control) -> void:
 	var reset := _row(rc, "trash", false)
 	reset.set_texts("Reset game")
 	reset.title_l.add_theme_color_override("font_color", UI.DOWN)
@@ -144,6 +153,9 @@ func _switch_row(parent: Control, icon: String, title: String, start: bool, appl
 
 
 func refresh() -> void:
+	if _desk:
+		_refresh_desk()
+		return
 	if _vib == null:
 		return
 	_sound_row.set_texts("Sound", "", _vol_label())
@@ -305,3 +317,163 @@ func _on_reset() -> void:
 			Game.reset_game()
 			Kit.toast("Fresh start")},
 	])
+
+
+# ---- desktop (Kit.desktop) -----------------------------------------------------
+# Four panels in two columns: Display, Sound, Keys, and Game data. Phone-only
+# rows (buzz, keep screen on, auto-rotate) don't show on a computer.
+
+const KEYS := [
+	["1 to 7", "Earn, Business, Invest, Items, Profile, Goals, Casino"],
+	["Ctrl+,", "Settings"],
+	["Esc", "Back, or close a window"],
+	["Mouse back", "Back"],
+	["Enter", "The window's main button"],
+	["Tab", "Move between a window's buttons"],
+	["F11", "Full screen"],
+]
+
+
+func _build_desk() -> void:
+	_desk = true
+	var cols := TwoCol.new(1.0, 1.0, 16)
+	body.add_child(cols)
+	var disp := DeskPanel.new("Display", true)
+	cols.left.add_child(disp)
+	_full_sw = _switch_row(disp.body, "gauge", "Full screen  (F11)", _is_full(), func(on: bool):
+		if on != _is_full() and Kit.window != null:
+			Kit.window.toggle_fullscreen())
+	_scale_row = _row(disp.body, "hash", true)
+	_scale_row.pressed.connect(_on_ui_scale)
+	_text_row = _row(disp.body, "list", true)
+	_text_row.pressed.connect(_on_text_size_desk)
+	_motion = _switch_row(disp.body, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
+		Game.reduce_motion = on)
+	_sci = _switch_row(disp.body, "hash", "Scientific numbers", Game.sci, func(on: bool):
+		Game.sci = on
+		Game.ui["sci"] = on
+		Game.flush_changes())
+	_news = _switch_row(disp.body, "news", "News pop-ups", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
+		Game.ui["news_quiet"] = not on)
+
+	var snd := DeskPanel.new("Sound", true)
+	cols.left.add_child(snd)
+	_sound_row = _row(snd.body, "sound", true)
+	_sound_row.pressed.connect(_on_sound_desk)
+
+	var keys := DeskPanel.new("Keys")
+	cols.right.add_child(keys)
+	var list: Array = KEYS.duplicate()
+	if Game.has_method("key_tap"):
+		list.insert(5, ["Space", "Tap the tower on Earn"])
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 10)
+	keys.body.add_child(grid)
+	for k in list:
+		var kl := UI.label(String(k[0]), Kit.fs_body(), UI.TEXT, true)
+		kl.custom_minimum_size.x = 96
+		grid.add_child(kl)
+		var al := UI.label(String(k[1]), Kit.fs_body(), UI.SUB)
+		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(al)
+
+	var data := DeskPanel.new("Game data", true)
+	cols.right.add_child(data)
+	_upd_row = _row(data.body, "update", true)
+	_upd_row.pressed.connect(_check_updates)
+	_report_row = _row(data.body, "bug", true)
+	_report_row.pressed.connect(_on_report)
+	var bk := _row(data.body, "copy", true)
+	bk.set_texts("Backup")
+	bk.pressed.connect(_on_backup_menu)
+	var gd := _row(data.body, "info", true)
+	gd.set_texts("Replay guide")
+	gd.pressed.connect(func():
+		Kit.tick()
+		Guide.replay()
+		var m: Node = self
+		while m != null and m.get("_pages") == null:
+			m = m.get_parent()
+		if m != null:
+			m.show_page(0)
+			Guide.maybe_start(m))
+	_storage = GameLog.bytes(GameLog.storage_used())
+	Updater.state_changed.connect(_on_update_state)
+	Updater.check_finished.connect(_on_check_finished)
+	var rp := DeskPanel.new("", true)
+	cols.right.add_child(rp)
+	_reset_row(rp.body)
+
+
+static func _is_full() -> bool:
+	return Kit.window != null and Kit.window.is_fullscreen()
+
+
+static func _scale_label() -> String:
+	var v := Kit.window.scale_pref() if Kit.window != null else 1.0
+	if v <= 0.0:
+		return "Automatic (%d%%)" % roundi(DeskWindow.auto_scale() * 100.0)
+	return "%d%%" % roundi(v * 100.0)
+
+
+func _refresh_desk() -> void:
+	if _sound_row == null:
+		return
+	_sound_row.set_texts("Volume", "", _vol_label())
+	_text_row.set_texts("Text size", "", _text_label())
+	_scale_row.set_texts("Interface size", "", _scale_label())
+	_sync(_full_sw, _is_full())
+	_sync(_motion, Game.reduce_motion)
+	_sync(_sci, Game.sci)
+	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
+	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
+	_report_row.set_texts("Report a problem")
+	for e in _sw_rows:
+		var v := _on_off((e[0] as Switch).on)
+		if (e[1] as Row).value_l.text != v:
+			(e[1] as Row).set_texts(String(e[2]), "", v)
+
+
+func _on_ui_scale() -> void:
+	## Interface size: how big everything is drawn (Windows display scaling
+	## is read automatically; this overrides it on this computer).
+	Kit.tick()
+	var opts: Array = []
+	for v in DeskWindow.SCALES:
+		var t := "Automatic (%d%%)" % roundi(DeskWindow.auto_scale() * 100.0) if float(v) <= 0.0 else "%d%%" % roundi(float(v) * 100.0)
+		opts.append([float(v), t])
+	var cur := Kit.window.scale_pref() if Kit.window != null else 1.0
+	Kit.pick("Interface size", opts, cur, func(v):
+		Kit.set_ui_scale(float(v))
+		refresh(), "Kept on this computer. Text size makes words bigger on top of this.")
+
+
+func _on_text_size_desk() -> void:
+	Kit.tick()
+	var opts: Array = []
+	for o in Kit.TEXT_SIZES:
+		opts.append([float(o[0]), String(o[1])])
+	Kit.pick("Text size", opts, float(Game.ui.get("text_size", 1.0)), func(v):
+		Game.ui["text_size"] = float(v)
+		Game.save_game()
+		Kit.relayout()
+		refresh())
+
+
+func _on_sound_desk() -> void:
+	Kit.tick()
+	var opts: Array = []
+	for o in VOLUMES:
+		opts.append([float(o[0]), String(o[1])])
+	var cur := 0.5
+	for o in VOLUMES:
+		if String(o[1]) == _vol_label():
+			cur = float(o[0])
+	Kit.pick("Sound", opts, cur, func(v):
+		Game.ui["vol"] = float(v)
+		Game.save_game()
+		Kit.sound("buy")
+		refresh())

@@ -33,6 +33,11 @@ func _ready() -> void:
 	add_child(sfx)
 	get_tree().node_added.connect(_on_node_added)
 	_read_dp_override()
+	if desktop:
+		window = DeskWindow.new()
+		window.name = "DeskWindow"
+		add_child(window)
+		ui_scale = window.scale_now()
 	get_tree().root.size_changed.connect(_sync_orientation)
 	_sync_orientation()
 	apply_rotation_setting()
@@ -77,6 +82,20 @@ var detail_pane := false
 # the platform (Linux test runs are PCs too). Pages read Kit.desktop to pick
 # their desktop design; the phone build never sees it on.
 var desktop := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")
+## Desktop frame (main.gd): a sidebar on the left (labels from SIDEBAR_AT
+## units wide, an icon strip below that), a status bar along the top, the
+## page area, and an inspector on the right for pushed pages.
+const SIDEBAR_W := 224.0      # sidebar with labels
+const SIDEBAR_SLIM := 64.0    # icon strip (a narrow window)
+const SIDEBAR_AT := 1100.0    # window width (units) from which the sidebar shows labels
+const TOPBAR_H := 56.0        # status bar
+const DESK_MIN := Vector2(960, 600)   # the window in units never lays out smaller than this
+const DESK_HEADLESS := Vector2i(1440, 900)   # a headless --desktop test lays out at this size
+const INSPECTOR_MIN := 400.0
+const INSPECTOR_MAX := 560.0
+var sidebar_full := true      # desktop: the sidebar shows labels (else icons only)
+var ui_scale := 1.0           # desktop: px per unit before Text size (Settings > Display > UI scale)
+var window: DeskWindow        # desktop: window size, position, full screen and UI scale
 var pane_open := false     # main.gd: a pushed page is showing in the detail pane now
 ## Deprecated: page code must not read this (rule R14). It stays true where
 ## the old two-column landscape layouts still fit (rail and two columns), so
@@ -92,6 +111,7 @@ var dp_scale := 0.0        # px per dp; 0 = automatic (the phone's density, or 1
 var _orient_busy := false
 var _first_classes := true
 var _pane_was := false     # pane_open at the last class update (margins change with it)
+var _sf_was := true        # sidebar_full at the last class update
 var _logged_scale := ""
 
 
@@ -110,10 +130,10 @@ func _sync_orientation() -> void:
 	var u := win / s
 	if win.x < 200.0 and win.y < 200.0 and not OS.has_feature("mobile"):
 		# A headless test with no window size given (64 x 64): lay out as
-		# the 390 x 844 phone, as tests always have.
-		csz = Vector2i(390, 844)
+		# the 390 x 844 phone, as tests always have (desktop: 1440 x 900).
+		csz = DESK_HEADLESS if desktop else Vector2i(390, 844)
 		s = 1.0
-		u = Vector2(390, 844)
+		u = Vector2(csz)
 	_orient_busy = true
 	if root.content_scale_size != csz:
 		root.content_scale_size = csz
@@ -163,6 +183,12 @@ func _density() -> float:
 
 
 func _scale_for(win: Vector2) -> float:
+	if desktop:
+		# A computer: the UI scale (from the screen's DPI, or Settings) times
+		# Text size, shrunk only so the window keeps DESK_MIN units.
+		var k := ui_scale * text_scale()
+		k = minf(k, minf(win.x / DESK_MIN.x, win.y / DESK_MIN.y))
+		return maxf(k, 0.5)
 	var d := _density()
 	var s := d * UNIT_DP * text_scale()
 	# A narrow or short window: shrink a little so the shorter side still
@@ -183,6 +209,17 @@ func text_scale() -> float:
 		return 1.0
 	var v := float(get_node("/root/Game").ui.get("text_size", 1.0))
 	return clampf(v, 0.8, 1.4)
+
+
+func set_ui_scale(v: float) -> void:
+	## Desktop: 0 = automatic (from the screen), else 1.0 to 2.0. Kept in
+	## the window settings on this computer, not in the save.
+	if window != null:
+		window.set_ui_scale(v)
+		ui_scale = window.scale_now()
+	else:
+		ui_scale = clampf(v, 0.75, 2.5) if v > 0.0 else 1.0
+	_sync_orientation()
 
 
 func set_dp_scale(px_per_dp: float) -> void:
@@ -231,8 +268,15 @@ func _update_classes(u: Vector2) -> bool:
 	var cls := _class_of(u.x, COMPACT if first else size_class)
 	var sh := u.y < (480.0 + HYST if short and not first else 480.0)
 	var r := cls >= EXPANDED or (sh and cls >= MEDIUM)
-	var full := u.x - left_inset - right_inset - (RAIL_SPACE if r else 0.0)
+	var sf := sidebar_full
+	if desktop:
+		r = true   # no bottom bar on a computer: the sidebar is the navigation
+		sf = u.x >= (SIDEBAR_AT - HYST if sidebar_full and not first else SIDEBAR_AT)
+		sidebar_full = sf
+	var full := u.x - left_inset - right_inset - _nav_space_for(r)
 	var dp := cls >= EXPANDED and not sh and full >= PANE_MIN * 2.0 + 24.0
+	if desktop:
+		dp = full >= PANE_MIN + INSPECTOR_MIN
 	var area := full
 	if dp and pane_open:
 		area = minf(pane_widths(full).x, pane_widths(full).y)
@@ -245,7 +289,8 @@ func _update_classes(u: Vector2) -> bool:
 		c = 2
 	var land := r and c >= 2
 	var po := dp and pane_open
-	var changed := cls != size_class or r != rail or c != cols or dp != detail_pane or sh != short or land != landscape or po != _pane_was
+	var changed := cls != size_class or r != rail or c != cols or dp != detail_pane or sh != short or land != landscape or po != _pane_was or sf != _sf_was
+	_sf_was = sf
 	_pane_was = po
 	size_class = cls
 	short = sh
@@ -261,9 +306,42 @@ func pane_widths(full := -1.0) -> Vector2:
 	## List and detail widths when the detail pane is open: the list keeps a
 	## phone-like width, the detail page gets the rest.
 	if full < 0.0:
-		full = units.x - left_inset - right_inset - (RAIL_SPACE if rail else 0.0)
+		full = units.x - left_inset - right_inset - nav_space()
+	if desktop:
+		# A computer: the inspector on the right has a fixed range, the page
+		# beside it keeps the rest (it is the main view, not a list).
+		var insp := clampf(full * 0.4, INSPECTOR_MIN, INSPECTOR_MAX)
+		return Vector2(maxf(PANE_MIN, full - insp), insp)
 	var list := clampf(full * 0.4, PANE_MIN, 440.0)
 	return Vector2(list, maxf(PANE_MIN, full - list))
+
+
+func nav_space() -> float:
+	## What the navigation takes from the page area's width: the desktop
+	## sidebar, the rail and its gap, or nothing (bottom bar).
+	return _nav_space_for(rail)
+
+
+func _nav_space_for(r: bool) -> float:
+	if desktop:
+		return SIDEBAR_W if sidebar_full else SIDEBAR_SLIM
+	return RAIL_SPACE if r else 0.0
+
+
+func main_width() -> float:
+	## Desktop: the width of the section page (left of the inspector when
+	## it is open). Pages that lay out tables read this or their own size.
+	var full := units.x - left_inset - right_inset - nav_space()
+	if detail_pane and pane_open:
+		return pane_widths(full).x
+	return full
+
+
+func inspector_width() -> float:
+	## Desktop: the width of the inspector (pushed pages); 0 when it can't open.
+	if not detail_pane:
+		return 0.0
+	return pane_widths().y
 
 
 func page_width() -> float:
@@ -271,7 +349,7 @@ func page_width() -> float:
 	## and safe areas, or one side of the list and detail pair.
 	## With the pane open it is the narrower side, so content sized from it
 	## fits whichever side it is in (pages in a slot can also read their size).
-	var full := units.x - left_inset - right_inset - (RAIL_SPACE if rail else 0.0)
+	var full := units.x - left_inset - right_inset - nav_space()
 	if detail_pane and pane_open:
 		var pw := pane_widths(full)
 		return minf(pw.x, pw.y)
@@ -324,6 +402,63 @@ func gap() -> float:
 	return 12.0 if _phone_room() else 16.0
 
 
+# ---- size tokens: phone or desktop ------------------------------------------
+# Desktop is denser (a mouse, not a thumb): controls 32 to 36, rows 40 to 44,
+# body 14. Phones keep the 1.2 spec (UI.ROW_H, UI.BTN_H, 17 body). Read these
+# instead of typing sizes, so one page reads right on both.
+
+func row_h(sub_line := false) -> int:
+	## A list or table row: phone 56 (60 with a second line), desktop 40 (44).
+	if desktop:
+		return 44 if sub_line else 40
+	return UI.ROW_H_SUB if sub_line else UI.ROW_H
+
+
+func ctrl_h() -> int:
+	## A button, field or drop-down: phone 48, desktop 32.
+	return 32 if desktop else UI.BTN_H
+
+
+func primary_h() -> int:
+	## The main action: phone 52, desktop 36.
+	return 36 if desktop else UI.BTN_PRIMARY_H
+
+
+func fs_body() -> int:
+	## Body text and row titles: phone 17, desktop 14.
+	return 14 if desktop else 17
+
+
+func fs_secondary() -> int:
+	## Secondary text and values beside a title: phone 15, desktop 13.
+	return 13 if desktop else 15
+
+
+func fs_caption() -> int:
+	## Captions, sub-lines, table headers: phone 13, desktop 12.
+	return 12 if desktop else 13
+
+
+func fs_section() -> int:
+	## A section or panel title: phone 17, desktop 15.
+	return 15 if desktop else 17
+
+
+func fs_title() -> int:
+	## A page title (Tanker): phone 40, desktop 28.
+	return 28 if desktop else 40
+
+
+func fs_figure() -> int:
+	## A big value in a dashboard tile (Tanker or Semibold): phone 28, desktop 24.
+	return 24 if desktop else 28
+
+
+func radius() -> int:
+	## Card and panel corners: phone 16, desktop 10.
+	return 10 if desktop else 16
+
+
 const NARROW := 310.0   # content narrower than this: only a fold's cover (288 at 320 units)
 
 
@@ -355,6 +490,9 @@ func sheet_width(wide_card := false) -> float:
 	## A phone held sideways: 420 (720 for cards that ask for room, meta
 	## "wide_sheet", e.g. TradeSheet). Bigger screens: a centred 520 card.
 	var full := screen().x - SHEET_MARGIN * 2.0
+	if desktop:
+		# A centred dialog of a fixed width (trade sheets get more room).
+		return minf(full, 640.0 if wide_card else 440.0)
 	if size_class == COMPACT and not short:
 		return full
 	if short:
@@ -371,9 +509,24 @@ func _on_node_added(n: Node) -> void:
 		b.button_down.connect(func(): _down_btn = b)
 		if not b.has_theme_stylebox_override("disabled") and b.has_theme_stylebox_override("normal"):
 			b.add_theme_stylebox_override("disabled", b.get_theme_stylebox("normal"))
+		if desktop:
+			_desk_hook(b)
+
+
+func _desk_hook(b: BaseButton) -> void:
+	## Desktop: every button shows a pointer, and one that draws no hover of
+	## its own (UI.paint, Row and flat buttons do) lifts a little under the
+	## mouse, so everything clickable answers before the click.
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.mouse_entered.connect(func():
+		if not b.has_meta("own_hover") and not b.disabled:
+			b.self_modulate = Color(1.12, 1.12, 1.12))
+	b.mouse_exited.connect(func(): b.self_modulate = Color.WHITE)
 
 
 func _input(e: InputEvent) -> void:
+	if desktop:
+		return   # a mouse: a click that moves a little is still a click, and wheels scroll
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
 			_pressing = true
@@ -442,7 +595,7 @@ static func tap_buzz_on() -> bool:
 
 func tap_buzz(strong := false) -> void:
 	## Tower taps only. Buys, level ups and errors use haptic() (Settings > Buzz).
-	if tap_buzz_on():
+	if tap_buzz_on() and not desktop:
 		Input.vibrate_handheld(16 if strong else 8, 0.6 if strong else 0.35)
 
 
@@ -454,7 +607,7 @@ func haptic(kind: String) -> void:
 		sound("buy")
 	elif kind == "error":
 		sound("error")
-	if not Game.vibrate:
+	if not Game.vibrate or desktop:
 		return
 	match kind:
 		"selection":
@@ -498,6 +651,8 @@ func _action_button(a: Dictionary, height := 52) -> Button:
 	## fill), "plain" (just the word). A "disabled" action keeps a readable
 	## SUB label; only its fill steps back.
 	var style: String = a.get("style", "primary")
+	if desktop:
+		return _desk_action(a, style)
 	var b: Button
 	match style:
 		"primary":
@@ -515,6 +670,50 @@ func _action_button(a: Dictionary, height := 52) -> Button:
 	return b
 
 
+func _desk_action(a: Dictionary, style: String) -> Button:
+	## A dialog button on a computer: 36 high, as wide as its words (at
+	## least 96), corners 8, and it takes keyboard focus (Tab, Enter).
+	var h := primary_h()
+	var r := 8
+	var b: Button
+	match style:
+		"primary":
+			b = UI.pill(a["text"], UI.TEXT, UI.INK, fs_body(), r)
+		"plain":
+			b = UI.pill(a["text"], Color(0, 0, 0, 0), UI.SUB, fs_body(), r)
+		_:
+			b = UI.pill(a["text"], Color(0, 0, 0, 0), UI.TEXT, fs_body(), r)
+			UI.paint_outline(b, UI.TEXT, r)
+	b.custom_minimum_size = Vector2(96, h)
+	b.focus_mode = Control.FOCUS_ALL
+	b.disabled = a.get("disabled", false)
+	if b.disabled and style != "plain":
+		UI.paint_off(b, r)
+	if a.has("tip"):
+		b.tooltip_text = String(a["tip"])
+	return b
+
+
+func _desk_actbar(buttons: Array, width: float) -> BoxContainer:
+	## Dialog buttons in one row at the right, in the order given (the main
+	## one first, as on Windows). If they don't fit across, they stack.
+	var bar := BoxContainer.new()
+	bar.name = "Actions"
+	bar.alignment = BoxContainer.ALIGNMENT_END
+	bar.add_theme_constant_override("separation", 8)
+	bar.custom_minimum_size.x = width
+	for b in buttons:
+		bar.add_child(b)
+	var need := 0.0
+	for b in buttons:
+		need += (b as Control).get_combined_minimum_size().x + 8.0
+	if need - 8.0 > width:
+		bar.vertical = true
+		for b in buttons:
+			(b as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return bar
+
+
 const LIST_ROW_H := 52.0
 
 
@@ -529,17 +728,19 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false) 
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
 	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	b.custom_minimum_size = Vector2(0, LIST_ROW_H)
+	var rh := 40.0 if desktop else LIST_ROW_H
+	var fs := fs_body()
+	b.custom_minimum_size = Vector2(0, rh)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_override("font", UI.SEMI if chosen else UI.REG)
-	b.add_theme_font_size_override("font_size", 17)
+	b.add_theme_font_size_override("font_size", fs)
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		b.add_theme_color_override(k, UI.TEXT)
 	var left := 4.0
 	if lead != null:
 		lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ls := lead.custom_minimum_size
-		lead.position = Vector2(4.0, (LIST_ROW_H - ls.y) / 2.0)
+		lead.position = Vector2(4.0, (rh - ls.y) / 2.0)
 		lead.size = ls
 		b.add_child(lead)
 		left = 4.0 + ls.x + 12.0
@@ -550,12 +751,12 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false) 
 		m.anchor_right = 1.0
 		m.offset_left = -24.0
 		m.offset_right = -4.0
-		m.offset_top = (LIST_ROW_H - 20.0) / 2.0
+		m.offset_top = (rh - 20.0) / 2.0
 		m.offset_bottom = m.offset_top + 20.0
 		b.add_child(m)
 		right += 28.0
 	if value != "":
-		var v := UI.label(value, 17, UI.TEXT if not chosen else UI.SUB, true)
+		var v := UI.label(value, fs, UI.TEXT if not chosen else UI.SUB, true)
 		v.name = "Value"
 		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -574,6 +775,12 @@ func list_row(text: String, value := "", lead: Control = null, chosen := false) 
 	for st in ["normal", "hover", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, idle)
 	b.add_theme_stylebox_override("pressed", down)
+	if desktop:
+		var hov := UI.box(UI.HOVER, 6)
+		hov.content_margin_left = left
+		hov.content_margin_right = right
+		b.add_theme_stylebox_override("hover", hov)
+		b.set_meta("own_hover", true)
 	return b
 
 
@@ -625,13 +832,17 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 	col.add_theme_constant_override("separation", 12)
 	col.position = Vector2(pad, 22)
 	col.size = Vector2(w - pad * 2, 0)
+	if desktop:
+		pad = 24.0
+		col.position = Vector2(pad, 22)
+		col.size = Vector2(w - pad * 2, 0)
 	if title != "":
-		var t := UI.label(title, 22, UI.TEXT, true)
+		var t := UI.label(title, 18 if desktop else 22, UI.TEXT, true)
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t.custom_minimum_size.x = w - pad * 2
 		col.add_child(t)
 	if body != "":
-		var bl := UI.label(body, 17, UI.SUB)
+		var bl := UI.label(body, fs_body(), UI.SUB)
 		bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		bl.custom_minimum_size.x = w - pad * 2
 		col.add_child(bl)
@@ -642,7 +853,8 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 	col.add_child(gap)
 	var closing := [false]
 	var buttons: Array = []   # the action buttons, in order (pinned on a tall card)
-	var panel := GlassPanel.new(28.0, SHEET_TINT, 10.0)
+	var panel: Control = _desk_dialog_panel() if desktop else GlassPanel.new(28.0, SHEET_TINT, 10.0)
+	var default_btn: Array = [null]   # desktop: Enter presses this (the first live primary)
 	panel.set_meta("wide_sheet", wide_card)
 	var close := func(after: Callable = Callable()):
 		if closing[0]:
@@ -679,7 +891,10 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 			rows.append(b)
 		else:
 			b = _action_button(a)
-			b.custom_minimum_size.x = w - pad * 2
+			if not desktop:
+				b.custom_minimum_size.x = w - pad * 2
+			elif default_btn[0] == null and String(a.get("style", "primary")) == "primary" and not b.disabled:
+				default_btn[0] = b
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
 		b.pressed.connect(func():
@@ -695,8 +910,13 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				if cb.is_valid():
 					cb.call())
 		if not is_row:
-			col.add_child(b)
+			if not desktop:
+				col.add_child(b)
 			buttons.append(b)
+	if desktop and not buttons.is_empty():
+		var bar := _desk_actbar(buttons, w - pad * 2)
+		col.add_child(bar)
+		buttons = [bar]
 	panel.size = Vector2(w, 10)
 	panel.position = Vector2((scr.x - w) * 0.5, scr.y * 0.4)
 	panel.modulate.a = 0.0
@@ -711,6 +931,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 			# A double tap on whatever opened the sheet mustn't close it at once.
 			if e is InputEventMouseButton and e.pressed and Time.get_ticks_msec() - opened_ms > 400:
 				close.call())
+	if dismissable and not desktop:
 		# Apple-style drag: follows the finger down, resists going up (rubber
 		# band), and a quick flick down closes it even if it moved only a little.
 		var drag := {"on": false, "y0": 0.0, "last_y": 0.0, "last_t": 0, "vel": 0.0}
@@ -740,8 +961,47 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 				# Downwards follows the finger; upwards moves a little and pushes back.
 				panel.position.y = float(geo["rest"]) + (dy if dy >= 0.0 else -sqrt(-dy) * 2.5))
 	_stack.append({"root": root, "title": title, "close": func(): close.call() if dismissable else null,
-		"panel": panel, "col": col, "geo": geo})
+		"panel": panel, "col": col, "geo": geo, "default": default_btn[0]})
+	if desktop and default_btn[0] != null:
+		_focus_later(default_btn[0])
 	return root
+
+
+func _desk_dialog_panel() -> Panel:
+	## Desktop dialogs: a solid card with a 1 px edge and a soft shadow, no
+	## glass (it reads as a window over the page, not a sheet over a phone).
+	var p := Panel.new()
+	var sb := UI.box(SHEET_TINT, 12)
+	sb.set_border_width_all(1)
+	sb.border_color = UI.DESK_LINE
+	sb.shadow_color = UI.SHADOW
+	sb.shadow_size = 24
+	sb.shadow_offset = Vector2(0, 8)
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	return p
+
+
+func _focus_later(b: Control) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(b) and b.is_visible_in_tree():
+		b.grab_focus()
+
+
+func confirm_top() -> bool:
+	## Desktop Enter: presses the open dialog's focused button (Tab moves it),
+	## else its main button. False when nothing was pressed.
+	if _stack.is_empty():
+		return false
+	var it: Dictionary = _stack.back()
+	var b = it.get("default", null)
+	var f := get_viewport().gui_get_focus_owner()
+	if f is BaseButton and is_instance_valid(it["root"]) and (it["root"] as Node).is_ancestor_of(f):
+		b = f
+	if b is BaseButton and is_instance_valid(b) and not (b as BaseButton).disabled and (b as Control).is_visible_in_tree():
+		(b as BaseButton).pressed.emit()
+		return true
+	return false
 
 
 func _present_sheet(root: Control, panel: Control, col: Control, dim: ColorRect, geo: Dictionary) -> void:
@@ -763,7 +1023,7 @@ func _present_sheet(root: Control, panel: Control, col: Control, dim: ColorRect,
 	panel.position.x = (scr.x - sw) * 0.5
 	# Centred; a tall card starts under the status bar and stays on screen.
 	geo["rest"] = maxf(top_inset + 12.0, (scr.y - h) * 0.5)
-	panel.position.y = float(geo["rest"]) + 24.0
+	panel.position.y = float(geo["rest"]) + (8.0 if desktop else 24.0)
 	var tw := root.create_tween().set_parallel(true)
 	tw.tween_property(panel, "position:y", geo["rest"], Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tw.tween_property(panel, "modulate:a", 1.0, Motion.d(0.2))
@@ -781,7 +1041,7 @@ func _refit_sheets() -> void:
 		var panel: Control = it["panel"]
 		var col: Control = it["col"]
 		var geo: Dictionary = it["geo"]
-		var pad := 20.0
+		var pad := 24.0 if desktop else 20.0
 		var old_inner := panel.size.x - pad * 2.0
 		var sw := sheet_width(bool(panel.get_meta("wide_sheet", false)))
 		var new_inner := sw - pad * 2.0
@@ -894,25 +1154,27 @@ func alert(title: String, body: String, actions: Array) -> Control:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(DIM, 0.0)
 	root.add_child(dim)
-	var w := minf(310.0, scr.x - 48.0)
+	var w := minf(380.0 if desktop else 310.0, scr.x - 48.0)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	col.position = Vector2(20, 22)
-	var t := UI.label(title, 17, UI.TEXT, true)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Desktop: words line up on the left and the buttons sit at the right.
+	var align := HORIZONTAL_ALIGNMENT_LEFT if desktop else HORIZONTAL_ALIGNMENT_CENTER
+	var t := UI.label(title, 17 if not desktop else 16, UI.TEXT, true)
+	t.horizontal_alignment = align
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size.x = w - 40
 	col.add_child(t)
 	if body != "":
-		var b := UI.label(body, 13, UI.SUB)
-		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var b := UI.label(body, 14 if desktop else 13, UI.SUB)
+		b.horizontal_alignment = align
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.custom_minimum_size.x = w - 40
 		col.add_child(b)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
 	col.add_child(gap)
-	var card := GlassPanel.new(22.0, ALERT_TINT, 10.0)
+	var card: Control = _desk_dialog_panel() if desktop else GlassPanel.new(22.0, ALERT_TINT, 10.0)
 	var closing := [false]
 	var close := func(after: Callable = Callable()):
 		if closing[0]:
@@ -929,22 +1191,37 @@ func alert(title: String, body: String, actions: Array) -> Control:
 			root.queue_free()
 			if after.is_valid():
 				after.call())
+	var desk_btns: Array = []
+	var default_btn: Button = null
 	for a in actions:
 		var btn := _action_button(a, 44)
-		btn.custom_minimum_size.x = w - 40
+		if desktop:
+			desk_btns.append(btn)
+			if default_btn == null and String(a.get("style", "primary")) == "primary" and not btn.disabled:
+				default_btn = btn
+		else:
+			btn.custom_minimum_size.x = w - 40
 		var cb: Callable = a.get("call", Callable())
 		btn.pressed.connect(func():
 			if just_opened(root):
 				return   # the second tap of the double tap that opened it
 			tick()
 			close.call(cb))
-		col.add_child(btn)
+		if not desktop:
+			col.add_child(btn)
+	if desktop and not desk_btns.is_empty():
+		col.add_child(_desk_actbar(desk_btns, w - 40))
+		dim.gui_input.connect(func(e: InputEvent):
+			if e is InputEventMouseButton and e.pressed and not just_opened(root):
+				close.call())
 	card.size = Vector2(w, 100)
 	card.modulate.a = 0.0
 	root.add_child(card)
 	card.add_child(col)
 	_present_alert(root, card, col, dim)
-	_stack.append({"root": root, "alert": title, "close": func(): close.call()})
+	_stack.append({"root": root, "alert": title, "close": func(): close.call(), "default": default_btn})
+	if default_btn != null:
+		_focus_later(default_btn)
 	return root
 
 
@@ -968,7 +1245,7 @@ func _present_alert(root: Control, card: Control, col: Control, dim: ColorRect) 
 	card.size = Vector2(card.size.x, inner + 22.0 + 20.0)
 	card.position = (scr - card.size) / 2.0
 	card.pivot_offset = card.size / 2.0
-	card.scale = Vector2(1.08, 1.08)
+	card.scale = Vector2(1.03, 1.03) if desktop else Vector2(1.08, 1.08)
 	var tw := root.create_tween().set_parallel(true)
 	tw.tween_property(card, "scale", Vector2.ONE, Motion.d(0.24)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tw.tween_property(card, "modulate:a", 1.0, 0.18)
@@ -989,13 +1266,20 @@ func toast(text: String, red_mark := false) -> void:
 		if _toast_q.size() > 3:
 			_toast_q.pop_front()   # keep the newest few
 		return
-	var pill := GlassPanel.new(22.0, Color(0.035, 0.133, 0.145, 0.88), 10.0)
+	var pill: Control
+	if desktop:
+		pill = _desk_dialog_panel()
+		pill.add_theme_stylebox_override("panel", _desk_toast_box())
+	else:
+		pill = GlassPanel.new(22.0, Color(0.035, 0.133, 0.145, 0.88), 10.0)
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.modulate.a = 0.0
 	pill.position = Vector2(-1000, -1000)
 	add_child(pill)
-	var l := UI.label(text, 15, UI.TEXT, true)
+	var l := UI.label(text, 14 if desktop else 15, UI.TEXT, true)
 	l.position = Vector2(32.0 if red_mark else 20.0, 12)
+	if desktop:
+		l.position.y = 11
 	pill.add_child(l)
 	if red_mark:
 		var m := ColorRect.new()
@@ -1015,6 +1299,9 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 	var scr := screen()
 	var w := l.get_minimum_size().x + (52.0 if red_mark else 40.0)
 	pill.size = Vector2(w, 44)
+	if desktop:
+		_present_corner_toast(pill, l, w, scr)
+		return
 	var y := top_inset + 62.0   # under the cash pill, never on top of it
 	pill.position = Vector2((scr.x - w) / 2.0, y - 60.0)
 	var tw := pill.create_tween()
@@ -1027,6 +1314,37 @@ func _present_toast(pill: Control, l: Label, red_mark: bool) -> void:
 	tw.tween_property(pill, "position:y", y - 40.0, Motion.d(0.3)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(pill, "modulate:a", 0.0, 0.3)
 	tw.chain().tween_callback(func():
+		pill.queue_free()
+		_toast = null
+		if not _toast_q.is_empty():
+			var nx: Array = _toast_q.pop_front()
+			toast(String(nx[0]), bool(nx[1])))
+
+
+func _desk_toast_box() -> StyleBoxFlat:
+	var sb := UI.box(SHEET_TINT, 10)
+	sb.set_border_width_all(1)
+	sb.border_color = UI.DESK_LINE
+	sb.shadow_color = UI.SHADOW
+	sb.shadow_size = 16
+	sb.shadow_offset = Vector2(0, 6)
+	return sb
+
+
+func _present_corner_toast(pill: Control, l: Label, w: float, scr: Vector2) -> void:
+	## Desktop: a small note in the bottom-right corner that slides in from
+	## the right and leaves the same way; it never covers the page header.
+	var x := scr.x - w - 24.0
+	var y := scr.y - 44.0 - 24.0
+	pill.position = Vector2(x + 24.0, y)
+	# One step after another; parallel() pairs the fade with each slide.
+	var tw := pill.create_tween()
+	tw.tween_property(pill, "position:x", x, Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(pill, "modulate:a", 1.0, 0.18)
+	tw.tween_interval(clampf(1.6 + 0.05 * float(l.text.length()), 3.0, 5.0))
+	tw.tween_property(pill, "position:x", x + 24.0, Motion.d(0.24)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(pill, "modulate:a", 0.0, 0.24)
+	tw.tween_callback(func():
 		pill.queue_free()
 		_toast = null
 		if not _toast_q.is_empty():
@@ -1158,12 +1476,12 @@ static func _same(a, b) -> bool:
 static func drop_pill(text: String) -> Button:
 	## The button that opens a drop-down: the label and a small down arrow,
 	## no fill (a filter is not a badge). On a card, callers may paint it.
-	var b := UI.pill(text + "  ▾", Color(0, 0, 0, 0), UI.TEXT, 15, 24)
+	var b := UI.pill(text + "  ▾", Color(0, 0, 0, 0), UI.TEXT, 13 if Kit.desktop else 15, 8 if Kit.desktop else 24)
 	# No fill, so no padding on the right: the arrow lines up with the page
 	# edge, and a little on the left keeps two drop-downs in a row apart.
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		var sb := b.get_theme_stylebox(st) as StyleBoxFlat
 		sb.content_margin_left = 12
 		sb.content_margin_right = 0
-	b.custom_minimum_size = Vector2(0, 48)
+	b.custom_minimum_size = Vector2(0, Kit.ctrl_h())
 	return b

@@ -17,6 +17,14 @@ const SIDE := Color("#041717")
 const FAR := Color("#03201F")    # distant skyline, a step darker than the sky
 const HAZE := Color("#08403D")   # nearer haze layer and far windows
 const FLASH := Color("#FFC2B8")
+# Desktop frame (1.4): the sidebar a step darker than the page, the
+# inspector a step lighter, and the washes for hover and the selected row.
+const DESK_SIDE := Color("#021111")
+const DESK_INSPECTOR := Color("#031B1C")
+const DESK_LINE := Color("#163334")      # 1 px edges between the frame's parts
+const HOVER := Color(0.847, 0.902, 0.89, 0.06)      # TEXT at 6%: a row or flat button under the mouse
+const SELECTED := Color(0.847, 0.902, 0.89, 0.10)   # TEXT at 10%: the chosen row, the active section
+const SHADOW := Color(0.0, 0.02, 0.02, 0.55)
 # Accents: used sparingly for markets so each company and coin has its own look.
 const UP := Color("#7FCFA6")
 const DOWN := Color("#EE7A6B")
@@ -96,7 +104,11 @@ const BTN_H := 48
 
 
 static func primary_btn(text: String) -> Button:
-	## The one main action on a screen: TEXT fill, INK label, 52 px.
+	## The one main action on a screen: TEXT fill, INK label, 52 px (desktop 36).
+	if Kit.desktop:
+		var d := pill(text, TEXT, INK, Kit.fs_body(), 8)
+		d.custom_minimum_size = Vector2(0, Kit.primary_h())
+		return d
 	var b := pill(text, TEXT, INK, 17, 26)
 	b.custom_minimum_size = Vector2(0, BTN_PRIMARY_H)
 	return b
@@ -105,6 +117,11 @@ static func primary_btn(text: String) -> Button:
 static func secondary_btn(text: String) -> Button:
 	## A second action: no fill, a 1 px RAISED edge, TEXT label, 48 px. Only the
 	## primary is a solid shape, so a pair never reads as two equal pills.
+	if Kit.desktop:
+		var d := pill(text, Color(0, 0, 0, 0), TEXT, Kit.fs_body(), 8)
+		paint_outline(d, TEXT, 8)
+		d.custom_minimum_size = Vector2(0, Kit.ctrl_h())
+		return d
 	var b := pill(text, Color(0, 0, 0, 0), TEXT, 17, 24)
 	paint_outline(b, TEXT, 24)
 	b.custom_minimum_size = Vector2(0, BTN_H)
@@ -126,6 +143,10 @@ static func paint_off(b: Button, radius := 24) -> void:
 
 static func text_btn(text: String, color: Color = SUB) -> Button:
 	## A quiet action (Close, Not now, Sell company): no fill, 15 px, 48 px tall.
+	if Kit.desktop:
+		var d := pill(text, Color(0, 0, 0, 0), color, Kit.fs_secondary(), 8)
+		d.custom_minimum_size = Vector2(0, Kit.ctrl_h())
+		return d
 	var b := pill(text, Color(0, 0, 0, 0), color, 15, 24)
 	b.custom_minimum_size = Vector2(0, BTN_H)
 	return b
@@ -186,15 +207,44 @@ static func paint(b: Button, bg: Color, fg: Color, radius := 22, edge := Color(0
 		return
 	b.set_meta("ui_paint", key)
 	var down := bg.lerp(Color.BLACK, 0.15) if bg.a > 0.0 or edge.a == 0.0 else RAISED
+	var desk := Kit.desktop
 	for st in ["normal", "hover", "pressed", "disabled"]:
-		var sb := box(down if st == "pressed" else bg, radius, 16)
+		var fill := down if st == "pressed" else bg
+		if desk and st == "hover":
+			fill = hover_of(bg)
+		var sb := box(fill, radius, 12 if desk else 16)
 		if edge.a > 0.0:
 			sb.set_border_width_all(1)
-			sb.border_color = edge
+			sb.border_color = edge.lerp(TEXT, 0.35) if desk and st == "hover" else edge
 		b.add_theme_stylebox_override(st, sb)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", focus_ring(radius) if desk else StyleBoxEmpty.new())
+	if desk:
+		b.set_meta("own_hover", true)
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		b.add_theme_color_override(k, fg)
+
+
+static func hover_of(bg: Color) -> Color:
+	## Desktop hover: a filled shape lifts a little toward TEXT (a light fill
+	## darkens a touch instead); no fill gets the faint HOVER wash.
+	if bg.a <= 0.0:
+		return HOVER
+	if bg.get_luminance() > 0.6:
+		return bg.lerp(SUB, 0.18)
+	return bg.lerp(TEXT, 0.08)
+
+
+static func focus_ring(radius := 8) -> StyleBoxFlat:
+	## Desktop keyboard focus: a 1 px TEXT ring just outside the control.
+	var s := box(Color(0, 0, 0, 0), radius + 2)
+	s.set_border_width_all(1)
+	s.border_color = Color(TEXT, 0.7)
+	s.expand_margin_left = 2
+	s.expand_margin_right = 2
+	s.expand_margin_top = 2
+	s.expand_margin_bottom = 2
+	s.draw_center = false
+	return s
 
 
 static func flat_button() -> Button:
@@ -204,7 +254,9 @@ static func flat_button() -> Button:
 	b.flat = true
 	var press := box(Color(1, 1, 1, 0.05), 0)
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", box(HOVER, 0) if Kit.desktop else StyleBoxEmpty.new())
+	if Kit.desktop:
+		b.set_meta("own_hover", true)
 	b.add_theme_stylebox_override("pressed", press)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	return b
