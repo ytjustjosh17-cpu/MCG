@@ -144,7 +144,7 @@ static func _on_tap(id: String) -> void:
 	var u := Game.upgrade(id)
 	var cost := float(u[3])
 	var can := Game.cash >= cost
-	var wait := Game.eta(cost)
+	var wait := BusinessPage.eta(cost)
 	Kit.sheet(u[1], String(u[2]) + ". Stays until you rebirth.", [
 		{"text": ("Buy · " + Game.money_short(cost)) if can else ("Need %s more" % Game.money_short(cost - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_upgrade(id):
@@ -166,7 +166,7 @@ static func _on_away() -> void:
 		return
 	var price := float(st["next_price"])
 	var can := Game.cash >= price
-	var wait := Game.eta(price)
+	var wait := BusinessPage.eta(price)
 	Kit.sheet("Away time", "Companies earn for up to %d h while you're away.\nNext step: %d h. Resets when you rebirth." % [hn, int(st["next_hours"])], [
 		{"text": ("Buy +1 h · " + Game.money_short(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_away_step():
@@ -345,7 +345,7 @@ class DeskView extends VBoxContainer:
 			else:
 				rest += cost
 			var does := String(u[2]) if has else HeadOfficePage.change_line(uid, String(u[2]))
-			var wait := Game.eta(cost)
+			var wait := BusinessPage.eta(cost)
 			var tip := String(u[2]) + "."
 			if has:
 				tip += "\nOwned until you rebirth"

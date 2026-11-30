@@ -213,9 +213,9 @@ func _row(r: Dictionary) -> Control:
 	var boost := String(r.get("boost", ""))
 	var val := "+" + Game.money_short(float(r.get("amount", 0.0)))
 	if boost == "rush":
-		val = "×2 income · 10 min"
+		val = ("×2 income · " + UI.dur(Data.RUSH_S)) if Kit.desktop else "×2 income · 10 min"
 	elif boost == "frenzy":
-		val = "×5 taps · 20 s"
+		val = ("×%d taps · %s" % [int(Data.FRENZY_MULT), UI.dur(Data.FRENZY_S)]) if Kit.desktop else "×5 taps · 20 s"
 	# The amount sits under the title and the Claim pill on its own at the
 	# right, so the edge isn't crammed with a stacked amount and button.
 	row.set_texts(String(r.get("title", "")), val)

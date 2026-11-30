@@ -345,6 +345,36 @@ class EventLog extends DeskPanel:
 			_entries.resize(KEEP)
 		_dirty = true
 
+	func running(kind: String, fmt: String, n: int, to_top := true) -> void:
+		## One running line of this kind, wherever it is ("7 rewards to
+		## claim"): with to_top it moves to the top with the time now (news),
+		## else it only changes in place (a claim lowers the count). n <= 0
+		## takes it away. Never two lines of the kind.
+		var at := -1
+		for i in range(_entries.size()):
+			if String(_entries[i]["kind"]) == kind:
+				at = i
+				break
+		if n <= 0:
+			if at >= 0:
+				_entries.remove_at(at)
+				_dirty = true
+			return
+		if not to_top:
+			if at >= 0 and (String(_entries[at]["fmt"]) != fmt or int(_entries[at]["n"]) != n):
+				_entries[at]["fmt"] = fmt
+				_entries[at]["n"] = n
+				_dirty = true
+			return
+		if at >= 0:
+			_entries.remove_at(at)
+		var t := Time.get_time_dict_from_system()
+		_entries.push_front({"kind": kind, "fmt": fmt, "n": n, "amt": 0.0, "ms": Time.get_ticks_msec(),
+			"t": "%02d:%02d" % [int(t["hour"]), int(t["minute"])], "rep": 1})
+		if _entries.size() > KEEP:
+			_entries.resize(KEEP)
+		_dirty = true
+
 	func entry_count() -> int:
 		return _entries.size()
 
@@ -540,7 +570,7 @@ class Pulse extends PanelContainer:
 			sub = "Ready now"
 		elif cost > 0.0:
 			prog = clampf(Game.cash / cost, 0.0, 1.0)
-			var wait := Game.afford_text(cost) if kind != "wait" else ""   # a "wait" step's words already say how long
+			var wait := BusinessPage.eta(cost) if kind != "wait" else ""   # a "wait" step's words already say how long
 			sub = Game.money_short(cost - Game.cash) + " to go" + ((" · " + wait) if wait != "" else "")
 		_next_sub.text = sub
 		_bar.set_value(prog, UI.TEXT)
@@ -644,8 +674,8 @@ class GoalsBrief extends DeskPanel:
 			month.append({"id": g["id"], "text": g["text"], "goal": g["need"], "progress": g["have"],
 				"done": g["done"], "money": false})
 		var left := 86400.0 - fmod(Game.now(), 86400.0)
-		(_parts[0][2] as Label).text = "New in " + Game.clock(left)
-		(_parts[1][2] as Label).text = "New in " + Game.clock(Game.week_left())
+		(_parts[0][2] as Label).text = "New in " + BusinessPage.clk(left)
+		(_parts[1][2] as Label).text = "New in " + BusinessPage.clk(Game.week_left())
 		var days := int(ceil(Game.month_left() / 86400.0))
 		(_parts[2][2] as Label).text = "Last day" if days <= 1 else "%d days left" % days
 		tooltip_text = "Today's goals pay %s each, this week's %s, this month's %s. Finished goals wait in To claim." % [

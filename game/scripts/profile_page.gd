@@ -767,10 +767,26 @@ func _fit_side() -> void:
 		mode = 2
 	elif size.x > 0.0 and size.x < 900.0:
 		mode = 1
+	# The view beside the list keeps its own width: when it needs more room
+	# than the list leaves (a table of records with the inspector open), the
+	# list narrows a step further instead of the view being cut at the edge.
+	if root != null and root.size.x > 0.0:
+		var need := _view_min_w()
+		while mode < 2 and root.size.x - [SIDE_W, SIDE_TIGHT_W, 64.0][mode] - 1.0 < need:
+			mode += 1
 	_side_m.custom_minimum_size.x = [SIDE_W, SIDE_TIGHT_W, 64.0][mode]
 	for r in _side_m.get_child(0).get_children():
 		if r is SideRow:
 			(r as SideRow).set_mode(mode)
+
+
+func _view_min_w() -> float:
+	## The narrowest a hosted view can be without cutting it. (The overview
+	## lays itself out to any width: one column, lines that wrap.)
+	if _hosted == null or not is_instance_valid(_hosted):
+		return 0.0
+	var sc: Control = _hosted.scroll if _hosted.scroll != null and _hosted.scroll.visible else _hosted
+	return sc.get_combined_minimum_size().x
 
 
 func _fit_column() -> void:
@@ -824,6 +840,7 @@ func _show_view(v: String) -> void:
 		set_title("Profile")
 		set_crumb("", "none")
 		refresh()
+		_fit_side.call_deferred()
 		return
 	var p: Page
 	match v:
@@ -855,6 +872,7 @@ func _show_view(v: String) -> void:
 	set_title(String(p.title))
 	set_crumb("Profile", "none")
 	refresh()
+	_fit_side.call_deferred()   # its width is known once it is built
 
 
 func open_view(v: String) -> void:
@@ -902,8 +920,10 @@ func _build_dash() -> void:
 	uv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	uh.add_child(uv)
 	_d_upd_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	_d_upd_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # never sets the page's width
 	uv.add_child(_d_upd_title)
 	_d_upd_sub = UI.label("", Kit.fs_caption(), UI.sub())
+	_d_upd_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a narrow view (the inspector open) wraps it
 	uv.add_child(_d_upd_sub)
 	_d_upd_bar = Meter.new()
 	_d_upd_bar.custom_minimum_size = Vector2(160, 20)
@@ -947,10 +967,12 @@ func _build_dash() -> void:
 	var wv := VBoxContainer.new()
 	wv.add_theme_constant_override("separation", 0)
 	wv.size_flags_vertical = Control.SIZE_SHRINK_END
+	wv.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # the room left of the figure (its lines wrap in it)
 	wh.add_child(wv)
 	_d_change = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	wv.add_child(_d_change)
 	_d_sub = UI.label("", Kit.fs_caption(), UI.sub())
+	_d_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a narrow view wraps it under the figure
 	wv.add_child(_d_sub)
 	_d_chart = StatsPage.HistoryChart.new(1)
 	_d_chart.custom_minimum_size = Vector2(0, 200)

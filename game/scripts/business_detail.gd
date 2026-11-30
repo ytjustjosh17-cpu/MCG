@@ -465,7 +465,7 @@ func _build_extras() -> void:
 			Kit.tick()
 			if not Game.set_night(id, on):
 				_night.set_on(Game.night_on(id))
-				Kit.toast("You can change this again in %s" % Game.clock(Game.twist_lock_left(id)))
+				Kit.toast("You can change this again in %s" % BusinessPage.clk(Game.twist_lock_left(id)))
 			refresh())
 		th.add_child(_night)
 	_tw_note = UI.label("", 13, UI.sub())
@@ -475,7 +475,7 @@ func _build_extras() -> void:
 		_tw_btn = button("Restock", false, func():
 			var left := Game.restock_left(id)
 			if left > RESTOCK_FULL_S:
-				Kit.toast("Still stocked for %s" % Game.clock(left))
+				Kit.toast("Still stocked for %s" % BusinessPage.clk(left))
 				return
 			if not Game.restock(id):
 				Kit.haptic("error")
@@ -499,13 +499,13 @@ func _on_twist() -> void:
 		opts.append([String(t[0]), String(t[1])])
 		lines.append("%s: %s." % [String(t[1]), String(t[2])])
 	var lock := Game.twist_lock_left(id)
-	var head := ("You can change this once every 12 h.\n" if lock <= 0.0 else "Can change again in %s.\n" % Game.clock(lock))
+	var head := ("You can change this once every 12 h.\n" if lock <= 0.0 else "Can change again in %s.\n" % BusinessPage.clk(lock))
 	Kit.pick(String(EXTRA_TITLE[id]), opts, Game.twist_mode(id), func(v):
 		var key := String(v)
 		if key == Game.twist_mode(id):
 			return
 		if not Game.set_twist(id, key):
-			Kit.toast("You can change this again in %s" % Game.clock(Game.twist_lock_left(id)))
+			Kit.toast("You can change this again in %s" % BusinessPage.clk(Game.twist_lock_left(id)))
 		else:
 			Kit.haptic("success")
 			Game.flush_changes()
@@ -648,7 +648,7 @@ func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool
 		var left := Game.expansion_left(id)
 		_exp_title.text = "Expanding to stage %d" % (stage + 1)
 		_exp_body.visible = true
-		_exp_body.text = Game.clock(left) + " left"
+		_exp_body.text = BusinessPage.clk(left) + " left"
 		_exp_bar.visible = true
 		_exp_bar.max_value = total
 		_exp_bar.value = total - left
@@ -662,12 +662,13 @@ func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool
 	var mult := float(b["stage_mult"])
 	var now_gain := inc * (mult - 1.0)
 	var full_gain := (inc / float(maxi(units, 1)) * float(cap + Data.UNITS_PER_STAGE) * mult - inc) if units > 0 else 0.0
+	_exp_gain = Vector2(now_gain, full_gain)
 	_exp_body.text = ("+%s/h now · +%s/h when full" if _desk else "+%s /h now · +%s /h when full") % [Game.money_short(now_gain), Game.money_short(full_gain)]
 	_exp_bar.visible = false
 	_exp_btn.visible = true
 	var cost := Game.expansion_cost(id)
 	_exp_btn.text = "Expand · " + Game.money_short(cost)
-	var wait := Game.eta(cost)
+	var wait := BusinessPage.eta(cost)
 	_exp_eta.visible = Game.cash < cost and wait != ""
 	_exp_eta.text = "Afford in " + wait
 	# The main action only while units are full; otherwise +1 is the main one.
@@ -684,6 +685,8 @@ func _refresh_condition() -> void:
 	var c := Game.condition(id)
 	var bonus := int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))
 	_cond_val.text = "%d%%" % int(round(c * 100.0))
+	if _desk:   # the same look as Business's Condition column: amber once no bonus is left
+		_cond_val.add_theme_color_override("font_color", UI.WARN if BusinessPage.cond_worn(c) else UI.TEXT)
 	_cond_bar.value = c
 	# Bright while it earns a bonus, quiet when it doesn't (never red).
 	_cond_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT if bonus > 0 else UI.sub(), 2))
@@ -723,7 +726,7 @@ func _refresh_upgrade() -> void:
 	if not ready:
 		_up_note.text = "Opens at stage %d" % int(nx["need_stage"])
 	else:
-		var wait := Game.eta(cost)
+		var wait := BusinessPage.eta(cost)
 		_up_note.text = ("Afford in " + wait) if Game.cash < cost and wait != "" else ""
 	_up_note.visible = _up_note.text != ""
 	BusinessPage.set_outline(_up_btn, ready and Game.cash >= cost)
@@ -749,10 +752,10 @@ func _refresh_extras() -> void:
 		var left := Game.restock_left(id)
 		var stocked := left > RESTOCK_FULL_S
 		# Price on the button whenever a tap would buy; quiet while still stocked.
-		_tw_btn.text = ("Stocked for %s" % Game.clock(left)) if stocked else ("Restock · " + Game.money_short(Game.restock_cost(id)))
+		_tw_btn.text = ("Stocked for %s" % BusinessPage.clk(left)) if stocked else ("Restock · " + Game.money_short(Game.restock_cost(id)))
 		BusinessPage.set_outline(_tw_btn, not stocked and Game.cash >= Game.restock_cost(id), false)   # a tap explains why not
 		if gadgets:
-			_tw_note.text = ("Bonus lasts %s. Restock to start a fresh day." % Game.clock(left)) if left > 0.0 else "No bonus now: restock for +50% for a day."
+			_tw_note.text = ("Bonus lasts %s. Restock to start a fresh day." % BusinessPage.clk(left)) if left > 0.0 else "No bonus now: restock for +50% for a day."
 			_tw_note.text += _lock_text()
 	if _job_box != null:
 		_refresh_jobs()
@@ -782,7 +785,7 @@ func _refresh_manager(stage: int) -> void:
 
 func _lock_text() -> String:
 	var l := Game.twist_lock_left(id)
-	return (" Can change again in %s." % Game.clock(l)) if l > 0.0 else ""
+	return (" Can change again in %s." % BusinessPage.clk(l)) if l > 0.0 else ""
 
 
 static func _num(v: float) -> String:
@@ -809,7 +812,7 @@ func _refresh_jobs() -> void:
 		var r := Row.new("", "", false)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var parts := String(j["name"]).split(" · ")
-		r.set_texts(parts[0], (parts[1] + " · " if parts.size() > 1 else "") + "%s left" % Game.clock(Game.job_left(id)), "+" + Game.money_short(float(j["pay"])))
+		r.set_texts(parts[0], (parts[1] + " · " if parts.size() > 1 else "") + "%s left" % BusinessPage.clk(Game.job_left(id)), "+" + Game.money_short(float(j["pay"])))
 		_job_box.add_child(r)
 		var m := MarginContainer.new()
 		m.add_theme_constant_override("margin_left", 16)
@@ -826,7 +829,7 @@ func _refresh_jobs() -> void:
 		var r2 := Row.new("", "", true)
 		var nparts := String(o["name"]).split(" · ")
 		var what := (nparts[1] + " · ") if nparts.size() > 1 else ""
-		r2.set_texts(nparts[0], "%s%d h" % [what, int(o["h"])], "+" + Game.money_short(Game.job_pay(id, o)))
+		r2.set_texts(nparts[0], ("%s%s" % [what, UI.dur(float(o["h"]) * 3600.0)]) if Kit.desktop else ("%s%d h" % [what, int(o["h"])]), "+" + Game.money_short(Game.job_pay(id, o)))
 		r2.value_l.add_theme_color_override("font_color", UI.TEXT)
 		r2.value_l.add_theme_font_override("font", UI.SEMI)
 		var idx := i
@@ -844,7 +847,7 @@ func _on_job(idx: int) -> void:
 	var o: Dictionary = offers[idx]
 	var nparts := String(o["name"]).split(" · ")
 	var what := (nparts[1] + " · ") if nparts.size() > 1 else ""
-	Kit.sheet("Start %s?" % nparts[0], "%s%d h · pays +%s.\nThe pay waits in To claim." % [what, int(o["h"]), Game.money_short(Game.job_pay(id, o))], [
+	Kit.sheet("Start %s?" % nparts[0], "%s%s · pays +%s.\nThe pay waits in To claim." % [what, UI.dur(float(o["h"]) * 3600.0) if Kit.desktop else "%d h" % int(o["h"]), Game.money_short(Game.job_pay(id, o))], [
 		{"text": "Start", "style": "primary", "call": func():
 			var now_offers: Array = Game.job_offers(id)
 			if idx >= now_offers.size() or String(now_offers[idx]["name"]) != String(o["name"]):
@@ -883,7 +886,9 @@ func _on_upgrade() -> void:
 
 
 static func _span(sec: float) -> String:
-	## Short length of time: "4 h", "45 min", "2 h 30 min".
+	## Short length of time: "4 h", "45 min", "2 h 30 min" (a computer: UI.dur).
+	if Kit.desktop:
+		return UI.dur(sec)
 	var m := int(round(sec / 60.0))
 	if m < 60:
 		return "%d min" % m
@@ -1060,6 +1065,8 @@ var _d_up_panel: DeskPanel
 var _d_up_table: DeskTable
 var _d_extra_panel: DeskPanel
 var _d_mgr_panel: DeskPanel
+var _d_exp_flow: HFlowContainer
+var _exp_gain := Vector2.ZERO     # the expansion's gain now (x) and when full (y), per hour
 
 
 func _d_build() -> void:
@@ -1253,6 +1260,14 @@ func _d_build_units(b: Dictionary) -> void:
 	_exp_body = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
 	_exp_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	et.add_child(_exp_body)
+	# The build time and the two gains, each kept whole: a narrow inspector
+	# moves a whole fact to the next line, never "+£7.93K/" then "h".
+	_d_exp_flow = HFlowContainer.new()
+	_d_exp_flow.add_theme_constant_override("h_separation", 4)
+	_d_exp_flow.add_theme_constant_override("v_separation", 0)
+	et.add_child(_d_exp_flow)
+	for i in 3:
+		_d_exp_flow.add_child(UI.label("", Kit.fs_secondary(), BusinessPage.dsub()))
 	_exp_eta = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
 	et.add_child(_exp_eta)
 	_exp_btn = button("Expand", false, _on_expand)
@@ -1301,17 +1316,46 @@ func _d_build_upgrades() -> void:
 	for n in [_up_title, _up_name, _up_line]:
 		n.visible = false
 		nv.add_child(n)
+	# Columns fit their words: the step names as wide as the longest, the
+	# cost as wide as a price or "Stage 5"; what it does takes the rest and
+	# wraps to a second line rather than being cut.
+	var name_w := 0.0
+	for st in Data.biz_ups(id):
+		name_w = maxf(name_w, UI.SEMI.get_string_size(String(st[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_body()).x)
+	var cost_w := 0.0
+	for t in ["Stage %d" % Data.MAX_STAGE, "Done", "£999.9K"]:
+		cost_w = maxf(cost_w, UI.SEMI.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_body()).x)
 	_d_up_table = DeskTable.new([
-		{"key": "n", "title": "", "width": 28, "sortable": false},
-		{"key": "name", "title": "Step", "semibold": true, "min": 100, "sortable": false},
-		{"key": "line", "title": "What it does", "min": 80, "ratio": 1.2, "sortable": false},
-		{"key": "cost", "title": "Cost", "width": 80, "align": "right", "sortable": false},
+		{"key": "n", "title": "", "width": 16, "sortable": false},
+		{"key": "name", "title": "Step", "semibold": true, "width": ceilf(name_w) + 2.0, "sortable": false},
+		{"key": "line", "title": "What it does", "min": 60, "sortable": false},
+		{"key": "cost", "title": "Cost", "width": ceilf(cost_w) + 2.0, "align": "right", "sortable": false},
 	])
+	_d_up_table.row_height = 48   # room for what it does on two lines
 	_d_up_table.row_clicked.connect(func(rid):
 		if int(rid) == Game.biz_up_level(id):
 			_on_upgrade())
 	_d_up_table.selectable = false
 	_d_up_panel.body.add_child(_d_up_table)
+
+
+var _d_up_lines := {}   # step -> its wrapping "What it does" label (the table keeps the cell)
+
+
+func _d_up_line(i: int, text: String) -> Label:
+	## What a step does, as its own label so a long line wraps instead of
+	## ending in "..." (always the quiet colour, as the table's line was).
+	var l: Label = _d_up_lines.get(i)
+	if l == null:
+		l = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_d_up_lines[i] = l
+	if l.text != text:
+		l.text = text
+	return l
 
 
 func _d_refresh_upgrade() -> void:
@@ -1321,7 +1365,7 @@ func _d_refresh_upgrade() -> void:
 	var inc := Game.biz_income(id)
 	var rows: Array = []
 	for i in steps.size():
-		var cells := {"n": str(i + 1), "name": String(steps[i][0]), "line": String(steps[i][1]), "cost": ""}
+		var cells := {"n": str(i + 1), "name": String(steps[i][0]), "line": _d_up_line(i, String(steps[i][1])), "cost": ""}
 		var row := {"id": i, "cells": cells, "dim": i != k, "tip": String(steps[i][1])}
 		if i < k:
 			cells["cost"] = "Done"
@@ -1347,7 +1391,7 @@ func _d_refresh_upgrade() -> void:
 	_up_btn.tooltip_text = BusinessPage.change_text(inc, Game.biz_income_after_up(id))
 	_up_change.visible = inc > 0.0
 	_up_change.text = "Next: " + BusinessPage.change_text(inc, Game.biz_income_after_up(id))
-	var wait := Game.eta(cost2)
+	var wait := BusinessPage.eta(cost2)
 	_up_note.text = ("Afford in " + wait) if ready and Game.cash < cost2 and wait != "" else ""
 	_up_note.visible = _up_note.text != ""
 
@@ -1371,7 +1415,7 @@ func _d_build_extras() -> void:
 			Kit.tick()
 			if not Game.set_night(id, on):
 				_night.set_on(Game.night_on(id))
-				Kit.toast("You can change this again in %s" % Game.clock(Game.twist_lock_left(id)))
+				Kit.toast("You can change this again in %s" % BusinessPage.clk(Game.twist_lock_left(id)))
 			refresh())
 		_d_extra_panel.header_right.add_child(_night)
 	var m := MarginContainer.new()
@@ -1390,7 +1434,7 @@ func _d_build_extras() -> void:
 		_tw_btn.pressed.connect(func():
 			var left := Game.restock_left(id)
 			if left > RESTOCK_FULL_S:
-				Kit.toast("Still stocked for %s" % Game.clock(left))
+				Kit.toast("Still stocked for %s" % BusinessPage.clk(left))
 				return
 			if not Game.restock(id):
 				Kit.toast("Need %s to restock" % Game.money_short(Game.restock_cost(id)) if Game.cash < Game.restock_cost(id) else "Can't restock yet")
@@ -1466,8 +1510,13 @@ func _d_refresh_stats() -> void:
 	_d_mgr_panel.visible = _mgr.visible    # a fully expanded company has no manager's job
 	_exp_bar.visible = Game.expanding(id)
 	_d_up_panel.visible = true
+	_d_exp_flow.visible = _exp_btn.visible
 	if _exp_btn.visible:
-		# Shorter lines for the narrow inspector: the build time moves under the title.
+		# Shorter lines for the narrow inspector: the build time moves under
+		# the title, and each fact is one unbreakable piece.
 		_exp_title.text = "Expand to stage %d" % (stage + 1)
-		_exp_body.text = "Builds in %s · %s" % [_span(Game.expansion_seconds(id)), _exp_body.text]
+		_exp_body.visible = false
+		var facts := ["Builds in %s ·" % _span(Game.expansion_seconds(id)), "%s now ·" % UI.per_h(_exp_gain.x, true), "%s when full" % UI.per_h(_exp_gain.y, true)]
+		for i in 3:
+			(_d_exp_flow.get_child(i) as Label).text = facts[i]
 		_exp_btn.tooltip_text = "What it adds now, and once the new room is filled"

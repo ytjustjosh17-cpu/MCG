@@ -19,6 +19,12 @@ var _left: VBoxContainer
 func _init() -> void:
 	super("Rebirth", true)
 	wide = true   # wide screens: the tree gets all the width beside its card
+	if Kit.desktop:
+		# A computer: pushed from anywhere (the first rebirth, the casino's
+		# unlock), the tree gets the whole section area with its panel
+		# beside it, as in Profile, not the narrow inspector (main.gd).
+		# Profile hosts it as a view without a push, so this changes nothing there.
+		set_meta("desk_full", true)
 
 
 func build() -> void:
@@ -1084,7 +1090,7 @@ func _refresh_desk() -> void:
 	_d_nodes.text = "%d of %d nodes" % [owned, total]
 	var pend := Game.rebirth_pending()
 	if tree_complete():
-		_go.text = "Tree complete"
+		_go.text = "Complete" if size.x < 560.0 else "Tree complete"   # narrow: the title keeps its room
 		Page.set_enabled(_go, false)
 	elif pend > 0:
 		_go.text = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s RBP") % Game.group(pend)

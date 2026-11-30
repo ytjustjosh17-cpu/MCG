@@ -467,6 +467,8 @@ func _set_titles() -> void:
 
 
 static func _dur(s: float) -> String:
+	if Kit.desktop:
+		return UI.dur(s)   # the one computer style
 	if s >= 60.0 and int(s) % 60 == 0:
 		return "%d min" % (int(s) / 60)
 	return "%d s" % int(s)
@@ -690,9 +692,10 @@ func _refresh_away() -> void:
 		var a: Dictionary = Game.away_summary()
 		var p: Dictionary = a.get("parts", {})
 		var capped := float(a.get("capped_h", 0.0)) > 0.01
-		var title := "Away %s" % Game.clock(float(a.get("seconds", 0.0)))
+		var title := "Away %s" % BusinessPage.clk(float(a.get("seconds", 0.0)))
 		if capped:
-			title += "  ·  paid for %d h" % int(round(float(p.get("cap_h", Game.offline_cap_h()))))
+			var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
+			title += ("  ·  paid for %s" % UI.dur(cap_h * 3600.0)) if Kit.desktop else ("  ·  paid for %d h" % int(round(cap_h)))
 		var earned := float(a.get("earned", 0.0))
 		var body := ("Earned %s · already in your cash" % Game.money_short(earned)) if earned >= 1.0 else "Your companies kept going"
 		var notes := _away_notes_lines(a)
@@ -769,11 +772,17 @@ func _on_spend() -> void:
 		return
 	var acts: Array = []
 	# Three lines, the amount each would spend on the right (no stack of pills).
-	for f in [[0.25, "A quarter"], [0.5, "Half"], [1.0, "All of it"]]:
+	# A computer says what each line is: a budget of your cash, of which only
+	# the buys worth making are spent (so "all" may spend less than you have).
+	var words := [[0.25, "A quarter of your cash"], [0.5, "Half of your cash"], [1.0, "All the useful buys"]] if Kit.desktop \
+		else [[0.25, "A quarter"], [0.5, "Half"], [1.0, "All of it"]]
+	for f in words:
 		var frac: float = f[0]
-		acts.append({"text": String(f[1]), "value": Game.money_short(Game.cash * frac), "style": "row", "call": func(): _do_spend(frac)})
+		var amt := Game.money_short(Game.cash * frac)
+		acts.append({"text": String(f[1]), "value": ("up to " + amt) if Kit.desktop else amt, "style": "row", "call": func(): _do_spend(frac)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Spend smart", "Buys the best-value company upgrades.", acts)
+	Kit.sheet("Spend smart", "Buys the best-value company upgrades, quickest payback first. It stops when nothing left is worth buying, so it can spend less than shown." if Kit.desktop
+		else "Buys the best-value company upgrades.", acts)
 
 
 func _do_spend(frac: float) -> void:
@@ -849,9 +858,11 @@ func _tap_mult() -> float:
 static func afford(cost: float) -> String:
 	## When you can afford it: Game.afford_text (counts tapping too) when
 	## there is one, else the income-only estimate.
+	if Kit.desktop:
+		return BusinessPage.eta(cost)   # the same plan, the one computer time style
 	if Game.has_method("afford_text"):
 		return String(Game.call("afford_text", cost))
-	return Game.eta(cost)
+	return BusinessPage.eta(cost)
 
 
 static func tap_excess() -> float:
@@ -883,10 +894,10 @@ func _tick() -> void:
 		_energy_fill.size = Vector2(_energy.size.x * clampf(1.0 - ex / _tired_peak, 0.0, 1.0), 3)
 	_frenzy.get_parent().visible = Game.frenzy_active()
 	if Game.frenzy_active():
-		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), Game.clock(Game.frenzy_until - Game.now())]
+		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), BusinessPage.clk(Game.frenzy_until - Game.now())]
 	_rush.get_parent().visible = Game.rush_active()
 	if Game.rush_active():
-		_rush.text = "×2 income · %s" % Game.clock(Game.rush_until - Game.now())
+		_rush.text = "×2 income · %s" % BusinessPage.clk(Game.rush_until - Game.now())
 	_buff_row.visible = Game.frenzy_active() or Game.rush_active()
 	# One readiness language: a ready action is bright with a full ring; a
 	# waiting one is dim and its ring fills as it gets closer. Only the single
@@ -902,11 +913,11 @@ func _tick() -> void:
 	(_level_btn as IconButton).set_state(UI.TEXT if can or maxed else UI.SUB, 1.0 if maxed else Game.level_progress(), false,
 		lv_val, UI.RED if best == "level" else UI.TEXT)
 	if Game.boost_active():
-		(_boost_btn as IconButton).set_state(UI.TEXT, Game.boost_left() / Game.BOOST_LEN_S, false, Game.clock(Game.boost_left()))
+		(_boost_btn as IconButton).set_state(UI.TEXT, Game.boost_left() / Game.BOOST_LEN_S, false, BusinessPage.clk(Game.boost_left()))
 	elif Game.boost_ready():
 		(_boost_btn as IconButton).set_state(UI.TEXT, 1.0, false, "Ready" if side else _dur(Game.BOOST_LEN_S), UI.RED if best == "boost" else UI.TEXT)
 	else:
-		(_boost_btn as IconButton).set_state(UI.SUB, Game.boost_wait_progress(), false, Game.clock(Game.boost_cooldown_left()))
+		(_boost_btn as IconButton).set_state(UI.SUB, Game.boost_wait_progress(), false, BusinessPage.clk(Game.boost_cooldown_left()))
 	# Auto clicker: the ring fills towards the next auto tap.
 	if Game.auto_level == 0:
 		(_auto_btn as IconButton).set_state(UI.TEXT if Game.cash >= Game.auto_cost() else UI.SUB, 1.0 if best == "auto" else -1.0, false,
@@ -1158,11 +1169,14 @@ func _key_hint(key: String, words: String) -> Control:
 
 
 func _layout_desk() -> void:
-	var w := minf(size.x, Kit.content_max() + Kit.margin() * 2.0)   # desktop-ok: the shared widest, left-aligned
+	# The shared edges (Kit.desk_sides): the gutter on the left whether or
+	# not the inspector is open, so the page never shifts when it opens.
+	var sides := Kit.desk_sides(size.x)
+	var m := sides.x
+	var w := size.x - sides.y + m   # the content's width plus a gutter each side (the maths below)
 	var h := size.y
 	if w < 10.0 or h < 10.0:
 		return
-	var m := Kit.margin()
 	_dk_head.position = Vector2(m, 0)
 	_dk_head.size = Vector2(w - m * 2.0, DESK_HEAD_H)
 	var top := DESK_HEAD_H + 4.0
@@ -1264,10 +1278,10 @@ func _tick_desk() -> void:
 	# Golden sun buffs: chips on the art, as on a phone.
 	_frenzy.get_parent().visible = Game.frenzy_active()
 	if Game.frenzy_active():
-		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), Game.clock(Game.frenzy_until - Game.now())]
+		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), BusinessPage.clk(Game.frenzy_until - Game.now())]
 	_rush.get_parent().visible = Game.rush_active()
 	if Game.rush_active():
-		_rush.text = "×2 income · %s" % Game.clock(Game.rush_until - Game.now())
+		_rush.text = "×2 income · %s" % BusinessPage.clk(Game.rush_until - Game.now())
 	_buff_row.visible = Game.frenzy_active() or Game.rush_active()
 	var best := _best()
 	_tick_level(tv, best)
@@ -1291,7 +1305,7 @@ func _pertap_tip(tv: float, tired: bool) -> String:
 		int(Game.BOOST_MULT), int(Data.FRENZY_MULT), _num(Data.COMBO_MAX_MULT)])
 	if tired:
 		var rest := tap_excess() / Data.TAP_HEAT_COOL
-		lines.append("Tired hands: taps pay %s%% until you rest (about %s)." % [_pct(Data.TAP_TIRED_MULT), Game.clock(rest)])
+		lines.append("Tired hands: taps pay %s%% until you rest (about %s)." % [_pct(Data.TAP_TIRED_MULT), BusinessPage.clk(rest)])
 	return "\n".join(lines)
 
 
@@ -1302,6 +1316,15 @@ func _tap_at(lv: int) -> float:
 	var v := Game.tap_value()
 	Game.level = keep
 	return v
+
+
+static func level_gain_text(now: float, after: float) -> String:
+	## "£393 → £590 a tap (+50%)". When income makes most of a tap, a level
+	## adds too little to show in short money ("£11.3M → £11.3M"): then the
+	## real gain, "+£176 a tap", so the line never reads as no change.
+	if Game.money_short(now) == Game.money_short(after):
+		return "+%s a tap" % Game.money_short(maxf(0.0, after - now))
+	return BusinessPage.change_text(now, after, " a tap")
 
 
 func _tick_level(tv: float, best: String) -> void:
@@ -1320,8 +1343,11 @@ func _tick_level(tv: float, best: String) -> void:
 	else:
 		var wait := afford(cost)
 		tip += "\nYou have %s: %s to go%s." % [Game.money_short(Game.cash), Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
-	# Not yet: the line says how much is still to go, so the grey button reads as a goal, not a dead end.
-	var sub := ("Level %d · %s a tap" % [lv + 1, Game.money_short(nv)]) if can else ("Level %d · %s to go" % [lv + 1, Game.money_short(maxf(0.0, cost - Game.cash))])
+	# What the level changes, before -> after, as Head office writes it (the
+	# numbers from Game.tap_value, so they are the numbers paid). Not yet:
+	# the line says how much is still to go, so the grey button reads as a
+	# goal, not a dead end.
+	var sub := level_gain_text(tv, nv) if can else ("Level %d · %s to go" % [lv + 1, Game.money_short(maxf(0.0, cost - Game.cash))])
 	_dk_level.set_state(sub,
 		Game.level_progress(), Game.money_short(cost), "main" if best == "level" else ("line" if can else "off"), tip)
 
@@ -1331,13 +1357,13 @@ func _tick_boost(tv: float, best: String) -> void:
 	var tip := "Every tap pays ×%d for %s: %s a tap instead of %s.\nReady again %s after it ends, or after %s of play if that comes first." % [
 		int(bm), _dur(Game.BOOST_LEN_S), Game.money_short(tv * bm), Game.money_short(tv), _span(Game.BOOST_COOLDOWN_S), _span(Game.BOOST_PLAY_S)]
 	if Game.boost_active():
-		_dk_boost.set_state("Taps ×%d · %s left" % [int(bm), Game.clock(Game.boost_left())],
+		_dk_boost.set_state("Taps ×%d · %s left" % [int(bm), BusinessPage.clk(Game.boost_left())],
 			Game.boost_left() / Game.BOOST_LEN_S, "On", "off", tip)
 	elif Game.boost_ready():
 		_dk_boost.set_state("Taps ×%d for %s" % [int(bm), _dur(Game.BOOST_LEN_S)], 1.0, "Start",
 			"main" if best == "boost" else "line", tip)
 	else:
-		_dk_boost.set_state("Ready in %s" % Game.clock(Game.boost_cooldown_left()), Game.boost_wait_progress(), "Wait", "off", tip, UI.SUB)
+		_dk_boost.set_state("Ready in %s" % BusinessPage.clk(Game.boost_cooldown_left()), Game.boost_wait_progress(), "Wait", "off", tip, UI.SUB)
 
 
 func _tick_auto(tv: float, best: String) -> void:
@@ -1380,6 +1406,8 @@ static func _num(f: float) -> String:
 
 static func _span(s: float) -> String:
 	## A wait in words: "an hour", "10 min", "2 min".
+	if Kit.desktop:
+		return UI.dur(s)   # the one computer style ("1h", "10m")
 	if s >= 3600.0 and int(s) % 3600 == 0:
 		return "an hour" if int(s) == 3600 else "%d hours" % (int(s) / 3600)
 	return _dur(s)
@@ -1402,11 +1430,11 @@ func _on_boost_desk() -> void:
 	if _dk_waking():
 		return
 	if Game.boost_active():
-		Kit.toast("Boost is on: %s left" % Game.clock(Game.boost_left()))
+		Kit.toast("Boost is on: %s left" % BusinessPage.clk(Game.boost_left()))
 		return
 	if not Game.boost_ready():
 		Motion.shake(_boost_btn)
-		Kit.toast("Boost ready in %s" % Game.clock(Game.boost_cooldown_left()))
+		Kit.toast("Boost ready in %s" % BusinessPage.clk(Game.boost_cooldown_left()))
 		return
 	var was := Game.boost_active()
 	_on_boost()
@@ -1483,7 +1511,7 @@ func _on_desk_away(away: bool) -> void:
 	# Back: what the time away paid, once; then the income line starts afresh.
 	_dk_back_ms = Time.get_ticks_msec()
 	if Game.away_unseen:
-		_dk_log.add("back", "Back after %s" % Game.clock(Game.away_seconds), Game.away_earned)
+		_dk_log.add("back", "Back after %s" % BusinessPage.clk(Game.away_seconds), Game.away_earned)
 	_dk_earned = Game.total_earned
 	_dk_known = 0.0
 	_dk_income_t = 0.0
@@ -1496,16 +1524,29 @@ func _desk_upkeep(dt: float) -> void:
 	if _dk_log == null:
 		return
 	var now_keys := {}
+	var arrived := false
+	var waiting := 0       # what Earn's To claim lists (the calendar gift has its own panel)
+	var last_title := ""
 	for r in Game.rewards:
 		var k := String(r.get("key", ""))
 		now_keys[k] = [String(r.get("title", "")), float(r.get("amount", 0.0))]
+		if not k.begins_with("cal:"):
+			waiting += 1
+			last_title = String(r.get("title", ""))
 		if not _dk_keys.has(k):
-			_dk_log.add("new", "To claim: " + String(r.get("title", "")), 0.0, -1, 1, "%d new rewards to claim")
+			arrived = true
+	var gone := false
 	for k in _dk_keys.keys():
 		if not now_keys.has(k):
 			var it: Array = _dk_keys[k]
 			_dk_known += float(it[1])
 			_dk_log.add("claim", "Claimed: " + String(it[0]), float(it[1]), -1, 1, "Claimed %d rewards")
+			gone = true
+	if arrived or gone:
+		# One running line for what waits, not a new line each time: news
+		# moves it to the top, a claim only lowers its count.
+		var fmt := ("To claim: " + last_title) if waiting == 1 else "%d rewards to claim"
+		_dk_log.running("new", fmt, waiting, arrived)
 	_dk_keys = now_keys
 	if Game.frenzy_active() and not _dk_frenzy:
 		_dk_log.add("frenzy", "Frenzy: taps ×%d for %s" % [int(Data.FRENZY_MULT), _dur(Data.FRENZY_S)])

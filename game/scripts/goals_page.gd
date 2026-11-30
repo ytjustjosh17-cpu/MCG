@@ -207,6 +207,8 @@ static func goal_icon(id: String) -> String:
 
 
 static func rush_text() -> String:
+	if Kit.desktop:
+		return "×2 income for " + UI.dur(Data.RUSH_S)   # the one computer time style
 	return "×2 income for %d min" % int(Data.RUSH_S / 60.0)
 
 
@@ -292,13 +294,13 @@ func refresh() -> void:
 	if not Data.SEASON.is_empty():
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_title.text = "Season"
-	_season_note.text = "Resets in " + Game.clock(Game.season_week_left_s())
+	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
 	_season_hint.text = "%d of %d pts. Goals, golden suns and each day's first tap add points." % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
-	_day_note.text = "+%s each · resets in %s" % [Game.money_short(Game.daily_reward()), Game.clock(left)]
-	_week_note.text = "+%s each · resets in %s" % [Game.money_short(Game.weekly_reward()), Game.clock(Game.week_left())]
+	_day_note.text = "+%s each · resets in %s" % [Game.money_short(Game.daily_reward()), BusinessPage.clk(left)]
+	_week_note.text = "+%s each · resets in %s" % [Game.money_short(Game.weekly_reward()), BusinessPage.clk(Game.week_left())]
 	var days := int(ceil(Game.month_left() / 86400.0))
 	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
 	_day_title.text = "Today"
@@ -348,9 +350,9 @@ func _claim_month(i: int) -> void:
 
 func refresh_done_text() -> void:
 	if is_instance_valid(_day_done):
-		_day_done.text = "All done. New goals in %s." % Game.clock(86400.0 - fmod(Game.now(), 86400.0))
+		_day_done.text = "All done. New goals in %s." % BusinessPage.clk(86400.0 - fmod(Game.now(), 86400.0))
 	if is_instance_valid(_week_done):
-		_week_done.text = "All done. New goals in %s." % Game.clock(Game.week_left())
+		_week_done.text = "All done. New goals in %s." % BusinessPage.clk(Game.week_left())
 
 
 func _fill(box: VBoxContainer, tasks: Array) -> void:
@@ -446,7 +448,7 @@ func _build_desk() -> void:
 	_season_hint = DeskUI.caption("")
 	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # never sets the page's width
 	_dk_season.body.add_child(_season_hint)
-	DeskUI.tip(_dk_season, "Points come from goals, golden suns and each day's first tap. Each milestone puts its reward in To claim; the season starts again each week.")
+	DeskUI.tip(_dk_season, "Points come from goals, golden suns and each day's first tap. Each milestone's reward waits in To claim, on Earn and on this page; the season starts again each week.")
 	# Two columns.
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 16)
@@ -519,6 +521,7 @@ func _balance_cols() -> void:
 	## (a long To claim list) stays as it is: no tall empty panel.
 	if _dk_record == null:
 		return
+	_pair_rows()
 	var lh := _col_h(_dk_left, null)
 	var rh := _col_h(_dk_right, null)
 	var short := _dk_left if lh < rh else _dk_right
@@ -534,6 +537,20 @@ func _balance_cols() -> void:
 				last = k
 		for k in col.get_children():
 			(k as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL if (even and col == short and k == last) else Control.SIZE_FILL
+
+
+func _pair_rows() -> void:
+	## The calendar and Today start the two columns: the same height, so
+	## This month and This week start on one line too. Not while To claim
+	## heads the right column (then the rows can't meet anyway).
+	# Measured from their own content (get_minimum_size leaves the custom
+	# minimum out), so the pair never ratchets up.
+	var hh := maxf(_dk_cal.get_minimum_size().y, _dk_today.get_minimum_size().y)
+	if _dk_claims != null and _dk_claims.visible:
+		hh = 0.0
+	for p in [_dk_cal, _dk_today]:
+		if absf((p as Control).custom_minimum_size.y - hh) >= 1.0:
+			(p as Control).custom_minimum_size.y = hh
 
 
 func _col_h(col: VBoxContainer, skip: Control) -> float:
@@ -556,8 +573,9 @@ func _fit_column() -> void:
 	super()
 	if not _desk or _margin == null or scroll == null:
 		return
-	var m := Kit.margin()
-	var right := maxf(m, _scroll_room() - m - Kit.content_max())   # desktop-ok
+	var sides := Kit.desk_sides(_scroll_room())   # the shared edges: steady when the inspector opens
+	var m := sides.x
+	var right := sides.y
 	_margin.add_theme_constant_override("margin_left", int(m))
 	_margin.add_theme_constant_override("margin_right", int(right))
 	if header != null:
@@ -572,8 +590,8 @@ func _desk_unstick() -> void:
 	## scroll can shrink, then let Page centre it again.
 	if _margin == null:
 		return
-	_margin.add_theme_constant_override("margin_left", int(Kit.margin()))
-	_margin.add_theme_constant_override("margin_right", int(Kit.margin()))
+	_margin.add_theme_constant_override("margin_left", int(Kit.desk_sides(0.0).x))
+	_margin.add_theme_constant_override("margin_right", int(Kit.desk_sides(0.0).x))
 	_fit_column.call_deferred()
 
 
@@ -710,9 +728,9 @@ func _refresh_desk() -> void:
 	var top_pts := 0
 	if not Data.SEASON.is_empty():
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
-	_season_note.text = "Resets in " + Game.clock(Game.season_week_left_s())
+	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
 	_dk_season_pts.text = "%d / %d" % [int(Game.season_pts()), top_pts]
-	_season_hint.text = "Goals, golden suns and each day's first tap add points. Milestone rewards wait in To claim."
+	_season_hint.text = "Goals, golden suns and each day's first tap add points. Milestone rewards wait in To claim on Earn."
 	_season_bar.refresh()
 	_refresh_calendar()
 	if _cal_claim.visible:
@@ -721,8 +739,8 @@ func _refresh_desk() -> void:
 	_refresh_desk_record()
 	_balance_cols.call_deferred()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
-	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), Game.clock(left)]
-	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), Game.clock(Game.week_left())]
+	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), BusinessPage.clk(left)]
+	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), BusinessPage.clk(Game.week_left())]
 	var days := int(ceil(Game.month_left() / 86400.0))
 	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
 	(_dk_tables["day"] as DeskTable).set_rows(_desk_rows("day", Game.daily_tasks(), Game.daily_reward()))

@@ -174,7 +174,7 @@ static func _reasons(m: Dictionary) -> Array:
 		if not Game.need_status(n)[0]:
 			out.append(_todo(n))
 	if out.is_empty() and Game.cash < float(m["cost"]):
-		var wait := Game.eta(float(m["cost"]))
+		var wait := BusinessPage.eta(float(m["cost"]))
 		out.append("%s more to go" % Game.money_short(float(m["cost"]) - Game.cash) + ("" if wait == "" else ", about " + wait))
 	return out
 

@@ -151,7 +151,7 @@ func _pick(id: String) -> void:
 		Kit.toast("Already owned")
 		return
 	if Game.cash < float(b["cost"]):
-		var wait := Game.eta(float(b["cost"]))
+		var wait := BusinessPage.eta(float(b["cost"]))
 		Kit.toast("Need %s more" % Game.money_short(float(b["cost"]) - Game.cash) + ("" if wait == "" else " · " + wait))
 		return
 	var names: Array = b["names"]
@@ -307,7 +307,7 @@ func _d_refresh() -> void:
 		var inc := float(_d_inc.get(id, 0.0))
 		var can := Game.cash >= cost
 		var pay := BusinessPage.payback_text(cost, inc)
-		var wait := Game.eta(cost)
+		var wait := BusinessPage.eta(cost)
 		var tip := "%s · 1 unit · %s once open" % [String(b["name"]), BusinessPage.per_h(inc)]
 		if pay != "":
 			tip += "\nPays back its %s in %s" % [Game.money_short(cost), pay]

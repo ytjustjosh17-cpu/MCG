@@ -131,13 +131,13 @@ func refresh() -> void:
 	_count.get_parent().visible = has
 	if Game.ibost_active():
 		_boost.set_texts("×2 income on", "", "")
-		plain_value(_boost, Game.clock(Game.ibost_left()) + " left", UI.TEXT)
+		plain_value(_boost, clk(Game.ibost_left()) + " left", UI.TEXT)
 	elif Game.ibost_ready():
 		_boost.set_texts("×2 income", "4 hours, then it rests", "")
 		price_pill(_boost, "Start", false)   # a quiet pill: the action, not a second primary
 	else:
 		_boost.set_texts("×2 income", "", "")
-		plain_value(_boost, "Ready in " + Game.clock(Game.ibost_cooldown_left()))
+		plain_value(_boost, "Ready in " + clk(Game.ibost_cooldown_left()))
 	_count.text = "%d of %d" % [Game.companies(), Game.businesses().size()]
 	_deal_card.visible = not Game.deal.is_empty()   # deals wait here, never pop up
 	if _deal_card.visible:
@@ -251,7 +251,7 @@ func _on_boost() -> void:
 	elif Game.companies() == 0:
 		Kit.toast("Open a company first")
 	elif not Game.ibost_active():
-		Kit.toast("Ready in " + Game.clock(Game.ibost_cooldown_left()))
+		Kit.toast("Ready in " + clk(Game.ibost_cooldown_left()))
 
 
 # ---- one-shot buttons -------------------------------------------------------
@@ -346,6 +346,25 @@ static func per_h(v: float) -> String:
 	return Game.money_short(v) + "/h"
 
 
+static func clk(s: float) -> String:
+	## A time left or a length of time: the one computer style ("3h 59m",
+	## UI.dur) on a computer, Game.clock's on phones (as it always was).
+	return UI.dur(s) if Kit.desktop else Game.clock(s)
+
+
+static func eta(cost: float) -> String:
+	## Roughly how long until you can afford something (Game.eta's words);
+	## on a computer its time in the one style ("~3h", "~4m of tapping"),
+	## from the same plan Game.eta reads.
+	if not Kit.desktop:
+		return Game.eta(cost)
+	var plan: Dictionary = Game.afford_plan(cost)
+	var s := float(plan["s"])
+	if s <= 0.0 or s == INF:
+		return ""
+	return ("~%s of tapping" if bool(plan["tap"]) else "~%s") % UI.dur(s)
+
+
 static var _desk_cols := {}
 
 
@@ -408,7 +427,7 @@ const MEDAL := 16.0        # the stage medal before a company's name
 const BEST_N := 5          # rows in Best buys
 const SHARE_N := 6         # companies with their own bar in Income by company
 const NARROW_HEAD := 820.0 # page width under which the boost button folds into More
-const BEST_BTN_W := 128.0  # Best buys' button: "Expand £243K"
+const BEST_BTN_W := 144.0  # Best buys' button: "Expand · £243K"
 const SIDE_AT := 1100.0    # Companies view width from which the right column stands beside the table
 
 var _desk := false
@@ -631,9 +650,9 @@ func _d_make_table(set_name: String) -> void:
 
 static func _desk_columns(set_name: String) -> Array:
 	## Company, then the numbers; narrower pages drop Stage, then Payback
-	## and Condition (each is still in the row's tooltip). Condition shows
-	## only once it means something (see _d_refresh); the mid set then
-	## hides Payback to make room. Every column shares
+	## (the mid set, to make room for Condition), then Condition (each is
+	## still in the row's tooltip). Condition shows on every wider set, the
+	## same way at every size. Every column shares
 	## the spare room (the name a little more), so on a wide page the numbers
 	## spread evenly instead of leaving a gap after the name.
 	var small := set_name == "small"
@@ -644,10 +663,10 @@ static func _desk_columns(set_name: String) -> Array:
 	cols.append({"key": "units", "title": "Units", "min": 76 if small else 96, "align": "right", "tip": "Units filled of the room this stage has"})
 	if set_name != "small":
 		cols.append({"key": "cond", "title": "Condition", "min": 96, "align": "right",
-			"tip": "A service lifts pay up to +%d%%, fading over a few days. Marked ▼ when a company you've serviced is losing it" % int(round(Data.WELL_KEPT * 100.0))})
+			"tip": "A service lifts pay up to +%d%%, fading over a few days. Amber at %d%% or less (no bonus left); marked ▼ when a company you've serviced is losing it" % [int(round(Data.WELL_KEPT * 100.0)), int(round(Data.SERVICE_AT * 100.0))]})
 	cols.append({"key": "inc", "title": "Income/h", "min": 92, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
 	cols.append({"key": "next", "title": "Next buy", "min": 96 if small else 116, "ratio": 1.2, "align": "right", "tip": "The next unit, or the expansion once it's full"})
-	if not small:
+	if set_name == "full":
 		cols.append({"key": "pay", "title": "Payback", "min": 76, "align": "right", "tip": "How long the next buy takes to earn back its price"})
 	return cols
 
@@ -681,6 +700,8 @@ static func payback_text(cost: float, gain: float) -> String:
 	if gain <= 0.0 or cost <= 0.0:
 		return ""
 	var h := cost / gain
+	if Kit.desktop:
+		return UI.dur(h * 3600.0)   # the one computer style ("21h", "2d 3h")
 	if h < 1.0:
 		return "%d min" % maxi(1, int(round(h * 60.0)))
 	if h < 10.0:
@@ -691,11 +712,17 @@ static func payback_text(cost: float, gain: float) -> String:
 	return ("%s d" % str(snappedf(d, 0.1))) if d < 10.0 else ("%d d" % int(round(d)))
 
 
+static func cond_worn(c: float) -> bool:
+	## At or below the condition where the well-kept bonus is gone (the
+	## level the game treats as worn): shown in UI.WARN on a computer.
+	return c <= Data.SERVICE_AT + 0.0005
+
+
 static func _need_text(cost: float) -> String:
 	## "Need £12K more · ~3 h": what's missing for a buy, and how long that takes.
 	if Game.cash >= cost:
 		return ""
-	var wait := Game.eta(cost)
+	var wait := eta(cost)
 	return "Need %s more" % Game.money_short(cost - Game.cash) + ("" if wait == "" else " · " + wait)
 
 
@@ -723,17 +750,15 @@ func _d_refresh() -> void:
 	# Header.
 	_d_fit_head()
 	_d_more.visible = has
-	var len_h := int(Game.IBOOST_LEN_S / 3600.0)
-	var rest_h := int(Game.IBOOST_COOLDOWN_S / 3600.0)
-	var boost_tip := "Doubles every company's income for %d h, then rests %d h" % [len_h, rest_h]
+	var boost_tip := "Doubles every company's income for %s, then rests %s" % [UI.dur(Game.IBOOST_LEN_S), UI.dur(Game.IBOOST_COOLDOWN_S)]
 	if Game.ibost_active():
-		_d_boost_btn.text = "×2 on · %s" % Game.clock(Game.ibost_left())
+		_d_boost_btn.text = "×2 on · %s" % clk(Game.ibost_left())
 		UI.paint_off(_d_boost_btn, 8)
 	elif Game.ibost_ready():
 		_d_boost_btn.text = "Start ×2 income"
 		UI.paint_outline(_d_boost_btn, UI.TEXT, 8)
 	else:
-		_d_boost_btn.text = "×2 in %s" % Game.clock(Game.ibost_cooldown_left())
+		_d_boost_btn.text = "×2 in %s" % clk(Game.ibost_cooldown_left())
 		UI.paint_off(_d_boost_btn, 8)
 	_d_boost_btn.tooltip_text = boost_tip
 	# Strip.
@@ -741,7 +766,7 @@ func _d_refresh() -> void:
 	var per_hour := Game.business_per_hour()
 	_d_income.set_value(per_h(per_hour))
 	var away := int(Game.away_steps()["hours_now"])
-	_d_income.tooltip_text = "Every company together, an hour, every bonus in\n%s a day · earns for up to %d h while you're away\n\n%s" % [Game.money_short(per_hour * 24.0), away, _d_income_parts()]
+	_d_income.tooltip_text = "Every company together, an hour, every bonus in\n%s a day · earns for up to %s while you're away\n\n%s" % [Game.money_short(per_hour * 24.0), UI.dur(away * 3600.0), _d_income_parts()]
 	var building := 0
 	var mgrs := 0
 	var can_mgr := 0
@@ -758,11 +783,11 @@ func _d_refresh() -> void:
 	var cut := int(round(Game.manager_cut() * 100.0))
 	_d_mgrs.tooltip_text = "A manager expands a full company for you, even while away.\n" + (("Takes %d%% of its income until fully expanded." % cut) if cut > 0 else "Works for free (Loyal staff).") + (("\n%d could still use one" % (can_mgr - mgrs)) if can_mgr > mgrs else "")
 	if Game.ibost_active():
-		_d_boost.set_value("On · " + Game.clock(Game.ibost_left()))
+		_d_boost.set_value("On · " + clk(Game.ibost_left()))
 	elif Game.ibost_ready():
 		_d_boost.set_value("Ready")
 	else:
-		_d_boost.set_value("Rests · " + Game.clock(Game.ibost_cooldown_left()), dsub())
+		_d_boost.set_value("Rests · " + clk(Game.ibost_cooldown_left()), dsub())
 	_d_boost.tooltip_text = boost_tip + ("\nStart it from More" if _d_narrow() else "")
 	# Deal.
 	_d_deal.visible = not Game.deal.is_empty()
@@ -796,7 +821,6 @@ func _d_refresh() -> void:
 		_d_table.select(null)
 	_d_worn = Game.needs_service()
 	var rows: Array = []
-	var cond_counts := false   # Condition shows once it means something: a service, or a bonus
 	for b in Game.businesses():
 		var id: String = b["id"]
 		if not Game.owns(id):
@@ -805,12 +829,7 @@ func _d_refresh() -> void:
 				_d_medals.erase(id)
 			continue
 		rows.append(_d_row(id))
-		cond_counts = cond_counts or bool(Game.biz[id].get("svc", false)) or Game.well_kept(id) > 0.0
 	_d_table.set_rows(rows)
-	if _d_set != "small":
-		_d_table.set_column_visible("cond", cond_counts)
-	if _d_set == "mid":   # the mid table makes room for Condition by dropping Payback (Best buys and the tooltip have it)
-		_d_table.set_column_visible("pay", not cond_counts)
 	if has:
 		_d_refresh_extras()
 
@@ -844,15 +863,15 @@ func _d_row(id: String) -> Dictionary:
 			tip_next = "Next unit %s adds %s" % [Game.money_short(float(nb["cost"])), per_h(float(nb["gain"]))]
 		"expand":
 			can = Game.cash >= float(nb["cost"])
-			next_t = "Expand " + Game.money_short(float(nb["cost"]))
+			next_t = "Expand · " + Game.money_short(float(nb["cost"]))
 			next_sort = float(nb["cost"])
 			pay_t = payback_text(float(nb["cost"]), float(nb["gain"]))
 			tip_next = "Expand to stage %d for %s: +%s at once" % [stage + 1, Game.money_short(float(nb["cost"])), per_h(float(nb["gain"]))]
 		"building":
 			units_t = "Building"
-			next_t = Game.clock(float(nb["left"]))
+			next_t = clk(float(nb["left"]))
 			next_sort = -1.0
-			tip_next = "Expanding to stage %d · %s left" % [stage + 1, Game.clock(float(nb["left"]))]
+			tip_next = "Expanding to stage %d · %s left" % [stage + 1, clk(float(nb["left"]))]
 		_:
 			next_t = "Max"
 			next_sort = -2.0
@@ -871,7 +890,8 @@ func _d_row(id: String) -> Dictionary:
 	var cond_col := dsub()
 	if fading:
 		cond_t = "▼ " + cond_t
-		cond_col = UI.DOWN
+	if cond_worn(cond) or fading:
+		cond_col = UI.WARN   # no bonus left (at or below Data.SERVICE_AT), or fading: a service would pay
 	elif bonus > 0:
 		cond_col = UI.TEXT
 	var notes: Array = []
@@ -1044,7 +1064,7 @@ func _d_refresh_best() -> void:
 			btn.pressed.connect(func(): _d_buy_next(id))
 			_d_best_btns[id] = btn
 		keep[id] = true
-		btn.text = ("Buy " if unit else "Expand ") + Game.money_short(cost)
+		btn.text = ("Buy · " if unit else "Expand · ") + Game.money_short(cost)
 		if can:
 			UI.paint_outline(btn, UI.TEXT, 8)
 		else:
@@ -1286,7 +1306,7 @@ func _d_context(id: String, at: Vector2) -> void:
 		ex_t = "Expand · fully expanded"
 		ex_tip = "Stage %d is the last" % Data.MAX_STAGE
 	elif Game.expanding(id):
-		ex_t = "Expanding · %s left" % Game.clock(Game.expansion_left(id))
+		ex_t = "Expanding · %s left" % clk(Game.expansion_left(id))
 		ex_tip = "One expansion at a time"
 	elif Game.cash < ec:
 		ex_tip = _need_text(ec)
@@ -1420,7 +1440,7 @@ class BizCard extends Button:
 		var frac := float(units) / float(maxi(1, cap))
 		var unit_word: String = Data.business(id).get("units", "units")
 		if Game.expanding(id):
-			_status.text = "Expanding · %s" % Game.clock(Game.expansion_left(id))
+			_status.text = "Expanding · %s" % BusinessPage.clk(Game.expansion_left(id))
 			frac = 1.0 - Game.expansion_left(id) / maxf(1.0, Game.expansion_seconds(id))
 			_hint.text = ""
 		elif units >= cap and int(s["stage"]) < Data.MAX_STAGE:
