@@ -1180,7 +1180,7 @@ func _build_desk() -> void:
 		{"key": "move", "title": "Move", "width": 92, "align": "right", "sortable": false},
 	])
 	_dk_news_t.selectable = false
-	_dk_news_t.row_height = 52   # room for a headline on two lines (news_page does the same), never an ellipsis
+	# A headline wraps to two lines instead of an ellipsis; only that row grows (_dk_fit_news).
 	_dk_news_t.row_clicked.connect(func(id):
 		var s := String(id).get_slice("|", 0)
 		var k := "share" if not Game._stock(s).is_empty() else ("coin" if not Game._coin(s).is_empty() else "")
@@ -1243,7 +1243,8 @@ func _dk_arrange() -> void:
 				to.add_child(n)
 			to.move_child(n, -1)
 	var tw := cw - (sw + 16.0 if wide else 0.0)
-	var level := 2 if tw >= 820.0 else (1 if tw >= 640.0 else 0)
+	# 3: the widest, with room for the 7-day line too.
+	var level := 3 if tw >= 1000.0 else (2 if tw >= 820.0 else (1 if tw >= 640.0 else 0))
 	if level != _dk_level:
 		_dk_level = level
 		_dk_build_tables()
@@ -1253,6 +1254,7 @@ func _dk_arrange() -> void:
 func _dk_cols(tab: int, level: int) -> Array:
 	## The market's columns for a tab; narrower tables drop the extras first.
 	var full := level >= 2
+	var spark := level >= 3
 	var mid := level >= 1
 	var c: Array = []
 	match tab:
@@ -1262,9 +1264,10 @@ func _dk_cols(tab: int, level: int) -> Array:
 			c.append({"key": "name", "title": "Company", "min": 120, "semibold": true, "width": _dk_name_w(Data.STOCKS) if full else 0})
 			if full:
 				c.append({"key": "tick", "title": "Ticker", "width": 60})
-				c.append({"key": "sector", "title": "Sector", "width": 84})
+				c.append({"key": "sector", "title": "Sector", "width": 84} if spark else {"key": "sector", "title": "Sector", "min": 80})
 				# The spare room: the last 7 days as a small line (sorts by the week's move).
-				c.append({"key": "spark", "title": "7 days", "min": 96, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
+				if spark:
+					c.append({"key": "spark", "title": "7 days", "min": 96, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
 			c.append({"key": "price", "title": "Price", "width": 92, "align": "right"})
 			c.append({"key": "ch", "title": "1D", "width": 80, "align": "right", "tip": "How far the price moved in the last day"})
 			if mid:
@@ -1284,8 +1287,9 @@ func _dk_cols(tab: int, level: int) -> Array:
 		_:
 			c.append({"key": "name", "title": "Coin", "min": 110, "semibold": true, "width": _dk_name_w(Data.COINS) if full else 0})
 			if full:
-				c.append({"key": "tick", "title": "Ticker", "width": 60})
-				c.append({"key": "spark", "title": "7 days", "min": 96, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
+				c.append({"key": "tick", "title": "Ticker", "width": 60} if spark else {"key": "tick", "title": "Ticker", "min": 60})
+				if spark:
+					c.append({"key": "spark", "title": "7 days", "min": 96, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
 			c.append({"key": "price", "title": "Price", "width": 100, "align": "right"})
 			c.append({"key": "ch", "title": "1D", "width": 80, "align": "right", "tip": "How far the price moved in the last day"})
 			if mid:
@@ -1388,7 +1392,7 @@ func _dk_lead(where: String, id) -> Control:
 func _dk_spark(sym: String) -> Variant:
 	## The 7-day line for a market row: one per symbol, reused, redrawn only
 	## when its price moves. Only the widest table has the column.
-	if _dk_level < 2:
+	if _dk_level < 3:
 		return ""
 	var k := "spark:" + sym
 	var had = _dk_leads.get(k, null)   # untyped: a rebuilt table frees the old line
@@ -1752,11 +1756,30 @@ func _dk_refresh_news(coins: bool) -> void:
 			hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			hl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hl.resized.connect(_dk_fit_news, CONNECT_DEFERRED)
 			_dk_leads["nh:%d" % k] = hl
 		hl.text = String(it["text"])
 		rows.append({"id": "%s|%d" % [sym, k], "lead": lead, "tip": "%s\n%s · %s" % [String(it["text"]), sym, NewsPage.ago(float(it.get("t", 0.0)))],
 			"cells": {"head": hl, "move": move}, "colors": {"move": UI.change_color(pct)}})
 	_dk_news_t.set_rows(rows)
+	_dk_fit_news.call_deferred()
+
+
+func _dk_fit_news() -> void:
+	## A news row is one line high, or taller when its headline needs two.
+	if _dk_news_t == null:
+		return
+	for k in 4:
+		var hl = _dk_leads.get("nh:%d" % k, null)
+		if hl == null or not is_instance_valid(hl) or not (hl as Label).is_visible_in_tree():
+			continue
+		var row := (hl as Control).get_parent()
+		while row != null and not row is Button:
+			row = row.get_parent()
+		if row != null:
+			var h := float(Kit.row_h()) if (hl as Label).get_line_count() <= 1 else 52.0
+			if (row as Control).custom_minimum_size.y != h:
+				(row as Control).custom_minimum_size.y = h
 
 
 func _dk_mining_panel() -> DeskPanel:
