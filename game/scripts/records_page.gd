@@ -168,7 +168,9 @@ static func run_lines() -> Array:
 
 
 static func span_text(s: float) -> String:
-	## "3d 4h", "5h 20m", "40 min": how long something took.
+	## "3d 4h", "5h 20m", "40 min": how long something took (a computer: UI.dur).
+	if Kit.desktop:
+		return UI.dur(maxf(60.0, floorf(s / 60.0) * 60.0))
 	var m := int(s / 60.0)
 	if m < 60:
 		return "%d min" % maxi(1, m)

@@ -271,7 +271,7 @@ func _d_make(set_name: String) -> void:
 	_d_set = set_name
 	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 100, "tip": "Click to open one; a name is picked for you"},
 		{"key": "cost", "title": "Cost", "width": 76, "align": "right", "tip": "What it costs to open"},
-		{"key": "inc", "title": "Pays/h", "width": 72, "align": "right", "tip": "What it earns an hour once open, every bonus in"}]
+		{"key": "inc", "title": "Income/h", "width": 80, "align": "right", "tip": "What it earns an hour once open, every bonus in"}]
 	if set_name == "full":
 		cols.append({"key": "pay", "title": "Payback", "width": 68, "align": "right", "tip": "How long it takes to earn back its price"})
 	if key == "pay" and set_name != "full":

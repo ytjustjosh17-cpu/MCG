@@ -1075,7 +1075,7 @@ func _build_dash() -> void:
 	ip.header_right.add_child(st)
 	_d_inc = DeskTable.new([
 		{"key": "src", "title": "Source", "min": 90},
-		{"key": "rate", "title": "Per hour", "width": 96, "align": "right", "semibold": true},
+		{"key": "rate", "title": "Income/h", "width": 96, "align": "right", "semibold": true},
 		{"key": "share", "title": "Share", "width": 56, "align": "right"},
 	], "rate", false)
 	_d_inc.selectable = false
