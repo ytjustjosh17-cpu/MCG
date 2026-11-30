@@ -48,10 +48,21 @@ static func open(k: String, s: String, m: String) -> void:
 	ts.mode = m
 	var title: String = {"buy": "Buy ", "sell": "Sell ", "convert": "Convert ", "lock": "Lock ", "chips_in": "Buy chips", "chips_out": "Cash out", "bank_in": "Deposit", "bank_out": "Withdraw", "loan": "Borrow"}[m] + s
 	ts.set_meta("wide_sheet", true)   # Kit sizes the card with sheet_width(true): room for two columns
+	if Kit.desktop:
+		# A computer: the dialog carries its own buttons (the trade, Cancel);
+		# Enter presses the trade even when the amount box hasn't the keyboard.
+		var root := Kit.sheet(title, "", [], true, ts)
+		for it in Kit._stack:
+			if it["root"] == root and is_instance_valid(ts) and ts._go != null:
+				it["default"] = ts._go
+		return
 	Kit.sheet(title, "", [{"text": "Close", "style": "plain"}], true, ts)
 
 
 func _ready() -> void:
+	if Kit.desktop:
+		_ready_desk()
+		return
 	add_theme_constant_override("separation", 12)
 	_have = UI.label("", 15, UI.SUB)
 	_put("have", _have)
@@ -494,6 +505,11 @@ class AmountSlider extends Control:
 	## behind doesn't slide.
 	signal changed(v: float)
 	var value := 0.0
+	var slim := false:   # desktop: a thin track and a small knob (the mouse is precise)
+		set(v):
+			slim = v
+			custom_minimum_size.y = 24 if v else 48
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if v else Control.CURSOR_ARROW
 	var _drag := false
 
 	func _init() -> void:
@@ -516,8 +532,11 @@ class AmountSlider extends Control:
 
 	const PAD := 20.0   # the knob (14 px) stays inside the sheet at Max
 
+	func _pad() -> float:
+		return 8.0 if slim else PAD
+
 	func _set_from(x: float) -> void:
-		var pad := PAD
+		var pad := _pad()
 		var v := clampf((x - pad) / maxf(1.0, size.x - pad * 2.0), 0.0, 1.0)
 		# Gentle snaps at the quarters, with a tick you can feel.
 		for q in [0.0, 0.25, 0.5, 0.75, 1.0]:
@@ -530,12 +549,180 @@ class AmountSlider extends Control:
 		changed.emit(value)
 
 	func _draw() -> void:
-		var pad := PAD
+		var pad := _pad()
 		var y := size.y * 0.5
 		var w := size.x - pad * 2.0
+		if slim:
+			draw_line(Vector2(pad, y), Vector2(pad + w, y), UI.TRACK, 4.0, true)
+			draw_line(Vector2(pad, y), Vector2(pad + w * value, y), UI.TEXT, 4.0, true)
+			for q in [0.25, 0.5, 0.75]:
+				draw_circle(Vector2(pad + w * q, y), 2.0, UI.SUB)
+			draw_circle(Vector2(pad + w * value, y), 8.0, UI.TEXT)
+			return
 		draw_line(Vector2(pad, y), Vector2(pad + w, y), UI.TRACK, 8.0, true)
 		draw_line(Vector2(pad, y), Vector2(pad + w * value, y), UI.TEXT, 8.0, true)
 		for q in [0.25, 0.5, 0.75]:
 			draw_circle(Vector2(pad + w * q, y), 3.0, UI.SUB)
 		draw_circle(Vector2(pad + w * value, y), 14.0, UI.TEXT)
 		draw_circle(Vector2(pad + w * value, y), 6.0, UI.INK)
+
+
+# ---- desktop (Kit.desktop) ---------------------------------------------------
+# A centred order dialog: what you have, an amount box that has the keyboard
+# from the start (type, then Enter), 25/50/75/Max beside it, a slim slider,
+# what you get and what's left, and the button at the bottom right. Esc or a
+# click outside closes it. The numbers are the same _update() as on phones.
+
+var _field_edge: StyleBoxFlat
+
+
+func _ready_desk() -> void:
+	set_process(false)   # no phone keyboard to lift the card above
+	add_theme_constant_override("separation", 12)
+	_have = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(_have)
+	if mode == "convert":
+		to_sym = "BTC" if sym != "BTC" else "ETH"
+		_into = Kit.drop_pill("")
+		_into.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_into.tooltip_text = "The coin to convert into"
+		UI.paint_outline(_into, UI.TEXT, 8)
+		_into_tile = AssetTile.new(to_sym, 20.0)
+		_into_tile.position = Vector2(10, 6)
+		_into.add_child(_into_tile)
+		_into.pressed.connect(func():
+			var opts: Array = []
+			for c in Data.COINS:
+				if c[0] != sym:
+					opts.append([String(c[0]), String(c[1])])
+			Kit.pick("Convert into", opts, to_sym, func(v):
+				to_sym = String(v)
+				_paint_targets()
+				_update()
+				_focus_field()))
+		add_child(_into)
+		_paint_targets()
+	# The amount: a box with £, then the quick amounts.
+	var ar := HBoxContainer.new()
+	ar.add_theme_constant_override("separation", 8)
+	add_child(ar)
+	var fb := PanelContainer.new()
+	_field_edge = UI.box(UI.PANEL, 8, 12, 0)
+	_field_edge.set_border_width_all(1)
+	_field_edge.border_color = UI.DIM
+	fb.add_theme_stylebox_override("panel", _field_edge)
+	fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ar.add_child(fb)
+	_field_box = fb
+	var fh := HBoxContainer.new()
+	fh.add_theme_constant_override("separation", 6)
+	fb.add_child(fh)
+	var cur := UI.label(Game.CUR, Kit.fs_body() + 2, UI.SUB)
+	cur.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fh.add_child(cur)
+	_field = LineEdit.new()
+	_field.name = "Amount"
+	_field.placeholder_text = "Amount"
+	_field.select_all_on_focus = true
+	_field.custom_minimum_size = Vector2(0, Kit.primary_h())
+	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_field.add_theme_font_override("font", UI.SEMI)
+	_field.add_theme_font_size_override("font_size", Kit.fs_body() + 2)
+	_field.add_theme_color_override("font_color", UI.TEXT)
+	_field.add_theme_color_override("font_placeholder_color", UI.SUB)
+	for st in ["normal", "focus", "read_only"]:
+		_field.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	_field.tooltip_text = "Type an amount in pounds, then Enter"
+	_field.text_changed.connect(_on_typed)
+	_field.text_submitted.connect(func(_t: String): _confirm())
+	_field.focus_entered.connect(func(): _field_edge.border_color = UI.SUB)
+	_field.focus_exited.connect(func():
+		_field_edge.border_color = UI.DIM
+		_field.text = _plain(_amount))
+	fh.add_child(_field)
+	for p in [0.25, 0.5, 0.75, 1.0]:
+		var pv: float = p
+		var b := DeskUI.button("Max" if pv >= 1.0 else "%d%%" % int(pv * 100.0), "secondary", "All of it" if pv >= 1.0 else "%d%% of the most you can" % int(pv * 100.0))
+		b.custom_minimum_size = Vector2(56, Kit.primary_h())
+		b.pressed.connect(func():
+			_field.release_focus()
+			_typed = -1.0
+			frac = pv
+			_slider.set_value(pv)
+			_update()
+			_focus_field())
+		ar.add_child(b)
+	_slider = AmountSlider.new()
+	_slider.slim = true
+	_slider.changed.connect(func(v: float):
+		_field.release_focus()
+		_typed = -1.0
+		frac = v
+		_update())
+	add_child(_slider)
+	add_child(DeskUI.hairline())
+	# What you get, and what's left after.
+	var rh := HBoxContainer.new()
+	rh.add_theme_constant_override("separation", 16)
+	add_child(rh)
+	_big = UI.display("", Kit.fs_title())
+	_big.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rh.add_child(_big)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 2)
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rh.add_child(rv)
+	_sub = UI.label("", Kit.fs_body(), UI.TEXT)
+	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rv.add_child(_sub)
+	_after = UI.label("", Kit.fs_caption(), UI.SUB)
+	_after.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rv.add_child(_after)
+	var wh := HBoxContainer.new()
+	wh.add_theme_constant_override("separation", 8)
+	wh.visible = false
+	add_child(wh)
+	_warn = wh
+	var wi := Icon.new("clock", UI.TEXT, 16.0)
+	wi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wh.add_child(wi)
+	_warn_l = UI.label("", Kit.fs_secondary(), UI.TEXT)
+	_warn_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_warn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	wh.add_child(_warn_l)
+	# The buttons, at the bottom right: the trade first, then Cancel.
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 8)
+	bh.alignment = BoxContainer.ALIGNMENT_END
+	add_child(bh)
+	var keys := UI.label("Enter to confirm · Esc to close", Kit.fs_caption(), UI.DIM)
+	keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keys.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bh.add_child(keys)
+	var cancel := DeskUI.button("Cancel", "plain")
+	cancel.custom_minimum_size = Vector2(96, Kit.primary_h())
+	cancel.pressed.connect(func(): Kit.close_top())
+	_go = DeskUI.button("", "primary")
+	_go.custom_minimum_size.x = 168
+	_go.focus_mode = Control.FOCUS_ALL
+	_go.pressed.connect(func():
+		if _go.get_meta("blocked", false):
+			Motion.shake(_go)
+			return
+		_confirm())
+	bh.add_child(_go)
+	bh.add_child(cancel)
+	frac = {"buy": 0.1, "lock": 1.0, "chips_in": 0.1, "chips_out": 1.0, "bank_in": 0.5, "bank_out": 1.0, "loan": 0.5}.get(mode, 0.5)
+	_slider.set_value(frac)
+	_update()
+	Game.changed.connect(_update)
+	_focus_field()
+
+
+func _focus_field() -> void:
+	## The amount box has the keyboard: type a number, then Enter.
+	await get_tree().process_frame
+	if is_instance_valid(_field) and _field.is_visible_in_tree() and not _done:
+		_field.grab_focus()

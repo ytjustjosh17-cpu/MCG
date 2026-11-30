@@ -9,7 +9,7 @@ var kind := "share"   # "share" or "coin"
 var sym := ""
 var _price: Label
 var _change: Label
-var _seg: Segmented
+var _seg   # Segmented on phones, Plain.DeskTabs on a computer (same API)
 var _chart: PriceChart
 var _own_card: Control
 var _own_qty: Label
@@ -56,6 +56,9 @@ func _book() -> Dictionary:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	var a := _asset()
 	# Under the title: ticker and sector (shares) or ticker (coins).
 	var info: String = ("%s · %s" % [sym, a[4]]) if kind == "share" else ("Crypto" if String(a[1]) == sym else sym + " · Crypto")
@@ -290,6 +293,9 @@ func _on_scrub(p: float, i: int, n: int) -> void:
 func refresh() -> void:
 	if _price == null:
 		return
+	if Kit.desktop:
+		_refresh_desk()
+		return
 	if not _scrubbing:
 		_price.text = price_text(Game.price(sym))
 		var move := Game.change_pct(sym, RANGE_MIN[_seg.index])
@@ -448,3 +454,247 @@ func _on_unstake() -> void:
 	if Game.unstake(sym):
 		Kit.haptic("success")
 		Kit.toast("Unlocked " + sym, true)
+
+
+# ---- desktop (Kit.desktop) ---------------------------------------------------
+# The inspector beside the market: the quote and a big chart (hover reads a
+# price), an order ticket (the figures a trade needs, Buy and Sell, and for a
+# coin Lock and Convert, each opening the trade dialog), your position, and
+# the news for this name.
+
+var _dk_hi: Label
+var _dk_lo: Label
+var _dk_cash: Label
+var _dk_own: Label
+var _dk_pays: Label
+var _dk_pays_cap: Label
+var _dk_fee: Label
+var _dk_buy: Button
+var _dk_lock: Button
+var _dk_conv: Button
+var _dk_pos: DeskPanel
+var _dk_news: DeskPanel
+var _dk_news_t: DeskTable
+var _dk_info: Label
+
+
+func _build_desk() -> void:
+	var a := _asset()
+	# The quote: logo, price and move, the facts, the range switch, the chart.
+	var q := DeskPanel.new("")
+	body.add_child(q)
+	var head := Plain.desk_row(12)
+	q.body.add_child(head)
+	var tile := AssetTile.new(sym, 44.0)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(tile)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(hv)
+	_price = UI.display("", Kit.fs_title())
+	hv.add_child(_price)
+	_change = UI.label("", Kit.fs_secondary())
+	hv.add_child(_change)
+	_seg = Plain.DeskTabs.new(RANGES, true)
+	_seg.tooltip_text = "Last hour, day or week"
+	var r := clampi(int(Game.ui.get("range", 1)), 0, 2)
+	_seg.select(r)
+	_seg.changed.connect(func(i: int):
+		Game.ui["range"] = i
+		_chart.set_range(RANGES[i])
+		refresh())
+	head.add_child(_seg)
+	var info: String = ("%s · %s" % [sym, a[4]]) if kind == "share" else (sym + " · Crypto")
+	_dk_info = UI.label(info + " · %s risk" % InvestPage.risk_name(kind, sym), Kit.fs_caption(), UI.SUB)
+	q.body.add_child(_dk_info)
+	_chart = PriceChart.new(sym, RANGES[r], true)
+	_chart.line_col = UI.TEXT
+	_chart.show_range = true
+	_chart.custom_minimum_size = Vector2(0, 240)
+	_chart.scrub.connect(_on_scrub)
+	q.body.add_child(_chart)
+	var hl := Plain.desk_row(16)
+	q.body.add_child(hl)
+	_dk_hi = _dk_fig(hl, "High", "The highest price in this range")
+	_dk_lo = _dk_fig(hl, "Low", "The lowest price in this range")
+	_avg = _dk_fig(hl, "Your average", "What you paid for each one, on average (the dashed line)")
+	# The order ticket: what you have, what it pays, and the trades.
+	var t := DeskPanel.new("Trade")
+	body.add_child(t)
+	_dk_fee = UI.label("", Kit.fs_caption(), UI.SUB)
+	t.header_right.add_child(DeskUI.tip(_dk_fee, "Selling (or converting) keeps this part of the value"))
+	_dk_cash = Plain.desk_line("Cash")[1]
+	_dk_own = Plain.desk_line("You own")[1]
+	var pl: Array = Plain.desk_line("Pays")
+	_dk_pays = pl[1]
+	_dk_pays_cap = (pl[0] as HBoxContainer).get_child(0)
+	for row in [_dk_cash.get_parent(), _dk_own.get_parent(), pl[0]]:
+		t.body.add_child(row)
+	var bh := Plain.desk_row(8)
+	t.body.add_child(bh)
+	_dk_buy = DeskUI.button("Buy", "primary", "Buy with your cash")
+	_dk_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dk_buy.pressed.connect(_on_buy)
+	bh.add_child(_dk_buy)
+	_sell = DeskUI.button("Sell", "secondary")
+	_sell.custom_minimum_size.y = Kit.primary_h()
+	_sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sell.pressed.connect(func():
+		if _sell.get_meta("blocked", false):
+			_blocked_sell()
+			return
+		_on_sell())
+	bh.add_child(_sell)
+	if kind == "coin":
+		var ch := Plain.desk_row(8)
+		t.body.add_child(ch)
+		_dk_lock = DeskUI.button("Lock to earn", "secondary")
+		_dk_lock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_dk_lock.pressed.connect(_on_stake)
+		ch.add_child(_dk_lock)
+		_dk_conv = DeskUI.button("Convert", "secondary", "Swap into another coin at the usual %s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1)))
+		_dk_conv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_dk_conv.pressed.connect(_on_convert)
+		ch.add_child(_dk_conv)
+	_why = UI.label("", Kit.fs_caption(), UI.SUB)
+	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.body.add_child(_why)
+	# Your position: hidden until you own some.
+	_dk_pos = DeskPanel.new("Your position")
+	body.add_child(_dk_pos)
+	_own_card = _dk_pos
+	var third := "Dividend" if kind == "share" else "Mines"
+	var st: Array = Plain.desk_stats(_dk_pos.body, [["Shares" if kind == "share" else "Coins"], ["Value"], ["Earns"], ["Profit"], ["Avg buy"], [third]], 3)
+	_own_qty = st[0].val
+	_own_val = st[1].val
+	_own_earn = st[2].val
+	_profit = st[3].val
+	_profit_cap = st[3].cap
+	var avg_l: Label = st[4].val
+	_dk_pos.set_meta("avg", avg_l)
+	if kind == "share":
+		_div_pct = st[5].val
+	else:
+		_mine_rate = st[5].val
+	# News for this name.
+	_dk_news = DeskPanel.new("News", true)
+	body.add_child(_dk_news)
+	_dk_news_t = DeskTable.new([
+		{"key": "when", "title": "When", "width": 44, "sortable": false},
+		{"key": "head", "title": "Headline", "sortable": false},
+		{"key": "move", "title": "Move", "width": 80, "align": "right", "sortable": false},
+	])
+	_dk_news_t.selectable = false
+	_dk_news.body.add_child(_dk_news_t)
+	_news_title = _dk_news
+	_news_box = VBoxContainer.new()   # (the phone's list; unused here)
+
+
+func _dk_fig(parent: Control, cap: String, tip: String) -> Label:
+	var s := DeskPanel.Stat.new(cap, tip, false, Kit.fs_body())
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(s)
+	return s.val
+
+
+func _refresh_desk() -> void:
+	if not _scrubbing:
+		_price.text = price_text(Game.price(sym))
+		_price.add_theme_font_override("font", UI.caps_font(_price.text))
+		var move := Game.change_pct(sym, RANGE_MIN[_seg.index])
+		_change.text = "%s · %s" % [change_text(move), RANGES[_seg.index]]
+		_change.add_theme_color_override("font_color", UI.change_color(move))
+		_chart.queue_redraw()
+	var vals := _chart.values()
+	if vals.size() > 1:
+		_dk_hi.text = price_text(float(vals.max()))
+		_dk_lo.text = price_text(float(vals.min()))
+	var book := _book()
+	var free := Game.holding(book, sym)
+	var locked := Game.staked(sym) if kind == "coin" else 0.0
+	var total := free + locked
+	var p := Game.price(sym)
+	var worth := total * p
+	var paid: float = float(book[sym]["cost"]) if book.has(sym) else 0.0
+	var avg := Game.avg_price(book, sym) if total > 0.0 else 0.0
+	_chart.avg_price = avg
+	_avg.text = price_text(avg) if paid > 0.0 else ("Mined" if total > 0.0 else "-")
+	_dk_fee.text = "Sell fee %s%%" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))
+	_dk_cash.text = Game.money(Game.cash)
+	var unit := " shares" if kind == "share" else " " + sym
+	_dk_own.text = InvestPage.qty_short(total) + unit + ((" · " + InvestPage.qty_short(locked) + " locked") if locked > 0.0 else "")
+	if kind == "share":
+		_dk_pays_cap.text = "Pays"
+		_dk_pays.text = "%s a share /h · %s a day" % [price_text(Game.dividend_rate(sym)), AssetDetail.pct_text(div_pct_day(sym))]
+	else:
+		var la := lock_after(sym, 0.0 if locked > 0.0 else free)
+		_dk_pays_cap.text = "Locked earns" if locked > 0.0 else "Lock pays"
+		_dk_pays.text = "%s a day · %d h lock" % [pct_text(float(la["day"])), int(Data.STAKE_LOCK_H)]
+		(_dk_pays.get_parent() as Control).tooltip_text = lock_earn_text(la) + (("\n" + lock_limit_text()) if bool(la["capped"]) else "")
+	# Sell: why it can't be used, on the button itself.
+	Page.set_enabled(_sell, free > 0.0, false)
+	var sell_t := "Sell"
+	if free <= 0.0 and locked > 0.0:
+		sell_t = ("Sell · locked " + Game.clock(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "Sell · unlock first"
+	if _sell.text != sell_t:
+		_sell.text = sell_t
+	_sell.tooltip_text = "Sell for cash, less the %s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1)) if free > 0.0 else "Nothing free to sell"
+	if kind == "coin":
+		var left := Game.stake_left(sym)
+		var lt := "Lock to earn"
+		if locked > 0.0 and left <= 0.0:
+			lt = "Unlock " + InvestPage.qty_short(locked)
+		elif locked > 0.0 and free <= 0.0:
+			lt = "Locked · " + Game.clock(left)
+		elif locked > 0.0:
+			lt = "Lock more"
+		if _dk_lock.text != lt:
+			_dk_lock.text = lt
+		Page.set_enabled(_dk_lock, free > 0.0 or (locked > 0.0 and left <= 0.0), false)
+		Page.set_enabled(_dk_conv, free > 0.0, false)
+	var why := ""
+	if total <= 0.0:
+		why = "Buy some to sell later." if kind == "share" else "Buy some, then lock them to earn more."
+	_why.text = why
+	_why.visible = why != ""
+	# Your position.
+	_dk_pos.visible = total > 0.0
+	var earn := free * Game.dividend_rate(sym) if kind == "share" else Game.stake_earn_per_hour(sym) + Game.mine_per_hour(sym) * p
+	_own_qty.text = InvestPage.qty_short(total)
+	_own_val.text = Game.money_short(worth)
+	_own_earn.text = "+%s /h" % Game.money_short(earn) if earn > 0.0 else Game.CUR + "0 /h"
+	var gain := worth - paid
+	var pct := gain / paid * 100.0 if paid > 0.0 else 0.0
+	_profit.text = "%s%s" % ["+" if gain >= 0 else "−", Game.money_short(absf(gain))]
+	_profit_cap.text = "Profit (%s%.1f%%)" % ["+" if gain >= 0 else "−", absf(pct)] if paid > 0.0 and absf(pct) >= 0.05 else "Profit"
+	_profit.add_theme_color_override("font_color", UI.change_color(gain))
+	if paid <= 0.0 and worth > 0.0:
+		_profit.text = "+" + Game.money_short(worth)
+		_profit.add_theme_color_override("font_color", UI.UP)
+	elif absf(pct) < 0.05:
+		_profit.text = "No change"
+		_profit.add_theme_color_override("font_color", UI.TEXT)
+	(_dk_pos.get_meta("avg") as Label).text = price_text(avg) if paid > 0.0 else "Free (mined)"
+	if kind == "share":
+		_div_pct.text = "%s a day" % pct_text(div_pct_day(sym))
+	else:
+		var mq := Game.mine_per_hour(sym)
+		var mt := Game.money_short(mq).substr(Game.CUR.length()) if mq >= 1000.0 else InvestPage.qty_short(mq)
+		_mine_rate.text = "%s %s /h" % [mt, sym] if Game.rig_count(sym) > 0 else "-"
+	var news_n := int(Game.counters.get("news_total", 0))
+	if news_n != _news_count:
+		_news_count = news_n
+		var items := Game.news_for(sym)
+		_dk_news.visible = not items.is_empty()
+		var rows: Array = []
+		for i in range(mini(items.size(), 5)):
+			var it: Dictionary = items[i]
+			var pc := float(it.get("pct", 0.0))
+			var mv := change_text(pc)
+			if it.has("mine"):
+				mv = "Mining ×%s" % str(snappedf(1.0 + pc / 100.0, 0.1))
+			rows.append({"id": str(i), "tip": String(it.get("text", "")),
+				"cells": {"when": NewsPage.ago(float(it.get("t", 0.0))), "head": String(it.get("text", "")), "move": mv},
+				"colors": {"move": UI.change_color(pc), "when": UI.SUB}})
+		_dk_news_t.set_rows(rows)

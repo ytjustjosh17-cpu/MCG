@@ -16,6 +16,9 @@ func _init(i := 0) -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	var p: Array = Data.property(index)
 	_place = UI.label(p[1], 15, UI.SUB)
 	body.add_child(_place)
@@ -64,6 +67,9 @@ func build() -> void:
 
 
 func refresh() -> void:
+	if Kit.desktop and _rent != null:
+		_refresh_desk()
+		return
 	if _rent == null or not Game.prop_owned(index):
 		return
 	_rent.text = Game.money_short(Game.prop_rent(index))
@@ -111,3 +117,143 @@ func _on_sell() -> void:
 				Kit.toast("Sold")
 				pop_page.emit()},
 		])
+
+
+# ---- desktop (Kit.desktop) ---------------------------------------------------
+# In the inspector: the picture, the figures, and either the upgrades as a
+# table with a buy button on each line (yours) or a buy ticket (not yet
+# yours, opened from the market table). Selling sits in the page header.
+
+var _dk_stats: Array = []
+var _dk_owned: Control
+var _dk_buy_box: Control
+var _dk_buy: Button
+var _dk_need: Label
+var _dk_ups: DeskTable
+var _dk_up_btns: Array = []
+var _dk_was := -1
+
+
+func _build_desk() -> void:
+	var p: Array = Data.property(index)
+	var sc := Art.Scene.new(p[3], float(Kit.radius()))
+	sc.seed_id = String(p[0])
+	sc.custom_minimum_size = Vector2(0, 168)
+	body.add_child(sc)
+	var fig := DeskPanel.new("")
+	body.add_child(fig)
+	fig.body.add_child(DeskUI.caption(String(p[1])))
+	_dk_stats = Plain.desk_stats(fig.body, [["Rent", "", true], ["Worth", ""], ["Pays back", ""]])
+	_rent = _dk_stats[0].val
+	_sell = DeskUI.button("Sell", "plain")
+	_sell.pressed.connect(_on_sell)
+	header_right.add_child(_sell)
+	# Yours: the upgrades.
+	var up := DeskPanel.new("Upgrades", true)
+	body.add_child(up)
+	_dk_owned = up
+	_dk_ups = DeskTable.new([
+		{"key": "name", "title": "Upgrade", "min": 100, "sortable": false},
+		{"key": "eff", "title": "Rent / h", "width": 128, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
+		{"key": "buy", "title": "", "width": 96, "align": "right", "sortable": false},
+	])
+	_dk_ups.selectable = false
+	up.body.add_child(_dk_ups)
+	for k in range(Data.IMPROVEMENTS.size()):
+		var kk := k
+		var b := DeskUI.button("", "secondary")
+		b.custom_minimum_size = Vector2(92, 28)
+		b.pressed.connect(func(): _dk_improve(kk, b))
+		_dk_up_btns.append(b)
+	# Not yours yet: a buy ticket.
+	var bt := DeskPanel.new("Buy")
+	body.add_child(bt)
+	_dk_buy_box = bt
+	_dk_buy = DeskUI.button("", "primary")
+	_dk_buy.pressed.connect(func():
+		if _dk_buy.get_meta("blocked", false):
+			Motion.shake(_dk_buy)
+			Kit.toast("Need %s more" % Game.money_short(Game.prop_price(index) - Game.cash))
+			return
+		if Game.buy_property(index):
+			Kit.toast("You own " + String(Data.property(index)[0]), true)
+			Game.flush_changes())
+	bt.body.add_child(_dk_buy)
+	_dk_need = UI.label("", Kit.fs_caption(), UI.SUB)
+	_dk_need.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bt.body.add_child(_dk_need)
+
+
+func _dk_improve(k: int, b: Button) -> void:
+	if Game.improve_property(index, k):
+		Kit.tick(20)
+		Kit.toast(String(Data.IMPROVEMENTS[k][0]) + " done", true)
+		Game.flush_changes()
+	elif not Game.props[str(index)]["imps"][k]:
+		var need := Game.prop_price(index) * float(Data.IMPROVEMENTS[k][1]) - Game.cash
+		if need > 0.0:
+			Kit.toast("Need %s more" % Game.money_short(need))
+			Motion.shake(b)
+
+
+func _refresh_desk() -> void:
+	var own := Game.prop_owned(index)
+	_dk_owned.visible = own
+	_sell.visible = own
+	_dk_buy_box.visible = not own
+	var price := Game.prop_price(index)
+	if not own:
+		var rent := Game.rent_quote(index)
+		_dk_stats[0].cap.text = "Rent"
+		_dk_stats[0].set_value(Game.money_short(rent) + " /h")
+		_dk_stats[1].cap.text = "Price"
+		_dk_stats[1].set_value(Game.money_short(price))
+		_dk_stats[2].set_value(Game.clock(price / maxf(rent, 0.0001) * 3600.0))
+		_dk_stats[2].tooltip_text = "Price divided by rent, before upgrades"
+		var can := Game.cash >= price
+		var bt := ("Buy · " + Game.money_short(price)) if can else ("Need " + Game.money_short(price - Game.cash))
+		if _dk_buy.text != bt:
+			_dk_buy.text = bt
+		Page.set_enabled(_dk_buy, can)
+		var wait := ItemsPage.wait_text(price)
+		_dk_need.text = "Rent starts the hour you buy it. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0)) if can else ("Afford in " + wait if wait != "" else "")
+		return
+	var rent_now := Game.prop_rent(index)
+	_dk_stats[0].cap.text = "Rent"
+	_dk_stats[0].set_value(Game.money_short(rent_now) + " /h")
+	_dk_stats[0].tooltip_text = "Rent an hour with the upgrades done"
+	_dk_stats[1].cap.text = "Worth"
+	_dk_stats[1].set_value(Game.money_short(Game.prop_value(index)))
+	_dk_stats[1].tooltip_text = "Sells for %s after %d%% tax" % [Game.money_short(Game.sell_property_value(index)), int(round(Data.SELL_TAX * 100.0))]
+	_dk_stats[2].set_value(Game.clock(price / maxf(rent_now, 0.0001) * 3600.0))
+	_dk_stats[2].tooltip_text = "Price divided by rent"
+	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
+	if _sell.text != st:
+		_sell.text = st
+	var imps: Array = Game.props[str(index)]["imps"]
+	var rows: Array = []
+	for k in range(_dk_up_btns.size()):
+		var imp: Array = Data.IMPROVEMENTS[k]
+		var cost := price * float(imp[1])
+		var b: Button = _dk_up_btns[k]
+		var cell = b
+		var eff := "+%d%% rent" % int(float(imp[2]) * 100)
+		if imps[k]:
+			cell = "Done"
+		else:
+			eff = BusinessPage.change_text(rent_now, _rent_with(k), "", false)
+			var t := Game.money_short(cost)
+			if b.text != t:
+				b.text = t
+			Page.set_enabled(b, Game.cash >= cost, false)
+			b.tooltip_text = "Buy for %s: +%d%% rent on this home" % [Game.money(cost), int(float(imp[2]) * 100)]
+		rows.append({"id": str(k), "cells": {"name": imp[0], "eff": eff, "buy": cell}, "colors": {"buy": UI.SUB, "eff": UI.TEXT if not imps[k] else UI.SUB}})
+	_dk_ups.set_rows(rows)
+
+
+func _notification(what: int) -> void:
+	# Upgrade buttons out of the table (a done upgrade shows "Done") go with the page.
+	if what == NOTIFICATION_PREDELETE:
+		for b in _dk_up_btns:
+			if is_instance_valid(b) and (b as Node).get_parent() == null:
+				(b as Node).free()

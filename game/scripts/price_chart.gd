@@ -23,6 +23,14 @@ func _init(s := "", r := "1H", touch := false) -> void:
 	interactive = touch
 	mouse_filter = Control.MOUSE_FILTER_PASS if touch else Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
+	if touch and Kit.desktop:
+		# A computer: the mouse reads a price just by moving over the chart.
+		mouse_default_cursor_shape = Control.CURSOR_CROSS
+		mouse_exited.connect(func():
+			if _touch >= 0.0:
+				_touch = -1.0
+				scrub.emit(-1.0, -1, 0)
+				queue_redraw())
 
 
 func set_range(r: String) -> void:
@@ -45,6 +53,12 @@ func _gui_input(e: InputEvent) -> void:
 	## Press and drag sideways to read old prices. A mostly-up/down drag is
 	## left to the page so it still scrolls (10 px before deciding).
 	if not interactive:
+		return
+	if Kit.desktop:
+		if e is InputEventMouseMotion:
+			_touch = clampf(e.position.x, 0.0, size.x)
+			_emit_scrub()
+			queue_redraw()
 		return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if e is InputEventMouseButton and e.button_index != MOUSE_BUTTON_LEFT:
@@ -97,6 +111,11 @@ func _draw() -> void:
 		var y := size.y - pad - (float(h[i]) - lo) / (hi - lo) * (size.y - pad * 2.0)
 		_pts.append(Vector2(w * i / float(h.size() - 1), y))
 	var pts := _pts
+	if Kit.desktop and interactive:
+		# Faint guides at a quarter, half and three quarters of the range.
+		for k in [0.25, 0.5, 0.75]:
+			var gy: float = pad + (size.y - pad * 2.0) * float(k)
+			draw_line(Vector2(0, gy), Vector2(size.x, gy), Color(UI.DESK_LINE, 0.8), 1.0)
 	var area := PackedVector2Array(pts)
 	area.append(Vector2(pts[pts.size() - 1].x, size.y))
 	area.append(Vector2(0, size.y))
@@ -126,11 +145,29 @@ func _draw() -> void:
 		var p := pts[i]
 		draw_line(Vector2(p.x, 0), Vector2(p.x, size.y), UI.SUB, 1.0)
 		draw_circle(p, 5.0, line_col)
+		if Kit.desktop:
+			_draw_tag(p, float(h[i]), h.size() - 1 - i, font, fs)
 	else:
 		# The latest price: a dot coloured by the move over this range (up or
 		# down), with a dark ring. The line itself stays one neutral colour.
 		draw_circle(pts[pts.size() - 1], 6.0, UI.BG)
 		draw_circle(pts[pts.size() - 1], 4.0, UI.change_color(float(h[h.size() - 1]) - float(h[0])))
+
+
+const STEP_MIN := {"1H": 1, "1D": 15, "1W": 60}   # minutes between points
+
+
+func _draw_tag(p: Vector2, v: float, steps: int, font: Font, fs: int) -> void:
+	## Desktop hover: the price and how long ago, in a small card by the line.
+	draw_dashed_line(Vector2(0, p.y), Vector2(size.x, p.y), Color(UI.SUB, 0.5), 1.0, 3.0)
+	var t := AssetDetail.price_text(v) + "  ·  " + ("now" if steps == 0 else Game.clock(float(steps * int(STEP_MIN.get(range_name, 1)) * 60)) + " ago")
+	var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 16.0
+	var x := p.x + 10.0 if p.x + 10.0 + tw < size.x else p.x - 10.0 - tw
+	var y := clampf(p.y - 32.0, 0.0, size.y - 24.0)
+	var r := Rect2(x, y, tw, 24.0)
+	draw_rect(r, UI.PANEL)
+	draw_rect(r, UI.DESK_LINE, false, 1.0)
+	draw_string(font, Vector2(x + 8.0, y + 16.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
 
 
 static func change_pct(s: String, back := 60) -> float:
