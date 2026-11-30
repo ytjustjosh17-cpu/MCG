@@ -45,7 +45,12 @@ func _run() -> void:
 		g.sim_time += 7 * 86400.0
 		g.apply_offline(7 * 86400.0)
 	_ok(_sane(), "prices stay sensible after a year away")
-	_ok(Time.get_ticks_msec() - t < 15000, "a year of catch-up is quick (%d ms)" % (Time.get_ticks_msec() - t))
+	var took := Time.get_ticks_msec() - t
+	# The 15 s limit is for a quiet machine. A busy one (other test lanes,
+	# helpers rendering) runs everything slower, so scale the limit by a
+	# fixed CPU loop timed now (about 80 ms when quiet). Never below 15 s.
+	var limit := 15000.0 * maxf(1.0, _calib_ms() / 80.0)
+	_ok(took < limit, "a year of catch-up is quick (%d ms, limit %d ms)" % [took, int(limit)])
 	_ok(g.unstake("SOL"), "unlock works after time away")
 	# A year of play minute by minute for one coin path (fast check on drift).
 	for i in 60 * 24 * 30:
@@ -59,3 +64,15 @@ func _run() -> void:
 	g.reset_game()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _calib_ms() -> float:
+	## Time a fixed loop twice and keep the faster run (machine speed right now).
+	var best := INF
+	for k in 2:
+		var t := Time.get_ticks_msec()
+		var x := 0.0
+		for i in 2000000:
+			x += sqrt(float(i)) * 0.5
+		best = minf(best, float(Time.get_ticks_msec() - t) + (0.0 if x > 0.0 else 1.0))
+	return best
