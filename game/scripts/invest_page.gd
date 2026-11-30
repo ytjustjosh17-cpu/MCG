@@ -1526,7 +1526,7 @@ func _dk_refresh_shares() -> void:
 	_dk_stat(0, "My shares", Game.money(v), "What all your shares are worth at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and absf(v - cost) >= 0.01 else UI.TEXT)
-	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %d min." % int(ceil(Game.next_dividend_in() / 60.0)))
+	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %s." % UI.dur(Game.next_dividend_in()))
 	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else "-", "Every dividend your shares have paid")
 	_dk_reinvest.visible = dph > 0.0
 	var rows: Array = []
@@ -1545,7 +1545,7 @@ func _dk_refresh_shares() -> void:
 			rows.append({"id": sym, "lead": _dk_lead("m", sym), "tip": tip, "pin": held > 0.0,
 				"cells": {"name": st[1], "tick": sym, "sector": String(st[4]), "spark": _dk_spark(sym), "price": AssetDetail.price_text(p), "ch": AssetDetail.change_text(ch),
 					"pays": AssetDetail.pct_text(pays), "held": qty_short(held) if held > 0.0 else "", "val": Plain.money(val) if held > 0.0 else ""},
-				"sort": _dk_sort(sym, {"name": String(st[1]), "tick": sym, "sector": String(st[4]), "spark": PriceChart.Spark.week_change(sym), "price": p, "ch": ch, "pays": pays, "held": held, "val": val}),
+				"sort": _dk_sort(sym, {"name": String(st[1]), "tick": sym, "sector": String(st[4]), "spark": PriceChart.Spark.week_change(sym) if _dk_level >= 3 else 0.0, "price": p, "ch": ch, "pays": pays, "held": held, "val": val}),
 				"colors": {"ch": UI.change_color(ch), "sector": Plain.sub_col()}})
 		if held > 0.0:   # live: a share bought a moment ago is here at once
 			mine.append(_dk_mine_row(sym, held, Game.shares, tip))
@@ -1674,7 +1674,7 @@ func _dk_refresh_pups() -> void:
 				"colors": {"cost": Plain.afford_col(can)}})
 	_dk_pups_t.set_rows(rows)
 	_dk_pups.visible = not rows.is_empty()
-	_dk_pups.set_title("Upgrades to do · %d" % all.size() if more else "Upgrades to do")
+	_dk_pups.set_title(("Upgrades to do · %d of %d" % [shown.size(), all.size()]) if shown.size() < all.size() else "Upgrades to do · %d" % all.size())
 	_dk_pups_more.visible = more
 	_dk_pups_more.text = "Show fewer" if _dk_pups_all else "Show all"
 
@@ -1707,7 +1707,7 @@ func _dk_refresh_coins() -> void:
 		rows.append({"id": sym, "lead": _dk_lead("m", sym), "tip": tip, "pin": held > 0.0,
 			"cells": {"name": c[1], "tick": sym, "spark": _dk_spark(sym), "price": AssetDetail.price_text(p), "ch": AssetDetail.change_text(ch),
 				"risk": risk_name("coin", sym), "held": qty_short(held) if held > 0.0 else "", "val": Plain.money(val) if held > 0.0 else ""},
-			"sort": _dk_sort(sym, {"name": String(c[1]), "tick": sym, "spark": PriceChart.Spark.week_change(sym), "price": p, "ch": ch, "risk": ["Low", "Medium", "High"].find(risk_name("coin", sym)), "held": held, "val": val}),
+			"sort": _dk_sort(sym, {"name": String(c[1]), "tick": sym, "spark": PriceChart.Spark.week_change(sym) if _dk_level >= 3 else 0.0, "price": p, "ch": ch, "risk": ["Low", "Medium", "High"].find(risk_name("coin", sym)), "held": held, "val": val}),
 			"colors": {"ch": UI.change_color(ch)}})
 		if held > 0.0:
 			mine.append(_dk_mine_row(sym, held, Game.coins, tip))

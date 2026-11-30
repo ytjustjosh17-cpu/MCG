@@ -154,7 +154,7 @@ func _build_desk() -> void:
 	_dk_owned = up
 	_dk_ups = DeskTable.new([
 		{"key": "name", "title": "Upgrade", "min": 100, "sortable": false},
-		{"key": "eff", "title": "Rent/h", "width": 120, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
+		{"key": "eff", "title": "Rent/h", "width": 108, "align": "right", "sortable": false, "tip": "This home's rent an hour now, then with the upgrade"},
 		{"key": "buy", "title": "", "width": 116, "align": "right", "sortable": false},
 	])
 	_dk_ups.selectable = false
@@ -162,7 +162,7 @@ func _build_desk() -> void:
 	for k in range(Data.IMPROVEMENTS.size()):
 		var kk := k
 		var b := DeskUI.button("", "secondary")
-		b.custom_minimum_size = Vector2(112, 28)
+		b.custom_minimum_size = Vector2(104, 28)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func(): _dk_improve(kk, b))
 		_dk_up_btns.append(b)

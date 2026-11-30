@@ -573,6 +573,7 @@ func _on_move() -> void:
 const DK_TILE_W := 156.0
 const DK_LEFT_W := 340.0
 var _dk_stats: Array = []
+var _dk_how: Label   # the line under the figures: the bonus's base, how sets work
 var _dk_split: BoxContainer
 var _dk_left: VBoxContainer
 var _dk_grid: GridContainer
@@ -610,8 +611,10 @@ func _build_desk() -> void:
 	])
 	_dk_stats[0].size_flags_stretch_ratio = 1.4
 	_sum_pct = _dk_stats[0].val
-	var how := DeskUI.caption("Finish a set to keep its bonus. Items sell back for %d%%." % int(round(Data.ITEM_RESALE * 100.0)))
+	var how := DeskUI.caption("")
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.body.add_child(how)
+	_dk_how = how
 	_dk_split = BoxContainer.new()
 	_dk_split.add_theme_constant_override("separation", 16)
 	body.add_child(_dk_split)
@@ -814,7 +817,11 @@ func _dk_refresh() -> void:
 	_dk_stats[1].set_value(Plain.per_h(gain_h(now), true) if now > 0.0 and Game.base_income() > 0.0 else "-")
 	# Name the base: the bonus is a % of income before every bonus (gain_h).
 	var before := gain_h(1.0)
-	_dk_stats[1].tooltip_text = ("%s of %s, your income before bonuses (achievements, sets and home)" % [pct(now), Plain.per_h(before)]) if now > 0.0 and before > 0.0 else "What the bonus adds an hour at your income now"
+	var based := now > 0.0 and before > 0.0
+	_dk_stats[1].tooltip_text = ("%s of %s, your income before bonuses (achievements, sets and home)" % [pct(now), Plain.per_h(before)]) if based else "What the bonus adds an hour at your income now"
+	var ht := ("The bonus is %s of %s, your income before bonuses. " % [pct(now), Plain.per_h(before)] if based else "") + "Finish a set to keep its bonus. Items sell back for %d%%." % int(round(Data.ITEM_RESALE * 100.0))
+	if _dk_how.text != ht:
+		_dk_how.text = ht
 	_dk_stats[3].set_value("%d of %d" % [Game.home + 1, Data.HOMES.size()])   # counted as the home's own page counts
 	# Home.
 	var h: Array = Data.HOMES[Game.home]
