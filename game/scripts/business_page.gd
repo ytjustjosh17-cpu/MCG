@@ -52,6 +52,9 @@ func _arrange() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	# Income: the big Tanker number with "/h" beside it (the "/h" says what it is).
 	_head = HBoxContainer.new()
 	_head.add_theme_constant_override("separation", 24)
@@ -115,6 +118,9 @@ func build() -> void:
 
 
 func refresh() -> void:
+	if _desk:
+		_d_refresh()
+		return
 	if _income == null:
 		return
 	_income.set_value(Game.business_per_hour())
@@ -272,6 +278,13 @@ static func price_pill(r: Row, text: String, can: bool) -> void:
 	var l := r.value_l
 	l.text = text
 	var key := "pill|%s" % can
+	if l.get_meta("look", "") != key and Kit.desktop:
+		# A computer: a small tag with 6 px corners, at the secondary size.
+		l.set_meta("look", key)
+		l.add_theme_stylebox_override("normal", UI.box(UI.TEXT if can else UI.RAISED, 6, 10, 3))
+		l.add_theme_color_override("font_color", UI.INK if can else UI.TEXT)
+		l.add_theme_font_override("font", UI.SEMI)
+		l.add_theme_font_size_override("font_size", Kit.fs_secondary())
 	if l.get_meta("look", "") != key:
 		l.set_meta("look", key)
 		l.add_theme_stylebox_override("normal", UI.box(UI.TEXT if can else UI.RAISED, 16, 14, 6))
@@ -283,6 +296,9 @@ static func price_pill(r: Row, text: String, can: bool) -> void:
 static func outline(b: Button, fg: Color) -> void:
 	## A second action drawn as a 1 px line with no fill, so the one filled
 	## button on a screen stays the main action (the shared UI look).
+	if Kit.desktop:
+		UI.paint_outline(b, fg, 8)   # a computer: the 8 px corners of every control
+		return
 	UI.paint_outline(b, fg, 24)
 
 static func set_outline(b: Button, on: bool, block := true) -> void:
@@ -305,6 +321,8 @@ static func plain_value(r: Row, text: String, color: Color = UI.SUB) -> void:
 		l.add_theme_color_override("font_color", color)
 		l.add_theme_font_override("font", UI.REG)
 		l.add_theme_font_size_override("font_size", 15)
+		if Kit.desktop:
+			l.add_theme_font_size_override("font_size", Kit.fs_secondary())
 
 
 # ---- before -> after (what an upgrade changes) --------------------------------
@@ -341,6 +359,525 @@ static func unit_gain(id: String, n: int) -> float:
 		else:
 			s.erase(mk)
 	return after
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# The section page on a computer. The header holds the boost, More and New.
+# Under it a strip of figures (income, companies, managers, the boost), then
+# tabs: Companies (a sortable table), Mergers and Head office (their desktop
+# views, two or three columns across this wide page). A row opens the company
+# in the inspector; right-click offers Open, Buy, Service and Expand.
+
+const DESK_MAX := 1400.0   # widest content on a big monitor
+const DESK_TABS := ["Companies", "Mergers", "Head office"]
+const THUMB := Vector2(44, 30)
+
+var _desk := false
+var _d_boost_btn: Button
+var _d_more: Button
+var _d_new: Button
+var _d_strip_panel: DeskPanel
+var _d_strip: HBoxContainer
+var _d_income: DeskPanel.Stat
+var _d_count: DeskPanel.Stat
+var _d_mgrs: DeskPanel.Stat
+var _d_boost: DeskPanel.Stat
+var _d_deal: DeskPanel
+var _d_deal_l: Label
+var _d_tabs: HBoxContainer
+var _d_tab_btns: Array = []    # [Button, underline]
+var _d_view := 0
+var _d_views: Array = [null, null, null]
+var _d_panel: DeskPanel        # the companies table
+var _d_table: DeskTable
+var _d_set := ""               # the table's column set: "full", "mid" or "small"
+var _d_thumbs := {}            # id -> picture with its medal (the table reuses them)
+var _d_detail: Control         # the company open in the inspector; the selection follows it
+var _d_empty: VBoxContainer
+var _d_first_btn: Button
+
+
+func _build_desk() -> void:
+	_desk = true
+	# Header actions: the boost, More, then New (the one filled button).
+	_d_boost_btn = DeskUI.button("×2 income", "secondary")
+	_d_boost_btn.pressed.connect(_on_boost)
+	header_right.add_child(_d_boost_btn)
+	_d_more = Kit.drop_pill("More")
+	UI.paint_outline(_d_more, UI.TEXT, 8)
+	_d_more.custom_minimum_size = Vector2(88, Kit.ctrl_h())
+	_d_more.tooltip_text = "Fill all, Expand all, Mergers, Head office"
+	_d_more.pressed.connect(_d_on_more)
+	header_right.add_child(_d_more)
+	_d_new = DeskUI.button("New company", "primary", "Open another kind of company")
+	_d_new.pressed.connect(func(): push_page.emit(StartBusinessPage.new()))
+	header_right.add_child(_d_new)
+	# The strip: four figures in one panel, split by hairlines.
+	_d_strip_panel = DeskPanel.new()
+	body.add_child(_d_strip_panel)
+	_d_strip = HBoxContainer.new()
+	_d_strip.add_theme_constant_override("separation", 20)
+	_d_strip_panel.body.add_child(_d_strip)
+	_d_income = _d_stat("Income", true)
+	_d_count = _d_stat("Companies")
+	_d_mgrs = _d_stat("Managers")
+	_d_boost = _d_stat("×2 income")
+	# A deal waiting quietly (deals never pop up when they're turned off).
+	_d_deal = DeskPanel.new("Deal waiting")
+	var open_deal := DeskUI.button("Open", "secondary")
+	open_deal.pressed.connect(func():
+		Kit.tick()
+		deal_open.emit())
+	_d_deal.header_right.add_child(open_deal)
+	_d_deal_l = UI.label("", Kit.fs_body(), UI.SUB)
+	_d_deal_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_d_deal.body.add_child(_d_deal_l)
+	body.add_child(_d_deal)
+	# Tabs, then the chosen view.
+	_d_tabs = HBoxContainer.new()
+	_d_tabs.add_theme_constant_override("separation", 24)
+	body.add_child(_d_tabs)
+	for i in DESK_TABS.size():
+		_d_tabs.add_child(_d_tab(i))
+	_d_panel = DeskPanel.new("", true)
+	body.add_child(_d_panel)
+	_d_views[0] = _d_panel
+	_d_panel.resized.connect(_d_fit_table)
+	# No companies yet: one clear way forward.
+	_d_empty = VBoxContainer.new()
+	_d_empty.add_theme_constant_override("separation", 12)
+	var em := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		em.add_theme_constant_override("margin_" + side, 16)
+	em.add_child(_d_empty)
+	_d_panel.body.add_child(em)
+	var first: Dictionary = Data.BUSINESSES[0]
+	_d_empty.add_child(UI.label("No companies yet", Kit.fs_section(), UI.TEXT, true))
+	var et := UI.label("A company earns every hour, even while you're away. The first costs %s." % Game.money_short(float(first["cost"])), Kit.fs_body(), UI.SUB)
+	et.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_d_empty.add_child(et)
+	_d_first_btn = DeskUI.button("Choose a company", "secondary")
+	_d_first_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_d_first_btn.pressed.connect(func(): push_page.emit(StartBusinessPage.new()))
+	_d_empty.add_child(_d_first_btn)
+	_d_make_table("mid")
+
+
+func _d_stat(cap: String, big := false) -> DeskPanel.Stat:
+	if _d_strip.get_child_count() > 0:
+		_d_strip.add_child(DeskUI.hairline(true))
+	var st := DeskPanel.Stat.new(cap, "", big, Kit.fs_figure() if big else -1)
+	st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_strip.add_child(st)
+	return st
+
+
+func _d_tab(i: int) -> Control:
+	## One tab: the words, a 2 px bar under the chosen one.
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = DESK_TABS[i]
+	b.custom_minimum_size.y = Kit.ctrl_h()
+	b.set_meta("own_hover", true)
+	b.add_theme_font_override("font", UI.SEMI)
+	b.add_theme_font_size_override("font_size", Kit.fs_body())
+	for st in ["normal", "pressed", "focus"]:
+		b.add_theme_stylebox_override(st, UI.box(Color(0, 0, 0, 0), 6, 8, 0))
+	b.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 6, 8, 0))
+	b.add_theme_color_override("font_hover_color", UI.TEXT)
+	b.add_theme_color_override("font_hover_pressed_color", UI.TEXT)
+	b.pressed.connect(func(): _d_show(i))
+	v.add_child(b)
+	var bar := ColorRect.new()
+	bar.custom_minimum_size.y = 2
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(bar)
+	_d_tab_btns.append([b, bar])
+	return v
+
+
+func _d_show(i: int) -> void:
+	## Shows one tab's view (made the first time it opens).
+	if i != _d_view:
+		Kit.tick()
+	_d_view = i
+	if _d_views[i] == null:
+		var v: Control = MergersPage.DeskView.new() if i == 1 else HeadOfficePage.DeskView.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_child(v)
+		_d_views[i] = v
+	refresh()
+
+
+func _d_make_table(set_name: String) -> void:
+	## The companies table for this width (columns can't change in place:
+	## a new set is a new table, keeping the sort and the selection).
+	var key := "inc"
+	var asc := false
+	var sel = null
+	if _d_table != null:
+		key = _d_table.sort_key
+		asc = _d_table.sort_asc
+		sel = _d_table.selected
+		for id in _d_thumbs.keys():   # the pictures move to the new table
+			var th: Control = _d_thumbs[id]
+			if th.get_parent() != null:
+				th.get_parent().remove_child(th)
+		_d_table.queue_free()
+	_d_set = set_name
+	var cols := _desk_columns(set_name)
+	var has_key := false
+	for c in cols:
+		has_key = has_key or String(c["key"]) == key
+	if not has_key:
+		key = "inc"
+		asc = false
+	_d_table = DeskTable.new(cols, key, asc)
+	_d_table.row_height = 44
+	_d_table.row_clicked.connect(func(id): _d_open(String(id)))
+	_d_table.row_context.connect(func(id, at: Vector2): _d_context(String(id), at))
+	_d_panel.body.add_child(_d_table)
+	_d_panel.body.move_child(_d_table, 0)
+	_d_table.selected = sel
+	_d_refresh()
+
+
+static func _desk_columns(set_name: String) -> Array:
+	## Company, then the numbers; narrower pages drop Stage and Condition,
+	## then Payback (each is still in the row's tooltip).
+	var small := set_name == "small"
+	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 110,
+		"tip": "Click to open a company · right-click for more"}]
+	if set_name == "full":
+		cols.append({"key": "stage", "title": "Stage", "width": 56, "align": "right", "tip": "Stage of %d. A medal at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
+	cols.append({"key": "units", "title": "Units", "width": 76 if small else 96, "align": "right", "tip": "Units filled of the room this stage has"})
+	if set_name == "full":
+		cols.append({"key": "cond", "title": "Condition", "width": 80, "align": "right",
+			"tip": "Wears a little each day. Well kept, it pays up to +%d%%" % int(round(Data.WELL_KEPT * 100.0))})
+	cols.append({"key": "inc", "title": "Income/h", "width": 92, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
+	cols.append({"key": "next", "title": "Next buy", "width": 96 if small else 116, "align": "right", "tip": "The next unit, or the expansion once it's full"})
+	if not small:
+		cols.append({"key": "pay", "title": "Payback", "width": 76, "align": "right", "tip": "How long the next buy takes to earn back its price"})
+	return cols
+
+
+func _d_fit_table() -> void:
+	var w := _d_panel.size.x
+	var want := "full" if w >= 830.0 else ("mid" if w >= 660.0 else "small")
+	if want != _d_set:
+		_d_set = want
+		_d_make_table.call_deferred(want)
+
+
+static func next_buy(id: String) -> Dictionary:
+	## The company's next purchase, from the game's own numbers:
+	## {what: "unit" | "expand" | "building" | "max", cost, gain (per hour), left}
+	if not Game.biz.has(id):
+		return {"what": "max", "cost": 0.0, "gain": 0.0, "left": 0.0}
+	var s: Dictionary = Game.biz[id]
+	var inc := Game.biz_income(id)
+	if int(s["units"]) < Game.capacity(id):
+		return {"what": "unit", "cost": Game.bulk_cost(id, 1), "gain": unit_gain(id, 1) - inc, "left": 0.0}
+	if Game.expanding(id):
+		return {"what": "building", "cost": 0.0, "gain": 0.0, "left": Game.expansion_left(id)}
+	if int(s["stage"]) < Data.MAX_STAGE:
+		return {"what": "expand", "cost": Game.expansion_cost(id), "gain": inc * (float(Data.business(id)["stage_mult"]) - 1.0), "left": 0.0}
+	return {"what": "max", "cost": 0.0, "gain": 0.0, "left": 0.0}
+
+
+static func payback_text(cost: float, gain: float) -> String:
+	## "40 min", "6.5 h", "3.2 d": how long a buy takes to earn back its price.
+	if gain <= 0.0 or cost <= 0.0:
+		return ""
+	var h := cost / gain
+	if h < 1.0:
+		return "%d min" % maxi(1, int(round(h * 60.0)))
+	if h < 10.0:
+		return "%s h" % str(snappedf(h, 0.1))
+	if h < 48.0:
+		return "%d h" % int(round(h))
+	var d := h / 24.0
+	return ("%s d" % str(snappedf(d, 0.1))) if d < 10.0 else ("%d d" % int(round(d)))
+
+
+func _d_thumb(id: String) -> Control:
+	if _d_thumbs.has(id):
+		return _d_thumbs[id]
+	var c := Control.new()
+	c.custom_minimum_size = THUMB
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sc := Art.Scene.new(String(Data.business(id)["kind"]), 5.0)
+	sc.seed_id = id
+	sc.muted = true
+	sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.add_child(sc)
+	var bd := CompanyBadge.new(14.0)
+	bd.name = "Badge"
+	bd.position = THUMB - Vector2(12, 12)
+	bd.size = Vector2(14, 14)
+	c.add_child(bd)
+	_d_thumbs[id] = c
+	return c
+
+
+func _d_refresh() -> void:
+	if _d_table == null:
+		return
+	var has := Game.companies() > 0
+	# Header.
+	_d_boost_btn.visible = has
+	_d_more.visible = has
+	var len_h := int(Game.IBOOST_LEN_S / 3600.0)
+	var rest_h := int(Game.IBOOST_COOLDOWN_S / 3600.0)
+	var boost_tip := "Doubles every company's income for %d h, then rests %d h" % [len_h, rest_h]
+	if Game.ibost_active():
+		_d_boost_btn.text = "×2 on · %s" % Game.clock(Game.ibost_left())
+		UI.paint_off(_d_boost_btn, 8)
+	elif Game.ibost_ready():
+		_d_boost_btn.text = "Start ×2 income"
+		UI.paint_outline(_d_boost_btn, UI.TEXT, 8)
+	else:
+		_d_boost_btn.text = "×2 in %s" % Game.clock(Game.ibost_cooldown_left())
+		UI.paint_off(_d_boost_btn, 8)
+	_d_boost_btn.tooltip_text = boost_tip
+	# Strip.
+	_d_strip_panel.visible = has
+	var per_h := Game.business_per_hour()
+	_d_income.set_value(Game.money_short(per_h) + "/h")
+	var away := int(Game.away_steps()["hours_now"])
+	_d_income.tooltip_text = "Every company together, an hour, every bonus in\n%s a day · earns for up to %d h while you're away" % [Game.money_short(per_h * 24.0), away]
+	var building := 0
+	var mgrs := 0
+	var can_mgr := 0
+	for id in Game.biz.keys():
+		if Game.expanding(id):
+			building += 1
+		if Game.has_manager(id):
+			mgrs += 1
+		if int(Game.biz[id]["stage"]) < Data.MAX_STAGE:
+			can_mgr += 1
+	_d_count.set_value("%d of %d" % [Game.companies(), Game.businesses().size()])
+	_d_count.tooltip_text = ("%d expanding now" % building) if building > 0 else "None expanding now"
+	_d_mgrs.set_value("%d of %d" % [mgrs, Game.companies()], UI.TEXT if mgrs > 0 else UI.SUB)
+	var cut := int(round(Game.manager_cut() * 100.0))
+	_d_mgrs.tooltip_text = "A manager expands a full company for you, even while away.\n" + (("Takes %d%% of its income until fully expanded." % cut) if cut > 0 else "Works for free (Loyal staff).") + (("\n%d could still use one" % (can_mgr - mgrs)) if can_mgr > mgrs else "")
+	if Game.ibost_active():
+		_d_boost.set_value("On · " + Game.clock(Game.ibost_left()))
+	elif Game.ibost_ready():
+		_d_boost.set_value("Ready")
+	else:
+		_d_boost.set_value("Rests · " + Game.clock(Game.ibost_cooldown_left()), UI.SUB)
+	_d_boost.tooltip_text = boost_tip
+	# Deal.
+	_d_deal.visible = not Game.deal.is_empty()
+	if _d_deal.visible:
+		_d_deal.set_title(String(Game.deal.get("title", "Deal")))
+		_d_deal_l.text = String(Game.deal.get("text", ""))
+	# Tabs: Mergers and Head office say how far along they are.
+	_d_tabs.visible = has
+	if not has:
+		_d_view = 0
+	var labels := ["Companies", "Mergers  %d/%d" % [Game.mergers.size(), Data.MERGERS.size()], "Head office  %d/%d" % [Game.upgrades.size(), Data.UPGRADES.size()]]
+	for i in _d_tab_btns.size():
+		var b: Button = _d_tab_btns[i][0]
+		var on := i == _d_view
+		b.text = labels[i]
+		for k in ["font_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, UI.TEXT if on else UI.SUB)
+		(_d_tab_btns[i][1] as ColorRect).color = UI.TEXT if on else Color(0, 0, 0, 0)
+	for i in _d_views.size():
+		if _d_views[i] != null:
+			(_d_views[i] as Control).visible = i == _d_view
+	if _d_view != 0 and _d_views[_d_view] != null:
+		_d_views[_d_view].refresh()
+		return
+	# Companies.
+	_d_empty.get_parent().visible = not has
+	_d_table.visible = has
+	if _d_detail != null and (not is_instance_valid(_d_detail) or not _d_detail.is_inside_tree() or _d_detail.is_queued_for_deletion()):
+		_d_detail = null
+		_d_table.select(null)
+	var rows: Array = []
+	for b in Game.businesses():
+		var id: String = b["id"]
+		if not Game.owns(id):
+			if _d_thumbs.has(id):   # sold: its picture goes too
+				(_d_thumbs[id] as Control).queue_free()
+				_d_thumbs.erase(id)
+			continue
+		rows.append(_d_row(id))
+	_d_table.set_rows(rows)
+
+
+func _d_row(id: String) -> Dictionary:
+	var s: Dictionary = Game.biz[id]
+	var b := Data.business(id)
+	var stage := int(s["stage"])
+	var units := int(s["units"])
+	var cap := Game.capacity(id)
+	var inc := Game.biz_income(id)
+	var cond := Game.condition(id)
+	var bonus := int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))
+	var unit_word := String(b.get("units", "units"))
+	var nb := next_buy(id)
+	var th := _d_thumb(id)
+	(th.get_node("Badge") as CompanyBadge).set_stage(stage)
+	(th.get_child(0) as Art.Scene).lit = 1 + stage / 4
+	var units_t := "%d / %d" % [units, cap]
+	var next_t := ""
+	var next_sort := 0.0
+	var pay_t := ""
+	var pay_sort := INF
+	var can := false
+	var tip_next := ""
+	match String(nb["what"]):
+		"unit":
+			can = Game.cash >= float(nb["cost"])
+			next_t = Game.money_short(float(nb["cost"]))
+			next_sort = float(nb["cost"])
+			pay_t = payback_text(float(nb["cost"]), float(nb["gain"]))
+			tip_next = "Next unit %s adds %s/h" % [Game.money_short(float(nb["cost"])), Game.money_short(float(nb["gain"]))]
+		"expand":
+			can = Game.cash >= float(nb["cost"])
+			next_t = "Expand " + Game.money_short(float(nb["cost"]))
+			next_sort = float(nb["cost"])
+			pay_t = payback_text(float(nb["cost"]), float(nb["gain"]))
+			tip_next = "Expand to stage %d for %s: +%s/h at once" % [stage + 1, Game.money_short(float(nb["cost"])), Game.money_short(float(nb["gain"]))]
+		"building":
+			units_t = "Building"
+			next_t = Game.clock(float(nb["left"]))
+			next_sort = -1.0
+			tip_next = "Expanding to stage %d · %s left" % [stage + 1, Game.clock(float(nb["left"]))]
+		_:
+			next_t = "Max"
+			next_sort = -2.0
+			tip_next = "Fully expanded"
+	if pay_t != "":
+		pay_sort = float(nb["cost"]) / float(nb["gain"])
+		tip_next += ", paid back in " + pay_t
+	var notes: Array = []
+	if Game.merger_mult(id) > 1.0:
+		notes.append("Merger ×%s" % str(snappedf(Game.merger_mult(id), 0.1)))
+	if Game.has_manager(id):
+		notes.append("Manager " + ("on" if Game.manager_on(id) else "off"))
+	var tip := "%s · stage %d of %d · %d/%d %s\n%s/h · condition %d%%%s\n%s" % [String(s["name"]), stage, Data.MAX_STAGE, units, cap, unit_word,
+		Game.money_short(inc), int(round(cond * 100.0)), (" (+%d%% pay)" % bonus) if bonus > 0 else "", tip_next]
+	if not notes.is_empty():
+		tip += "\n" + " · ".join(notes)
+	tip += "\nRight-click to buy, service or expand"
+	return {"id": id, "lead": th, "tip": tip,
+		"cells": {"name": String(s["name"]), "stage": str(stage), "units": units_t, "cond": "%d%%" % int(round(cond * 100.0)),
+			"inc": Game.money_short(inc), "next": next_t, "pay": pay_t},
+		"sort": {"stage": stage, "units": float(stage) + float(units) / float(maxi(cap, 1)), "cond": cond, "inc": inc, "next": next_sort, "pay": pay_sort},
+		"colors": {"cond": UI.TEXT if bonus > 0 else UI.SUB, "next": UI.TEXT if can else UI.SUB, "pay": UI.SUB,
+			"units": UI.SUB if String(nb["what"]) == "building" else UI.TEXT}}
+
+
+func _d_open(id: String) -> void:
+	## The company in the inspector (a new pick replaces what it shows).
+	if not Game.owns(id):
+		return
+	Kit.tick()
+	_d_detail = BusinessDetail.new(id)
+	push_page.emit(_d_detail)
+	_d_table.select(id)
+
+
+func _d_context(id: String, at: Vector2) -> void:
+	## Right-click on a company: Open, and its quick buys, each with its
+	## price or the reason it can't be done.
+	if not Game.owns(id):
+		return
+	var s: Dictionary = Game.biz[id]
+	var items: Array = [{"text": "Open", "call": func(): _d_open(id)}, {"sep": true}]
+	# One unit.
+	var room := Game.capacity(id) - int(s["units"])
+	var uc := Game.bulk_cost(id, 1)
+	var u_tip := ""
+	if room <= 0:
+		u_tip = "Full: expand to add more"
+	elif Game.cash < uc:
+		u_tip = "Need %s more" % Game.money_short(uc - Game.cash)
+	items.append({"text": ("Buy 1 unit · " + Game.money_short(uc)) if room > 0 else "Buy 1 unit · full",
+		"disabled": u_tip != "", "tip": u_tip, "call": func():
+			var m0 := Game.milestone_mult(id)
+			if Game.buy_units(id, 1) > 0:
+				Kit.haptic("light")
+				if Game.milestone_mult(id) > m0 + 0.0001:
+					Kit.sound("fanfare")
+					Kit.toast("%s · income ×%s" % [String(Game.biz[id]["name"]), str(snappedf(Game.milestone_mult(id) / m0, 0.01))], true)
+				Game.flush_changes()})
+	# Service.
+	var sc := Game.service_cost(id)
+	var cond := Game.condition(id)
+	var svc_tip := ""
+	if cond >= 0.995:
+		svc_tip = "Condition is 100%"
+	elif Game.cash < sc:
+		svc_tip = "Need %s more" % Game.money_short(sc - Game.cash)
+	items.append({"text": ("Service · " + Game.money_short(sc)) if cond < 0.995 else "Service · 100%",
+		"disabled": svc_tip != "", "tip": svc_tip, "call": func():
+			var before := Game.condition(id)
+			if Game.service(id):
+				Kit.haptic("success")
+				Kit.toast("Serviced: back to 100%% (was %d%%)" % int(before * 100.0))
+				Game.flush_changes()})
+	# Expand.
+	var stage := int(s["stage"])
+	var ec := Game.expansion_cost(id)
+	var ex_t := "Expand · " + Game.money_short(ec)
+	var ex_tip := ""
+	if stage >= Data.MAX_STAGE:
+		ex_t = "Expand · fully expanded"
+		ex_tip = "Stage %d is the last" % Data.MAX_STAGE
+	elif Game.expanding(id):
+		ex_t = "Expanding · %s left" % Game.clock(Game.expansion_left(id))
+		ex_tip = "One expansion at a time"
+	elif Game.cash < ec:
+		var wait := Game.eta(ec)
+		ex_tip = "Need %s more" % Game.money_short(ec - Game.cash) + ("" if wait == "" else " · " + wait)
+	items.append({"text": ex_t, "disabled": ex_tip != "", "tip": ex_tip, "call": func():
+		if Game.start_expansion(id):
+			Kit.haptic("success")
+			Kit.toast("Expanding to stage %d" % (stage + 1), true)
+			Game.flush_changes()})
+	ContextMenu.open(at, items, 230.0)
+
+
+func _d_on_more() -> void:
+	## More: the bulk buys, then the two other tabs.
+	Kit.tick()
+	var fill := _fill_plan()
+	var ex := _expand_plan()
+	var items: Array = [
+		{"text": ("Fill all · %d for %s" % [fill[0], Game.money_short(float(fill[1]))]) if int(fill[0]) > 0 else "Fill all", "disabled": int(fill[0]) == 0,
+			"tip": "Buys units, cheapest first, while cash lasts" if int(fill[0]) > 0 else "No room, or not enough cash for a unit", "call": _on_fill},
+		{"text": ("Expand all · %d for %s" % [ex[0], Game.money_short(float(ex[1]))]) if int(ex[0]) > 0 else "Expand all", "disabled": int(ex[0]) == 0,
+			"tip": "Starts every expansion the cash covers, cheapest first" if int(ex[0]) > 0 else "Nothing to expand that cash covers", "call": _on_expand_all},
+		{"sep": true},
+		{"text": "Mergers", "call": func(): _d_show(1)},
+		{"text": "Head office", "call": func(): _d_show(2)},
+	]
+	var r := _d_more.get_global_rect()
+	ContextMenu.open(Vector2(r.end.x - 250.0, r.end.y + 4.0), items, 250.0)
+
+
+func _fit_column() -> void:
+	## Desktop: the section page uses its own width (up to DESK_MAX), not the
+	## narrower pane's, so the table and the strip fill the room beside the
+	## inspector.
+	super()
+	if not Kit.desktop or _margin == null or scroll == null:
+		return
+	var side := maxf(Kit.margin(), (scroll.size.x - DESK_MAX) * 0.5)
+	_margin.add_theme_constant_override("margin_left", int(side))
+	_margin.add_theme_constant_override("margin_right", int(side))
+	if header != null:
+		header.offset_left = side
+		header.offset_right = -side
 
 
 class BizCard extends Button:

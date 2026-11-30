@@ -5,6 +5,7 @@ extends Page
 
 var _rows := {}
 var _away: Row   # Away time: +1 h a step (1.3.x), not a one-off upgrade
+var _dv: DeskView   # desktop: the upgrades table, Away time and a summary
 const ICONS := {"tap": "earn", "deals": "coins", "fast1": "level", "sun": "star",
 	"lock": "lock", "mine": "cpu", "fast2": "gauge", "mgr": "profile"}
 const GROUPS := [
@@ -21,6 +22,10 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_dv = DeskView.new()
+		body.add_child(_dv)
+		return
 	var hint := UI.label("Each upgrade stays until you rebirth.", 15, UI.SUB)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
@@ -80,6 +85,9 @@ func _add_row(c: Control, uid: String) -> void:
 
 
 func refresh() -> void:
+	if _dv != null:
+		_dv.refresh()
+		return
 	if _away != null:
 		var st := Game.away_steps()
 		var hn := int(st["hours_now"])
@@ -129,7 +137,7 @@ static func _with_up(uid: String, f: Callable) -> float:
 	return v
 
 
-func _on_tap(id: String) -> void:
+static func _on_tap(id: String) -> void:
 	Kit.tick()
 	if Game.has_up(id):
 		return
@@ -147,7 +155,7 @@ func _on_tap(id: String) -> void:
 	])
 
 
-func _on_away() -> void:
+static func _on_away() -> void:
 	## Away time: each step lets companies earn one more hour while you're away.
 	Kit.tick()
 	var st := Game.away_steps()
@@ -167,3 +175,174 @@ func _on_away() -> void:
 				Game.flush_changes()},
 		{"text": "Close", "style": "plain"},
 	])
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+
+class DeskView extends VBoxContainer:
+	## Head office on a computer: one sortable table of every upgrade (group,
+	## what it does for you now, price), with Away time and a short summary
+	## in a column beside it when there is room, above it in the inspector.
+	## A row opens the same confirm as on a phone. Used by HeadOfficePage and
+	## by BusinessPage's Head office tab.
+	const SIDE_AT := 760.0
+	const SIDE_W := 340.0
+	var _split: HBoxContainer
+	var _side: VBoxContainer
+	var _list_panel: DeskPanel
+	var _table: DeskTable
+	var _set := ""
+	var _icons := {}             # uid -> Icon (the table's row leads)
+	var _sum: DeskPanel
+	var _owned: DeskPanel.Stat
+	var _left: DeskPanel.Stat
+	var _away: DeskPanel
+	var _away_val: Label
+	var _away_bar: ProgressBar
+	var _away_btn: Button
+
+	func _init() -> void:
+		add_theme_constant_override("separation", 12)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_split = HBoxContainer.new()
+		_split.add_theme_constant_override("separation", 16)
+		add_child(_split)
+		_side = VBoxContainer.new()
+		_side.add_theme_constant_override("separation", 12)
+		_list_panel = DeskPanel.new("Upgrades", true)
+		_list_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		_list_panel.header_right.add_child(UI.label("Each stays until you rebirth", Kit.fs_caption(), UI.SUB))
+		# Summary: how many you have, and what the rest cost.
+		_sum = DeskPanel.new("Head office")
+		var g := HBoxContainer.new()
+		g.add_theme_constant_override("separation", 20)
+		_sum.body.add_child(g)
+		_owned = DeskPanel.Stat.new("Owned", "One-off upgrades bought this run")
+		_owned.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(_owned)
+		g.add_child(DeskUI.hairline(true))
+		_left = DeskPanel.Stat.new("The rest cost", "Every upgrade you don't own yet, together")
+		_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(_left)
+		_side.add_child(_sum)
+		# Away time: a ladder of steps, not a one-off.
+		_away = DeskPanel.new("Away time")
+		_away_val = UI.label("", Kit.fs_body(), UI.SUB)
+		_away.header_right.add_child(_away_val)
+		_away_bar = ProgressBar.new()
+		_away_bar.show_percentage = false
+		_away_bar.custom_minimum_size.y = 4
+		_away_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_away_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 2))
+		_away_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 2))
+		_away.body.add_child(_away_bar)
+		var at := UI.label("Companies earn while you're away, up to this many hours. Each step adds one.", Kit.fs_secondary(), UI.SUB)
+		at.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_away.body.add_child(at)
+		_away_btn = DeskUI.button("", "secondary")
+		_away_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_away_btn.pressed.connect(func(): HeadOfficePage._on_away())
+		_away.body.add_child(_away_btn)
+		_side.add_child(_away)
+		resized.connect(_fit, CONNECT_DEFERRED)   # never move children mid-sort
+		_make_table("small")
+
+	func _fit() -> void:
+		var side := size.x >= SIDE_AT
+		var want_parent: Container = _split if side else self
+		for n in [_list_panel, _side]:
+			if n.get_parent() != want_parent:
+				if n.get_parent() != null:
+					n.get_parent().remove_child(n)
+				want_parent.add_child(n)
+		if side:
+			_split.move_child(_list_panel, 0)
+		else:
+			move_child(_list_panel, 0)   # the inspector: the upgrades first
+		_side.custom_minimum_size.x = SIDE_W if side else 0.0
+		_side.size_flags_horizontal = Control.SIZE_FILL if side else Control.SIZE_EXPAND_FILL
+		_split.visible = side
+		var tw := size.x - (SIDE_W + 16.0 if side else 0.0)
+		var want := "full" if tw >= 620.0 else "small"
+		if want != _set:
+			_set = want
+			_make_table.call_deferred(want)
+
+	func _make_table(set_name: String) -> void:
+		var key := ""
+		var asc := true
+		if _table != null:
+			key = _table.sort_key
+			asc = _table.sort_asc
+			for k in _icons.keys():
+				var ic: Control = _icons[k]
+				if ic.get_parent() != null:
+					ic.get_parent().remove_child(ic)
+			_table.queue_free()
+		_set = set_name
+		var cols: Array = [{"key": "name", "title": "Upgrade", "semibold": true, "min": 100, "tip": "Click to buy"}]
+		if set_name == "full":
+			cols.append({"key": "group", "title": "For", "width": 110})
+		cols.append({"key": "does", "title": "What it does now", "min": 60, "ratio": 1.6, "tip": "Worked out from your game now, where it can be"})
+		cols.append({"key": "cost", "title": "Cost", "width": 88, "align": "right"})
+		_table = DeskTable.new(cols, key, asc)
+		_table.row_clicked.connect(func(id): HeadOfficePage._on_tap(String(id)))
+		_list_panel.body.add_child(_table)
+		refresh()
+
+	func _icon(uid: String) -> Control:
+		if not _icons.has(uid):
+			var ic := Icon.new(String(HeadOfficePage.ICONS.get(uid, "sparkle")), UI.SUB, 16.0)
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_icons[uid] = ic
+		return _icons[uid]
+
+	func refresh() -> void:
+		if _table == null:
+			return
+		var group_of := {}
+		for g in HeadOfficePage.GROUPS:
+			for uid in g[1]:
+				group_of[uid] = String(g[0])
+		var rows: Array = []
+		var owned := 0
+		var rest := 0.0
+		for u in Data.UPGRADES:
+			var uid := String(u[0])
+			var cost := float(u[3])
+			var has := Game.has_up(uid)
+			if has:
+				owned += 1
+			else:
+				rest += cost
+			var does := String(u[2]) if has else HeadOfficePage.change_line(uid, String(u[2]))
+			var wait := Game.eta(cost)
+			var tip := String(u[2]) + "."
+			if has:
+				tip += "\nOwned until you rebirth"
+			elif Game.cash < cost:
+				tip += "\nNeed %s more" % Game.money_short(cost - Game.cash) + ("" if wait == "" else " · " + wait)
+			else:
+				tip += "\nClick to buy for " + Game.money_short(cost)
+			rows.append({"id": uid, "lead": _icon(uid), "dim": has, "tip": tip,
+				"cells": {"name": String(u[1]), "group": String(group_of.get(uid, "More")), "does": does, "cost": "Owned" if has else Game.money_short(cost)},
+				"sort": {"cost": cost if not has else -1.0},
+				"colors": {"does": UI.SUB, "cost": UI.TEXT if Game.cash >= cost else UI.SUB}})
+		_table.set_rows(rows)
+		_owned.set_value("%d of %d" % [owned, Data.UPGRADES.size()])
+		_left.set_value(Game.money_short(rest) if rest > 0.0 else "Nothing left", UI.TEXT if rest > 0.0 else UI.SUB)
+		var st := Game.away_steps()
+		var hn := int(st["hours_now"])
+		var full := int(st["level"]) >= int(st["max"])
+		_away_val.text = "%d h" % hn
+		_away_bar.max_value = float(maxi(1, int(st["max"])))
+		_away_bar.value = float(st["level"])
+		if full:
+			_away_btn.text = "Full: %d h" % hn
+			UI.paint_off(_away_btn, 8)
+			_away_btn.tooltip_text = "Every step bought. Resets when you rebirth"
+		else:
+			var price := float(st["next_price"])
+			_away_btn.text = "+%d h · %s" % [int(st["next_hours"]) - hn, Game.money_short(price)]
+			UI.paint_outline(_away_btn, UI.TEXT if Game.cash >= price else UI.SUB, 8)
+			_away_btn.tooltip_text = "Next step: %d h. Resets when you rebirth" % int(st["next_hours"])

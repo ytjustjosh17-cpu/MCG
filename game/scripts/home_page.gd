@@ -21,6 +21,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_d_build()
+		return
 	_sub = UI.label("", 13, UI.SUB)
 	body.add_child(_sub)
 	var c := card()
@@ -46,6 +49,9 @@ func build() -> void:
 
 
 func refresh() -> void:
+	if _desk:
+		_d_refresh()
+		return
 	if _room == null:
 		return
 	var h: Array = Data.HOMES[Game.home]
@@ -106,6 +112,7 @@ static func best_item(col: String) -> int:
 class Room extends Control:
 	## The drawn room; owned items sit on top as small ItemArt pictures.
 	var tier := -1
+	var corner := UI.BG   # what shows past the rounded corners (the page behind)
 	var _sig := ""
 	var _shelf := false   # draw the display shelf only when something stands on it
 
@@ -299,7 +306,7 @@ class Room extends Control:
 		# Round the corners like every other card.
 		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, size)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), 16.0)):
 			if not Geometry2D.is_polygon_clockwise(piece):
-				draw_colored_polygon(piece, UI.BG)
+				draw_colored_polygon(piece, corner)
 
 	func _view(r: Rect2) -> void:
 		## What you see through the window: sky, the sun at its real height,
@@ -336,3 +343,131 @@ class Room extends Control:
 			for k in 9:
 				var lx := r.position.x + r.size.x * (0.08 + 0.1 * k)
 				draw_line(Vector2(lx, r.position.y + 6.0 + (k % 3) * 9.0), Vector2(lx - 2.0, r.position.y + 16.0 + (k % 3) * 9.0), Color(UI.SUB, 0.4), 1.0)
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# Three figures (where, which home, its bonus), then the room with what's on
+# show beside it (one line per set: picture, name, how many), or under it
+# when the inspector is too narrow for both.
+
+const SIDE_AT := 480.0     # own width from which the list stands beside the room
+var _desk := false
+var _d_where: DeskPanel.Stat
+var _d_home: DeskPanel.Stat
+var _d_bonus: DeskPanel.Stat
+var _d_split: HBoxContainer
+var _d_list: DeskPanel
+var _d_rows: VBoxContainer
+var _d_empty: Label
+
+
+func _d_build() -> void:
+	_desk = true
+	var sp := DeskPanel.new()
+	body.add_child(sp)
+	var g := HBoxContainer.new()
+	g.add_theme_constant_override("separation", 16)
+	sp.body.add_child(g)
+	_d_where = DeskPanel.Stat.new("Where")
+	_d_home = DeskPanel.Stat.new("Home", "Move up a home in Items")
+	_d_bonus = DeskPanel.Stat.new("Income bonus", "Every home up the ladder adds to all income")
+	for st in [_d_where, _d_home, _d_bonus]:
+		if g.get_child_count() > 0:
+			g.add_child(DeskUI.hairline(true))
+		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(st)
+	_d_split = HBoxContainer.new()
+	_d_split.add_theme_constant_override("separation", 12)
+	body.add_child(_d_split)
+	_room = Room.new()
+	_room.corner = UI.DESK_INSPECTOR   # it stands in the inspector
+	_room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_room.size_flags_stretch_ratio = 1.5
+	_d_split.add_child(_room)
+	_d_list = DeskPanel.new("On show", true)
+	_d_list.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_d_split.add_child(_d_list)
+	_d_rows = VBoxContainer.new()
+	_d_rows.add_theme_constant_override("separation", 0)
+	_d_list.body.add_child(_d_rows)
+	_d_empty = UI.label("Items you buy stand here: paintings on the wall, a watch on the table, a car in the garage.", Kit.fs_secondary(), UI.SUB)
+	_d_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var em := MarginContainer.new()
+	em.add_theme_constant_override("margin_left", DeskPanel.PAD)
+	em.add_theme_constant_override("margin_right", DeskPanel.PAD)
+	em.add_child(_d_empty)
+	_d_list.body.add_child(em)
+	_d_split.resized.connect(_d_fit, CONNECT_DEFERRED)   # never move children mid-sort
+
+
+func _d_fit() -> void:
+	## Side by side when wide enough, else the list under the room.
+	var side := body.size.x >= SIDE_AT
+	if side and _d_list.get_parent() != _d_split:
+		body.remove_child(_d_list)
+		_d_split.add_child(_d_list)
+	elif not side and _d_list.get_parent() == _d_split:
+		_d_split.remove_child(_d_list)
+		body.add_child(_d_list)
+	_d_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_list.size_flags_stretch_ratio = 1.0
+	_d_room_h()
+
+
+func _d_room_h() -> void:
+	## Beside the list the room takes the height the window gives it; above
+	## the list it stays low enough for the list to show too.
+	var side := _d_list.get_parent() == _d_split
+	var want := clampf(get_viewport_rect().size.y - 300.0, 300.0, 460.0) if side else 320.0
+	if absf(_room.custom_minimum_size.y - want) > 0.5:
+		_room.custom_minimum_size.y = want
+
+
+func _d_refresh() -> void:
+	var h: Array = Data.HOMES[Game.home]
+	_d_where.set_value(String(h[1]))
+	_d_home.set_value("%d of %d" % [Game.home + 1, Data.HOMES.size()])
+	var pct := int(round(Data.HOME_BONUS * 100.0 * float(Game.home)))
+	_d_bonus.set_value(("+%d%%" % pct) if pct > 0 else "None yet", UI.TEXT if pct > 0 else UI.SUB)
+	_d_room_h()
+	var parts: Array = []
+	for col in Game.collections():
+		var n := Game.collection_count(String(col["id"]))
+		if n > 0:
+			parts.append([String(col["id"]), String(col["name"]), n])
+	_d_empty.get_parent().visible = parts.is_empty()
+	var key := str(parts)
+	if key != _shown_key:
+		_shown_key = key
+		for ch in _d_rows.get_children():
+			ch.queue_free()
+		for i in parts.size():
+			var pt: Array = parts[i]
+			if i > 0:
+				_d_rows.add_child(DeskUI.hairline())
+			var m := MarginContainer.new()
+			m.add_theme_constant_override("margin_left", DeskPanel.PAD)
+			m.add_theme_constant_override("margin_right", DeskPanel.PAD)
+			m.mouse_filter = Control.MOUSE_FILTER_PASS
+			var c := Game.collection(String(pt[0]))
+			var best := HomePage.best_item(String(pt[0]))
+			m.tooltip_text = "Best on show: %s" % String(c["items"][best][0]) if best >= 0 else ""
+			_d_rows.add_child(m)
+			var cell := HBoxContainer.new()
+			cell.custom_minimum_size.y = Kit.row_h()
+			cell.add_theme_constant_override("separation", 10)
+			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			m.add_child(cell)
+			var art := ItemArt.new(pt[0], maxi(0, best), 24.0)
+			art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			cell.add_child(art)
+			var nm := UI.label(pt[1], Kit.fs_body())
+			nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			nm.clip_text = true
+			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			cell.add_child(nm)
+			var cnt := UI.label("%d of %d" % [pt[2], c["items"].size()], Kit.fs_secondary(), UI.SUB)
+			cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			cell.add_child(cnt)
+	_room.set_home(Game.home)
