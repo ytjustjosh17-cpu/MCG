@@ -70,7 +70,7 @@ var _pin_num: Label
 
 func _place_pin() -> void:
 	## Shows the pinned row only while your real row is out of sight, in the
-	## same column as the list, just above the tab bar (or the bottom in landscape).
+	## same column as the list, just above the tab bar (or the bottom when the rail is on the left).
 	if _pin == null or _list == null:
 		return
 	# The list's own edges, so the pin follows whatever width the page has.
