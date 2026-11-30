@@ -177,6 +177,7 @@ func build() -> void:
 	_bank_row = _link(ac, "home", func(): return BankPage.new())
 	separator(ac, 50)
 	_ach_row = _link(ac, "trophy", func(): return AchievementsPage.new())
+	_ach_row.resized.connect(refresh)   # its texts shorten on a very narrow row
 	separator(ac, 50)
 	_rival_row = _link(ac, "goal", func(): return RivalsPage.new())
 	separator(ac, 50)
@@ -341,7 +342,13 @@ func refresh() -> void:
 				claim = str(waiting)
 		_ach_row.set_texts("Achievements", done_txt, claim)
 	else:
-		_ach_row.set_texts("Achievements", na_txt if na_txt != "" else "All done", "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
+		var sub := na_txt if na_txt != "" else "All done"
+		var sl: Label = _ach_row.sub_l
+		if sl.size.x > 1.0 and sub.begins_with("Next: "):
+			# A very narrow row (a fold's cover): drop "Next: " if it would be cut.
+			if sl.get_theme_font("font").get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sl.get_theme_font_size("font_size")).x > sl.size.x:
+				sub = sub.trim_prefix("Next: ")
+		_ach_row.set_texts("Achievements", sub, "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()
 	var sub := "Tree complete" if Game.tree_complete() else ("Ready: +%s points" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
