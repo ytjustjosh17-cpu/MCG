@@ -54,12 +54,23 @@ static func tri(ci: CanvasItem, pts: PackedVector2Array, c: Color) -> void:
 		return
 	var ind := Geometry2D.triangulate_polygon(pts)
 	if ind.is_empty():
+		if absf(_area(pts)) < 1.0:
+			return   # a sliver a clip left behind (under a pixel): nothing to draw
 		flush(ci)
 		ci.draw_colored_polygon(pts, c)
 		return
 	for i in ind:
 		_bv.append(pts[i])
 		_bc.append(c)
+
+
+static func _area(pts: PackedVector2Array) -> float:
+	var a := 0.0
+	for i in pts.size():
+		var p := pts[i]
+		var q := pts[(i + 1) % pts.size()]
+		a += p.x * q.y - q.x * p.y
+	return a * 0.5
 
 
 static func quad(ci: CanvasItem, r: Rect2, c: Color) -> void:

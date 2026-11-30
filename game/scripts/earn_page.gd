@@ -1020,6 +1020,7 @@ var _dk_auto: EarnDesk.ActionRow
 var _dk_gift: EarnDesk.GiftPanel
 var _dk_claims: ClaimList
 var _dk_log: EarnDesk.EventLog
+var _dk_lbox: VBoxContainer   # the log (and, on a very wide window, the daily gift above it)
 # The log's bookkeeping (this session only, nothing saved).
 var _dk_earned := -1.0      # total_earned when the last income line was written
 var _dk_known := 0.0        # earned since then on lines of their own (taps, auto, dividends, claims)
@@ -1121,10 +1122,13 @@ func _build_desk() -> void:
 	_dk_rbox.add_child(_dk_gift)
 	_dk_claims = EarnClaims.new()
 	_dk_rbox.add_child(_dk_claims)
-	# Recent events, under the tower.
+	# Recent events, under the tower (or a left column with the gift).
+	_dk_lbox = VBoxContainer.new()
+	_dk_lbox.add_theme_constant_override("separation", 12)
+	add_child(_dk_lbox)
 	_dk_log = EarnDesk.EventLog.new()
 	_dk_log.name = "RecentLog"
-	add_child(_dk_log)
+	_dk_lbox.add_child(_dk_log)
 	_dk_hooks()
 
 
@@ -1142,21 +1146,31 @@ func _layout_desk() -> void:
 	var three := w >= DESK_THREE_W
 	var x := m
 	var ch := bot - top
+	# A very wide window: the daily gift tops the log's column, so neither
+	# column runs long while the other stands empty.
+	var gift_to: Control = _dk_lbox if three else _dk_rbox
+	if _dk_gift.get_parent() != gift_to:
+		_dk_gift.get_parent().remove_child(_dk_gift)
+		gift_to.add_child(_dk_gift)
+		if three:
+			gift_to.move_child(_dk_gift, 0)
+		else:
+			gift_to.move_child(_dk_gift, _dk_tap.get_index() + 1)
 	if three:
-		_dk_log.visible = true
-		_dk_log.position = Vector2(m, top)
-		_dk_log.size = Vector2(DESK_LOG_W, ch)
+		_dk_lbox.visible = true
+		_dk_lbox.position = Vector2(m, top)
+		_dk_lbox.size = Vector2(DESK_LOG_W, ch)
 		x += DESK_LOG_W + 16.0
 	var cw := maxf(160.0, w - m - rw - 16.0 - x)
 	_dk_rcol.position = Vector2(w - m - rw, top)
 	_dk_rcol.size = Vector2(rw, ch)
 	if not three:
 		var lh := clampf(ch * 0.3, 180.0, 280.0)
-		_dk_log.visible = ch - lh - 16.0 >= DESK_TOWER_MIN_H
-		if _dk_log.visible:
+		_dk_lbox.visible = ch - lh - 16.0 >= DESK_TOWER_MIN_H
+		if _dk_lbox.visible:
 			ch -= lh + 16.0
-			_dk_log.position = Vector2(x, top + ch + 16.0)
-			_dk_log.size = Vector2(cw, lh)
+			_dk_lbox.position = Vector2(x, top + ch + 16.0)
+			_dk_lbox.size = Vector2(cw, lh)
 	_card.position = Vector2(x, top)
 	_card.size = Vector2(cw, ch)
 
