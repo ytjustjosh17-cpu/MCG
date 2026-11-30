@@ -347,6 +347,8 @@ class DeskView extends VBoxContainer:
 	var _btn: Button
 	var _reason: Label
 	var _merged_ms := -100000
+	var _count: Label           # "1 of 6 merged": says how long the list is
+	const HERO_MIN_H := 820.0   # stacked (inspector): the pictures only on a window this tall, so the whole list shows
 
 	func _init() -> void:
 		add_theme_constant_override("separation", 12)
@@ -356,8 +358,9 @@ class DeskView extends VBoxContainer:
 		add_child(_split)
 		_list_panel = DeskPanel.new("Mergers", true)
 		_list_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		var intro := UI.label("Bonuses stay until you rebirth", Kit.fs_caption(), UI.SUB)
-		_list_panel.header_right.add_child(intro)
+		_count = UI.label("", Kit.fs_caption(), UI.SUB)
+		DeskUI.tip(_count, "Bonuses stay until you rebirth")
+		_list_panel.header_right.add_child(_count)
 		_detail = DeskPanel.new("")
 		_detail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		_detail.custom_minimum_size.x = PANEL_W
@@ -397,6 +400,9 @@ class DeskView extends VBoxContainer:
 		_detail.custom_minimum_size.x = PANEL_W if side else 0.0
 		_detail.size_flags_horizontal = Control.SIZE_FILL if side else Control.SIZE_EXPAND_FILL
 		_split.visible = side
+		# Stacked on a short window the pictures give way, so the table's
+		# last row is on screen instead of cut off at the bottom edge.
+		_hero.visible = side or get_viewport_rect().size.y >= HERO_MIN_H
 		var tw := size.x - (PANEL_W + 16.0 if side else 0.0)
 		var want := "full" if tw >= 640.0 else "small"
 		if want != _set:
@@ -465,6 +471,7 @@ class DeskView extends VBoxContainer:
 				"colors": {"needs": UI.TEXT if ready else UI.SUB, "cost": UI.TEXT if ready and Game.cash >= float(m["cost"]) else UI.SUB}})
 		_table.set_rows(rows)
 		_table.select(cur)
+		_count.text = "%d of %d merged" % [Game.mergers.size(), Data.MERGERS.size()]
 		_refresh_detail(_merger(cur))
 
 	func _refresh_detail(m: Dictionary) -> void:

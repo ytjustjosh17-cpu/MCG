@@ -621,7 +621,7 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 		# Full is the wall early on: say the way past it.
 		var can_grow := int(Game.biz[id]["stage"]) < Data.MAX_STAGE and not Game.expanding(id)
 		_unit_note.visible = can_grow or mile_txt != ""
-		_unit_note.text = "Full: expand to add more" if can_grow else "Next: income " + mile_txt
+		_unit_note.text = (("Full. Expand to stage %d for more room" % (int(Game.biz[id]["stage"]) + 1)) if _desk else "Full: expand to add more") if can_grow else "Next: income " + mile_txt
 		return
 	_unit_note.visible = true
 	var n := _buy_n()
@@ -631,7 +631,7 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 	if inc_before > 0.0:
 		_unit_note.text = BusinessPage.change_text(inc_before, BusinessPage.unit_gain(id, shown)) + ("" if mile_txt == "" else " · " + mile_txt)
 	else:
-		_unit_note.text = "+%s /h each" % Game.money_short(Game.biz_income(id) / float(maxi(1, units))) + ("" if mile_txt == "" else " · " + mile_txt)
+		_unit_note.text = ("+%s/h each" if _desk else "+%s /h each") % Game.money_short(Game.biz_income(id) / float(maxi(1, units))) + ("" if mile_txt == "" else " · " + mile_txt)
 	var cost := Game.bulk_cost(id, shown)
 	_buy.text = "+%d · %s" % [shown, Game.money_short(cost)]
 	Page.set_enabled(_buy, n > 0 and Game.cash >= cost)
@@ -662,7 +662,7 @@ func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool
 	var mult := float(b["stage_mult"])
 	var now_gain := inc * (mult - 1.0)
 	var full_gain := (inc / float(maxi(units, 1)) * float(cap + Data.UNITS_PER_STAGE) * mult - inc) if units > 0 else 0.0
-	_exp_body.text = "+%s /h now · +%s /h when full" % [Game.money_short(now_gain), Game.money_short(full_gain)]
+	_exp_body.text = ("+%s/h now · +%s/h when full" if _desk else "+%s /h now · +%s /h when full") % [Game.money_short(now_gain), Game.money_short(full_gain)]
 	_exp_bar.visible = false
 	_exp_btn.visible = true
 	var cost := Game.expansion_cost(id)
@@ -773,7 +773,7 @@ func _refresh_manager(stage: int) -> void:
 		var sub := ("Expands for you · takes %d%%" % cut) if cut > 0 else "Expands for you, free"
 		if cut > 0 and inc_now > 0.0:
 			# Why income drops: the manager's cut, then the change it makes.
-			sub = "Takes %d%%: " % cut + BusinessPage.change_text(inc_now, inc_now * (1.0 - Game.manager_cut()), " /h", false)
+			sub = "Takes %d%%: " % cut + BusinessPage.change_text(inc_now, inc_now * (1.0 - Game.manager_cut()), "/h" if _desk else " /h", false)
 			if sub.length() > 30:
 				sub = "Manager takes %d%% of income" % cut
 		_mgr.set_texts("Hire a manager", sub, Game.money_short(Game.manager_cost(id)))

@@ -193,6 +193,7 @@ class DeskView extends VBoxContainer:
 	var _table: DeskTable
 	var _set := ""
 	var _icons := {}             # uid -> Icon (the table's row leads)
+	var _cells := {}             # uid -> [box, name, does]: the narrow table's two-line cell
 	var _sum: DeskPanel
 	var _owned: DeskPanel.Stat
 	var _left: DeskPanel.Stat
@@ -278,17 +279,45 @@ class DeskView extends VBoxContainer:
 				var ic: Control = _icons[k]
 				if ic.get_parent() != null:
 					ic.get_parent().remove_child(ic)
+			for k in _cells.keys():
+				var bx: Control = _cells[k][0]
+				if bx.get_parent() != null:
+					bx.get_parent().remove_child(bx)
 			_table.queue_free()
 		_set = set_name
-		var cols: Array = [{"key": "name", "title": "Upgrade", "semibold": true, "min": 100, "tip": "Click to buy"}]
+		var cols: Array = []
 		if set_name == "full":
+			cols.append({"key": "name", "title": "Upgrade", "semibold": true, "min": 100, "tip": "Click to buy"})
 			cols.append({"key": "group", "title": "For", "width": 110})
-		cols.append({"key": "does", "title": "What it does now", "min": 60, "ratio": 1.6, "tip": "Worked out from your game now, where it can be"})
+			cols.append({"key": "does", "title": "What it does now", "min": 60, "ratio": 1.6, "tip": "Worked out from your game now, where it can be"})
+		else:
+			# Narrow (the inspector): the name with what it does under it, so
+			# neither is cut short.
+			cols.append({"key": "name", "title": "Upgrade", "min": 100, "tip": "What it does for you now, worked out from your game. Click to buy"})
 		cols.append({"key": "cost", "title": "Cost", "width": 88, "align": "right"})
+		if key == "does" or key == "group":
+			key = ""
 		_table = DeskTable.new(cols, key, asc)
+		if set_name != "full":
+			_table.row_height = 54
 		_table.row_clicked.connect(func(id): HeadOfficePage._on_tap(String(id)))
 		_list_panel.body.add_child(_table)
 		refresh()
+
+	func _cell(uid: String) -> Array:
+		if not _cells.has(uid):
+			var bx := VBoxContainer.new()
+			bx.add_theme_constant_override("separation", 0)
+			bx.alignment = BoxContainer.ALIGNMENT_CENTER
+			bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var nm := UI.label("", Kit.fs_body(), UI.TEXT, true)
+			var dl := UI.label("", Kit.fs_secondary(), UI.SUB)
+			for l in [nm, dl]:
+				(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
+				bx.add_child(l)
+			_cells[uid] = [bx, nm, dl]
+		return _cells[uid]
 
 	func _icon(uid: String) -> Control:
 		if not _icons.has(uid):
@@ -324,9 +353,16 @@ class DeskView extends VBoxContainer:
 				tip += "\nNeed %s more" % Game.money_short(cost - Game.cash) + ("" if wait == "" else " · " + wait)
 			else:
 				tip += "\nClick to buy for " + Game.money_short(cost)
+			var name_cell = String(u[1])
+			if _set != "full":
+				var c := _cell(uid)
+				(c[1] as Label).text = String(u[1])
+				(c[1] as Label).add_theme_color_override("font_color", UI.SUB if has else UI.TEXT)
+				(c[2] as Label).text = does
+				name_cell = c[0]
 			rows.append({"id": uid, "lead": _icon(uid), "dim": has, "tip": tip,
-				"cells": {"name": String(u[1]), "group": String(group_of.get(uid, "More")), "does": does, "cost": "Owned" if has else Game.money_short(cost)},
-				"sort": {"cost": cost if not has else -1.0},
+				"cells": {"name": name_cell, "group": String(group_of.get(uid, "More")), "does": does, "cost": "Owned" if has else Game.money_short(cost)},
+				"sort": {"name": String(u[1]), "cost": cost if not has else -1.0},
 				"colors": {"does": UI.SUB, "cost": UI.TEXT if Game.cash >= cost else UI.SUB}})
 		_table.set_rows(rows)
 		_owned.set_value("%d of %d" % [owned, Data.UPGRADES.size()])

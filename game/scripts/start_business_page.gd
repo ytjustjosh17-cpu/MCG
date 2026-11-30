@@ -226,14 +226,15 @@ func _fit_cols() -> void:
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
-# A sortable table of every kind not owned yet: picture, name, price, what it
-# pays an hour once open and how long that takes to pay back. A click opens
-# the same confirm as on a phone. Owned kinds are one line under the table.
+# A sortable table of every kind not owned yet: name, price, what it pays an
+# hour once open and how long that takes to pay back. No thumbnails: at row
+# size the pictures were too small to read (the confirm shows the big one).
+# A click opens the same confirm as on a phone. Owned kinds are one line
+# under the table.
 
 var _desk := false
 var _d_table: DeskTable
 var _d_set := ""
-var _d_thumbs := {}
 var _d_owned: Label
 var _d_panel: DeskPanel
 var _d_inc := {}          # id -> income an hour once open (worked out once a second)
@@ -266,10 +267,6 @@ func _d_make(set_name: String) -> void:
 	if _d_table != null:
 		key = _d_table.sort_key
 		asc = _d_table.sort_asc
-		for id in _d_thumbs.keys():
-			var th: Control = _d_thumbs[id]
-			if th.get_parent() != null:
-				th.get_parent().remove_child(th)
 		_d_table.queue_free()
 	_d_set = set_name
 	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 100, "tip": "Click to open one; a name is picked for you"},
@@ -281,23 +278,11 @@ func _d_make(set_name: String) -> void:
 		key = "cost"
 		asc = true
 	_d_table = DeskTable.new(cols, key, asc)
-	_d_table.row_height = 44
 	_d_table.selectable = false
 	_d_table.set_empty_text("You own every kind of company.")
 	_d_table.row_clicked.connect(func(id): _pick(String(id)))
 	_d_panel.body.add_child(_d_table)
 	_d_refresh()
-
-
-func _d_thumb(id: String) -> Control:
-	if not _d_thumbs.has(id):
-		var sc := Art.Scene.new(String(Data.business(id)["kind"]), 5.0)
-		sc.seed_id = id
-		sc.muted = true
-		sc.custom_minimum_size = BusinessPage.THUMB
-		sc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_d_thumbs[id] = sc
-	return _d_thumbs[id]
 
 
 func _d_refresh() -> void:
@@ -317,20 +302,17 @@ func _d_refresh() -> void:
 		var id: String = b["id"]
 		if Game.owns(id):
 			owned_names.append(String(b["name"]))
-			if _d_thumbs.has(id):
-				(_d_thumbs[id] as Control).queue_free()
-				_d_thumbs.erase(id)
 			continue
 		var cost := float(b["cost"])
 		var inc := float(_d_inc.get(id, 0.0))
 		var can := Game.cash >= cost
 		var pay := BusinessPage.payback_text(cost, inc)
 		var wait := Game.eta(cost)
-		var tip := "%s · 1 unit · %s/h once open" % [String(b["name"]), Game.money_short(inc)]
+		var tip := "%s · 1 unit · %s once open" % [String(b["name"]), BusinessPage.per_h(inc)]
 		if pay != "":
 			tip += "\nPays back its %s in %s" % [Game.money_short(cost), pay]
 		tip += ("\nClick to open it" if can else "\nNeed %s more" % Game.money_short(cost - Game.cash) + ("" if wait == "" else " · " + wait))
-		rows.append({"id": id, "lead": _d_thumb(id), "tip": tip,
+		rows.append({"id": id, "tip": tip,
 			"cells": {"name": String(b["name"]), "cost": Game.money_short(cost), "inc": Game.money_short(inc), "pay": pay},
 			"sort": {"cost": cost, "inc": inc, "pay": cost / inc if inc > 0.0 else INF},
 			"colors": {"cost": UI.TEXT if can else UI.SUB, "pay": UI.SUB, "name": UI.TEXT if can else UI.SUB}})
