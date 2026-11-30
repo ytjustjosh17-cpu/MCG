@@ -390,7 +390,7 @@ func _d_build() -> void:
 	_d_rows = VBoxContainer.new()
 	_d_rows.add_theme_constant_override("separation", 0)
 	_d_list.body.add_child(_d_rows)
-	_d_empty = UI.label("Items you buy stand here: paintings on the wall, a watch on the table, a car in the garage.", Kit.fs_secondary(), UI.SUB)
+	_d_empty = UI.label("Items you buy stand here: paintings on the wall, a watch on the table, a car in the garage.", Kit.fs_secondary(), BusinessPage.dsub())
 	_d_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var em := MarginContainer.new()
 	em.add_theme_constant_override("margin_left", DeskPanel.PAD)
@@ -428,7 +428,7 @@ func _d_refresh() -> void:
 	_d_where.set_value(String(h[1]))
 	_d_home.set_value("%d of %d" % [Game.home + 1, Data.HOMES.size()])
 	var pct := int(round(Data.HOME_BONUS * 100.0 * float(Game.home)))
-	_d_bonus.set_value(("+%d%%" % pct) if pct > 0 else "None yet", UI.TEXT if pct > 0 else UI.SUB)
+	_d_bonus.set_value(("+%d%%" % pct) if pct > 0 else "None yet", UI.TEXT if pct > 0 else BusinessPage.dsub())
 	_d_room_h()
 	var parts: Array = []
 	for col in Game.collections():
@@ -467,7 +467,7 @@ func _d_refresh() -> void:
 			nm.clip_text = true
 			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			cell.add_child(nm)
-			var cnt := UI.label("%d of %d" % [pt[2], c["items"].size()], Kit.fs_secondary(), UI.SUB)
+			var cnt := UI.label("%d of %d" % [pt[2], c["items"].size()], Kit.fs_secondary(), BusinessPage.dsub())
 			cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			cell.add_child(cnt)
 	_room.set_home(Game.home)

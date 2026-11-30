@@ -1121,11 +1121,11 @@ func _d_build() -> void:
 	cl.add_child(ch)
 	_cond_val = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	ch.add_child(_cond_val)
-	_cond_cap = UI.label("", Kit.fs_body(), UI.SUB)
+	_cond_cap = UI.label("", Kit.fs_body(), BusinessPage.dsub())
 	ch.add_child(_cond_cap)
 	_cond_bar = _thin_bar(1.0)
 	cl.add_child(_cond_bar)
-	_cond_note = UI.label("", Kit.fs_caption(), UI.SUB)
+	_cond_note = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
 	_cond_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cl.add_child(_cond_note)
 	_service_btn = DeskUI.button("Service", "secondary")
@@ -1188,7 +1188,7 @@ func _d_build_units(b: Dictionary) -> void:
 		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_slots.add_child(sq)
-	_unit_note = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_unit_note = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
 	_unit_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	up.body.add_child(_unit_note)
 	# Buy, how many, and which model new units are, in one row.
@@ -1212,7 +1212,7 @@ func _d_build_units(b: Dictionary) -> void:
 	seg.add_theme_constant_override("separation", 2)
 	_buy_row.add_child(seg)
 	for i in MULTS.size():
-		var q := UI.pill(MULT_TEXT[i], Color(0, 0, 0, 0), UI.SUB, Kit.fs_secondary(), 6)
+		var q := UI.pill(MULT_TEXT[i], Color(0, 0, 0, 0), BusinessPage.dsub(), Kit.fs_secondary(), 6)
 		q.custom_minimum_size = Vector2(44, Kit.primary_h())
 		q.tooltip_text = "Buy as many as cash covers" if MULTS[i] == 0 else "Buy %d at a time" % MULTS[i]
 		var qi := i
@@ -1228,7 +1228,7 @@ func _d_build_units(b: Dictionary) -> void:
 	_model_row = HBoxContainer.new()
 	_model_row.add_theme_constant_override("separation", 8)
 	up.body.add_child(_model_row)
-	var ml := UI.label("New units", Kit.fs_secondary(), UI.SUB)
+	var ml := UI.label("New units", Kit.fs_secondary(), BusinessPage.dsub())
 	ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_model_row.add_child(ml)
@@ -1250,10 +1250,10 @@ func _d_build_units(b: Dictionary) -> void:
 	_exp_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	_exp_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	et.add_child(_exp_title)
-	_exp_body = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_exp_body = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
 	_exp_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	et.add_child(_exp_body)
-	_exp_eta = UI.label("", Kit.fs_caption(), UI.SUB)
+	_exp_eta = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
 	et.add_child(_exp_eta)
 	_exp_btn = button("Expand", false, _on_expand)
 	_exp_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1270,7 +1270,7 @@ func _d_paint_qty() -> void:
 		if i == _mult_i:
 			UI.paint(q, UI.RAISED, UI.TEXT, 6)
 		else:
-			UI.paint_outline(q, UI.SUB, 6)
+			UI.paint_outline(q, BusinessPage.dsub(), 6)
 
 
 func _d_build_upgrades() -> void:
@@ -1292,12 +1292,12 @@ func _d_build_upgrades() -> void:
 	_up_change = UI.label("", Kit.fs_secondary(), UI.TEXT)
 	_up_change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nv.add_child(_up_change)
-	_up_note = UI.label("", Kit.fs_caption(), UI.SUB)
+	_up_note = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
 	nv.add_child(_up_note)
 	# The phone's labels (refresh() fills them); the table shows the steps.
-	_up_title = UI.label("", Kit.fs_caption(), UI.SUB)
+	_up_title = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
 	_up_name = UI.label("", Kit.fs_body(), UI.TEXT, true)
-	_up_line = UI.label("", Kit.fs_caption(), UI.SUB)
+	_up_line = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
 	for n in [_up_title, _up_name, _up_line]:
 		n.visible = false
 		nv.add_child(n)
@@ -1328,7 +1328,7 @@ func _d_refresh_upgrade() -> void:
 		elif i == k and not nx.is_empty():
 			var cost := float(nx["cost"])
 			cells["cost"] = Game.money_short(cost) if bool(nx["ready"]) else "Stage %d" % int(nx["need_stage"])
-			row["colors"] = {"cost": UI.TEXT if bool(nx["ready"]) and Game.cash >= cost else UI.SUB, "line": UI.SUB}
+			row["colors"] = {"cost": UI.TEXT if bool(nx["ready"]) and Game.cash >= cost else BusinessPage.dsub(), "line": BusinessPage.dsub()}
 			row["tip"] = String(steps[i][1]) + "\n" + BusinessPage.change_text(inc, Game.biz_income_after_up(id)) + ("\nClick to buy" if bool(nx["ready"]) else "\nOpens at stage %d" % int(nx["need_stage"]))
 		rows.append(row)
 	_d_up_table.set_rows(rows)
@@ -1381,7 +1381,7 @@ func _d_build_extras() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	m.add_child(v)
-	_tw_note = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_tw_note = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
 	_tw_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_tw_note)
 	if id == "shop":
@@ -1414,7 +1414,7 @@ func _d_build_partners() -> void:
 		return
 	var p := DeskPanel.new("Partners", true)
 	body.add_child(p)
-	p.header_right.add_child(UI.label("Pay once, until you rebirth", Kit.fs_caption(), UI.SUB))
+	p.header_right.add_child(UI.label("Pay once, until you rebirth", Kit.fs_caption(), BusinessPage.dsub()))
 	for i in range(syns.size()):
 		if i > 0:
 			p.body.add_child(DeskUI.hairline())
@@ -1453,12 +1453,12 @@ func _d_refresh_stats() -> void:
 	var bonus := int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))
 	if bonus > 0:
 		notes.append("Well kept +%d%%" % bonus)
-	_d_stats["mult"].set_value(" · ".join(notes) if not notes.is_empty() else "None", UI.TEXT if not notes.is_empty() else UI.SUB)
+	_d_stats["mult"].set_value(" · ".join(notes) if not notes.is_empty() else "None", UI.TEXT if not notes.is_empty() else BusinessPage.dsub())
 	_d_stats["mult"].tooltip_text = "\n".join(notes) if not notes.is_empty() else "Mergers, the ×2 boost and good condition lift income"
 	var m_t := "None"
 	if Game.has_manager(id):
 		m_t = "On" if Game.manager_on(id) else "Off"
-	_d_stats["mgr"].set_value(m_t, UI.TEXT if m_t == "On" else UI.SUB)
+	_d_stats["mgr"].set_value(m_t, UI.TEXT if m_t == "On" else BusinessPage.dsub())
 	_d_stats["mgr"].tooltip_text = _manager_text()
 	_scene.lit = 1 + stage / 4
 	_badge.set_stage(stage)

@@ -346,6 +346,28 @@ static func per_h(v: float) -> String:
 	return Game.money_short(v) + "/h"
 
 
+static var _desk_cols := {}
+
+
+static func dsub() -> Color:
+	## Desktop secondary text: the shell's lighter SUB_DESK token once it is
+	## in ui.gd (UI.sub()), else SUB. Only desktop code calls this.
+	return _desk_col("SUB_DESK", UI.SUB)
+
+
+static func dfaint() -> Color:
+	## Desktop quietest text (a greyed menu line): DIM_DESK once it is in
+	## ui.gd (UI.faint()), else DIM.
+	return _desk_col("DIM_DESK", UI.DIM)
+
+
+static func _desk_col(token: String, fallback: Color) -> Color:
+	if not _desk_cols.has(token):
+		var m: Dictionary = (load("res://scripts/ui.gd") as Script).get_script_constant_map()
+		_desk_cols[token] = m.get(token, fallback)
+	return _desk_cols[token]
+
+
 static func unit_gain(id: String, n: int) -> float:
 	## This company's income per hour with n more units (milestones included).
 	## Works on the numbers for a moment and puts them back: the game is unchanged.
@@ -422,6 +444,7 @@ var _d_extras: GridContainer
 var _d_best_panel: DeskPanel
 var _d_best: DeskTable
 var _d_best_btns := {}         # id -> its buy button (reused)
+var _d_best_order: Array = []  # the ids as last ranked (held while the mouse is over the list)
 var _d_share_panel: DeskPanel
 var _d_share_rows: VBoxContainer
 var _d_share_pool: Array = []  # [row, name, bar, value, share]
@@ -466,7 +489,7 @@ func _build_desk() -> void:
 		Kit.tick()
 		deal_open.emit())
 	_d_deal.header_right.add_child(open_deal)
-	_d_deal_l = UI.label("", Kit.fs_body(), UI.SUB)
+	_d_deal_l = UI.label("", Kit.fs_body(), dsub())
 	_d_deal_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_deal.body.add_child(_d_deal_l)
 	body.add_child(_d_deal)
@@ -505,7 +528,7 @@ func _build_desk() -> void:
 	_d_panel.body.add_child(em)
 	var first: Dictionary = Data.BUSINESSES[0]
 	_d_empty.add_child(UI.label("No companies yet", Kit.fs_section(), UI.TEXT, true))
-	var et := UI.label("A company earns every hour, even while you're away. The first costs %s." % Game.money_short(float(first["cost"])), Kit.fs_body(), UI.SUB)
+	var et := UI.label("A company earns every hour, even while you're away. The first costs %s." % Game.money_short(float(first["cost"])), Kit.fs_body(), dsub())
 	et.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_empty.add_child(et)
 	_d_first_btn = DeskUI.button("Choose a company", "secondary")
@@ -608,8 +631,10 @@ func _d_make_table(set_name: String) -> void:
 
 
 static func _desk_columns(set_name: String) -> Array:
-	## Company, then the numbers; narrower pages drop Stage and Condition,
-	## then Payback (each is still in the row's tooltip). Every column shares
+	## Company, then the numbers; narrower pages drop Stage, then Payback
+	## and Condition (each is still in the row's tooltip). Condition shows
+	## only once it means something (see _d_refresh); the mid set then
+	## hides Payback to make room. Every column shares
 	## the spare room (the name a little more), so on a wide page the numbers
 	## spread evenly instead of leaving a gap after the name.
 	var small := set_name == "small"
@@ -618,7 +643,7 @@ static func _desk_columns(set_name: String) -> Array:
 	if set_name == "full":
 		cols.append({"key": "stage", "title": "Stage", "min": 56, "ratio": 0.7, "align": "right", "tip": "Stage of %d. A medal at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
 	cols.append({"key": "units", "title": "Units", "min": 76 if small else 96, "align": "right", "tip": "Units filled of the room this stage has"})
-	if set_name == "full":
+	if set_name != "small":
 		cols.append({"key": "cond", "title": "Condition", "min": 96, "align": "right",
 			"tip": "A service lifts pay up to +%d%%, fading over a few days. Marked ▼ when a company you've serviced is losing it" % int(round(Data.WELL_KEPT * 100.0))})
 	cols.append({"key": "inc", "title": "Income/h", "min": 92, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
@@ -630,7 +655,7 @@ static func _desk_columns(set_name: String) -> Array:
 
 func _d_fit_table() -> void:
 	var w := _d_panel.size.x
-	var want := "full" if w >= 840.0 else ("mid" if w >= 660.0 else "small")
+	var want := "full" if w >= 860.0 else ("mid" if w >= 680.0 else "small")
 	if want != _d_set:
 		_d_set = want
 		_d_make_table.call_deferred(want)
@@ -730,7 +755,7 @@ func _d_refresh() -> void:
 			can_mgr += 1
 	_d_count.set_value("%d of %d" % [Game.companies(), Game.businesses().size()])
 	_d_count.tooltip_text = ("%d expanding now" % building) if building > 0 else "None expanding now"
-	_d_mgrs.set_value("%d of %d" % [mgrs, Game.companies()], UI.TEXT if mgrs > 0 else UI.SUB)
+	_d_mgrs.set_value("%d of %d" % [mgrs, Game.companies()], UI.TEXT if mgrs > 0 else dsub())
 	var cut := int(round(Game.manager_cut() * 100.0))
 	_d_mgrs.tooltip_text = "A manager expands a full company for you, even while away.\n" + (("Takes %d%% of its income until fully expanded." % cut) if cut > 0 else "Works for free (Loyal staff).") + (("\n%d could still use one" % (can_mgr - mgrs)) if can_mgr > mgrs else "")
 	if Game.ibost_active():
@@ -738,7 +763,7 @@ func _d_refresh() -> void:
 	elif Game.ibost_ready():
 		_d_boost.set_value("Ready")
 	else:
-		_d_boost.set_value("Rests · " + Game.clock(Game.ibost_cooldown_left()), UI.SUB)
+		_d_boost.set_value("Rests · " + Game.clock(Game.ibost_cooldown_left()), dsub())
 	_d_boost.tooltip_text = boost_tip + ("\nStart it from More" if _d_narrow() else "")
 	# Deal.
 	_d_deal.visible = not Game.deal.is_empty()
@@ -755,7 +780,7 @@ func _d_refresh() -> void:
 		var on := i == _d_view
 		b.text = labels[i]
 		for k in ["font_color", "font_pressed_color", "font_focus_color"]:
-			b.add_theme_color_override(k, UI.TEXT if on else UI.SUB)
+			b.add_theme_color_override(k, UI.TEXT if on else dsub())
 		(_d_tab_btns[i][1] as ColorRect).color = UI.TEXT if on else Color(0, 0, 0, 0)
 	for i in _d_views.size():
 		if _d_views[i] != null:
@@ -783,8 +808,10 @@ func _d_refresh() -> void:
 		rows.append(_d_row(id))
 		cond_counts = cond_counts or bool(Game.biz[id].get("svc", false)) or Game.well_kept(id) > 0.0
 	_d_table.set_rows(rows)
-	if _d_set == "full":
+	if _d_set != "small":
 		_d_table.set_column_visible("cond", cond_counts)
+	if _d_set == "mid":   # the mid table makes room for Condition by dropping Payback (Best buys and the tooltip have it)
+		_d_table.set_column_visible("pay", not cond_counts)
 	if has:
 		_d_refresh_extras()
 
@@ -842,7 +869,7 @@ func _d_row(id: String) -> Dictionary:
 	# marked ▼. Never serviced is never flagged (ignoring it costs nothing).
 	var fading := _d_worn.has(id)
 	var cond_t := "%d%%" % int(round(cond * 100.0))
-	var cond_col := UI.SUB
+	var cond_col := dsub()
 	if fading:
 		cond_t = "▼ " + cond_t
 		cond_col = UI.DOWN
@@ -865,8 +892,8 @@ func _d_row(id: String) -> Dictionary:
 		"cells": {"name": String(s["name"]), "stage": str(stage), "units": units_t, "cond": cond_t,
 			"inc": Game.money_short(inc), "next": next_t, "pay": pay_t},
 		"sort": {"stage": stage, "units": float(stage) + float(units) / float(maxi(cap, 1)), "cond": cond, "inc": inc, "next": next_sort, "pay": pay_sort},
-		"colors": {"cond": cond_col, "next": UI.TEXT if can else UI.SUB, "pay": UI.SUB,
-			"units": UI.SUB if String(nb["what"]) == "building" else UI.TEXT}}
+		"colors": {"cond": cond_col, "next": UI.TEXT if can else dsub(), "pay": dsub(),
+			"units": dsub() if String(nb["what"]) == "building" else UI.TEXT}}
 
 
 func _d_income_parts() -> String:
@@ -894,7 +921,7 @@ func _d_build_extras() -> void:
 	_d_home.resized.connect(_d_fit_extras, CONNECT_DEFERRED)   # never move children mid-sort
 	# Best buys: the quickest payback first, each with its own buy.
 	_d_best_panel = DeskPanel.new("Best buys", true)
-	_d_best_panel.header_right.add_child(UI.label("Quickest payback first", Kit.fs_caption(), UI.SUB))
+	_d_best_panel.header_right.add_child(UI.label("Quickest payback first", Kit.fs_caption(), dsub()))
 	_d_best = DeskTable.new([
 		{"key": "name", "title": "Company", "semibold": true, "min": 100, "sortable": false, "tip": "Click to open the company"},
 		{"key": "pay", "title": "Payback", "width": 64, "align": "right", "sortable": false, "tip": "How long it takes to earn back its price"},
@@ -910,10 +937,10 @@ func _d_build_extras() -> void:
 	_d_share_rows = VBoxContainer.new()
 	_d_share_rows.add_theme_constant_override("separation", 0)
 	_d_share_panel.body.add_child(_d_share_rows)
-	_d_share_rest = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_d_share_rest = UI.label("", Kit.fs_secondary(), dsub())
 	_d_share_panel.body.add_child(_d_share_rest)
 	_d_share_panel.body.add_child(DeskUI.hairline())
-	_d_share_foot = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_d_share_foot = UI.label("", Kit.fs_secondary(), dsub())
 	_d_share_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_share_panel.body.add_child(_d_share_foot)
 	# Mergers, head office and managers: how far along, and what's next.
@@ -986,6 +1013,21 @@ func _d_refresh_best() -> void:
 		if String(nb["what"]) in ["unit", "expand"] and float(nb["gain"]) > 0.0 and float(nb["cost"]) > 0.0:
 			picks.append([float(nb["cost"]) / float(nb["gain"]), String(id), nb])
 	picks.sort_custom(func(a, b): return float(a[0]) < float(b[0]) if float(a[0]) != float(b[0]) else String(a[1]) < String(b[1]))
+	# The list holds still while the mouse is over it (a buy re-ranks it, and
+	# the next click must not land on a different company); it re-ranks when
+	# the mouse leaves.
+	var over := _d_best_panel.is_visible_in_tree() and _d_best_panel.get_global_rect().has_point(_d_best_panel.get_global_mouse_position())
+	if over and not _d_best_order.is_empty():
+		var by_id := {}
+		for pk in picks:
+			by_id[pk[1]] = pk
+		var held: Array = []
+		for id in _d_best_order:
+			if by_id.has(id):
+				held.append(by_id[id])
+		picks = held
+	else:
+		_d_best_order = picks.slice(0, BEST_N).map(func(pk): return pk[1])
 	var rows: Array = []
 	var keep := {}
 	for i in mini(BEST_N, picks.size()):
@@ -1013,7 +1055,7 @@ func _d_refresh_best() -> void:
 		btn.tooltip_text = does + ("" if can else "\n" + _need_text(cost))
 		rows.append({"id": id, "tip": "%s\n%s for %s, paid back in %s\nClick to open it" % [String(Game.biz[id]["name"]), does, Game.money_short(cost), payback_text(cost, float(nb["gain"]))],
 			"cells": {"name": String(Game.biz[id]["name"]), "pay": payback_text(cost, float(nb["gain"])), "act": btn},
-			"colors": {"pay": UI.TEXT if can else UI.SUB}})
+			"colors": {"pay": UI.TEXT if can else dsub()}})
 	for id in _d_best_btns.keys():   # companies that left the list: their buttons go
 		if not keep.has(id):
 			var old: Button = _d_best_btns[id]
@@ -1026,7 +1068,7 @@ func _d_refresh_best() -> void:
 
 func _d_buy_next(id: String) -> void:
 	## Best buys' button: whatever the company's next buy is now.
-	if not Game.owns(id) or not once(_d_best_btns.get(id, self)):
+	if not Game.owns(id) or not once(_d_best):   # one guard for the list: a double click never buys twice
 		return
 	var nb := next_buy(id)
 	var cost := float(nb["cost"])
@@ -1100,7 +1142,7 @@ func _d_share_row() -> Array:
 	var v := UI.label("", Kit.fs_body(), UI.TEXT, true)
 	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	h.add_child(v)
-	var pc := UI.label("", Kit.fs_secondary(), UI.SUB)
+	var pc := UI.label("", Kit.fs_secondary(), dsub())
 	pc.custom_minimum_size.x = 40
 	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	h.add_child(pc)
@@ -1139,7 +1181,7 @@ func _d_refresh_grow() -> void:
 		break
 	rows.append({"id": "mergers", "tip": m_tip + "\nClick for Mergers",
 		"cells": {"what": "Mergers  %d/%d" % [Game.mergers.size(), Data.MERGERS.size()], "next": m_next if m_next != "" else "All done", "cost": m_cost},
-		"colors": {"next": UI.TEXT if m_ready else UI.SUB, "cost": UI.TEXT if m_ready else UI.SUB}})
+		"colors": {"next": UI.TEXT if m_ready else dsub(), "cost": UI.TEXT if m_ready else dsub()}})
 	# Head office: the cheapest upgrade not owned.
 	var u_best: Array = []
 	for u in Data.UPGRADES:
@@ -1149,7 +1191,7 @@ func _d_refresh_grow() -> void:
 	rows.append({"id": "office", "tip": ((String(u_best[2]) + ".\n" + (("Need %s more" % Game.money_short(float(u_best[3]) - Game.cash)) if not u_can else "Affordable now")) if not u_best.is_empty() else "Every upgrade bought") + "\nClick for Head office",
 		"cells": {"what": "Head office  %d/%d" % [Game.upgrades.size(), Data.UPGRADES.size()], "next": String(u_best[1]) if not u_best.is_empty() else "All bought",
 			"cost": Game.money_short(float(u_best[3])) if not u_best.is_empty() else ""},
-		"colors": {"next": UI.TEXT if u_can else UI.SUB, "cost": UI.TEXT if u_can else UI.SUB}})
+		"colors": {"next": UI.TEXT if u_can else dsub(), "cost": UI.TEXT if u_can else dsub()}})
 	# Managers: the company a manager would help most (the biggest earner
 	# without one that can still expand).
 	var mgrs := 0
@@ -1167,7 +1209,7 @@ func _d_refresh_grow() -> void:
 	rows.append({"id": "managers", "tip": ("A manager expands a full company for you, even while away.\nClick to open %s and hire one" % String(Game.biz[_d_mgr_next]["name"])) if _d_mgr_next != "" else "Every company that can still grow has one",
 		"cells": {"what": "Managers  %d/%d" % [mgrs, mgrs + room], "next": String(Game.biz[_d_mgr_next]["name"]) if _d_mgr_next != "" else "None needed",
 			"cost": Game.money_short(mc) if _d_mgr_next != "" else ""},
-		"colors": {"next": UI.TEXT if m_can else UI.SUB, "cost": UI.TEXT if m_can else UI.SUB}})
+		"colors": {"next": UI.TEXT if m_can else dsub(), "cost": UI.TEXT if m_can else dsub()}})
 	_d_grow.set_rows(rows)
 
 
@@ -1283,8 +1325,8 @@ func _fit_column() -> void:
 	## title sits where every section's does. (The shell's Page rule does the
 	## same; this override goes once that lands.)
 	super()
-	if not Kit.desktop or _margin == null or scroll == null:
-		return
+	if not Kit.desktop or _margin == null or scroll == null or Kit.has_method("desk_sides"):
+		return   # the shell's own rule (Kit.desk_sides) has set the margins
 	var left := Kit.margin()
 	var right := maxf(Kit.margin(), _scroll_room() - DESK_MAX - left)
 	_margin.add_theme_constant_override("margin_left", int(left))

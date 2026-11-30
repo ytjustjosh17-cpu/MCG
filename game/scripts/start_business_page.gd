@@ -159,7 +159,7 @@ func _pick(id: String) -> void:
 	var per_h := open_income(id)   # the number it really pays once open
 	Kit.sheet(
 		"Open %s?" % nm,
-		"1 unit · %s /h\nEarns while you're away" % Game.money_short(per_h),
+		("1 unit · %s/h\nEarns while you're away" if Kit.desktop else "1 unit · %s /h\nEarns while you're away") % Game.money_short(per_h),
 		[
 			{"text": "Open · " + Game.money_short(float(b["cost"])), "style": "primary", "call": func(): _open(id, nm)},
 			{"text": "New name", "style": "secondary", "call": func():
@@ -248,7 +248,7 @@ func _build_desk() -> void:
 	_d_panel = DeskPanel.new("", true)
 	body.add_child(_d_panel)
 	_d_panel.resized.connect(_d_fit)
-	_d_owned = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_d_owned = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
 	_d_owned.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_d_owned)
 	_d_make("small")
@@ -315,7 +315,7 @@ func _d_refresh() -> void:
 		rows.append({"id": id, "tip": tip,
 			"cells": {"name": String(b["name"]), "cost": Game.money_short(cost), "inc": Game.money_short(inc), "pay": pay},
 			"sort": {"cost": cost, "inc": inc, "pay": cost / inc if inc > 0.0 else INF},
-			"colors": {"cost": UI.TEXT if can else UI.SUB, "pay": UI.SUB, "name": UI.TEXT if can else UI.SUB}})
+			"colors": {"cost": UI.TEXT if can else BusinessPage.dsub(), "pay": BusinessPage.dsub(), "name": UI.TEXT if can else BusinessPage.dsub()}})
 	_d_table.set_rows(rows)
 	_d_owned.visible = not owned_names.is_empty()
 	_d_owned.text = "Owned (%d): %s" % [owned_names.size(), ", ".join(owned_names)]

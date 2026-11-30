@@ -212,7 +212,7 @@ class DeskView extends VBoxContainer:
 		_side.add_theme_constant_override("separation", 12)
 		_list_panel = DeskPanel.new("Upgrades", true)
 		_list_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		_list_panel.header_right.add_child(UI.label("Each stays until you rebirth", Kit.fs_caption(), UI.SUB))
+		_list_panel.header_right.add_child(UI.label("Each stays until you rebirth", Kit.fs_caption(), BusinessPage.dsub()))
 		# Summary: how many you have, and what the rest cost.
 		_sum = DeskPanel.new("Head office")
 		var g := HBoxContainer.new()
@@ -228,7 +228,7 @@ class DeskView extends VBoxContainer:
 		_side.add_child(_sum)
 		# Away time: a ladder of steps, not a one-off.
 		_away = DeskPanel.new("Away time")
-		_away_val = UI.label("", Kit.fs_body(), UI.SUB)
+		_away_val = UI.label("", Kit.fs_body(), BusinessPage.dsub())
 		_away.header_right.add_child(_away_val)
 		_away_bar = ProgressBar.new()
 		_away_bar.show_percentage = false
@@ -237,7 +237,7 @@ class DeskView extends VBoxContainer:
 		_away_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 2))
 		_away_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 2))
 		_away.body.add_child(_away_bar)
-		var at := UI.label("Companies earn while you're away, up to this many hours. Each step adds one.", Kit.fs_secondary(), UI.SUB)
+		var at := UI.label("Companies earn while you're away, up to this many hours. Each step adds one.", Kit.fs_secondary(), BusinessPage.dsub())
 		at.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_away.body.add_child(at)
 		_away_btn = DeskUI.button("", "secondary")
@@ -312,7 +312,7 @@ class DeskView extends VBoxContainer:
 			bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var nm := UI.label("", Kit.fs_body(), UI.TEXT, true)
-			var dl := UI.label("", Kit.fs_secondary(), UI.SUB)
+			var dl := UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
 			for l in [nm, dl]:
 				(l as Label).mouse_filter = Control.MOUSE_FILTER_IGNORE
 				bx.add_child(l)
@@ -321,7 +321,7 @@ class DeskView extends VBoxContainer:
 
 	func _icon(uid: String) -> Control:
 		if not _icons.has(uid):
-			var ic := Icon.new(String(HeadOfficePage.ICONS.get(uid, "sparkle")), UI.SUB, 16.0)
+			var ic := Icon.new(String(HeadOfficePage.ICONS.get(uid, "sparkle")), BusinessPage.dsub(), 16.0)
 			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_icons[uid] = ic
 		return _icons[uid]
@@ -357,16 +357,16 @@ class DeskView extends VBoxContainer:
 			if _set != "full":
 				var c := _cell(uid)
 				(c[1] as Label).text = String(u[1])
-				(c[1] as Label).add_theme_color_override("font_color", UI.SUB if has else UI.TEXT)
+				(c[1] as Label).add_theme_color_override("font_color", BusinessPage.dsub() if has else UI.TEXT)
 				(c[2] as Label).text = does
 				name_cell = c[0]
 			rows.append({"id": uid, "lead": _icon(uid), "dim": has, "tip": tip,
 				"cells": {"name": name_cell, "group": String(group_of.get(uid, "More")), "does": does, "cost": "Owned" if has else Game.money_short(cost)},
 				"sort": {"name": String(u[1]), "cost": cost if not has else -1.0},
-				"colors": {"does": UI.SUB, "cost": UI.TEXT if Game.cash >= cost else UI.SUB}})
+				"colors": {"does": BusinessPage.dsub(), "cost": UI.TEXT if Game.cash >= cost else BusinessPage.dsub()}})
 		_table.set_rows(rows)
 		_owned.set_value("%d of %d" % [owned, Data.UPGRADES.size()])
-		_left.set_value(Game.money_short(rest) if rest > 0.0 else "Nothing left", UI.TEXT if rest > 0.0 else UI.SUB)
+		_left.set_value(Game.money_short(rest) if rest > 0.0 else "Nothing left", UI.TEXT if rest > 0.0 else BusinessPage.dsub())
 		var st := Game.away_steps()
 		var hn := int(st["hours_now"])
 		var full := int(st["level"]) >= int(st["max"])
@@ -380,5 +380,5 @@ class DeskView extends VBoxContainer:
 		else:
 			var price := float(st["next_price"])
 			_away_btn.text = "+%d h · %s" % [int(st["next_hours"]) - hn, Game.money_short(price)]
-			UI.paint_outline(_away_btn, UI.TEXT if Game.cash >= price else UI.SUB, 8)
+			UI.paint_outline(_away_btn, UI.TEXT if Game.cash >= price else BusinessPage.dsub(), 8)
 			_away_btn.tooltip_text = "Next step: %d h. Resets when you rebirth" % int(st["next_hours"])
