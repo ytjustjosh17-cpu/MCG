@@ -41,6 +41,7 @@ var _rows_box: VBoxContainer
 var _pool: Array = []         # row Buttons, reused
 var _data: Array = []         # the rows as last given, sorted
 var _empty_l: Label
+var _head_lead: Control       # room in the header over the rows' "lead" pictures, so names line up
 var _hidden := {}             # column key -> true while hidden (set_column_visible)
 
 
@@ -58,6 +59,10 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 	_head.add_theme_constant_override("separation", 12)
 	_head.custom_minimum_size.y = 32
 	hm.add_child(_head)
+	_head_lead = Control.new()
+	_head_lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head_lead.visible = false
+	_head.add_child(_head_lead)
 	for c in columns:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
@@ -208,6 +213,21 @@ func _fill() -> void:
 		row.visible = true
 		_put(row, _data[i])
 	_empty_l.visible = _data.is_empty() and _empty_l.text != ""
+	_fit_head_lead()
+
+
+func _fit_head_lead() -> void:
+	## The header starts its first name where the rows' first cell starts:
+	## past the widest lead picture any row shows.
+	var w := 0.0
+	for b in _pool:
+		if not (b as Control).visible:
+			continue
+		var lead: Control = ((b as Control).get_child(0) as Control).get_child(0).get_child(0)
+		if lead.visible:
+			w = maxf(w, lead.get_combined_minimum_size().x)
+	_head_lead.custom_minimum_size.x = w
+	_head_lead.visible = w > 0.0
 
 
 func _new_row() -> Button:

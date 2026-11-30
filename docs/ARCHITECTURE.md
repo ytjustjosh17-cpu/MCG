@@ -43,7 +43,7 @@ Pages never change state directly.
 | Look and motion | `ui.gd` (colours, fonts, helpers), `motion.gd` |
 | Sound | `sfx.gd` (tones made in code), played via `Kit.sound()` |
 | Platform | `main.gd` (navigation, back button and cash pill, safe area, deal card), `updater.gd`, `game_log.gd` |
-| Desktop (Windows, `Kit.desktop`) | `main.gd` builds the frame (sidebar, status bar, inspector, the away veil and its swallowed waking click, `desk_full` pages), `desktop_sidebar.gd`, `desktop_top_bar.gd`, `desktop_window.gd` (size, scale, full screen), `desktop_panel.gd` (`DeskPanel`, `DeskPanel.Stat`), `desktop_table.gd` (`DeskTable`), `desktop_ui.gd` (`DeskUI` buttons, captions, tooltips, theme), `earn_desk.gd` (Earn's dashboard parts). Kit adds `context_menu()`, `set_default()` and `default_button()` for dialogs. See [LAYOUT.md](LAYOUT.md) "Desktop" |
+| Desktop (Windows, `Kit.desktop`) | `main.gd` builds the frame (sidebar, status bar, inspector, the away veil and its swallowed waking click, `desk_full` pages), `desktop_sidebar.gd`, `desktop_top_bar.gd`, `desktop_window.gd` (size, scale, full screen), `desktop_panel.gd` (`DeskPanel`, `DeskPanel.Stat`), `desktop_table.gd` (`DeskTable`), `desktop_ui.gd` (`DeskUI` buttons, captions, tooltips, theme), `earn_desk.gd` (Earn's dashboard parts). `context_menu.gd` (`ContextMenu.open()`, the one right-click menu), `desktop_casino.gd` (the casino lobby). Kit adds `set_default()` and `default_button()` for dialogs and `add_overlay()` for pop-ups made elsewhere. See [LAYOUT.md](LAYOUT.md) "Desktop" |
 
 ## Signals from Game
 

@@ -11,6 +11,30 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
+func _game(gid: String, pg: Control) -> Control:
+	## A casino game. Phones push its page; a computer opens it the way a
+	## click in the lobby does (CasinoPage._on_game: over the lobby, in the
+	## Casino section), so `pg` is only used on a phone.
+	if not _desk():
+		main.push(pg)
+		return pg
+	pg.free()
+	var lobby = main._pages[6]
+	if not root.get_node("Game").tables_open():
+		var gm: Array = CasinoPage._game(gid)
+		lobby._open_game(gid, String(gm[3]), String(gm[4]))   # the shot needs the table even before High tables
+	else:
+		lobby._on_game(gid)
+	return lobby.hosted_game()
+
+
+func _game_close() -> void:
+	if _desk():
+		main._pages[6].close_game()
+	else:
+		main.pop()
+
+
 func _shot(name: String) -> void:
 	if _desk() and name != "16_confetti":
 		# A goal finished by the set-up's cash shows its card; let it go, so
@@ -410,25 +434,25 @@ func _run() -> void:
 	await _shot("36b_casino_stats")
 	main.pop()
 	await create_timer(0.5).timeout
-	main.push(load("res://scripts/forge_page.gd").new())
+	_game("forge", load("res://scripts/forge_page.gd").new())
 	await create_timer(1.6).timeout
 	await _shot("37b_sun_forge")
-	main.pop()
+	_game_close()
 	await create_timer(0.6).timeout
-	main.push(load("res://scripts/slots_page.gd").new("classic"))
+	_game("classic", load("res://scripts/slots_page.gd").new("classic"))
 	await create_timer(1.0).timeout
 	await _shot("37_slots")
-	main.pop()
+	_game_close()
 	await create_timer(0.6).timeout
-	main.push(load("res://scripts/roulette_page.gd").new())
+	_game("roulette", load("res://scripts/roulette_page.gd").new())
 	await create_timer(1.0).timeout
 	await _shot("38_roulette")
-	main.pop()
+	_game_close()
 	await create_timer(0.6).timeout
-	main.push(load("res://scripts/blackjack_page.gd").new())
+	_game("blackjack", load("res://scripts/blackjack_page.gd").new())
 	await create_timer(1.0).timeout
 	await _shot("39_blackjack")
-	main.pop()
+	_game_close()
 	await create_timer(0.6).timeout
 	# 1.2 casino: wheel, video poker, crash, plinko, races.
 	var keep_rm: bool = g.reduce_motion
@@ -439,43 +463,39 @@ func _run() -> void:
 	await _shot("39b_wheel")
 	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
-	var vp = load("res://scripts/video_poker_page.gd").new()
-	main.push(vp)
+	var vp = _game("poker", load("res://scripts/video_poker_page.gd").new())
 	await create_timer(0.9).timeout
 	vp._on_go()
 	await create_timer(1.0).timeout
 	await _shot("39c_video_poker")
-	main.pop()
+	_game_close()
 	await create_timer(0.6).timeout
-	var cp = load("res://scripts/crash_page.gd").new()
-	main.push(cp)
+	var cp = _game("crash", load("res://scripts/crash_page.gd").new())
 	await create_timer(0.9).timeout
 	cp._cm.rng.seed = 12
 	cp._on_go()
 	await create_timer(4.0).timeout
 	await _shot("39d_crash")
-	main.pop()
+	_game_close()
 	await create_timer(0.6).timeout
-	var pp = load("res://scripts/plinko_page.gd").new()
-	main.push(pp)
+	var pp = _game("plinko", load("res://scripts/plinko_page.gd").new())
 	await create_timer(0.9).timeout
 	for k in 4:
 		pp._on_drop()
 		await create_timer(0.25).timeout
 	await _shot("39e_plinko")
-	main.pop()
+	_game_close()
 	await create_timer(0.6).timeout
-	var rp = load("res://scripts/race_page.gd").new()
-	main.push(rp)
+	var rp = _game("races", load("res://scripts/race_page.gd").new())
 	await create_timer(0.9).timeout
 	rp._on_go()
 	await create_timer(2.6).timeout
 	await _shot("39f_races")
-	main.pop()
+	_game_close()
 	await create_timer(0.4).timeout
-	main.push(load("res://scripts/tower_page.gd").new())
+	_game("tower", load("res://scripts/tower_page.gd").new())
 	await _shot("39g_tower")
-	main.pop()
+	_game_close()
 	await create_timer(0.6).timeout
 	g.reduce_motion = keep_rm
 	_back()

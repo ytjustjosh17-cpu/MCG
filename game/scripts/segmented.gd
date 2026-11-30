@@ -71,10 +71,25 @@ func select(i: int, emit := false) -> void:
 		b.add_theme_font_override("font", UI.SEMI if on else UI.REG)
 		for k2 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(k2, UI.TEXT if on else UI.SUB)
+		if Kit.desktop:
+			_desk_look(b, on)
 	queue_redraw()
 	if emit:
 		Kit.tick(5)
 		changed.emit(i)
+
+
+func _desk_look(b: Button, on: bool) -> void:
+	## A computer: every choice answers the mouse. Under it a faint wash and
+	## the word in TEXT (the chosen filled one a step lighter); pressed, the
+	## selected wash. Phones never see this.
+	b.set_meta("own_hover", true)
+	var hov := UI.box(UI.RAISED.lerp(UI.TEXT, 0.08) if on and look == "fill" else UI.HOVER, 8)
+	b.add_theme_stylebox_override("hover", hov)
+	b.add_theme_stylebox_override("pressed", UI.box(UI.RAISED if on and look == "fill" else UI.SELECTED, 8))
+	b.add_theme_stylebox_override("hover_pressed", hov)
+	for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, UI.TEXT)
 
 
 func _draw() -> void:

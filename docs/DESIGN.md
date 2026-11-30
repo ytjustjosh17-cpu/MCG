@@ -213,7 +213,7 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   and one short shadow from above (no halo); title 18, body 14, buttons in a row at the right. They
   rise 8 px and fade in; Esc, a click outside or the Close button closes them.
 - **Right-click menus**: a small `PANEL` card at the mouse, 1 px edge, a short
-  shadow, lines 30 high with the hover wash (`Kit.context_menu`). They offer
+  shadow, lines 32 high with the hover wash (`ContextMenu.open`). They offer
   what a click already can, faster; nothing lives only there.
 - **Earn's dashboard**: the tower beside a Tapping panel of action rows
   (`EarnDesk.ActionRow`: glyph, one line of state, a button, a 3 px bar; the

@@ -201,7 +201,9 @@ here runs, so phones and tablets look exactly as before.
 - A page with the meta `desk_full` (set before the push:
   `p.set_meta("desk_full", true)`) opens over the whole section area, with
   Back in its header, instead of in the inspector; pages it pushes stay there
-  too. Bank does this: its savings, loan and terms want the width.
+  too. Bank does this: its savings, loan and terms want the width; any
+  pushed page that needs a whole page (Mergers, Head office) can do the same.
+  Casino games are hosted by the lobby instead (`CasinoPage._on_game`).
 - No bottom bar, no cash pill, no floating back button, no fades. Back is the
   arrow in the page header (an X for the first page in the inspector), Esc,
   or the mouse's back button.
@@ -213,10 +215,13 @@ here runs, so phones and tablets look exactly as before.
   A dialog whose main button lives in its own content (a trade, Lock) names
   it with `Kit.set_default(root, button)` (`root` is what `sheet()` or
   `alert()` returned); `Kit.default_button(root)` reads it back.
-- Right click: `Kit.context_menu(at, [[label, Callable], ...])` opens a small
-  menu at the mouse (an empty label is a divider). It sits on the pop-up
-  stack, so Esc and a click outside close it and `Kit.has_open()` is true
-  while it shows. Never touch `Kit._stack` from a page.
+- Right click: `ContextMenu.open(at, items, min_w)` (`context_menu.gd`)
+  opens a small menu at the mouse. Items are `{text, call, disabled, tip}`,
+  or `{sep: true}` for a divider; a greyed line still shows its tip (why
+  not). It is on Kit's pop-up stack (`Kit.add_overlay`), so Esc, the mouse's
+  back button and a click outside close it, `Kit.has_open()` is true and
+  number keys leave the page alone; it stays inside the window. It is the
+  one menu: pages never build their own or touch `Kit._stack`.
 - Toasts are small notes in the bottom-right corner.
 - No haptics, and no drag-to-scroll: Kit's drag-versus-tap handling is off,
   so a click that moves a few pixels is still a click. The mouse wheel and a
@@ -233,6 +238,8 @@ here runs, so phones and tablets look exactly as before.
 | Tab | Move between a dialog's buttons |
 | Space | Taps the tower on Earn: `EarnPage.key_tap(event)` counts the combo when `Game.key_tap_ok(event)` and calls `Game.key_tap(event, Game.combo_mult(combo))`; without it main.gd calls `Game.key_tap(event)`. A held key pays nothing |
 | F11, Alt+Enter | Full screen |
+| In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick; Esc back to the lobby. Games add their own (blackjack H and S, roulette Left and Right for the chip). `CasinoGame.desk_key(code)`; a held key plays nothing |
+| 7 (or Casino) in a game | Back to the lobby |
 
 Keys are ignored while an amount box has focus, and 1 to 7 while a dialog is open.
 
@@ -302,11 +309,15 @@ a real exception):
   `set_rows([{id, cells, sort, tip, lead, dim, colors}])` reuses rows, so call
   it on every refresh. Ids may be text or numbers. Signals `row_clicked`,
   `row_double_clicked`, `row_context` (right click, pair it with
-  `Kit.context_menu`), `sort_changed`. `select(id)`, `row_button(id)`,
+  `ContextMenu.open`), `sort_changed`. `select(id)`, `row_button(id)`,
   `set_column_visible(key, on)` (hide a column for a narrow slot, no
   rebuild). Header names and rows, the selected one too, have a hover wash.
+  When rows carry a `lead` picture, the header leaves the same room, so
+  each title sits over its column.
 - **`DeskUI`**: `button(text, style, tip)`, `icon_button(icon, tip)`,
   `caption()`, `value()`, `hairline()`, `tip(control, text)`.
+- **`Segmented`** on a computer: each choice has a hover wash and a pressed
+  look (the chosen filled one lightens a step); phones keep theirs.
 - **`Row`** on a computer is 40 high (44 with a second line) and not flat,
   so its hover and pressed boxes draw. A page that gives a Row its own
   `normal` box will see it there (phones keep Row flat).

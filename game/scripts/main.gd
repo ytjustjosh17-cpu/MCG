@@ -443,6 +443,9 @@ func show_page(i: int) -> void:
 		# Re-tapping the current tab always leaves it fully shown,
 		# and scrolls it back to the top (like iOS).
 		var cur: Control = _pages[_current]
+		if Kit.desktop and cur.has_method("hosted_game") and cur.call("hosted_game") != null:
+			cur.call("close_game")   # Casino (7) during a game: back to the lobby
+			return
 		_kill_tab_tween(cur)
 		cur.visible = true
 		cur.modulate.a = 1.0

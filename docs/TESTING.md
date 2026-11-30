@@ -43,7 +43,7 @@ The Windows build is the same project with one switch, `Kit.desktop` (the export
 
 Sizes: the `desktop` group in `game/tests/devices.json`, in window pixels (not dp): 1024 x 640 (the smallest window), 1280 x 800, 1366 x 768, 1440 x 900, 1920 x 1080, 2560 x 1440, and 3840 x 2160 at `scale` 2 (Windows display scaling at 200%, so it lays out as 1920 x 1080 units). The test pretends the scale with `Kit.set_dp_scale(scale / Kit.UNIT_DP)`. `devices_test` leaves this group out.
 
-The desktop test, `tests/desktop_test.gd`, runs in check_all and CI (lane `e`, after the device test, about 50 s):
+The desktop test, `tests/desktop_test.gd`, runs in check_all and CI (lane `e`, after the device test, about 2 min):
 ```
 $G --headless --path . -s res://tests/desktop_test.gd -- --desktop
 $G --headless --path . -s res://tests/desktop_test.gd -- --desktop --only=desk-1024,desk-4k
@@ -52,13 +52,16 @@ Without `--desktop` it fails at once. At every desktop size, in a rich late game
 - the sidebar and the status bar (along the top or bottom edge) are there; the phone tab bar, rail and the floating back pill are not;
 - every sidebar item opens a section, the five tabs among them;
 - nothing sits off the page area or the window, no text is cut off, nothing clickable is under 28 units (the phone minimum stays 48);
-- pop-ups are centred cards, never attached to the bottom.
+- pop-ups are centred cards, never attached to the bottom;
+- each of Profile's views (Overview, Achievements, Rivals, Records, Stats, Rebirth) passes the same audit.
 
 Then once: every button and row (up to 30 per screen, in every tab, the sidebar and a company page, at 1440 x 900) has a hover state; Esc goes back from a pushed page and closes a pop-up (only the pop-up); number keys 1 to 5 switch sections (1 is Earn) and do nothing under a pop-up; the mouse wheel scrolls a list down and back up; a resize from 1920 x 1080 to 1024 x 640 and back keeps the open page and its scroll; the window can't shrink below 1024 x 640 (only with a display: headless runs skip it); and "not a mobile port": at 1920 x 1080 the bulk of each tab (its text, buttons and drawn art, without the outermost 10% of left and right edges, so one wide line can't stretch it) spans at least 60% of the window width (`PORT_SPAN`, `PORT_TRIM`). One phone column in the middle never does; two real columns do, even when one is much longer.
 
+Also once: Space taps the tower once per press (a held key and its release pay nothing; after a click on a panel button Space still taps the tower); a tooltip number is the number paid (Level up's price and the per tap it promises, the status bar's level price and income; Game stands still during the click, so the cash moves by exactly the price); Business's Next buy is `Game.bulk_cost(id, 1)` or `Game.expansion_cost(id)` and the row's right-click Buy 1 unit or Expand charges exactly that; the click that wakes the PC from away presses nothing (a sidebar item, Level up, the mouse's back button); the status bar's Achievements and Rebirth open Profile's views; Bank opens over the whole section area and a page opened from it stays there; `ContextMenu` closes on Esc and stays on screen; `Kit.set_default` gives Enter its button; a table takes number ids and hides and shows a column; from 1920 to 1024 every page shrinks with the window.
+
 How it finds the shell (the constants at the top of the test): the sidebar is `main.sidebar` (or `_sidebar`, or a node named `Sidebar`), its items are its `buttons`, `_buttons` or `_btns` (an Array in order, or a Dictionary of section index to button; else every button in it); the status bar is `main.topbar` (or `status_bar`, or a node named `TopBar` or `StatusBar`). Keys go in as real key events through `root.push_input`, so main can handle Esc and the number keys in `_unhandled_key_input`. Hover: the test moves the mouse onto the button with a real mouse event (Godot then fires `mouse_entered`) and passes it when anything about its paint changes: its own hover style or hover text colour, or the colour, modulate, scale, visibility or child count of anything inside it. A button that animates by itself, or one that something on top keeps the mouse from, is not judged (counted as such).
 
-The shell is being built, so the checks on the game's desktop layout warn (`WARN`, counted at the end) until `DESK_STRICT = true` at the top of the test. The self-checks always fail the suite: a planted 20 unit button, an off-screen button, a button with no hover (and two with one), a bottom sheet and an off-centre card, and a single 400 unit column at 1920 (even under one full-width line) must all be caught, and two columns (even a short one beside a long one) must pass.
+`DESK_STRICT = true` at the top of the test: the checks on the game's desktop layout fail the suite (false turns them into warnings, `WARN`, counted at the end, for a page in the middle of a redesign). The self-checks always fail the suite: a planted 20 unit button, an off-screen button, a button with no hover (and two with one), a bottom sheet and an off-centre card, and a single 400 unit column at 1920 (even under one full-width line) must all be caught, and two columns (even a short one beside a long one) must pass.
 
 Pictures of the desktop layout (needs `xvfb-run` and Pillow):
 ```
@@ -86,7 +89,7 @@ The `smoke_windows` CI job (`.github/workflows/android.yml`, on `windows-latest`
 
 `SHOT_LAND=1 tools/shots.sh <dir>` renders every screen in landscape (844 x 390). `fit_test -- land` and `landscape_test` check every screen sideways (both run in check_all and CI); `casino12_test`, `scroll_test` and `smoke_test` include landscape and live-rotation checks.
 
-`tools/check_all.sh` runs the rules and every suite (16 suites, 18 runs: `fit_test` runs upright and sideways, `updater_test` as the phone and the PC) in 5 parallel lanes, each in its own copy of the game and user folder, about 4 minutes. Lane `e` is the device test, the desktop test (`desktop_test:--desktop`) and the updater test. A full pass is remembered by the tested files' tree id, so `tools/release.sh` skips the local run for exactly those files. `--quick` runs rules, smoke and the touch test. `tools/shots.sh` renders the screenshots. `tools/release.sh` checks, pushes and waits for the build.
+`tools/check_all.sh` runs the rules and every suite (17 suites, 19 runs: `fit_test` runs upright and sideways, `updater_test` as the phone and the PC) in 5 parallel lanes, each in its own copy of the game and user folder, about 5 minutes. Lane `e` is the device test, the desktop test (`desktop_test:--desktop`), the desktop casino test (`casino_desk_test:--desktop`) and the updater test. A full pass is remembered by the tested files' tree id, so `tools/release.sh` skips the local run for exactly those files. `--quick` runs rules, smoke and the touch test. `tools/shots.sh` renders the screenshots. `tools/release.sh` checks, pushes and waits for the build.
 
 ## The checks
 
@@ -101,7 +104,8 @@ The `smoke_windows` CI job (`.github/workflows/android.yml`, on `windows-latest`
 | Landscape | `landscape_test.gd` | Every screen sideways, live rotation | 20 s |
 | Devices | `devices_test.gd` | Every phone, fold, tablet and split size in `tests/devices.json`: tabs, key pages and a sheet; size classes, breakpoints, a resize sequence | 70 s |
 | Updater | `updater_test.gd` (and `-- --desktop`) | Which file each build downloads, the update words, the PC download check (sha256, size, rename, never update.apk) | 5 s |
-| Desktop | `desktop_test.gd -- --desktop` | The Windows layout at every desktop size: sidebar, status bar, 28 unit clicks, hover, Esc and number keys, wheel, centred pop-ups, resize, not a mobile port | 50 s |
+| Desktop | `desktop_test.gd -- --desktop` | The Windows layout at every desktop size: sidebar, status bar, 28 unit clicks, hover, Esc and number keys, wheel, centred pop-ups, resize, not a mobile port; Profile's views; Space taps, tooltip numbers paid, the waking click, the shell's APIs | 2 min |
+| Desktop casino | `casino_desk_test.gd -- --desktop` | The lobby as a games library, every game over the lobby with its rail, keys (Space plays once, Up raises the bet, Esc back to the lobby), the same money as clicks | 40 s |
 | Casino | `casino_test.gd`, `forge_test.gd` | Game maths: payback over many rounds, jackpot, caps | 30 s |
 | Casino UI (touch) | `tables_ui_test.gd`, `slots_ui_test.gd`, `forge_ui_test.gd`, `casino12_test.gd` | Every game's buttons by touch, the shared layout, fast double taps on every one-shot button (one round, one charge) | 60 s |
 | Bank UI (touch) | `bank_ui_test.gd` | Savings, loans and fixed terms by touch | 15 s |

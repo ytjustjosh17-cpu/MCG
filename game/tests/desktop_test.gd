@@ -1126,12 +1126,20 @@ func _next_buy_paid() -> void:
 		await _click(item.get_global_rect().get_center())
 	_ok(found and int(g.biz[id]["units"]) == u0 + 1 and is_equal_approx(c0 - g.cash, cost), "the right-click Buy 1 unit charged that price (paid %s of %s, units %d to %d)" % [str(c0 - g.cash), str(cost), u0, int(g.biz[id]["units"])])
 	await _close_all()
-	# Full: the Next buy is the expansion, and that is what Expand charges.
-	g.biz[id]["units"] = cap
-	g.process_mode = pm
+	# Full: the Next buy is the expansion, and that is what Expand charges
+	# (a company not already building one).
+	# Game stays still, or a manager starts the expansion on its own.
+	for b in Data.BUSINESSES:
+		var bid := String(b["id"])
+		if g.biz.has(bid) and not g.expanding(bid) and int(g.biz[bid]["stage"]) < Data.MAX_STAGE:
+			id = bid
+			break
+	g.biz[id]["units"] = g.capacity(id)
 	g.recalc()
 	main.show_page(1)
-	await _settle(0.5)
+	await _settle(0.2)
+	main._pages[1].refresh()
+	await _settle(0.2)
 	if int(g.biz[id]["stage"]) < Data.MAX_STAGE and not g.expanding(id):
 		var ec: float = g.expansion_cost(id)
 		var shown_e := _table_cell(t, id, "next")
@@ -1152,9 +1160,9 @@ func _next_buy_paid() -> void:
 		if found:
 			await _click(item.get_global_rect().get_center())
 		_ok(found and g.expanding(id) and is_equal_approx(c0 - g.cash, ec), "the right-click Expand charged that price (paid %s)" % g.money_short(c0 - g.cash))
-		g.process_mode = pm
 	else:
 		_soft(false, "a full company can expand for the check (stage %d, expanding %s)" % [int(g.biz[id]["stage"]), g.expanding(id)])
+	g.process_mode = pm
 	g.cash = 4.56789e15
 	g.recalc()
 	await _close_all()
@@ -1301,6 +1309,21 @@ func _shell_apis() -> void:
 	await _key(KEY_ENTER)
 	_ok(pressed[0] == 1, "Enter presses the dialog's default button (%d)" % pressed[0])
 	await _close_all()
+	# Casino (7) during a game goes back to the lobby.
+	main.set("_last_tab_ms", -100000)
+	main.show_page(6)
+	await _settle(0.4)
+	var lobby = main._pages[6] if main._pages.size() > 6 else null
+	if lobby != null and lobby.has_method("hosted_game"):
+		lobby._on_game("plinko")
+		await _settle(0.4)
+		var opened: bool = lobby.hosted_game() != null
+		await create_timer(0.4).timeout   # past the tab debounce
+		await _key(KEY_7)
+		_ok(opened and lobby.hosted_game() == null and _current() == 6, "7 in a casino game goes back to the lobby (game open %s, then %s)" % [opened, lobby.hosted_game() != null])
+	await _close_all()
+	main.show_page(1)
+	await _settle(0.2)
 
 
 func _shrinks() -> void:
