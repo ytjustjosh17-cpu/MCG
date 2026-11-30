@@ -6,6 +6,11 @@
   opened them, trades, terms and claims happen once, and a second tap on a
   tab no longer cuts its fade short.
 - Pop-up cards are near solid, so text behind them no longer shows through.
+- Casino: a fast double tap plays one round and charges once. Draw, Stand,
+  Cash out and Rebet no longer start or double a second round, and SPIN no
+  longer stops the spin it just started. STOP ends autospin, Plinko's risk
+  waits until the balls land, and the daily wheel and races look tidier
+  sideways.
 - Bank and Invest: the Buy sheet's "After" line counts your locked coins;
   a tap just after paying off a loan no longer opens Borrow; Deposit and
   Withdraw are full pills; the coin picker uses the plain tick.
