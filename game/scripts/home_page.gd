@@ -17,7 +17,7 @@ var _two: TwoColMove
 
 func _init() -> void:
 	super(String(Data.HOMES[Game.home][0]), true)
-	wide = true   # landscape: the room on the left, what's on show on the right
+	wide = true   # wide screens: the room on the left, what's on show on the right
 
 
 func build() -> void:
@@ -37,12 +37,12 @@ func build() -> void:
 	_grid.columns = 1
 	_grid.add_theme_constant_override("v_separation", 0)
 	pad.add_child(_grid)
-	Kit.layout_changed.connect(func(_l: bool): refresh())
 	_shown = UI.label("Items you buy appear here.", 15, UI.SUB)
 	_shown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_shown)
 	_two = TwoColMove.new(body, [_sub, c.get_parent()], [_shown_head, _shown_card, _shown], 0.56)
-	_two.apply.call_deferred(Kit.landscape)
+	Kit.layout_changed.connect(func(_l: bool): refresh())
+	_two.apply.call_deferred(Kit.wide)
 
 
 func refresh() -> void:
@@ -60,9 +60,10 @@ func refresh() -> void:
 	_shown.visible = parts.is_empty()
 	# Nothing on show yet: the room takes the space instead of a big gap.
 	_room.custom_minimum_size.y = 400.0 if not parts.is_empty() else 540.0
-	if Kit.landscape:
-		# Sideways the room has its own column: as tall as fits under the title.
-		_room.custom_minimum_size.y = 220.0
+	if Kit.wide:
+		# Wide, the room has its own column: as tall as fits under the title
+		# (220 on a phone held sideways, up to 540 on a tall screen).
+		_room.custom_minimum_size.y = clampf(get_viewport_rect().size.y - 170.0, 220.0, 540.0)
 	_shown_head.visible = not parts.is_empty()
 	_shown_card.visible = not parts.is_empty()
 	var key := str(parts)

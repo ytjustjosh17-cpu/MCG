@@ -6,7 +6,7 @@ var _income: CountLabel
 var _income_row: HBoxContainer
 var _boost: Row
 var _count: Label
-var _list: GridContainer
+var _list: AdaptiveCols   # one column on phones, two or three when wide
 var _cards := {}
 var _empty: Control
 var _actions: HBoxContainer
@@ -24,7 +24,7 @@ var _income_box: VBoxContainer
 
 func _init() -> void:
 	super("Business")
-	wide = true   # landscape: companies in two columns across the width
+	wide = true   # wide screens: companies in two or three columns across the width
 
 
 func _ready() -> void:
@@ -34,11 +34,12 @@ func _ready() -> void:
 
 
 func _arrange() -> void:
-	## Portrait: income, boost, New/More, then one column of companies.
-	## Landscape: income with New/More beside it, and companies two across.
+	## One column: income, boost, New/More, then one column of companies.
+	## Wide: income with New/More beside it, and companies two or three
+	## across (AdaptiveCols reflows itself).
 	if _head == null:
 		return
-	var land := Kit.landscape
+	var land := Kit.wide
 	if land and _actions.get_parent() != _head:
 		_actions.get_parent().remove_child(_actions)
 		_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -48,7 +49,6 @@ func _arrange() -> void:
 		_head.remove_child(_actions)
 		body.add_child(_actions)
 		body.move_child(_actions, _boost_card.get_index() + 1)
-	_list.columns = 2 if land else 1
 
 
 func build() -> void:
@@ -98,10 +98,7 @@ func build() -> void:
 	dc.add_child(_deal_row)
 	_deal_card = dc.get_parent()
 	_count = section("My companies")
-	_list = GridContainer.new()
-	_list.columns = 1
-	_list.add_theme_constant_override("h_separation", 12)
-	_list.add_theme_constant_override("v_separation", 12)
+	_list = AdaptiveCols.new(3)
 	body.add_child(_list)
 	# Empty state: one clear way forward.
 	var first: Dictionary = Data.BUSINESSES[0]
@@ -314,7 +311,7 @@ static func plain_value(r: Row, text: String, color: Color = UI.SUB) -> void:
 
 static func change_text(before: float, after: float, unit := " /h", pct := true) -> String:
 	## "£2.4K → £3.5K /h (+45%)": what a purchase changes, short enough for a
-	## row's sub-line at 390 px. Only presentation: the numbers come from the game.
+	## row's sub-line on a phone. Only presentation: the numbers come from the game.
 	var s := "%s → %s%s" % [Game.money_short(before), Game.money_short(after), unit]
 	if pct and before > 0.0 and absf(after - before) >= before * 0.005:
 		var p := (after - before) / before * 100.0

@@ -17,16 +17,20 @@ const GROUPS := [
 
 func _init() -> void:
 	super("Head office", true)
+	wide = true   # wide screens: the groups stand in two columns across the width
 
 
 func build() -> void:
 	var hint := UI.label("Each upgrade stays until you rebirth.", 15, UI.SUB)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
+	# Each group (heading and card) is one block; blocks go one under another
+	# on a phone and two across when the screen is wide.
+	var cols := AdaptiveCols.new(2)
+	body.add_child(cols)
 	var placed := {}
 	for g in GROUPS:
-		section(g[0])
-		var c := card()
+		var c := _group(cols, g[0])
 		var first := true
 		for uid in g[1]:
 			if uid == "away":
@@ -48,12 +52,24 @@ func build() -> void:
 		if not placed.has(u[0]):
 			others.append(u[0])
 	if not others.is_empty():
-		section("More")
-		var c2 := card()
+		var c2 := _group(cols, "More")
 		for i in range(others.size()):
 			if i > 0:
 				separator(c2, 50)
 			_add_row(c2, others[i])
+
+
+func _group(cols: Container, head: String) -> VBoxContainer:
+	## A heading and its card in one block (the same look as section() + card()).
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # columns share the width evenly
+	v.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	cols.add_child(v)
+	var h: Control = section(head).get_parent()
+	body.remove_child(h)
+	v.add_child(h)
+	return card(v)
 
 
 func _add_row(c: Control, uid: String) -> void:
