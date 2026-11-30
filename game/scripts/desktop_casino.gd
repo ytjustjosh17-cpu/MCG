@@ -47,10 +47,21 @@ var _chevs := {}      # game id -> the row's chevron (a cell is a Control, one p
 var _jp_figs := {}    # the Jackpot panel's figures
 
 
+func _room() -> float:
+	## The width the page gives its content: its size less the margins the
+	## shell set (they may be wider than Kit.margin() to cap or place the
+	## column), so the lobby never runs past its right margin.
+	var m := page.get("_margin") as MarginContainer
+	if m != null:
+		return page.size.x - float(m.get_theme_constant("margin_left")) - float(m.get_theme_constant("margin_right"))
+	return page.size.x - 2.0 * Kit.margin()
+
+
 func _fold() -> void:
 	## A narrow page: no sign, Continue and Featured under the table (their
 	## tiles side by side), and the table's columns fitted to what's left.
-	var room := page.size.x - 2.0 * Kit.margin()
+	## Deferred, so the page has set its margins for this size first.
+	var room := _room()
 	if room < 1.0:
 		return
 	var n := 1 if room < WIDE_AT else 0
@@ -61,32 +72,34 @@ func _fold() -> void:
 		_side.custom_minimum_size.x = 0.0 if n == 1 else SIDE_COL
 		_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL if n == 1 else Control.SIZE_FILL
 		_feature_tiles.vertical = n == 0
+		if _rate_l != null:
+			_rate_l.visible = n == 0   # (the chips' tooltip still says it)
 	_fit_columns()
+
+
+const DROP := [["kind", 88.0], ["plays", 170.0], ["jp", 64.0], ["last", 92.0], ["rounds", 60.0]]   # the columns that go first when the table is tight
 
 
 func _fit_columns() -> void:
 	## Show the columns that say something, and only as many as fit: Kind
-	## goes first, then How it plays.
+	## goes first, then How it plays, Jackpot, Last played and Rounds.
 	if _games == null:
 		return
-	for k in ["rounds", "net", "last"]:
-		_games.set_column_visible(k, _played)
-	_games.set_column_visible("jp", _jp_varies())
-	var room := page.size.x - 2.0 * Kit.margin()
-	var w := room - (SIDE_COL + 16.0 if _narrow == 0 else 0.0) - 2.0   # the panel's edge
-	var need := 2.0 * float(_games.pad)
-	var n := 0
+	var want := {"kind": true, "plays": true, "jp": _jp_varies(), "rounds": _played, "net": _played, "last": _played}
+	var w := _room() - (SIDE_COL + 16.0 if _narrow == 0 else 0.0) - 2.0   # the panel's edge
+	var need := 2.0 * float(_games.pad) - 12.0
 	for c in _games.columns:
 		var key := String((c as Dictionary).get("key", ""))
-		if key == "kind" or key == "plays" or not _games.is_column_visible(key):
-			continue
-		need += float((c as Dictionary).get("width", (c as Dictionary).get("min", 80)))
-		n += 1
-	need += 12.0 * float(n - 1)
-	var plays_on := w >= need + 12.0 + 170.0
-	var kind_on := plays_on and w >= need + 24.0 + 170.0 + 88.0
-	_games.set_column_visible("plays", plays_on)
-	_games.set_column_visible("kind", kind_on)
+		if want.get(key, true):
+			need += 12.0 + float((c as Dictionary).get("width", (c as Dictionary).get("min", 80)))
+	for d in DROP:
+		if need <= w:
+			break
+		if want.get(d[0], false):
+			want[d[0]] = false
+			need -= 12.0 + float(d[1])
+	for k in want.keys():
+		_games.set_column_visible(String(k), bool(want[k]))
 
 
 static func _jp_varies() -> bool:
@@ -112,8 +125,8 @@ func _ready() -> void:
 	add_child(_main)
 	_games_table()
 	_side_column()
-	page.resized.connect(_fold)
-	resized.connect(_fold)
+	page.resized.connect(_fold, CONNECT_DEFERRED)
+	resized.connect(_fold, CONNECT_DEFERRED)
 
 
 # ---- the page header: what you do with chips -----------------------------------

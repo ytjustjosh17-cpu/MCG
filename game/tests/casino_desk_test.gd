@@ -207,6 +207,22 @@ func _run() -> void:
 			if (l as Label).is_visible_in_tree():
 				cells_txt.append((l as Label).text)
 	_ok(cells_txt.has("Not played") and not cells_txt.has("-"), "an unplayed game says Not played, no dashes %s" % [cells_txt])
+	# With the inspector open beside it (Stats), the folded lobby and the
+	# stats table stay inside their margins, at a laptop size and the smallest.
+	main.push(load("res://scripts/casino_stats_page.gd").new(), true)
+	for wsize in [Vector2i(1366, 768), Vector2i(1024, 640)]:
+		root.size = wsize
+		await _settle(0.5)
+		var lobby_end: float = desk.get_global_rect().end.x
+		var head_end: float = lobby.header_right.get_global_rect().end.x
+		var sp = main._stack.back() if not main._stack.is_empty() else null
+		var st_ok: bool = sp != null and sp._table.get_global_rect().end.x <= sp.get_global_rect().end.x + 0.5
+		_ok(lobby_end <= head_end + 0.5 and st_ok, "at %dx%d with Stats open the lobby ends by its header (%d, %d) and the stats table in its pane" % [wsize.x, wsize.y, int(lobby_end), int(head_end)])
+	while not main._stack.is_empty():
+		main.pop()
+		await _settle(0.4)
+	root.size = Vector2i(1440, 900)
+	await _settle(0.3)
 	# Hover on everything clickable in the lobby, and the lobby uses the width.
 	var no_hover := _no_hover([lobby])
 	_ok(no_hover.is_empty(), "every button in the lobby has a hover look %s" % [no_hover])

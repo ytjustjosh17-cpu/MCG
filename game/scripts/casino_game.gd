@@ -22,6 +22,7 @@ extends Page
 ##
 ## Colour rule (design pass): the primary is a TEXT fill; RED only for the one
 ## live action (Cash out while climbing) or the winning thing; GOLD for wins.
+## A computer never fills a button red: the live one is TEXT with a red edge.
 
 const PRIMARY_H := 56.0
 const CONFETTI_X := 10.0          # a win this many times the stake gets confetti
@@ -927,8 +928,9 @@ func taps_held() -> bool:
 
 
 static func set_go(b: Button, on: bool, live := false) -> void:
-	## Ready: TEXT fill. Live (the one thing to tap now): RED. Not yet: RAISED,
-	## still tappable so a tap can shake and say why.
+	## Ready: TEXT fill. Live (the one thing to tap now): RED (a computer: TEXT
+	## with a red edge). Not yet: RAISED, still tappable so a tap can shake and
+	## say why.
 	b.disabled = false
 	b.set_meta("blocked", not on)
 	if not on:

@@ -112,7 +112,7 @@ func _build_desk() -> void:
 	_table.selectable = false
 	_table.set_empty_text("Play a game and its stats show here.")
 	gp.body.add_child(_table)
-	resized.connect(_fit_table)
+	resized.connect(_fit_table, CONNECT_DEFERRED)
 	refresh()
 
 
@@ -121,7 +121,8 @@ func _fit_table() -> void:
 	## never runs past the pane's edge.
 	if _table == null or size.x < 1.0:
 		return
-	var room := size.x - 2.0 * Kit.margin() - 2.0 - 2.0 * float(_table.pad)
+	var side := float(_margin.get_theme_constant("margin_left") + _margin.get_theme_constant("margin_right")) if _margin != null else 2.0 * Kit.margin()
+	var room := size.x - side - 2.0 - 2.0 * float(_table.pad)
 	var need := 24.0 + 12.0 + 96.0 + 60.0 + 72.0 + 3.0 * 12.0   # picture, name, Rounds, Result
 	_table.set_column_visible("best", room >= need + 64.0 + 12.0)
 	_table.set_column_visible("paid", room >= need + 64.0 + 48.0 + 24.0)
