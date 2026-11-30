@@ -177,7 +177,7 @@ func _ready() -> void:
 	Game.changed.connect(_update)   # cash and prices move while it is open
 	_arrange(two_cols())
 	# The card's width decides, not how the phone is held (the signal's flag).
-	Kit.layout_changed.connect(func(_l: bool): _arrange(two_cols()))
+	Kit.layout_changed.connect(_on_layout)
 	_field.focus_exited.connect(func(): _field.text = _plain(_amount))
 
 
@@ -185,6 +185,10 @@ func _put(name: String, c: Control) -> void:
 	_parts[name] = c
 	_order.append(name)
 	add_child(c)
+
+
+func _on_layout(_l: bool) -> void:
+	_arrange(two_cols())   # the card's width decides, not the signal's flag
 
 
 static func two_cols() -> bool:

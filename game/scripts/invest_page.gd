@@ -53,6 +53,8 @@ var _order_key := {}   # list -> last order, so rows only move when it changes
 var _sorted := {}   # list -> [mode, order]; kept until the player asks again
 const SORTS := [["", "Sort"], ["up", "Rising"], ["down", "Falling"], ["pays", "Pays most"]]   # "Pays most": shares only
 var _news_rows: Array = []   # one news Row per tab that has one
+var _tc: TwoCol
+var _two := false   # two columns now (Plain.two_cols())
 var _pill_lines: Array = []   # [drop-downs, "Yours" line, "Market" line] per tab
 var _mood_box: Control
 var _mood_bar: Control
@@ -78,9 +80,10 @@ func build() -> void:
 		if is_visible_in_tree():
 			_sorted.clear())
 	_seg.select(int(Game.ui.get("invest_tab", 0)))
-	# Narrow: one column. Wide (Kit.wide): tabs, the summary and what you own
+	# Narrow: one column. Wide (Plain.two_cols()): tabs, the summary and what you own
 	# on the left, the market on the right, so both lists show at once.
 	var tc := TwoCol.new(0.47, 0.53)
+	_tc = tc
 	body.add_child(tc)
 	tc.left.add_child(_seg)
 	_summary_card(tc.left)
@@ -129,6 +132,7 @@ func build() -> void:
 		var sym: String = st[0]
 		r.set_lead(AssetTile.new(sym))
 		r.set_bold()
+		_wrap(r)
 		r.pressed.connect(func(): _open("share", sym))
 		_share_rows[sym] = r
 		_park.add_child(r)
@@ -200,17 +204,35 @@ func build() -> void:
 		var sym: String = c[0]
 		r.set_lead(AssetTile.new(sym))
 		r.set_bold()
+		_wrap(r)
 		r.pressed.connect(func(): _open("coin", sym))
 		_coin_rows[sym] = r
 		_park.add_child(r)
 	body.add_child(_park)
 	# Each tab has two halves: what you own (left when wide) and the market.
 	_views = [[shares_box, shares_mkt], [props_box, props_mkt], [coins_box, coins_mkt]]
-	_place_pills()
-	Kit.layout_changed.connect(func(_l: bool):
-		_place_pills()
-		refresh())
+	_fit_cols(true)
+	Kit.layout_changed.connect(_fit_cols)
+	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
 	refresh_view()
+
+
+static func _wrap(r: Row) -> void:
+	## A long name beside a long price wraps to a second line, never "...".
+	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.title_l.max_lines_visible = 2
+
+
+func _fit_cols(_l := false) -> void:
+	## Side by side only when both lists fit (TwoCol alone flips at Kit.wide,
+	## and runs first on the same signal).
+	var was := _two
+	_two = Plain.two_cols()
+	_tc.vertical = not _two
+	_tc.add_theme_constant_override("separation", 20 if _two else 12)
+	_place_pills()
+	if was != _two and _seg != null and _views.size() == 3:
+		refresh()
 
 
 func _pills(line: HBoxContainer) -> HBoxContainer:
@@ -236,7 +258,7 @@ func _place_pills() -> void:
 	## line in one column, beside "Market" when the market has its own column.
 	for it in _pill_lines:
 		var pills: Control = it[0]
-		var to: Control = it[2] if Kit.wide else it[1]
+		var to: Control = it[2] if _two else it[1]
 		if pills.get_parent() != to:
 			pills.get_parent().remove_child(pills)
 			to.add_child(pills)
@@ -271,9 +293,7 @@ func _prop_row(art: String, seed_id: String, i: int) -> Row:
 	if "muted" in r.lead:
 		r.lead.set("muted", true)
 	r.set_bold()
-	# A long name beside a long price wraps to a second line, never "...".
-	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r.title_l.max_lines_visible = 2
+	_wrap(r)
 	r.pressed.connect(func(): _property(i))
 	_prop_rows[i] = r
 	return r
@@ -730,8 +750,8 @@ func _place(key: String, mine: Array, rest: Array, rows: Dictionary, my_v: VBoxC
 	my_v.get_parent().visible = has_mine
 	# "Market" title only needed when there are two lists, or (wide) for the
 	# drop-downs it then carries; an empty "Yours" line then hides.
-	all_l.get_parent().visible = has_mine or Kit.wide
-	my_l.get_parent().get_parent().visible = has_mine or not Kit.wide
+	all_l.get_parent().visible = has_mine or _two
+	my_l.get_parent().get_parent().visible = has_mine or not _two
 	if _order_key.get(key, "") == sig:
 		return
 	_order_key[key] = sig

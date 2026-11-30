@@ -29,6 +29,14 @@ var _profit_cap: Label
 var _news_box: VBoxContainer
 var _news_count := -1
 var _scrubbing := false
+var _tc: TwoCol
+
+
+func _fit_cols(_l := false) -> void:
+	## Side by side only when both columns fit (TwoCol alone flips at
+	## Kit.wide, which is too tight for the buttons and what you own).
+	_tc.vertical = not Plain.two_cols()
+	_tc.add_theme_constant_override("separation", 12 if _tc.vertical else 20)
 
 
 func _init(k := "share", s := "") -> void:
@@ -69,10 +77,14 @@ func build() -> void:
 	hv.add_child(_price)
 	_change = UI.label("", 15)
 	hv.add_child(_change)
-	# Narrow: one column. Wide (Kit.wide): the chart on the left; Buy and
+	# Narrow: one column. Wide (Plain.two_cols()): the chart on the left; Buy and
 	# Sell, what you own, locking and news on the right.
-	var tc := TwoCol.new(0.55, 0.45)
+	var tc := TwoCol.new()
 	body.add_child(tc)
+	_tc = tc
+	_fit_cols()
+	Kit.layout_changed.connect(_fit_cols)
+	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
 	var lcol := tc.left
 	var rcol := tc.right
 	_chart = PriceChart.new(sym, "1H", true)
@@ -120,6 +132,7 @@ func build() -> void:
 		lc.add_child(_lock_row)
 		separator(lc, 50)
 		_convert = Row.new("update", "", true)
+		InvestPage._wrap(_convert)   # a narrow column wraps it, never "..."
 		_convert.set_texts("Convert to another coin", "Swap at the usual %s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1)))
 		_convert.pressed.connect(func():
 			Kit.tick()

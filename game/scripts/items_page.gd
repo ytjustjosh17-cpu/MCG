@@ -25,7 +25,7 @@ var _ladder: Array = []
 
 func _init() -> void:
 	super("Items")
-	wide = true   # wide screens (Kit.wide): the summary on the left, the collections on the right
+	wide = true   # wide screens (Plain.two_cols()): the summary on the left, the collections on the right
 
 
 static func gain_h(delta: float) -> float:
@@ -168,8 +168,14 @@ func build() -> void:
 		list.add_child(r)
 		_rows[cid] = r
 	# Wide: summary, home and casino on the left; the collections on the right.
-	_cols = TwoColMove.new(body, [sc.get_parent(), hc.get_parent(), cc.get_parent()], [_total.get_parent(), list.get_parent()])
-	_cols.apply.call_deferred(Kit.wide)
+	_cols = TwoColMove.new(body, [sc.get_parent(), hc.get_parent(), cc.get_parent()], [_total.get_parent(), list.get_parent()], 0.5)
+	_fit_cols.call_deferred()
+	Kit.layout_changed.connect(_fit_cols)   # after TwoColMove's own Kit.wide
+	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
+
+
+func _fit_cols(_l := false) -> void:
+	_cols.apply(Plain.two_cols())
 
 
 func refresh() -> void:
@@ -255,7 +261,7 @@ class CollectionPage extends Page:
 	func _init(c := "") -> void:
 		cid = c
 		super(Game.collection(c)["name"], true)
-		wide = true   # wide screens (Kit.wide): the set card on the left, the items on the right
+		wide = true   # wide screens (Plain.two_cols()): the set card on the left, the items on the right
 
 	func build() -> void:
 		var col := Game.collection(cid)
@@ -307,7 +313,12 @@ class CollectionPage extends Page:
 			list.add_child(r)
 			_rows.append(r)
 		_two = TwoColMove.new(body, [hc.get_parent()], [list.get_parent()])
-		_two.apply.call_deferred(Kit.wide)
+		_fit_cols.call_deferred()
+		Kit.layout_changed.connect(_fit_cols)   # after TwoColMove's own Kit.wide
+		resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
+
+	func _fit_cols(_l := false) -> void:
+		_two.apply(Plain.two_cols())
 
 	func _bonus_text() -> String:
 		return ItemsPage.pct(float(Game.collection(cid)["bonus"])) + " income"

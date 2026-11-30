@@ -109,10 +109,16 @@ func build() -> void:
 	_minus = UI.label("", 13, UI.DOWN)
 	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_minus)
-	# Narrow: one column, as built. Wide (Kit.wide): savings and the loan on
+	# Narrow: one column, as built. Wide (Plain.two_cols()): savings and the loan on
 	# the left, the fixed terms beside them. Nodes move, nothing is rebuilt.
 	_cols = TwoColMove.new(body, [sc.get_parent(), lc.get_parent()], [th, oc.get_parent(), _run_card.get_parent()], 0.5)
-	_cols.apply.call_deferred(Kit.wide)
+	_fit_cols.call_deferred()
+	Kit.layout_changed.connect(_fit_cols)   # after TwoColMove's own Kit.wide
+	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
+
+
+func _fit_cols(_l := false) -> void:
+	_cols.apply(Plain.two_cols())
 
 
 func refresh() -> void:
