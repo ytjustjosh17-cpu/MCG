@@ -126,6 +126,10 @@ func _gamble() -> void:
 	gamble_net += g.cash - c0
 
 
+var heat_carry := 0.0
+var chunk_more := false
+
+
 func _session(active_s: float) -> void:
 	var d0: Dictionary = _snap() if diary else {}
 	var earned0: float = g.total_earned
@@ -158,17 +162,18 @@ func _session(active_s: float) -> void:
 				g.rush_until = 0.0
 				g._earn((g.income_per_hour - float(g._income_parts.get("div", 0.0))) * Data.RUSH_S / 3600.0)
 	var tap_start: float = g.total_earned
-	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else "3")
+	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else ("1" if desk == "active" else "3"))
 	var taps := int(active_s * rate)
 	# Tired hands, as in the game: heat rises one a tap (and AUTO_HEAT an auto
 	# tap), cools one a second (and fully between visits); past TAP_HEAT_MAX
 	# taps and auto taps pay a tenth. One heat value a second for the visit.
-	var heat := 0.0
+	var heat := heat_carry
 	var auto_heat: float = g.auto_rate() * Data.AUTO_HEAT if g.auto_level > 0 else 0.0
 	var tired_s: Array = []
 	for k in int(active_s) + 1:
 		heat = maxf(0.0, heat - Data.TAP_HEAT_COOL) + rate + auto_heat
 		tired_s.append(heat > Data.TAP_HEAT_MAX)
+	heat_carry = heat if chunk_more else 0.0   # a long desktop sitting goes on: the thumb stays warm
 	# The tap boost lasts BOOST_LEN_S of real time, so only that many seconds
 	# of taps get it (the robot's taps are instant, so end it by count).
 	var boosted := int(g.BOOST_LEN_S * rate) if g.boost_active() else 0
@@ -426,6 +431,62 @@ func _spend_rbp() -> void:
 		_mark("tree", "Whole tree bought")
 
 
+# ---- desktop personas (SIM_DESK) -------------------------------------------
+# SIM_DESK=open: Sol is left open on a PC between the visits, all day and
+# night. SIM_DESK=active: at the PC four 2-hour sittings a day with Sol in
+# front (clicking, catching every sun and deal, tapping SIM_TAPS a second,
+# default 1), left open between. SIM_DESK_OLD=1 plays the same by the rules
+# before the desktop away switch: open = live income with no cap, and every
+# open second counts as play.
+var desk := OS.get_environment("SIM_DESK")
+var desk_old := OS.get_environment("SIM_DESK_OLD") == "1"
+var desk_aways := 0
+
+
+func _open_idle(length: float, play: float) -> void:
+	## Sol open with nobody at the PC for `length` seconds, of which `play`
+	## count as play: suns float past unseen, a deal waits for the next visit,
+	## the boost's play wait runs down, and income is paid live, an hour at a
+	## time (dividends on each hour, as the open game pays them).
+	var left := play
+	while left > 0.0:
+		var st := minf(60.0, left)
+		g.tick_sun(st)   # spawned and missed: nobody is there to catch it
+		left -= st
+	if trader != "nodeals":
+		g.tick_deals(play)
+	g._boost_play_tick(play)
+	var rest := length
+	while rest > 0.0:
+		var st2 := minf(3600.0, rest)
+		g.sim_time += st2
+		g.advance(st2)
+		rest -= st2
+
+
+func _desk_gap(t0: float, t1: float) -> void:
+	## From the end of one visit (t0) to the next (t1) with Sol left open.
+	var gap := t1 - t0
+	g.sim_time = t0
+	if desk_old:
+		_open_idle(gap, gap)
+		g.sim_time = t1
+		return
+	g.note_input()   # the last click of the visit
+	var grace := minf(gap, Data.DESK_IDLE_S)
+	_open_idle(grace, g.desk_play_in(grace))   # the game's own rule (a smoke check runs the real frames)
+	g.sim_time = t0 + grace
+	if gap >= Data.DESK_IDLE_S:
+		g._desk_seen_at = g.sim_time   # the frames ran up to here
+		if not g._desk_tick() or not g.desk_away():
+			push_error("robot: the desktop switch did not go away after %d s" % int(grace))
+		desk_aways += 1
+		g.sim_time = t1
+		g.note_input()   # back at the PC: the game pays the time away (capped) as a phone does
+	else:
+		g.sim_time = t1
+
+
 func _run() -> void:
 	g = root.get_node("Game")
 	var days := 35
@@ -470,20 +531,38 @@ func _run() -> void:
 		while hc < 22.0:
 			sessions.append([hc, 60.0])
 			hc += every
+	if desk == "active":
+		sessions = [[9.0, 7200.0], [13.0, 7200.0], [17.0, 7200.0], [20.0, 7200.0]]
+	g.desktop = desk != "" and not desk_old   # the old rules had no switch
 	var ten_b := false
 	var t_prev: float = g.sim_time
 	print("Robot player: 4 sessions a day, about 15 minutes of play")
+	if desk != "":
+		print("Desktop: %s, %s" % [desk, "before the away switch" if desk_old else "with the away switch"])
 	for day in range(days):
 		for s in sessions:
 			var start: float = 1.7e9 + day * 86400.0 + float(s[0]) * 3600.0
 			var gap := start - t_prev
+			if desk != "" and gap > 0.0:
+				_desk_gap(t_prev, start)
 			g.sim_time = start
-			if gap > 0.0:
+			if desk == "" and gap > 0.0:
 				g.apply_offline(gap)
 			g._check_streak()
-			_session(float(s[1]))
-			g.sim_time += float(s[1])
-			g.advance(float(s[1]))
+			# A long desktop sitting is played as back-to-back 11-minute
+			# stretches (a boost each, deals and suns as they come).
+			var left := float(s[1])
+			while left > 0.0:
+				var part := minf(left, 660.0) if desk == "active" else left
+				left -= part
+				chunk_more = left > 0.0
+				if desk != "" and not desk_old:
+					g.note_input()
+				_session(part)
+				g.sim_time += part
+				g.advance(part)
+			chunk_more = false
+			heat_carry = 0.0
 			t_prev = g.sim_time
 			_milestones()
 			if not ten_b and g.net_worth() >= 1.0e10:
@@ -510,6 +589,8 @@ func _run() -> void:
 		print("Gambler jackpots: %d, worth %s, %d bets counted" % [gamble_jackpots, g.money_short(gamble_jp_total), int(g.counters.get("jp_n", 0))])
 		print("Gambler slot wins before caps and cut %s, paid %s (%.1f%% after the jackpot cut and the round cap)" % [g.money_short(gamble_gross), g.money_short(gamble_got), 100.0 * gamble_got / maxf(gamble_gross, 1.0)])
 		print("Gambler return: %.2f%% (staked %s, paid %s); pot now %.1f h of income" % [100.0 * gamble_paid / maxf(gamble_staked, 1.0), g.money_short(gamble_staked), g.money_short(gamble_paid), g.jackpot_hours()])
+	if desk != "":
+		print("Desktop: went away %d times" % desk_aways)
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
 	quit()

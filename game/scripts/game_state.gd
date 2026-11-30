@@ -11,6 +11,7 @@ signal expansion_done(biz_id: String, stage: int)
 signal market_news(item: Dictionary)
 signal dividends_paid(amount: float)
 signal auto_tapped(count: int, amount: float)
+signal desk_away_changed(away: bool)   # desktop only: the player left the PC (true) or came back (false)
 
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
@@ -139,6 +140,18 @@ var _paused_at := 0.0
 var _change_pending := false
 var _change_timer := 0.0
 var _achievements: Array = []
+# Desktop (the Windows build): the same rule as Kit.desktop, kept here because
+# the rules can't depend on the screen code. Off on phones and in tests unless
+# a test or the robot turns it on. See "desktop: away while the PC is open".
+var desktop := OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")
+var _desk_press_at := -1.0   # last click, key, wheel or touch (now() clock)
+var _desk_input_at := -1.0   # last input of any kind, mouse moves too
+var _desk_focus := true      # the window is in front
+var _desk_blur_at := -1.0    # when it went to the back
+var _desk_seen_at := -1.0    # the last frame the desktop check saw
+var _desk_away_at := 0.0     # when away began (0 = here); not saved: saved_at is set to it
+var _desk_fps := 60
+var _desk_grace := 0.0       # seconds from the last input to going away (paid live)
 
 
 func _ready() -> void:
@@ -3943,6 +3956,8 @@ func advance(dt: float, earn_income := true) -> void:
 func _process(delta: float) -> void:
 	if sim_time >= 0.0:
 		return
+	if desktop and _desk_tick():
+		return   # away from the PC: paid like a closed phone when you come back
 	# A long frame (a freeze, or the first frame back from the background,
 	# which apply_offline has already paid) counts as at most 1 s.
 	delta = minf(delta, 1.0)
@@ -3963,10 +3978,12 @@ func _process(delta: float) -> void:
 		# Rush: one more lot of income while open, at most 1 s per frame
 		# (a long first frame after a pause must not pay twice).
 		_earn((income_per_hour - float(_income_parts.get("div", 0.0))) * minf(delta, 1.0) / 3600.0)
-	tick_deals(delta)
-	_boost_play_tick(delta)
-	tick_sun(delta)
-	auto_tick(delta)
+	# Play time: all open time on a phone; on a PC only while you're active.
+	var play := _play_dt(delta)
+	tick_deals(play)
+	_boost_play_tick(play)
+	tick_sun(play)
+	auto_tick(play)
 	if was_boosting != ibost_active():
 		recalc()
 	_check_timer += delta
@@ -3994,18 +4011,33 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
+			if desktop and desk_away():
+				save_game()   # saved_at stays the moment you left (see to_dict)
+				return
 			_paused_at = now()
 			_end_visit()
 			save_game()
-			if sim_time < 0.0:
+			if sim_time < 0.0 and not desktop:
 				write_widget(true)   # the home screen shows the latest figure
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if desktop:
+				# Another window in front, or minimised: still open, but it
+				# goes away after DESK_BLUR_S (see _desk_idle_due).
+				_desk_focus = false
+				_desk_blur_at = now()
+				if sim_time < 0.0:
+					save_game()
+				return
 			# Notification shade, a call, another app on top: save, and draw
 			# only a few frames a second to spare the battery.
 			if sim_time < 0.0:
 				save_game()
 				Engine.max_fps = 5
 		NOTIFICATION_APPLICATION_FOCUS_IN:
+			if desktop:
+				_desk_focus = true
+				note_input()   # back in front: you're here
+				return
 			Engine.max_fps = 60
 		NOTIFICATION_APPLICATION_RESUMED:
 			if _paused_at > 0.0:
@@ -4017,9 +4049,177 @@ func _notification(what: int) -> void:
 			_start_visit()
 
 
-func apply_offline(seconds: float) -> void:
+# ==== desktop: away while the PC is left open ===============================
+# A phone closes the app when you put it down; a PC is often left open all
+# day. So on the desktop build, being open is not the same as playing: after a
+# while with no input (Data.DESK_*), the game goes away exactly like a closed
+# phone. Nothing is paid live while away; coming back pays the time through
+# apply_offline (the away cap, Away time steps, the away card), and deals,
+# golden suns, the boost's play wait and the auto clicker only count active
+# time. The phone (desktop false) never runs any of this.
+
+func desk_away() -> bool:
+	return _desk_away_at > 0.0
+
+
+func note_input(event: InputEvent = null) -> void:
+	## Any input on the PC. A click, key, wheel or touch is a press: it brings
+	## you back from away. A mouse that only moves keeps you here for at most
+	## DESK_MOVE_ONLY_S after the last press, and never brings you back.
+	## Key repeat (echo) and releases don't count. No event = a press (tests,
+	## the robot, the window coming to the front).
+	if not desktop:
+		return
+	var press := true
+	if event != null:
+		if event is InputEventKey or event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventJoypadButton:
+			if not event.is_pressed() or event.is_echo():
+				return
+		elif event is InputEventMouseMotion or event is InputEventScreenDrag:
+			press = false
+		elif not (event is InputEventGesture):
+			return   # joystick drift, MIDI and the like: nobody is there
+	var t := now()
+	if press:
+		_desk_press_at = t
+		_desk_focus = true   # a click or key reaches the window in front
+	elif desk_away() or t - _desk_press_at > Data.DESK_MOVE_ONLY_S or t < _desk_press_at:
+		return
+	_desk_input_at = t
+	if desk_away():
+		desk_come_back()
+
+
+func _input(event: InputEvent) -> void:
+	## Runs before the screen handles the event, so coming back pays first.
+	if desktop:
+		note_input(event)
+
+
+func desk_active() -> bool:
+	## Desktop: in front, with input in the last DESK_ACTIVE_S (play time counts).
+	if not desktop:
+		return true
+	var t := now()
+	return not desk_away() and _desk_focus and t - _desk_input_at <= Data.DESK_ACTIVE_S and t >= _desk_input_at \
+		and t - _desk_press_at <= Data.DESK_MOVE_ONLY_S
+
+
+func _play_dt(dt: float) -> float:
+	## How much of a frame counts as play (deals, suns, the boost's wait, the
+	## auto clicker): all of it on a phone, only active time on a PC.
+	return dt if desk_active() else 0.0
+
+
+func desk_play_in(idle_s: float) -> float:
+	## Of idle_s seconds left open with no input after the last press, how many
+	## count as play (the pacing robot uses this; a smoke check runs the real frames).
+	if not desktop:
+		return idle_s
+	return clampf(minf(idle_s, Data.DESK_ACTIVE_S), 0.0, idle_s)
+
+
+func _desk_idle_due() -> bool:
+	var t := now()
+	# First frame, or the clock went back: count from now.
+	if _desk_input_at < 0.0 or t < _desk_input_at:
+		_desk_input_at = t
+	if _desk_press_at < 0.0 or t < _desk_press_at:
+		_desk_press_at = t
+	if t < _desk_blur_at:
+		_desk_blur_at = t
+	return t - _desk_input_at >= Data.DESK_IDLE_S or t - _desk_press_at >= Data.DESK_MOVE_ONLY_S \
+		or (not _desk_focus and t - _desk_blur_at >= Data.DESK_BLUR_S)
+
+
+func _desk_tick() -> bool:
+	## Each frame on a PC: true while away (the frame then does nothing).
+	if not desktop:
+		return false
+	if desk_away():
+		return true
+	var t := now()
+	if sim_time < 0.0 and _desk_focus and DisplayServer.get_name() != "headless" \
+			and DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED:
+		_desk_focus = false   # minimised but still marked in front
+		_desk_blur_at = t
+	var seen := _desk_seen_at
+	_desk_seen_at = t
+	if seen > 0.0 and t - seen > Data.DESK_GAP_S:
+		desk_go_away(seen)   # the PC slept (or froze) with Sol open: that was time away
+		return true
+	if _desk_idle_due():
+		desk_go_away()
+		return true
+	return false
+
+
+func desk_go_away(at := -1.0) -> void:
+	## Leave as a closed phone does: a visit note and a save. Nothing is paid
+	## live until you come back.
+	if not desktop or desk_away():
+		return
+	_desk_away_at = at if at > 0.0 else now()
+	# Time since you last touched it (or last clicked, when only the mouse
+	# moved): already paid live, so it counts towards the away cap.
+	var since := _desk_away_at - _desk_input_at
+	if _desk_away_at - _desk_press_at >= Data.DESK_MOVE_ONLY_S:
+		since = _desk_away_at - _desk_press_at
+	_desk_grace = clampf(since, 0.0, Data.DESK_MOVE_ONLY_S) if _desk_input_at > 0.0 else 0.0
+	_end_visit()
+	save_game()   # saved_at = the moment you left, so closing now loses nothing
+	if sim_time < 0.0:
+		_desk_fps = Engine.max_fps
+		Engine.max_fps = 10   # nothing moves while away
+	GameLog.info("game", "Desktop: away (no input)")
+	desk_away_changed.emit(true)
+
+
+func desk_come_back() -> void:
+	## Back at the PC: the time away is paid as on a phone (apply_offline,
+	## capped), and the away card shows if it was long enough.
+	if not desk_away():
+		return
+	var from := _desk_away_at
+	_desk_away_at = 0.0
+	var t := now()
+	_desk_seen_at = t
+	_last_now = t
+	# Only time past the latest moment already seen counts (as on a phone).
+	# The open minutes before going away (since the last input) were paid
+	# live; they use up that much of the cap, as if closed at the last touch.
+	apply_offline(t - maxf(from, float(counters.get("clock_seen", 0.0))), _desk_grace)
+	flush_changes()
+	_start_visit()
+	if sim_time < 0.0:
+		Engine.max_fps = maxi(_desk_fps, 30)
+	desk_away_changed.emit(false)
+
+
+func key_tap(event: InputEvent, combo_bonus := 1.0) -> float:
+	## Desktop: a key that taps the tower goes through here. Only a fresh press
+	## taps: key repeat (holding the key) and releases pay nothing and count as
+	## nothing. The rest is tap() itself, shared with the mouse: at most 7 paid
+	## taps a second, tired hands, the boost, Frenzy and crits.
+	if not key_tap_ok(event):
+		return 0.0
+	return tap(combo_bonus)
+
+
+static func key_tap_ok(event: InputEvent) -> bool:
+	## True for a key event that may tap (a fresh press, not a repeat). The
+	## screen counts its combo only when this is true.
+	return event is InputEventKey and event.is_pressed() and not event.is_echo()
+
+
+func apply_offline(seconds: float, since_input := 0.0) -> void:
 	## Income is capped at 8 hours; timers and markets run for real.
+	## since_input (desktop only): seconds of this absence already paid live
+	## before the game went away (from the last input). They count towards the
+	## cap and the time shown, so a PC left open never earns more than a
+	## phone closed at the last touch. 0 on a phone.
 	var s := maxf(0.0, seconds)
+	var pre := clampf(since_input, 0.0, offline_cap_h() * 3600.0) if is_finite(since_input) else 0.0
 	# Roll today's goals first, so things that finish while away can't pay
 	# out on yesterday's list.
 	_ensure_daily()
@@ -4028,7 +4228,7 @@ func apply_offline(seconds: float) -> void:
 	# Some of the time away counts towards the next deal (up to 2 h), so
 	# short-session players still get them.
 	# (Time away no longer brings a deal closer: deals come from play time.)
-	var capped := minf(s, offline_cap_h() * 3600.0)
+	var capped := minf(s, offline_cap_h() * 3600.0 - pre)
 	var before := cash
 	var ib_part := 0.0
 	if ibost_until > 0.0:
@@ -4070,7 +4270,7 @@ func apply_offline(seconds: float) -> void:
 	# own debt, not a loss of earnings), so a loan never hides the Away card.
 	var repaid := maxf(0.0, owed0 - loan_owed())
 	away_earned = maxf(0.0, cash - before + repaid)
-	away_seconds = s
+	away_seconds = s + pre
 	away_notes = []
 	var done := int(counters.get("expansions", 0)) - exp0
 	if done > 0:
@@ -4086,16 +4286,16 @@ func apply_offline(seconds: float) -> void:
 	var lock_got := float(counters.get("stake_earned", 0.0)) - staked0
 	if lock_got >= 1.0:
 		away_notes.append("Locked coins earned %s" % money_short(lock_got))
-	if s > offline_cap_h() * 3600.0:
+	if s + pre > offline_cap_h() * 3600.0:
 		away_notes.append("Capped at %d h" % int(offline_cap_h()))
 	var pay_amt1 := 0.0
 	for po in payouts:
 		pay_amt1 += float(po.get("amount", 0.0))
 	away_parts = {"income": gained, "dividends": div_got, "mined": mined, "staking": lock_got,
 		"interest": float(counters.get("interest_earned", 0.0)) - int0, "deals": maxf(0.0, pay_amt0 - pay_amt1),
-		"loan_repaid": repaid, "expansions": done, "away_h": s / 3600.0, "cap_h": offline_cap_h(),
-		"capped_h": maxf(0.0, s / 3600.0 - offline_cap_h())}
-	away_unseen = s >= 600.0 and (away_earned >= 1.0 or not rewards.is_empty())
+		"loan_repaid": repaid, "expansions": done, "away_h": (s + pre) / 3600.0, "cap_h": offline_cap_h(),
+		"capped_h": maxf(0.0, (s + pre) / 3600.0 - offline_cap_h())}
+	away_unseen = s + pre >= 600.0 and (away_earned >= 1.0 or not rewards.is_empty())
 	var exp_before := 0
 	for id in biz.keys():
 		if expanding(id):
@@ -4350,7 +4550,7 @@ func _record_history() -> void:
 
 func to_dict() -> Dictionary:
 	return {
-		"version": SAVE_VERSION, "saved_at": now(),
+		"version": SAVE_VERSION, "saved_at": _desk_away_at if _desk_away_at > 0.0 else now(),
 		"cash": cash, "total_earned": total_earned, "level": level, "taps": taps,
 		"boost_until": boost_until, "boost_ready_at": boost_ready_at, "boosts_used": boosts_used,
 		"ibost_until": ibost_until, "ibost_ready_at": ibost_ready_at,

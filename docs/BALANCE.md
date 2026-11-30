@@ -73,7 +73,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Daily wheel | once a day with the casino open: 5 to 180 minutes of income in cash or chips, about 26 on average (2,610 weighted minutes / 100); a rebirth keeps the day's spin used | `WHEEL`, `spin_wheel()` |
 | Golden sun | cash, Frenzy (taps ×5 for 20 s, not on top of ×3) or Rush (×2 income for 10 min, only while open) | `SUN_*`, `FRENZY_*`, `RUSH_S` |
 | Crits | 4% + 0.2% per level, ×5 | `CRIT_*` |
-| Time away | full income, capped at 8 hours (up to 14 with Away time, plus the tree) | `OFFLINE_CAP_H`, `offline_cap_h()` |
+| Time away | full income, capped at 8 hours (up to 14 with Away time, plus the tree). On the PC, Sol left open with nobody there counts as time away too (see "Desktop" below) | `OFFLINE_CAP_H`, `offline_cap_h()`, `DESK_*` |
 | Goals | daily: 1.25 h of income each (12 kinds, only ones you can do now); weekly: 3 h each; monthly: 6 h each (three a month, one always "Play on 12 days"); waits to be claimed, amount fixed when earned | `daily_reward()`, `weekly_reward()`, `monthly_reward()`, `claim()` |
 | Achievements | 1 h of income each (1.3.x: worth medals now go to £100Qi, 86 in all) | `_check_achievements()` |
 | Rewards calendar | seven boxes, one filled by the first open of each new day: 15, 20, 30 min of income, a Rush, 45, 60, 120 min (about 42 min a day). A missed day just waits. Took the streak gift's place (0.15 h × days in a row, max 7, reset by a missed day); the streak is now a record only | `CAL_REWARDS`, `_fill_calendar()` |
@@ -98,6 +98,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 13. Mining pays at most 25% of company income (floor £2K/h); its other limit is price (×1.7 per miner, 40 max). It, counts at most 8 hours while away, and a restore mines nothing.
 14. A reset keeps the live market, so reset then restore can't re-roll prices.
 15. Setting the clock back pulls short buffs (Frenzy, Rush, x3 tap boost) back with it.
+16. Desktop: open is not playing. No input for 5 minutes (20 with the mouse only moving, 5 in the background or minimised, or a PC that slept) is time away, paid on return under the away cap like a closed phone; the minutes open since the last input count towards that cap. Deals, golden suns, the boost's play wait and the auto clicker count only active time (in front, input in the last minute). A key that taps goes through `key_tap()`: key repeat pays nothing, and keys share the 7 a second, tired hands and the boost with the mouse.
 6. Goals only ask for things that are still possible (no "buy units" when every company is full).
 7. Deals and the welcome-back card only appear while the app is open.
 8. Rivals stay beaten once passed.
@@ -319,3 +320,29 @@ Without the shared heat, heavy went to 4.7 and long-open to 7.5 (too quick).
 Frequent tappers (alarm, heavy) are a little slower now, because the auto
 clicker's heat tires their thumb sooner in 10 to 30 minute visits; light
 tappers who leave it running gain the most, which is what it is for.
+
+## Desktop: a PC left open (Windows build)
+
+A phone closes Sol when you put it down; a PC is often left open all day. Before this, an open PC earned live with no away cap, and every open second counted as play (deals, golden suns, the boost's 10-minute play wait, the auto clicker). Now, on the desktop build only (`Game.desktop`, the same rule as `Kit.desktop`), the game goes away like a closed phone:
+
+- After `DESK_IDLE_S` (5 min) with no input, `DESK_MOVE_ONLY_S` (20 min) with the mouse only moving (no click, key or wheel: a mouse jiggler), `DESK_BLUR_S` (5 min) in the background or minimised, or a frame more than `DESK_GAP_S` (30 s) late (the PC slept).
+- While away nothing is paid live. A click, key or wheel (or bringing the window to the front) comes back: `apply_offline` pays the time under the away cap and Away time steps, and the away card shows. The open minutes since the last input were already paid live, so they use up that much of the cap (`apply_offline(seconds, since_input)`): a PC left open never earns more than a phone closed at the last touch.
+- Play time (deals, suns, the boost's play wait, the auto clicker) counts only while active: window in front, input in the last `DESK_ACTIVE_S` (1 min).
+- Key repeat, releases and the mouse only moving never bring you back. A tower key goes through `Game.key_tap()`: only a fresh press taps, through `tap()` itself (7 a second shared with the mouse, tired hands, boost, Frenzy).
+- Saves: no new field. While away, `saved_at` is the moment you left, so closing the window then loses nothing and pays nothing twice. A backup code moves between phone and PC both ways (smoke checks it).
+- The phone is unchanged: every phone persona's log is identical before and after, line for line (normal seeds 1 and 2, once, heavy, the 11-minute boost-chaser).
+
+Robot (`SIM_DESK=open`: Sol left open between the visits all day and night; `SIM_DESK=active`: four 2-hour sittings a day with Sol in front, catching every sun and deal, tapping 1 a second, open between; `SIM_DESK_OLD=1`: the same by the rules before this change). £10B day (90% day), 50 days:
+
+| Player | Before (open = live, no cap) | After (away switch) | Phone, same visits |
+|---|---|---|---|
+| Left open, 4 visits, seed 1 | 15.34 (25.5) | 14.52 (23.8) | 14.52 (24.3) |
+| Left open, 4 visits, seed 2 | 14.75 (24.5) | 14.75 (24.3) | 14.75 (24.8) |
+| Left open, one 15-minute visit a day, seed 1 / 2 | 24.80 / 25.80 | 30.80 / 30.80 | 30.80 |
+| Left open, a 1-minute look every 11 minutes (`SIM_CHASE=11`) | 2.64 (6.5) | 5.30 (10.3) | 4.90 (10.3) |
+| At the PC 8 hours a day (`active`), seed 1 / 2 | 5.46 (10.5) | 5.46 (10.5) | heavy phone 5.81 (10.3) |
+
+- The leak was real for anyone who checks in rarely or often: left open with one visit a day reached £10B six days early (the 8-hour cap never applied), and a quick look every 11 minutes reached it in 2.6 days (the boost was ready every visit because open idle time counted as play). Both now match the phone.
+- Left open with the normal 4 visits was not faster before (suns came while nobody was there and were missed); now it matches the phone. Over six seeds the 90% day averages 24.2 left open against 24.0 on the phone (each seed differs by up to a day either way: the markets roll differently), and £10B 14.6 against 14.5.
+- Someone at the PC 8 hours a day is as quick as the heavy phone player (six 30-minute visits). That is play, not a leak, and the same on a phone held for 8 hours; the 14 to 16 day target is for the normal 4 short visits.
+- A robot shortcut, checked against the real code in `smoke_test`: the robot pays the open minutes after a visit live, counts `desk_play_in()` of them as play and then calls the game's own switch (`_desk_tick`, `note_input`); smoke steps the real frames for 400 s and gets the same play time, the same 5-minute switch, and a day away paying the cap less those minutes.

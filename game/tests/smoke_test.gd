@@ -1349,6 +1349,7 @@ func _run() -> void:
 	game.sim_time = -1.0
 	game.reset_game(true)
 	await _test_v13(game)
+	await _desktop(game)
 	# Money stress test (1.2): a long frame pays at most 1 s; bad numbers do nothing.
 	game.reset_game(true)
 	game.cash = 1.0e6
@@ -2336,4 +2337,253 @@ func _fixwave(game) -> void:
 	_check(absf(game.tap_rest_s() - 30.0) < 1.0, "tired taps: about 30 s of rest left (%.1f)" % game.tap_rest_s())
 	game._tap_heat = 0.0
 	_check(game.tap_rest_s() == 0.0, "fresh taps need no rest")
+	game.reset_game(true)
+
+
+func _desk_fresh(game, t: float) -> void:
+	## A clean desktop state at sim time t: here, in front, nothing seen yet.
+	game.sim_time = t
+	game.desktop = true
+	game._desk_away_at = 0.0
+	game._desk_seen_at = -1.0
+	game._desk_focus = true
+	game._desk_blur_at = -1.0
+	game.note_input()
+
+
+func _key(pressed := true, echo := false) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_SPACE
+	ev.pressed = pressed
+	ev.echo = echo
+	return ev
+
+
+func _desktop(game) -> void:
+	## Desktop (Windows build): a PC left open is time away, not play. The
+	## phone (desktop false) never changes.
+	var keep_desk: bool = game.desktop
+	game.restore_guard = false
+	game.reset_game(true)
+	_check(not game.desktop or OS.get_cmdline_user_args().has("--desktop"), "desktop: off in tests unless asked for")
+	# Phone: nothing goes away, all open time is play.
+	game.desktop = false
+	game.sim_time = 3.0e9
+	game._desk_away_at = 0.0
+	game._desk_seen_at = -1.0
+	game.sim_time += 7200.0
+	_check(not game._desk_tick() and not game.desk_away() and game._play_dt(1.0) == 1.0 and game.desk_play_in(400.0) == 400.0, "phone: open is play, never away (two hours with no touch)")
+	game.note_input(_key())
+	_check(not game.desk_away(), "phone: input does nothing to away")
+
+	# 1. No input for DESK_IDLE_S: away. Only DESK_ACTIVE_S of it counts as
+	# play, the same number the pacing robot uses (desk_play_in).
+	game.cash = 2.0e5
+	game.open_business("shop", "Shop")
+	game.buy_units("shop", 8)
+	game.recalc()
+	_desk_fresh(game, 3.0e9)
+	var play := 0.0
+	var went := -1
+	for k in 400:
+		game.sim_time += 1.0
+		if game._desk_tick():
+			if went < 0:
+				went = k + 1
+			continue
+		play += game._play_dt(1.0)
+	_check(went == int(Data.DESK_IDLE_S), "desktop: no input for %d s goes away (went at %d s)" % [int(Data.DESK_IDLE_S), went])
+	_check(absf(play - game.desk_play_in(400.0)) < 0.01 and absf(play - Data.DESK_ACTIVE_S) < 0.01, "desktop: only the first %d s after the last input count as play, as the robot counts (%.0f / %.0f)" % [int(Data.DESK_ACTIVE_S), play, game.desk_play_in(400.0)])
+	_check(game.desk_away() and float(game.to_dict()["saved_at"]) == game._desk_away_at, "desktop: while away the save says you left then")
+	game._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	_check(game.desk_away() and float(game.to_dict()["saved_at"]) == game._desk_away_at, "desktop: closing the window while away keeps that time")
+	# 24 hours away: paid like a closed phone, capped, with the away card.
+	var flow: float = game.income_per_hour - float(game._income_parts.get("div", 0.0))
+	var cap: float = game.offline_cap_h()
+	game.rush_until = game.sim_time + 600.0   # a Rush running when you left pays nothing while away
+	var deal_w: float = game.deal_wait
+	var sun_w: float = game.sun_wait
+	var c0: float = game.cash
+	var left_at: float = game._desk_away_at
+	game.sim_time = left_at + 86400.0
+	_check(game._desk_tick() and game.desk_away(), "desktop: still away a day later")
+	game._input(_key(true, true))
+	game._input(_key(false))
+	var mm := InputEventMouseMotion.new()
+	mm.relative = Vector2(5, 0)
+	game._input(mm)
+	_check(game.desk_away(), "desktop: key repeat, a release or the mouse moving don't count as coming back")
+	game._input(_key())
+	_check(not game.desk_away() and game.away_unseen and absf(game.away_seconds - 86400.0 - Data.DESK_IDLE_S) < 1.0, "desktop: a key press comes back and shows the away card, away since the last input (%s)" % game.clock(game.away_seconds))
+	var got: float = float(game.away_parts.get("income", 0.0))
+	var want_away: float = flow * (cap - Data.DESK_IDLE_S / 3600.0)
+	_check(flow > 0.0 and absf(got - want_away) <= want_away * 0.01 and float(game.away_parts.get("capped_h", 0.0)) > 15.0, "desktop: a day away pays the away cap less the open minutes already paid, like a phone closed at the last touch (%s vs %s)" % [game.money(got), game.money(want_away)])
+	_check(game.cash - c0 <= game.away_earned + 0.01, "desktop: nothing else was paid for the day away (no Rush, no live income)")
+	_check(game.deal_wait == deal_w and game.sun_wait == sun_w, "desktop: deals and suns don't come closer while away")
+
+	# 2. A mouse that only moves (or a jiggler) keeps you here for at most DESK_MOVE_ONLY_S.
+	_desk_fresh(game, 3.1e9)
+	var t0: float = game.sim_time
+	went = -1
+	for k in 1500:
+		game.sim_time += 1.0
+		if k % 30 == 0:
+			game._input(mm)
+		if game._desk_tick():
+			went = int(game.sim_time - t0)
+			break
+	_check(went == int(Data.DESK_MOVE_ONLY_S), "desktop: the mouse only moving goes away after %d min (went at %d s)" % [int(Data.DESK_MOVE_ONLY_S / 60.0), went])
+	game._input(mm)
+	_check(game.desk_away(), "desktop: moving the mouse doesn't come back; a click does")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	game._input(click)
+	_check(not game.desk_away(), "desktop: a click comes back")
+
+	# 3. In the background (or minimised) for DESK_BLUR_S: away, even with the mouse moving over it.
+	_desk_fresh(game, 3.2e9)
+	t0 = game.sim_time
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_check(game._play_dt(1.0) == 0.0, "desktop: in the background nothing counts as play")
+	went = -1
+	for k in 900:
+		game.sim_time += 1.0
+		if k % 20 == 0:
+			game._input(mm)
+		if game._desk_tick():
+			went = int(game.sim_time - t0)
+			break
+	_check(went == int(Data.DESK_BLUR_S), "desktop: %d min in the background goes away (went at %d s)" % [int(Data.DESK_BLUR_S / 60.0), went])
+	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_check(not game.desk_away() and game._play_dt(1.0) == 1.0, "desktop: back in front comes back")
+
+	# 4. The PC slept with Sol open: the gap is time away from the last frame seen.
+	_desk_fresh(game, 3.3e9)
+	game._desk_tick()
+	var seen: float = game.sim_time
+	game.sim_time += 3600.0
+	_check(game._desk_tick() and game._desk_away_at == seen, "desktop: a frame an hour late (the PC slept) is time away from the last frame")
+	game.note_input()
+	_check(not game.desk_away() and absf(game.away_seconds - 3600.0) < 1.0, "desktop: coming back after the sleep pays the hour as time away (%s)" % game.clock(game.away_seconds))
+	# The clock going back never makes you away.
+	game.sim_time -= 7200.0
+	_check(not game._desk_tick() and not game.desk_away(), "desktop: the clock going back doesn't make you away")
+
+	# 5. Coming back happens before the screen sees the click, so it acts on paid-up cash.
+	_desk_fresh(game, 3.4e9)
+	game.desk_go_away()
+	var probe := Control.new()
+	probe.set_anchors_preset(Control.PRESET_FULL_RECT)
+	probe.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(probe)
+	await process_frame
+	var seen_away := [null]
+	probe.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and seen_away[0] == null:
+			seen_away[0] = game.desk_away())
+	game.sim_time += 1800.0
+	var pc := InputEventMouseButton.new()
+	pc.button_index = MOUSE_BUTTON_LEFT
+	pc.pressed = true
+	pc.position = Vector2(20, 20)
+	pc.global_position = pc.position
+	root.push_input(pc, true)
+	var pr: InputEventMouseButton = pc.duplicate()
+	pr.pressed = false
+	root.push_input(pr, true)
+	await process_frame
+	_check(seen_away[0] == false and not game.desk_away(), "desktop: a click while away comes back before the screen handles it (seen %s)" % str(seen_away[0]))
+	probe.queue_free()
+
+	# 6. Keyboard taps: only a fresh press taps, through tap() itself.
+	game.sim_time = -1.0
+	game.desktop = true
+	game._desk_away_at = 0.0
+	game.reset_game(true)
+	game.tap_cap = true
+	game.boost_until = 0.0
+	game.frenzy_until = 0.0
+	game._tap_heat = 0.0
+	var taps0: int = game.taps
+	var cash0: float = game.cash
+	var echo := _key(true, true)
+	for i in 100:
+		game.key_tap(echo)
+	game.key_tap(_key(false))
+	_check(game.taps == taps0 and game.cash == cash0 and not game.key_tap_ok(echo) and game.key_tap_ok(_key()), "key taps: holding a key (repeat) or letting go pays nothing")
+	game._tap_tokens = 7.0
+	game._tap_ms = Time.get_ticks_msec()
+	var paid := 0
+	for i in 50:
+		if game.key_tap(_key()) > 0.0:
+			paid += 1
+	_check(paid >= 7 and paid <= 8, "key taps: 50 presses at once pay at most 7 or 8, like the mouse (%d)" % paid)
+	game._tap_tokens = 7.0
+	game._tap_ms = Time.get_ticks_msec()
+	var both := 0
+	for i in 10:
+		if game.tap() > 0.0:
+			both += 1
+		if game.key_tap(_key()) > 0.0:
+			both += 1
+	_check(both <= 8, "key taps share the 7 a second with the mouse (%d paid of 20)" % both)
+	game._tap_tokens = 7.0
+	game._tap_heat = Data.TAP_HEAT_MAX + 100.0
+	game._heat_ms = Time.get_ticks_msec()
+	var v_tired: float = game.key_tap(_key())
+	var want: float = game.tap_value() * Data.TAP_TIRED_MULT * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(absf(v_tired - want) <= want * 1e-6, "key taps tire like a thumb (%s vs %s)" % [game.money(v_tired), game.money(want)])
+	game._tap_heat = 0.0
+	game._tap_tokens = 7.0
+	game.boost_ready_at = 0.0
+	game.start_boost()
+	var v_b: float = game.key_tap(_key(), 1.0)
+	var want_b: float = game.tap_value() * game.BOOST_MULT * (game.crit_mult() if game.last_tap_crit else 1.0)
+	_check(absf(v_b - want_b) <= want_b * 1e-6, "key taps get the x3 boost like any tap (%s vs %s)" % [game.money(v_b), game.money(want_b)])
+	game.boost_until = 0.0
+	game.tap_cap = false
+
+	# 7. One save format: a backup code from a desktop game restores on a phone
+	# and the other way round (restore guard on, as on a new device).
+	game.restore_guard = true
+	game.sim_time = -1.0
+	game.desktop = true
+	game.reset_game(true)
+	game.cash = 4.0e5
+	game.open_business("shop", "Desk Shop")
+	game.buy_units("shop", 3)
+	game.cash = 12345.67
+	game.desk_go_away()
+	game.desk_come_back()
+	var code_d: String = game.backup_code()
+	var keys_d: Array = _decode(code_d).keys()
+	var gk_d := str(int(game.started_at))
+	game.desktop = false
+	game.reset_game(true)
+	for sfx in ["", "!", "t"]:
+		game._guard.erase(gk_d + sfx)
+	_check(game.restore_code(code_d) and absf(game.cash - 12345.67) < 0.01 and game.owns("shop") and String(game.biz["shop"]["name"]) == "Desk Shop", "a backup code from the PC restores on a phone")
+	game.reset_game(true)
+	game.cash = 4.0e5
+	game.open_business("shop", "Phone Shop")
+	game.cash = 7654.32
+	var code_p: String = game.backup_code()
+	var keys_p: Array = _decode(code_p).keys()
+	var gk_p := str(int(game.started_at))
+	game.desktop = true
+	game._desk_away_at = 0.0
+	game.reset_game(true)
+	for sfx in ["", "!", "t"]:
+		game._guard.erase(gk_p + sfx)
+	_check(game.restore_code(code_p) and absf(game.cash - 7654.32) < 0.01 and String(game.biz["shop"]["name"]) == "Phone Shop", "a backup code from a phone restores on the PC")
+	keys_d.sort()
+	keys_p.sort()
+	_check(keys_d == keys_p and not keys_d.has("desktop"), "the PC and the phone write the same save fields")
+	game.restore_guard = false
+	game.desktop = keep_desk
+	game._desk_away_at = 0.0
+	game._desk_seen_at = -1.0
+	game._desk_focus = true
+	game.sim_time = -1.0
 	game.reset_game(true)

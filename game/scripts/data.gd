@@ -281,6 +281,21 @@ const TAP_HEAT_MAX := 1200.0     # tap "heat" before taps tire (about 4 min at 7
 const TAP_HEAT_COOL := 1.0       # heat lost per second (1.2: was 2; a bot at 2 taps a second never tired)
 const TAP_TIRED_MULT := 0.1      # tired taps pay a tenth (1.2: was a quarter)
 const AUTO_IDLE_S := 120.0
+# Desktop (Game.desktop, the Windows build): a PC is often left open all day,
+# so open is not the same as playing. After DESK_IDLE_S with no input, or
+# DESK_MOVE_ONLY_S with the mouse only moving (no click, key or wheel: a
+# mouse jiggler), or DESK_BLUR_S with the window in the background or
+# minimised, the game goes away exactly as a phone does when closed: income
+# then counts under the away cap and the away card shows on return. Deals,
+# golden suns, the boost's play wait and the auto clicker only count while
+# you are active: focused, with input in the last DESK_ACTIVE_S. A gap of
+# more than DESK_GAP_S between frames (the PC slept) is time away too.
+# The phone never uses any of these.
+const DESK_IDLE_S := 300.0
+const DESK_MOVE_ONLY_S := 1200.0
+const DESK_BLUR_S := 300.0
+const DESK_ACTIVE_S := 60.0
+const DESK_GAP_S := 30.0
 # Waiting times (Game.afford_text): while companies earn less in an hour than
 # TAP_BEATS_S seconds of steady tapping, a wait is given as tapping time at
 # TAP_PACE taps a second (no combo, crits or boost, so it is never optimistic).
