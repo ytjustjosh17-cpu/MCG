@@ -20,11 +20,11 @@ One list holds every size Sol is checked on: `game/tests/devices.json` (in dp): 
 
 Preview all sizes with one command (needs `xvfb-run` and Pillow):
 ```
-tools/shots.sh --devices /tmp/sol-devices                 # every size: about 5 min each, several at once
+tools/shots.sh --devices /tmp/sol-devices                 # every size: about 5 min each, two at once
 tools/shots.sh --devices /tmp/sol-devices --only phone,tablet
 tools/shots.sh --devices /tmp/sol-devices --only fold-inner --dp-scale 2.625
 ```
-It writes every screen per device (`<dir>/<device>/*.png`) and one contact sheet of the key screens per device (`<dir>/sheets/<device>.png`). Look over the sheets after any layout change. `--dp-scale k` renders each device at k pixels per dp (sharp, like a real phone); the default 1 renders at the dp size. `--jobs N` sets how many render at once (default: one less than the CPU count). All 22 sizes take about half an hour, so use `--only` while working. Plain `tools/shots.sh <dir>` is unchanged (390 x 844).
+It writes every screen per device (`<dir>/<device>/*.png`) and one contact sheet of the key screens per device (`<dir>/sheets/<device>.png`). Look over the sheets after any layout change. `--dp-scale k` renders each device at k pixels per dp (sharp, like a real phone); the default 1 renders at the dp size. `--jobs N` sets how many render at once (default 2; on a busy machine more at once catches screens mid-slide). All 22 sizes take about an hour, so use `--only` while working. Plain `tools/shots.sh <dir>` is unchanged (390 x 844).
 
 The device test, `tests/devices_test.gd`, runs in check_all (lane `e`) and CI:
 ```

@@ -36,6 +36,7 @@ var only: Array = []
 var units_are_dp := false
 var checked := 0
 var devices: Array = []
+var ran := 0
 
 
 func _initialize() -> void:
@@ -364,7 +365,7 @@ func _breakpoints() -> void:
 			prev = c
 	kit.layout_changed.disconnect(count)
 	_ok(flips <= 8 and changes[0] <= 8, "a window wobbling at 599/600 dp settles (%d class changes, %d layout signals)" % [flips, changes[0]])
-	_soft(flips <= 1, "hysteresis: 599/600 wobbling changes the class at most once (%d)" % flips, false)
+	_soft(flips <= 1, "hysteresis: 599/600 wobbling changes the class at most once (%d)" % flips, STRICT_ALL)
 	# Two panes never on a short window, whatever its width.
 	for sz in [Vector2(1400, 470), Vector2(1000, 420), Vector2(915, 412)]:
 		await _set_dp(sz.x, sz.y)
@@ -519,16 +520,18 @@ func _run() -> void:
 	await _set_dp(600.0, 960.0)
 	var v := _view()
 	units_are_dp = absf(v.x - 600.0) < 2.0 and absf(v.y - 960.0) < 2.0
+	_soft(units_are_dp, "screens are laid out in dp (else the breakpoint checks are skipped)", STRICT_ALL)
 	print("NOTE  screens are laid out in %s (600x960 dp shows %dx%d units)" % ["dp" if units_are_dp else "the old fixed design size", int(v.x), int(v.y)])
 	await _self_checks()
 	for d in devices:
 		if not only.is_empty() and not only.has(d["group"]) and not only.has(d["name"]):
 			continue
 		await _device(d)
+		ran += 1
 	if only.is_empty():
 		await _breakpoints()
 		await _resize_sequence()
-	_ok(checked > 2000, "the audit looked at enough text and buttons (%d)" % checked)
+	_ok(checked > 200 * maxi(1, ran), "the audit looked at enough text and buttons (%d on %d sizes)" % [checked, ran])
 	print("Warnings: %d (big-screen layout; they fail once STRICT_ALL is on)" % warns)
 	print("Time: %d s" % ((Time.get_ticks_msec() - t0) / 1000))
 	print("Failures: ", fails)

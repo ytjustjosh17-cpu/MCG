@@ -121,7 +121,7 @@ def main():
     ap.add_argument("godot")
     ap.add_argument("out")
     ap.add_argument("--only", default="", help="groups or device names, comma separated")
-    ap.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) - 1))
+    ap.add_argument("--jobs", type=int, default=2)   # more at once slows each run and screens get caught mid-slide
     ap.add_argument("--dp-scale", type=float, default=1.0, help="pixels per dp (1 = render at the dp size)")
     a = ap.parse_args()
     devs = load_devices([x for x in a.only.split(",") if x])
