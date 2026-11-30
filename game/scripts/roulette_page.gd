@@ -9,6 +9,10 @@ extends CasinoGame
 ## Each tab shows the chips on it. Chips and Clear, then Undo, Spin and Rebet
 ## or Double, in thumb reach. When you spin, the wheel (real pocket order, a
 ## ball that orbits, drops and settles) rises over the mat, then steps aside.
+## A computer (Kit.desktop, beside its rail) has no tabs: one whole mat as on
+## a real table (zero, three rows of twelve, the columns at the row ends, the
+## dozens, then the six even bets), with the wheel standing in the room above
+## it and the result beside the wheel (_full).
 ##
 ## Money: the whole table is staked with one Game.casino_stake() and the
 ## result paid with Game.casino_pay() BEFORE the wheel spins, so both are
@@ -52,6 +56,15 @@ var _shown_chips := -1.0  # what the screen shows while the ball is moving
 var _winners: Array = []  # keys that won last spin (gold edge until the next bet)
 var _history: Array = []
 var _hide_t: Tween
+# A computer beside its rail: the whole mat and the wheel above it.
+var _full := false
+var _board: Control       # the felt the mat sits on
+var _wheel_slot: Control  # the room above the mat: the wheel and the result
+var _wheel_info: VBoxContainer
+var _hist_cap: Label
+var _last_cap: Label
+const FULL_COLS := 14     # zero, twelve numbers, the column bets
+const WHEEL_MAX := 500.0
 
 
 func _init() -> void:
@@ -85,7 +98,10 @@ func build_game() -> void:
 	# The mat, in a scroll area only as a safety net on a very short screen
 	# (a wobbly tap still places a chip), with the wheel drawn over it during
 	# a spin (never takes a tap).
+	if Kit.desktop:
+		_build_wheel_slot()
 	var board := Control.new()
+	_board = board
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	board.mouse_filter = Control.MOUSE_FILTER_PASS
 	area.add_child(board)
@@ -170,6 +186,7 @@ func layout_changed_game(land: bool) -> void:
 	## chips, so the mat gets the whole height.
 	if _top == null:
 		return
+	_set_full(Kit.desktop and land and _stage != null)
 	if land:
 		for n in [_top, _tabs, _trim]:
 			_move(n, side)
@@ -190,7 +207,9 @@ func _tab_of(key: String) -> int:
 
 
 func show_bet(key: String) -> void:
-	## Opens the tab that holds this bet.
+	## Opens the tab that holds this bet (the whole mat shows every bet).
+	if _full:
+		return
 	if _tabs.index != _tab_of(key):
 		_tabs.select(_tab_of(key))
 		_layout_mat()
@@ -201,13 +220,12 @@ func go_word() -> String:
 
 
 func desk_board_max() -> Vector2:
-	## A computer: the mat is wide and low (rows stop at ROW_MAX), so the
-	## felt doesn't stand tall and empty.
-	return Vector2(880, 7.0 * ROW_MAX + 8.0 * GAP + 24.0)
+	## A computer: the whole mat across, the wheel in the height above it.
+	return Vector2(1100, 1000)
 
 
 func desk_keys_text() -> String:
-	return "Space spin  ·  Left/Right chip  ·  Tab numbers or outside  ·  Backspace undo  ·  C clear  ·  R rebet  ·  I rules"
+	return "Space spin  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet  ·  I rules"
 
 
 func desk_key(code: Key) -> bool:
@@ -221,6 +239,8 @@ func desk_key(code: Key) -> bool:
 				press_key(_chip_row.get_child(j) as BaseButton)
 			return true
 		KEY_TAB:
+			if not _tabs.is_visible_in_tree():
+				return false   # the whole mat shows: nothing to switch
 			_tabs.select(1 - _tabs.index)
 			_layout_mat()
 			return true
@@ -242,9 +262,19 @@ func details_text(_extra := "") -> String:
 
 
 func info_content() -> Control:
+	return _info(not _full)   # the halves only where the mat has tabs (phones, a game in the inspector)
+
+
+func rail_info_content() -> Control:
+	## The rail shows only beside the whole mat: no halves there.
+	return _info(false)
+
+
+func _info(halves: bool) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
-	box.add_child(how_to(["Pick a chip, tap the mat, then spin.", "Numbers and Outside are the two halves of the table.", "Rebet puts your last bets back."]))
+	var mid := "Numbers and Outside are the two halves of the table." if halves else "Columns sit at the end of the rows; dozens and even bets below."
+	box.add_child(how_to(["Pick a chip, tap the mat, then spin.", mid, "Rebet puts your last bets back."]))
 	var gap := Control.new()   # a small gap before the pays
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
@@ -257,15 +287,15 @@ func info_content() -> Control:
 
 func _build_mat() -> void:
 	## Every bet's cell; _layout_mat() places them once the width is known.
-	_cell("straight:0", "0", UI.ROUL_GREEN, 20, "straight", 0)
+	_cell("straight:0", "0", green_tone(), 20, "straight", 0)
 	for n in range(1, 37):
-		var col: Color = UI.ROUL_RED if RouletteMath.color(n) == "red" else UI.ROUL_BLACK
+		var col: Color = red_tone() if RouletteMath.color(n) == "red" else UI.ROUL_BLACK
 		_cell("straight:%d" % n, str(n), col, 20, "straight", n)
 	for d in range(3):
 		_cell("dozen:%d" % (d + 1), ["1-12", "13-24", "25-36"][d], UI.FELT, 13, "dozen", d + 1)
 	for c in range(3):
 		_cell("column:%d" % (c + 1), "Col %d" % (c + 1), UI.FELT, 13, "column", c + 1)
-	var evens := [["low", "1-18", UI.FELT], ["even", "Even", UI.FELT], ["red", "Red", UI.ROUL_RED],
+	var evens := [["low", "1-18", UI.FELT], ["even", "Even", UI.FELT], ["red", "Red", red_tone()],
 		["black", "Black", UI.ROUL_BLACK], ["odd", "Odd", UI.FELT], ["high", "19-36", UI.FELT]]
 	for e in evens:
 		_cell(String(e[0]), String(e[1]), e[2], 13, String(e[0]), null)
@@ -301,6 +331,10 @@ func _layout_mat() -> void:
 	## Outside: dozens, columns, then the even-money bets in two rows of three.
 	if _mat == null or _tabs == null or _mat.size.x < 60.0:
 		return
+	if _full:
+		_layout_full()
+		_mat.queue_redraw()
+		return
 	var nums := _tabs.index == 0
 	for k in _cells.keys():
 		(_cells[k] as Button).visible = (_tab_of(k) == 0) == nums
@@ -332,9 +366,157 @@ func _put(key: String, r: Rect2) -> void:
 	b.size = r.size
 	b.custom_minimum_size = r.size
 	var m: ChipMark = _marks[key]
+	m.z_index = 0
 	m.position = Vector2(r.size.x - 28.0, r.size.y * 0.5 - 13.0)
 	if r.size.y > 120.0:   # the tall zero: the chip sits under the number
 		m.position = Vector2(r.size.x * 0.5 - 13.0, r.size.y * 0.5 + 18.0)
+	elif _full and key.begins_with("straight:"):
+		# A number on the whole mat: the chip sits on its lower right corner,
+		# over the line, so the number stays readable.
+		m.position = r.size - Vector2(20.0, 20.0)
+		m.z_index = 1
+
+
+# ---- a computer: the whole mat, the wheel above it --------------------------------
+
+static func red_tone() -> Color:
+	## The red numbers. A computer takes the sun's own red, deepened toward
+	## the ink, so the mat reads as Sol's and not a stock table.
+	return UI.RED.lerp(UI.INK, 0.5) if Kit.desktop else UI.ROUL_RED
+
+
+static func green_tone() -> Color:
+	## Zero: a computer's a shade deeper, closer to the felt.
+	return UI.ROUL_GREEN.lerp(UI.FELT, 0.35) if Kit.desktop else UI.ROUL_GREEN
+
+
+func _build_wheel_slot() -> void:
+	## The room above the whole mat: the wheel (it spins here, never over the
+	## mat), and beside it what the last spin was and the numbers before it.
+	_wheel_slot = Control.new()
+	_wheel_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_wheel_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wheel_slot.visible = false
+	_wheel_slot.resized.connect(_place_wheel)
+	area.add_child(_wheel_slot)
+	_wheel_info = VBoxContainer.new()
+	_wheel_info.add_theme_constant_override("separation", 6)
+	_wheel_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_last_cap = DeskUI.caption("Last spin")
+	_wheel_info.add_child(_last_cap)
+	_hist_cap = DeskUI.caption("Before that")
+	_wheel_info.add_child(_hist_cap)
+	_wheel_info.minimum_size_changed.connect(_place_wheel.call_deferred)
+	_wheel_slot.add_child(_wheel_info)
+
+
+func _set_full(on: bool) -> void:
+	## Moves the wheel, the result and the history between the phone's
+	## places (over the mat, the result line) and the whole mat's.
+	if _wheel_slot == null or on == _full:
+		return
+	_full = on
+	_tabs.visible = not on
+	_top.visible = not on
+	_wheel_slot.visible = on
+	if on:
+		_move(_win_l, _wheel_info)
+		_wheel_info.move_child(_win_l, 1)
+		_move(_hist_box, _wheel_info)
+		_win_l.add_theme_font_size_override("font_size", Kit.fs_figure())
+		_win_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_move(_wheel, _wheel_slot)
+		_wheel.custom_minimum_size = Vector2.ZERO
+		_over.visible = false
+		_board.size_flags_vertical = Control.SIZE_FILL
+	else:
+		_move(_win_l, _top)
+		_top.move_child(_win_l, 0)
+		_move(_hist_box, _top)
+		_win_l.add_theme_font_size_override("font_size", 15)
+		_win_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_win_l.custom_minimum_size.x = 0.0
+		_move(_wheel, _over)
+		_wheel.visible = true
+		_wheel.custom_minimum_size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
+		_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
+		_wheel.position = (_over.size - _wheel.size) * 0.5
+		_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_board.custom_minimum_size.y = 0.0
+		for k in _cells.keys():
+			var b: Button = _cells[k]
+			b.add_theme_font_size_override("font_size", int(b.get_meta("fs")))
+	_draw_history()
+	_layout_mat()
+
+
+func _place_wheel() -> void:
+	## The wheel as big as the room above the mat allows (up to WHEEL_MAX),
+	## the result to its right, the pair centred.
+	if not _full or _wheel_slot == null:
+		return
+	var s := _wheel_slot.size
+	if s.x < 10.0 or s.y < 10.0:
+		return
+	var info_w := floorf(clampf(s.x * 0.34, 180.0, 260.0))
+	var side := floorf(minf(minf(s.y - 8.0, s.x - info_w - 40.0), WHEEL_MAX))
+	_wheel.visible = side >= 120.0   # a very short window: the result alone
+	if not _wheel.visible:
+		side = 0.0
+	var gap := 40.0 if side > 0.0 else 0.0
+	var x0 := floorf((s.x - side - gap - info_w) * 0.5)
+	_wheel.size = Vector2(side, side)
+	_wheel.position = Vector2(x0, floorf((s.y - side) * 0.5))
+	_wheel_info.custom_minimum_size.x = info_w
+	_win_l.custom_minimum_size.x = info_w
+	var ih := _wheel_info.get_combined_minimum_size().y
+	_wheel_info.size = Vector2(info_w, ih)
+	_wheel_info.position = Vector2(x0 + side + gap, floorf((s.y - ih) * 0.5))
+	_wheel.queue_redraw()
+
+
+func _layout_full() -> void:
+	## The whole mat: zero on the left down three rows; the numbers in twelve
+	## columns of three (3 at the top, 1 at the bottom); each row's column bet
+	## at its end; under them the dozens, then the six even bets. Where each
+	## outside bet goes comes from the numbers it covers.
+	var w := _mat.size.x
+	var cw := (w - GAP * float(FULL_COLS + 1)) / float(FULL_COLS)
+	var rh := floorf(clampf(cw * 1.05, 36.0, 76.0))
+	var oh := floorf(clampf(rh * 0.72, 30.0, 52.0))
+	var need := 3.0 * rh + 2.0 * oh + 6.0 * GAP
+	if absf(_board.custom_minimum_size.y - need) > 0.5:
+		_board.custom_minimum_size.y = need
+		_mat.custom_minimum_size.y = need
+	var nfs := 20 if cw >= 46.0 else 16
+	for k in _cells.keys():
+		var b: Button = _cells[k]
+		b.visible = true
+		b.add_theme_font_size_override("font_size", nfs if String(k).begins_with("straight:") else int(b.get_meta("fs")))
+	var out_y := _full_y(3, rh)
+	_put("straight:0", _full_rect(0, 0, _full_y(0, rh), 3.0 * rh + 2.0 * GAP, cw))
+	for n in range(1, 37):
+		var c := 1 + (n - 1) / 3
+		_put("straight:%d" % n, _full_rect(c, c, _full_y(2 - (n - 1) % 3, rh), rh, cw))
+	for c in range(1, 4):
+		var first: int = RouletteMath.covered("column", c)[0]
+		_put("column:%d" % c, _full_rect(FULL_COLS - 1, FULL_COLS - 1, _full_y(2 - (first - 1) % 3, rh), rh, cw))
+	for d in range(1, 4):
+		var nums: Array = RouletteMath.covered("dozen", d)
+		_put("dozen:%d" % d, _full_rect(1 + (int(nums.min()) - 1) / 3, 1 + (int(nums.max()) - 1) / 3, out_y, oh, cw))
+	var ev := ["low", "even", "red", "black", "odd", "high"]
+	for i in ev.size():
+		_put(ev[i], _full_rect(1 + 2 * i, 2 + 2 * i, out_y + oh + GAP, oh, cw))
+
+
+func _full_y(r: int, rh: float) -> float:
+	return GAP + float(r) * (rh + GAP)
+
+
+func _full_rect(c0: int, c1: int, y: float, h: float, cw: float) -> Rect2:
+	## Columns c0 to c1 of the whole mat, at y, h high.
+	var x0 := GAP + float(c0) * (cw + GAP)
+	return Rect2(x0, y, GAP + float(c1) * (cw + GAP) + cw - x0, h)
 
 
 func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) -> void:
@@ -346,6 +528,7 @@ func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) 
 	b.add_theme_font_size_override("font_size", fsize)
 	b.mouse_filter = Control.MOUSE_FILTER_PASS   # lets the mat scroll; a still tap still presses
 	b.set_meta("bg", bg)
+	b.set_meta("fs", fsize)
 	_paint_cell(b, bg, false)
 	if Kit.desktop:
 		# What the bet pays, from the maths (36 over the numbers it covers).
@@ -537,7 +720,7 @@ func _show_wheel(on: bool) -> void:
 	## The wheel rises over the mat for the spin and fades after the result.
 	if _hide_t and _hide_t.is_valid():
 		_hide_t.kill()
-	if Motion.reduced():
+	if Motion.reduced() or _full:   # the whole mat: the wheel stands above it, never over it
 		_over.visible = false
 		return
 	if on:
@@ -607,16 +790,20 @@ func _finish(n: int, paid: float, total: float) -> void:
 
 func _pocket_col(n: int) -> Color:
 	match RouletteMath.color(n):
-		"red": return UI.ROUL_RED
+		"red": return red_tone()
 		"black": return UI.ROUL_BLACK
-	return UI.ROUL_GREEN
+	return green_tone()
 
 
 func _draw_history() -> void:
 	## The last numbers, newest first and a little bigger (as many as fit).
 	for ch in _hist_box.get_children():
 		ch.queue_free()
-	for i in range(0, mini(_history.size(), 6)):
+	if _hist_cap != null:   # the whole mat: "Before that" once there is a before
+		_last_cap.visible = not _history.is_empty()
+		_hist_cap.visible = _full and _history.size() > 1
+		_hist_box.visible = not _full or _history.size() > 1
+	for i in range(1 if _full else 0, mini(_history.size(), 7 if _full else 6)):
 		var n: int = _history[i]
 		var p := PanelContainer.new()
 		p.custom_minimum_size = Vector2(32, 28) if i == 0 else Vector2(26, 22)
@@ -798,12 +985,13 @@ class WheelView extends Control:
 		var r_num := R * 0.74
 		var r_in := R * 0.6
 		var f: Font = UI.SEMI
-		var fs := int(clampf(R * 0.085, 8.0, 12.0))   # pocket numbers: wheel art, the big number is in the strip
+		var fs := int(clampf(R * 0.085, 8.0, 12.0 if not Kit.desktop else 16.0))   # pocket numbers: wheel art, the big number is in the strip
+		var bw := maxf(20.0, float(fs) * 1.8)
 		for i in 37:
 			var n: int = RouletteMath.WHEEL[i]
 			var a0 := wheel_ang + pocket_ang(i) - PI / 37.0 - PI / 2.0
 			var a1 := a0 + TAU / 37.0
-			var col: Color = UI.ROUL_GREEN if n == 0 else (UI.ROUL_RED if RouletteMath.color(n) == "red" else UI.ROUL_BLACK)
+			var col: Color = RoulettePage.green_tone() if n == 0 else (RoulettePage.red_tone() if RouletteMath.color(n) == "red" else UI.ROUL_BLACK)
 			var u0 := Vector2(cos(a0), sin(a0))
 			var u1 := Vector2(cos(a1), sin(a1))
 			# Number band, then the pocket floor a shade deeper.
@@ -815,7 +1003,7 @@ class WheelView extends Control:
 			# Number, upright along the radius.
 			var am := (a0 + a1) * 0.5
 			draw_set_transform(c + Vector2(cos(am), sin(am)) * R * 0.8, am + PI / 2.0)
-			draw_string(f, Vector2(-10, fs * 0.4), str(n), HORIZONTAL_ALIGNMENT_CENTER, 20, fs, UI.TEXT)
+			draw_string(f, Vector2(-bw * 0.5, fs * 0.4), str(n), HORIZONTAL_ALIGNMENT_CENTER, bw, fs, UI.TEXT)
 			draw_set_transform(Vector2.ZERO, 0.0)
 		draw_arc(c, r_out, 0.0, TAU, 96, gold_dim, 1.5, true)
 		draw_arc(c, r_num, 0.0, TAU, 96, Color(gold_dim, 0.7), 1.0, true)

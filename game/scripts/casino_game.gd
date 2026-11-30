@@ -466,7 +466,7 @@ func _desk_keys_line() -> void:
 	side.add_child(_desk_play)
 	resized.connect(_fit_rail_info)
 	side.minimum_size_changed.connect(_fit_rail_info.call_deferred)
-	var info := info_content()
+	var info := rail_info_content()
 	if info is Label and (info as Label).text == "":
 		info.free()   # (slots show their pays in their own sheet)
 		return
@@ -481,6 +481,13 @@ func _desk_keys_line() -> void:
 
 var _desk_info: VBoxContainer
 var _desk_play: PlayStats
+
+
+func rail_info_content() -> Control:
+	## What the rail shows under "How it plays" (a computer). The Rules
+	## sheet's own content unless a game says otherwise (video poker keeps its
+	## pays on the machine, roulette's mat has no halves beside the rail).
+	return info_content()
 
 
 static func keys_flow(text: String, w: float) -> HFlowContainer:

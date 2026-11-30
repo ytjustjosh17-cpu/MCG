@@ -293,9 +293,34 @@ func _run() -> void:
 		_ok(rp._chip > c0, "roulette: Right picks a bigger chip (%s to %s)" % [c0, rp._chip])
 		await _key(KEY_LEFT)
 		_ok(is_equal_approx(rp._chip, c0), "roulette: Left goes back")
-		var t0: int = rp._tabs.index
+		# The whole mat on a computer: no tabs, every bet's cell in view on
+		# the felt, none on another, and a click on one places a chip there.
+		var mat_r: Rect2 = rp._mat.get_global_rect().grow(0.5)
+		var rects: Array = []
+		var cells_ok: bool = rp._full and not rp._tabs.is_visible_in_tree() and rp._cells.size() == 49
+		for k in rp._cells.keys():
+			var cb: Button = rp._cells[k]
+			var cr := cb.get_global_rect()
+			if not cb.is_visible_in_tree() or not mat_r.encloses(cr) or not _inside(cb):
+				cells_ok = false
+			for o in rects:
+				if (o as Rect2).grow(-0.5).intersects(cr.grow(-0.5)):
+					cells_ok = false
+			rects.append(cr)
+		_ok(cells_ok, "roulette: one whole mat, all 49 bets in view, none overlapping, no tabs")
+		var z: Button = rp._cells["straight:0"]
+		var c1: Button = rp._cells["column:1"]
+		var n1: Button = rp._cells["straight:1"]
+		var n3: Button = rp._cells["straight:3"]
+		_ok(z.size.y > 2.5 * n1.size.y and absf(c1.get_global_rect().get_center().y - n1.get_global_rect().get_center().y) < 1.0 \
+			and n3.global_position.y < n1.global_position.y and rp._wheel.get_parent() == rp._wheel_slot and rp._wheel.is_visible_in_tree(),
+			"roulette: zero down three rows, 3 above 1, Col 1 at the end of 1's row, the wheel above the mat")
+		await _click(rp._cells["straight:17"])
+		await _click(rp._cells["red"])
+		_ok(rp._bets.has("straight:17") and rp._bets.has("red"), "roulette: a click on the mat places a chip (%s)" % [rp._bets.keys()])
+		await _key(KEY_C)
 		await _key(KEY_TAB)
-		_ok(rp._tabs.index != t0, "roulette: Tab switches the mat's halves")
+		_ok(not rp._tabs.is_visible_in_tree(), "roulette: Tab does nothing with the whole mat")
 		# A resize with a game open keeps the desktop sizes (no second shrink).
 		var go_h: float = rp.go_button().size.y
 		root.size = Vector2i(1024, 640)
@@ -318,6 +343,7 @@ func _run() -> void:
 	await _settle(0.8)
 	var ig = ip.go_button()
 	_ok(not ip.beside and ig != null and _inside(ig), "a game in the inspector lays out down the page, main button in the window")
+	_ok(not ip._full and ip._tabs.is_visible_in_tree(), "roulette in the inspector keeps its Numbers and Outside tabs")
 	while not main._stack.is_empty():
 		main.pop()
 		await _settle(0.4)
