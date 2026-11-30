@@ -221,6 +221,7 @@ class HistoryChart extends Control:
 		resized.connect(queue_redraw)
 		if Kit.desktop:
 			# A computer: point at the line to read a value and when it was.
+			clip_contents = true
 			mouse_filter = Control.MOUSE_FILTER_PASS
 			mouse_default_cursor_shape = Control.CURSOR_CROSS
 			mouse_exited.connect(func():
@@ -326,7 +327,9 @@ class HistoryChart extends Control:
 		var series := _series()
 		if series.size() < 2:
 			return "Now"
-		var t0 := float(series[0][0])
+		var t0 := INF
+		for p in series:
+			t0 = minf(t0, float(p[0]))
 		var s := Game.now() - t0
 		if span > 0.0 and s >= span * 0.97:
 			return "24 hours ago" if span <= 86400.0 else "7 days ago"
@@ -371,6 +374,7 @@ class HistoryChart extends Control:
 		var w := size.x
 		var h := size.y
 		var series := _series()
+		series.sort_custom(func(a, b): return float(a[0]) < float(b[0]))   # in time order, whatever the clock did
 		var fs := Kit.fs_caption()
 		var f: Font = UI.REG
 		if series.size() < 2:
@@ -409,12 +413,17 @@ class HistoryChart extends Control:
 			# Steps of ten, said in a quiet caption (a tooltip would cover the hover card).
 			draw_string(f, Vector2(0, fs + 2.0), "Each line is ten times the one below", HORIZONTAL_ALIGNMENT_LEFT, right - 8.0, fs, UI.SUB)
 		# Time across: the oldest point on the left, now on the right.
-		_x0 = float(series[0][0])
-		_x1 = float(series[series.size() - 1][0])
+		# (The earliest and latest times, not the first and last points: a
+		# clock that went back must never draw the line outside the chart.)
+		_x0 = INF
+		_x1 = -INF
+		for p in series:
+			_x0 = minf(_x0, float(p[0]))
+			_x1 = maxf(_x1, float(p[0]))
 		var by_time := _x1 - _x0 >= 60.0
 		var line := PackedVector2Array()
 		for i in range(series.size()):
-			var fx := (float(series[i][0]) - _x0) / (_x1 - _x0) if by_time else float(i) / float(series.size() - 1)
+			var fx := clampf((float(series[i][0]) - _x0) / (_x1 - _x0), 0.0, 1.0) if by_time else float(i) / float(series.size() - 1)
 			line.append(Vector2(fx * right, _yv(float(series[i][1]), lo, hi, top, bot)))
 		var area := PackedVector2Array(line)
 		area.append(Vector2(line[line.size() - 1].x, bot))
