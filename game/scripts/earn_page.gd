@@ -995,7 +995,7 @@ func _on_boost() -> void:
 # (income an hour, a meter toward the next step, this session); on the
 # right one column of panels that ends where the tower does (the away card,
 # Tapping with Level up, Boost and the Auto clicker, the daily gift, rewards
-# to claim, today's goals, then Recent in the room left). One arrangement
+# to claim, the goals in brief when there is room, then Recent). One arrangement
 # at every size, from the left edge up to DESK_MAX_W. Space taps the tower
 # (key_tap). Phones never build any of this.
 
@@ -1003,7 +1003,7 @@ const DESK_RCOL_MIN := 320.0
 const DESK_RCOL_MAX := 400.0
 const DESK_MAX_W := 1600.0   # the content's widest (the shell's shared rule; left-aligned)
 const DESK_HEAD_H := 56.0
-const DESK_LOG_ROWS := 4     # the week's and month's goals show only while Recent keeps this many lines
+const DESK_LOG_ROWS := 3     # Recent keeps this many lines before the goals in brief get room
 
 var _dk_head: HBoxContainer
 var _dk_spend: Button
@@ -1078,7 +1078,7 @@ func _build_desk() -> void:
 	_dk_rcol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_dk_rcol)
 	_dk_rbox = VBoxContainer.new()
-	_dk_rbox.add_theme_constant_override("separation", 12)
+	_dk_rbox.add_theme_constant_override("separation", 16)
 	_dk_rbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dk_rcol.add_child(_dk_rbox)
 	# The away card becomes the column's first panel.
@@ -1152,7 +1152,7 @@ func _key_hint(key: String, words: String) -> Control:
 	h.add_theme_constant_override("separation", 6)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(EarnDesk.key_cap(key))
-	var l := UI.label(words, Kit.fs_caption(), UI.SUB)
+	var l := UI.label(words, Kit.fs_caption(), EarnDesk.sub())
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(l)
 	return h
@@ -1184,43 +1184,36 @@ func _layout_desk() -> void:
 
 
 func _fit_rcol() -> void:
-	## Share the right column's height: the panels above Recent at their own
-	## height, this week's goals only if Recent still gets DESK_LOG_ROWS
-	## lines, and Recent the rest, so the column ends where the tower does.
-	## A short window scrolls the column instead.
+	## Share the right column's height so it ends where the tower does: the
+	## panels above at their own height; Recent next (at least DESK_LOG_ROWS
+	## lines); then the goals in brief, today, the week and the month, as
+	## many as still fit; Recent takes the rest. When the panels above
+	## already fill it (the away card, a long To claim), the column scrolls
+	## and Recent sits at its smallest at the end.
 	if _dk_log == null or _dk_rcol.size.y < 10.0:
 		return
 	var sep := float(_dk_rbox.get_theme_constant("separation"))
 	var used := 0.0
-	var n := 0
 	for c in _dk_rbox.get_children():
 		var cc := c as Control
-		if cc == null or not cc.visible or cc == _dk_log:
+		if cc == null or not cc.visible or cc == _dk_log or cc == _dk_goals:
 			continue
-		used += cc.get_combined_minimum_size().y
-		n += 1
-	used += sep * float(n)   # the gaps, Recent's included
-	var avail := _dk_rcol.size.y
+		used += cc.get_combined_minimum_size().y + sep
+	var room := _dk_rcol.size.y - used   # for the goals (and their gap) and Recent
 	var log_min := _dk_log.height_for(DESK_LOG_ROWS)
-	# The goals panel's week and month parts: as many as leave Recent its lines.
-	for i in range(_dk_goals.shown - 1, 0, -1):
-		used -= _dk_goals.part_h(i)
-	var parts := 1
-	for i in [1, 2]:
-		var ph := _dk_goals.part_h(i)
-		if used + ph + log_min > avail:
+	var gh := 0.0
+	var parts := 0
+	for i in range(3):
+		var add := _dk_goals.part_h(i) + ((_dk_goals.chrome_h() + sep) if i == 0 else 0.0)
+		var slack := 8.0 if i >= _dk_goals.shown else 0.0   # showing more needs a little spare, so it never flips back and forth
+		if gh + add + log_min + slack > room:
 			break
-		used += ph
+		gh += add
 		parts += 1
 	_dk_goals.set_shown(parts)
-	# Recent fills what is left; with room for less than a line it steps
-	# aside (a short window), so the column never needs a scroll for it.
-	var room := floorf(avail - used)
-	var fits := room >= _dk_log.height_for(1)
-	if _dk_log.visible != fits:
-		_dk_log.visible = fits
-	if fits and absf(_dk_log.custom_minimum_size.y - room) >= 1.0:
-		_dk_log.custom_minimum_size.y = room
+	var want := floorf(maxf(_dk_log.height_for(2), room - gh))
+	if absf(_dk_log.custom_minimum_size.y - want) >= 1.0:
+		_dk_log.custom_minimum_size.y = want
 
 
 func key_tap(event: InputEvent = null) -> float:
@@ -1257,7 +1250,7 @@ func _tick_desk() -> void:
 	var tired := Game.tap_tired()
 	var mult := _tap_mult()
 	var shown := tv * mult * (Data.TAP_TIRED_MULT if tired else 1.0)
-	_dk_pertap.set_value(Game.money_short(shown), UI.SUB if tired else UI.TEXT)
+	_dk_pertap.set_value(Game.money_short(shown), EarnDesk.sub() if tired else UI.TEXT)
 	_dk_pertap.cap.text = "Per tap · tired" if tired else ("Per tap · ×%d" % int(mult) if mult > 1.0 else "Per tap")
 	_dk_pertap.tooltip_text = _pertap_tip(tv, tired)
 	_dk_crit.set_value("%s%% · ×%d" % [_pct(Game.crit_chance()), int(Game.crit_mult())])
@@ -1265,7 +1258,7 @@ func _tick_desk() -> void:
 		_pct(Game.crit_chance()), int(Game.crit_mult()), Game.money_short(tv * Game.crit_mult()), _pct(Data.CRIT_PER_LEVEL)]
 	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
 	var cm := Game.combo_mult(combo)
-	_dk_combo.set_value("×%.1f" % cm if cm > 1.0 else "×1", UI.TEXT if cm > 1.0 else UI.SUB)
+	_dk_combo.set_value("×%.1f" % cm if cm > 1.0 else "×1", UI.TEXT if cm > 1.0 else EarnDesk.sub())
 	_dk_combo.tooltip_text = "Taps in a row, each within %s s of the last: from %d each tap pays more, up to ×%s at %d.%s" % [
 		str(snappedf(TowerCard.COMBO_GAP_MS / 1000.0, 0.1)), Data.COMBO_START, _num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
 		(" Now %d in a row." % combo) if combo > 0 else ""]

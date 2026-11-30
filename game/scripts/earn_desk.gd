@@ -13,6 +13,12 @@ static func per_h(v: float) -> String:
 	return Game.money_short(v) + "/h"
 
 
+static func sub() -> Color:
+	## The secondary text colour on these panels. One place to swap for the
+	## shell's lighter desktop token (4.5:1 on PANEL) once it lands.
+	return UI.SUB
+
+
 static func key_cap(key: String) -> PanelContainer:
 	## A quiet key cap ("Space"): a 1 px DIM outline round the key's name.
 	var cap := PanelContainer.new()
@@ -22,7 +28,7 @@ static func key_cap(key: String) -> PanelContainer:
 	cap.add_theme_stylebox_override("panel", sb)
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var l := UI.label(key, Kit.fs_caption(), UI.SUB, true)
+	var l := UI.label(key, Kit.fs_caption(), EarnDesk.sub(), true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.add_child(l)
 	return cap
@@ -80,7 +86,7 @@ class ActionRow extends VBoxContainer:
 		title_l = UI.label(title, Kit.fs_body(), UI.TEXT, true)
 		title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(title_l)
-		sub_l = UI.label("", Kit.fs_caption(), UI.SUB)
+		sub_l = UI.label("", Kit.fs_caption(), EarnDesk.sub())
 		sub_l.clip_text = true
 		sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -147,18 +153,18 @@ class GiftPanel extends DeskPanel:
 			bx.custom_minimum_size.y = 32
 			col.add_child(bx)
 			_boxes.append(bx)
-			var a := UI.label("", Kit.fs_caption(), UI.SUB)
+			var a := UI.label("", Kit.fs_caption(), EarnDesk.sub())
 			a.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			a.clip_text = true
 			col.add_child(a)
 			_amts.append(a)
-		_line = UI.label("", Kit.fs_caption(), UI.SUB)
+		_line = UI.label("", Kit.fs_caption(), EarnDesk.sub())
 		_line.visible = false
 		body.add_child(_line)
 		var foot := HBoxContainer.new()
 		foot.add_theme_constant_override("separation", 12)
 		body.add_child(foot)
-		_note = UI.label("", Kit.fs_secondary(), UI.SUB)
+		_note = UI.label("", Kit.fs_secondary(), EarnDesk.sub())
 		_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_note.clip_text = true
@@ -185,7 +191,7 @@ class GiftPanel extends DeskPanel:
 			(_boxes[i] as GoalsPage.CalBox).set_look(i + 1, bool(r["done"]), i == box, String(r["kind"]) == "rush")
 			var a: Label = _amts[i]
 			a.text = String(r["label"])
-			a.add_theme_color_override("font_color", UI.TEXT if i == box else UI.SUB)
+			a.add_theme_color_override("font_color", UI.TEXT if i == box else EarnDesk.sub())
 		_day.text = "Day %d of %d" % [box + 1, rw.size()]
 		# Very big amounts don't fit under a box: today's and the next go on one line.
 		var col_w := (_strip.size.x - 4.0 * float(_amts.size() - 1)) / float(_amts.size())
@@ -264,7 +270,7 @@ class EventLog extends DeskPanel:
 		_box.add_theme_constant_override("separation", 0)
 		_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_scroll.add_child(_box)
-		_empty = UI.label("Taps, income and rewards show here as they happen.", Kit.fs_secondary(), UI.SUB)
+		_empty = UI.label("Taps, income and rewards show here as they happen.", Kit.fs_secondary(), EarnDesk.sub())
 		_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var em := MarginContainer.new()
 		em.add_theme_constant_override("margin_left", 16)
@@ -284,7 +290,7 @@ class EventLog extends DeskPanel:
 			var c := EarnDesk.key_cap(String(k[0]))
 			c.custom_minimum_size.x = 64
 			h.add_child(c)
-			var l := UI.label(String(k[1]), Kit.fs_secondary(), UI.SUB)
+			var l := UI.label(String(k[1]), Kit.fs_secondary(), EarnDesk.sub())
 			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			h.add_child(l)
 			_keys.add_child(h)
@@ -327,7 +333,7 @@ class EventLog extends DeskPanel:
 						top["fmt"] = many_fmt
 					_dirty = true
 					return
-				if _text({"fmt": fmt, "n": count}) == _text(top) and int(top["n"]) == count:
+				if merge_ms == 0 and _text({"fmt": fmt, "n": count}) == _text(top) and int(top["n"]) == count:
 					top["rep"] = int(top.get("rep", 1)) + 1
 					top["amt"] = float(top["amt"]) + amt
 					top["ms"] = ms
@@ -395,7 +401,7 @@ class EventLog extends DeskPanel:
 		h.add_theme_constant_override("separation", 12)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		m.add_child(h)
-		var tl := UI.label("", Kit.fs_caption(), UI.SUB)
+		var tl := UI.label("", Kit.fs_caption(), EarnDesk.sub())
 		tl.custom_minimum_size.x = 40
 		tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(tl)
@@ -471,11 +477,11 @@ class Pulse extends PanelContainer:
 		top.add_theme_constant_override("separation", 12)
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nv.add_child(top)
-		var cap := UI.label("Next", Kit.fs_caption(), UI.SUB)
+		var cap := UI.label("Next", Kit.fs_caption(), EarnDesk.sub())
 		cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(cap)
-		_next_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+		_next_sub = UI.label("", Kit.fs_caption(), EarnDesk.sub())
 		_next_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_next_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(_next_sub)
@@ -487,7 +493,7 @@ class Pulse extends PanelContainer:
 		nv.add_child(_bar)
 		_line2 = DeskUI.hairline(true)
 		h.add_child(_line2)
-		session = DeskPanel.Stat.new("This session", "Everything earned since you opened Sol this time: taps, income, dividends and rewards claimed.", false, FIG)
+		session = DeskPanel.Stat.new("This session", "Everything earned since you opened Sol this time: taps, income, dividends, claimed rewards and pay for time away.", false, FIG)
 		_session_cell = _cell(session, 168)
 		h.add_child(_session_cell)
 		resized.connect(func():
@@ -531,7 +537,7 @@ class Pulse extends PanelContainer:
 		# The words already name the price: the right side says how far off it is.
 		if kind == "ready" or (cost > 0.0 and Game.cash >= cost):
 			prog = 1.0
-			sub = "You can buy it" if cost > 0.0 else "Ready"
+			sub = "Ready now"
 		elif cost > 0.0:
 			prog = clampf(Game.cash / cost, 0.0, 1.0)
 			var wait := Game.afford_text(cost) if kind != "wait" else ""   # a "wait" step's words already say how long
@@ -599,22 +605,34 @@ class GoalsBrief extends DeskPanel:
 			_parts.append([v, box, note])
 
 	func part_h(i: int) -> float:
-		## What part i (1 week, 2 month) adds to the panel, worked out from
-		## its rows' count and a shown row's height (a hidden part's wrapping
-		## labels can't measure themselves).
+		## What part i (0 today, 1 week, 2 month) adds to the panel, worked
+		## out from its rows' count and the tallest row seen (a hidden part's
+		## wrapping labels can't measure themselves).
 		var head := (_parts[i][0] as Control).get_child(0) as Control
 		var n := (_parts[i][1] as Control).get_child_count()
-		var row_h := 30.0
-		var first := _parts[0][1] as Control
-		if first.get_child_count() > 0 and (first.get_child(0) as Control).size.y > 4.0:
-			row_h = (first.get_child(0) as Control).size.y
-		return head.get_combined_minimum_size().y + float(n) * (row_h + ROW_GAP) + 14.0
+		for p in _parts:
+			for r in (p[1] as Control).get_children():
+				if (r as Control).is_visible_in_tree():
+					_row_h = maxf(_row_h, (r as Control).size.y)
+		return head.get_combined_minimum_size().y + float(n) * (_row_h + ROW_GAP) + 14.0
+
+	var _row_h := 30.0
+
+	func chrome_h() -> float:
+		## The panel's own height with no parts: its title and padding.
+		if visible and body.is_visible_in_tree():
+			_chrome = maxf(0.0, get_combined_minimum_size().y - body.get_combined_minimum_size().y)
+		return _chrome
+
+	var _chrome := 64.0
 
 	func set_shown(n: int) -> void:
-		n = clampi(n, 1, 3)
+		## 0 hides the panel (Recent comes first on a short column).
+		n = clampi(n, 0, 3)
 		if n == shown:
 			return
 		shown = n
+		visible = n > 0
 		for i in range(_parts.size()):
 			(_parts[i][0] as Control).visible = i < n
 
@@ -658,9 +676,9 @@ class GoalsBrief extends DeskPanel:
 			var money := bool(t.get("money", false))
 			var ic := r[1] as Icon
 			ic.kind = "check" if done else GoalsPage.goal_icon(id)
-			ic.set_style(UI.TEXT if done else UI.SUB, done)
+			ic.set_style(UI.TEXT if done else EarnDesk.sub(), done)
 			(r[2] as Label).text = String(t["text"])
-			(r[2] as Label).add_theme_color_override("font_color", UI.SUB if done else UI.TEXT)
+			(r[2] as Label).add_theme_color_override("font_color", EarnDesk.sub() if done else UI.TEXT)
 			(r[3] as Label).text = "Done" if done else "%s / %s" % [GoalsPage.GoalRow._n(p, money), GoalsPage.GoalRow._n(g, money)]
 			(r[4] as Bar).visible = not done
 			(r[4] as Bar).set_value(clampf(p / g, 0.0, 1.0) if g > 0.0 else 1.0, UI.TEXT)
@@ -678,7 +696,7 @@ class GoalsBrief extends DeskPanel:
 		h.add_theme_constant_override("separation", 10)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(h)
-		var ic := Icon.new(GoalsPage.goal_icon(id), UI.SUB, 16.0)
+		var ic := Icon.new(GoalsPage.goal_icon(id), EarnDesk.sub(), 16.0)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(ic)
 		var nl := UI.label("", Kit.fs_secondary(), UI.TEXT)
@@ -686,7 +704,7 @@ class GoalsBrief extends DeskPanel:
 		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(nl)
-		var cl := UI.label("", Kit.fs_caption(), UI.SUB)
+		var cl := UI.label("", Kit.fs_caption(), EarnDesk.sub())
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
