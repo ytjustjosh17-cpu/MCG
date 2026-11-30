@@ -240,6 +240,12 @@ func push(p: Control, from_tab := false) -> void:
 			p.queue_free()
 			tab_request(sec)
 			return
+		if p is RebirthPage and not p.has_meta("hosted") and not _stack.is_empty():
+			# A Rebirth opened from a page in the inspector (the locked casino's
+			# unlock) would get the narrow pane: show Profile's Rebirth view.
+			p.queue_free()
+			_open_profile_view("rebirth")
+			return
 	# Desktop: a "desk_full" page (Bank) covers the section area, and pages
 	# opened from it stay there too. A pick on the section page swaps between
 	# the two (a full page for what the inspector shows, or back).

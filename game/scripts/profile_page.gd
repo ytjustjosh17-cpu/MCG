@@ -65,7 +65,7 @@ func build() -> void:
 	_rank_bar.show_percentage = false
 	_rank_bar.custom_minimum_size = Vector2(0, 4)
 	_rank_bar.max_value = 1000
-	_rank_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 2))
+	_rank_bar.add_theme_stylebox_override("background", UI.box(UI.track(), 2))
 	_rank_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 2))
 	rk.add_child(_rank_bar)
 	_rank_next = UI.label("", 13, UI.sub())
@@ -131,7 +131,7 @@ func build() -> void:
 	_upd_bar.show_percentage = false
 	_upd_bar.custom_minimum_size = Vector2(0, 4)
 	_upd_bar.max_value = 1.0
-	_upd_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 2))
+	_upd_bar.add_theme_stylebox_override("background", UI.box(UI.track(), 2))
 	_upd_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 2))
 	bm.add_child(_upd_bar)
 	Updater.state_changed.connect(_refresh_update)
@@ -150,7 +150,7 @@ func build() -> void:
 	_bar.show_percentage = false
 	_bar.custom_minimum_size = Vector2(0, 6)
 	_bar.max_value = 1000
-	_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 3))
+	_bar.add_theme_stylebox_override("background", UI.box(UI.track(), 3))
 	_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 3))
 	cp.add_child(_bar)
 
@@ -447,7 +447,7 @@ static func _show_whats_new() -> void:
 	Game.ui["seen_new"] = Data.RELEASE
 	# One short line each, no bullets (easier to read). On a short landscape
 	# screen the text scrolls and the button stays pinned in view (Kit).
-	Kit.sheet("What's new in %s" % Data.RELEASE, "\n".join(Data.WHATS_NEW), [{"text": "Done", "style": "primary"}])   # one-button sheets say Done (Backup, Report)
+	Kit.sheet("What's new in %s" % Data.RELEASE, Data.whats_new_text(Kit.desktop), [{"text": "Done", "style": "primary"}])   # one-button sheets say Done (Backup, Report)
 
 
 
@@ -549,7 +549,7 @@ func _fill_showcase() -> void:
 		else:
 			# An empty slot is an outline, lighter than a filled one.
 			var empty := UI.box(UI.PANEL, 12)
-			empty.border_color = UI.TRACK
+			empty.border_color = UI.track()
 			empty.set_border_width_all(2)
 			for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 				slot.add_theme_stylebox_override(st, empty)
@@ -1464,6 +1464,6 @@ class Meter extends Control:
 			draw_string(UI.REG, Vector2(w - tw, size.y * 0.5 + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
 			w = maxf(0.0, w - tw - 12.0)
 		var y := floorf(size.y * 0.5 - thick * 0.5)
-		draw_rect(Rect2(0, y, w, thick), UI.TRACK)
+		draw_rect(Rect2(0, y, w, thick), UI.track())
 		if value > 0.0:
 			draw_rect(Rect2(0, y, maxf(2.0, w * value), thick), fill)

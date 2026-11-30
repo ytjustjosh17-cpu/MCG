@@ -1511,7 +1511,17 @@ func _dk_hooks() -> void:
 	Game.rival_beaten.connect(func(i: int):
 		_dk_log.add("rival", "Passed %s" % String(Data.RIVALS[i][0])))
 	Game.desk_away_changed.connect(_on_desk_away)
+	Game.game_reset.connect(_dk_on_reset)
+	_dk_on_reset(false)
+
+
+func _dk_on_reset(clear_log := true) -> void:
+	## Start (and Settings > Reset): Recent forgets the old game, so the
+	## rewards it had are never read as "claimed".
+	if clear_log and _dk_log != null:
+		_dk_log.clear()
 	_dk_earned = Game.total_earned
+	_dk_keys = {}
 	for r in Game.rewards:
 		_dk_keys[String(r.get("key", ""))] = [String(r.get("title", "")), float(r.get("amount", 0.0))]
 

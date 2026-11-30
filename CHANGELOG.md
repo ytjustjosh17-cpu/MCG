@@ -20,6 +20,22 @@
 - Business, Profile, Rebirth and the casino on PC got the same review
   fixes: steadier tables, fuller side panels, and the casino's main button
   is never a red fill.
+- On big PC screens (1440p, 4K) the game scales up to fill the screen.
+  Times read one way everywhere on PC (2h 5m), and price buttons read
+  "Buy · £13K".
+- Casino on PC: roulette shows the whole table at once with the wheel above
+  it, video poker deals bigger cards, Sun Forge fills its frame, each game's
+  side panel lists this visit's rounds, and casino stats fit a small laptop.
+- Earn on PC: Level up shows what your tap becomes ("£394 → £450 a tap").
+  Business tables fit their words, Goals lines up, and the first rebirth
+  opens the full Rebirth page.
+- Invest on PC: property upgrades are grouped under their home, headlines
+  wrap, and shares and coins show a 7-day price line. Items says what its
+  bonus is measured against, and Rivals opens on the rivals near you.
+- Fixed: the next step's "Collect" amount could lag behind the Claim all
+  total for a few seconds, and Items counted your home one short.
+- Spend smart now says "Food trucks: 15 units" instead of "15 Food trucks
+  units".
 - Every page starts at the same left edge and fills the window up to a
   comfortable width, instead of some pages sitting in a centred column.
 - Easier to read from a desk: no text under 12 px, and grey labels, table

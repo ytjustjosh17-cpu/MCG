@@ -43,8 +43,8 @@ const TEXT_FLOOR_STRICT := true
 ## Review 2 (warn until the page fixers land): old duration shapes and plural
 ## slips on any page (_dur_scan), and at 1366 with the inspector open nothing
 ## past the inspector's or the window's right edge (_edge_1366).
-const DUR_STRICT := false
-const EDGE_1366_STRICT := false
+const DUR_STRICT := true
+const EDGE_1366_STRICT := true
 const EDGE_GAP := 12.0         # the least room a section page keeps before the inspector
 const TEXT_MIN := 12
 const MIN_CLICK := 28.0        # desktop: a mouse, not a thumb (phones keep 48)
@@ -1855,7 +1855,18 @@ func _edge_1366() -> void:
 		await _push((c[2] as Callable).call())
 		await _settle(0.3)
 		if not bool(kit.pane_open):
-			bad.append("%s: no inspector at 1366" % c[1])
+			if int(c[0]) == 4:
+				# The first rebirth opens as the full Rebirth page (desk_full),
+				# not in the narrow inspector: check that page against the window.
+				var full: Control = main._stack[-1] if not (main._stack as Array).is_empty() else main._pages[main._current]
+				bad.append_array(_past_edge("%s, full page" % c[1], [full], _view().x))
+			else:
+				bad.append("%s: no inspector at 1366" % c[1])
+			g.rebirth = keep_rb.duplicate(true)
+			g._rb_cache = {}
+			var upd0 = root.get_node("Updater")
+			if upd0.state == upd0.State.AVAILABLE:
+				upd0._set_state(upd0.State.IDLE)
 			continue
 		var sec: Control = main._pages[main._current]
 		# The section page keeps a gutter before the inspector's line: text

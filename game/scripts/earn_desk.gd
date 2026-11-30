@@ -51,7 +51,7 @@ class Bar extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		draw_rect(Rect2(0, 0, size.x, 3), UI.TRACK)
+		draw_rect(Rect2(0, 0, size.x, 3), UI.track())
 		if value > 0.0:
 			draw_rect(Rect2(0, 0, roundf(size.x * value), 3), color)
 
@@ -374,6 +374,12 @@ class EventLog extends DeskPanel:
 		if _entries.size() > KEEP:
 			_entries.resize(KEEP)
 		_dirty = true
+
+	func clear() -> void:
+		## Settings > Reset: the old game's lines go with it.
+		_entries.clear()
+		_dirty = true
+		render()
 
 	func entry_count() -> int:
 		return _entries.size()

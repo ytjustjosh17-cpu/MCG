@@ -925,6 +925,6 @@ class GoalRow extends Button:
 		var y := size.y - 16.0
 		if t["done"]:
 			return   # a finished goal has no bar
-		draw_line(Vector2(x0, y), Vector2(x1, y), UI.TRACK, 4.0, true)
+		draw_line(Vector2(x0, y), Vector2(x1, y), UI.track(), 4.0, true)
 		if p > 0.0:
 			draw_line(Vector2(x0, y), Vector2(x0 + (x1 - x0) * p, y), UI.TEXT, 4.0, true)

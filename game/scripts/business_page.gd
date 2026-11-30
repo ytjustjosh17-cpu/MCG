@@ -663,7 +663,7 @@ static func _desk_columns(set_name: String) -> Array:
 	cols.append({"key": "units", "title": "Units", "min": 76 if small else 96, "align": "right", "tip": "Units filled of the room this stage has"})
 	if set_name != "small":
 		cols.append({"key": "cond", "title": "Condition", "min": 96, "align": "right",
-			"tip": "A service lifts pay up to +%d%%, fading over a few days. Amber at %d%% or less (no bonus left); marked ▼ when a company you've serviced is losing it" % [int(round(Data.WELL_KEPT * 100.0)), int(round(Data.SERVICE_AT * 100.0))]})
+			"tip": "A service lifts pay up to +%d%%, fading over a few days. Marked ▼ in amber when a company you've serviced is losing it; at %d%% it simply earns its normal pay" % [int(round(Data.WELL_KEPT * 100.0)), int(round(Data.SERVICE_AT * 100.0))]})
 	cols.append({"key": "inc", "title": "Income/h", "min": 92, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
 	cols.append({"key": "next", "title": "Next buy", "min": 96 if small else 116, "ratio": 1.2, "align": "right", "tip": "The next unit, or the expansion once it's full"})
 	if set_name == "full":
@@ -713,9 +713,11 @@ static func payback_text(cost: float, gain: float) -> String:
 
 
 static func cond_worn(c: float) -> bool:
-	## At or below the condition where the well-kept bonus is gone (the
-	## level the game treats as worn): shown in UI.WARN on a computer.
-	return c <= Data.SERVICE_AT + 0.0005
+	## Below the level where the well-kept bonus is gone: shown in UI.WARN
+	## on a computer. A company that was never serviced sits at exactly
+	## Data.SERVICE_AT and earns what it always did, so it is never flagged
+	## (rewards only: ignoring service costs nothing).
+	return c < Data.SERVICE_AT - 0.0005
 
 
 static func _need_text(cost: float) -> String:
@@ -891,7 +893,7 @@ func _d_row(id: String) -> Dictionary:
 	if fading:
 		cond_t = "▼ " + cond_t
 	if cond_worn(cond) or fading:
-		cond_col = UI.WARN   # no bonus left (at or below Data.SERVICE_AT), or fading: a service would pay
+		cond_col = UI.WARN   # a serviced company's bonus is fading: a service would pay
 	elif bonus > 0:
 		cond_col = UI.TEXT
 	var notes: Array = []
