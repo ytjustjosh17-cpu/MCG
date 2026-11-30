@@ -1326,7 +1326,7 @@ func _d_build_upgrades() -> void:
 	for t in ["Stage %d" % Data.MAX_STAGE, "Done", "£999.9K"]:
 		cost_w = maxf(cost_w, UI.SEMI.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_body()).x)
 	_d_up_table = DeskTable.new([
-		{"key": "n", "title": "", "width": 16, "sortable": false},
+		{"key": "n", "title": "", "width": 28, "sortable": false},   # (its header is still a 28-unit target)
 		{"key": "name", "title": "Step", "semibold": true, "width": ceilf(name_w) + 2.0, "sortable": false},
 		{"key": "line", "title": "What it does", "min": 60, "sortable": false},
 		{"key": "cost", "title": "Cost", "width": ceilf(cost_w) + 2.0, "align": "right", "sortable": false},
