@@ -62,7 +62,7 @@ func _ready() -> void:
 	level.add_child(lv_row)
 	level.val.reparent(lv_row)
 	_lv_bar = ColorRect.new()
-	_lv_bar.color = UI.TRACK
+	_lv_bar.color = UI.track()
 	_lv_bar.custom_minimum_size = Vector2(64, 4)
 	_lv_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_lv_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
