@@ -3752,6 +3752,7 @@ func add_reward(key: String, kind: String, title: String, amount: float) -> void
 	if not reward_for(key).is_empty():
 		return
 	rewards.append({"key": key, "kind": kind, "title": title, "amount": amount})
+	_ns_cache = {}   # the next step's "Collect £X" reads the new total at once
 	_mark()
 
 
@@ -3770,6 +3771,7 @@ func claim(key: String) -> float:
 		var r: Dictionary = rewards[i]
 		if String(r.get("key", "")) == key:
 			rewards.remove_at(i)
+			_ns_cache = {}
 			var v := float(r.get("amount", 0.0))
 			match String(r.get("boost", "")):
 				"rush":

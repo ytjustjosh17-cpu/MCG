@@ -1913,6 +1913,14 @@ func _comeback(game) -> void:
 	game._ns_at = -1.0e18
 	var ns3: Dictionary = game.next_step()
 	_check(String(ns3["kind"]) == "ready" and String(ns3["text"]).begins_with("Collect"), "next step: a waiting reward comes first (%s)" % ns3["text"])
+	# A second reward at once (no wait for the cache): Collect shows the
+	# same total Claim all pays.
+	game.add_reward("test:2", "goal", "Test 2", 700.0)
+	var ns4: Dictionary = game.next_step()
+	var due := 0.0
+	for r in game.rewards:
+		due += float(r.get("amount", 0.0))
+	_check(String(ns4["text"]) == "Collect " + game.money_short(due), "next step: Collect matches the Claim all total straight away (%s, due %s)" % [ns4["text"], game.money_short(due)])
 	game.claim_all()
 	# Stuck: the next buy is days away and a company is worn: suggest a service.
 	# (Level 1 and a full shop, so even tapping can't reach the next buy soon.)
