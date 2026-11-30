@@ -1630,7 +1630,8 @@ func _dur_cases() -> void:
 			bad.append("%ds gives '%s', not '%s'" % [int(s), got, cases[s]])
 	_ok(bad.is_empty(), "UI.dur: 0s, 5s, 59s, 1m, 2m, 1h, 1h, 1h 1m, 3h 59m, 1d, 1d 2h %s" % ", ".join(bad))
 	# Game's own duration words follow it on a computer.
-	_ok(g._wait_text(3660.0) == "1h 1m" and g._wait_text(30.0) == "30s" and g._hours_text(8.0) == "8h", "Game's waits and hours use UI.dur on a computer (%s, %s, %s)" % [g._wait_text(3660.0), g._wait_text(30.0), g._hours_text(8.0)])
+	_ok(g._wait_text(3660.0) == "1h 1m" and g._wait_text(30.0) == "30s" and g._hours_text(8.0) == "8h" and g.clock(7620.0) == "2h 7m" and g.clock(119.0) == "2m",
+		"Game's waits, hours and clock use UI.dur on a computer (%s, %s, %s, %s, %s)" % [g._wait_text(3660.0), g._wait_text(30.0), g._hours_text(8.0), g.clock(7620.0), g.clock(119.0)])
 	var at: String = g.afford_text(g.cash + g.income_per_hour * 3.0)
 	_ok(at == "" or (at.begins_with("~") and one.search(at.trim_prefix("~").trim_suffix(" of tapping")) != null), "a wait reads like UI.dur on a computer (%s)" % at)
 

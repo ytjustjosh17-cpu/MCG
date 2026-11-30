@@ -6070,6 +6070,11 @@ static func _short(v: float, figs: int) -> String:
 
 
 static func clock(seconds: float) -> String:
+	## A countdown or time span: "2h 05m", "1:59" on phones (as always); the
+	## one duration style on a computer (UI.dur: "2h 5m", "2m"), so every
+	## page that reads it ("17:45 left", "2h 07m") matches the rest.
+	if Kit.desktop:
+		return UI.dur(seconds)
 	var s := int(ceil(seconds))
 	if s >= 86400:
 		return "%dd %dh" % [s / 86400, (s % 86400) / 3600]
