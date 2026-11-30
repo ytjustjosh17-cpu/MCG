@@ -22,6 +22,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # the map moves, not the page
 	# One compact strip, so the map (the point of the page) gets the room:
 	# RBP and two facts on the left, Rebirth and ? on the right.
@@ -85,6 +88,8 @@ const LEFT_MAX := 320.0
 
 func _ready() -> void:
 	super()
+	if Kit.desktop:
+		return
 	_arrange()
 
 
@@ -146,6 +151,9 @@ func _fit_map() -> void:
 
 
 func refresh() -> void:
+	if Kit.desktop:
+		_refresh_desk()
+		return
 	if _rbp == null:
 		return
 	_rbp.text = "%s RBP" % Game.group(Game.rbp_free())
@@ -233,6 +241,9 @@ func _on_node(id: String) -> void:
 	if n.is_empty():
 		return
 	Kit.tick()
+	if Kit.desktop:
+		_desk_select(id)   # a computer: the panel beside the map shows it
+		return
 	if id == "core":
 		Kit.sheet("Sol", "The centre of your tree. Everything grows out from here.", [{"text": "Close", "style": "plain"}])
 		return
@@ -282,11 +293,22 @@ class TreeView extends Control:
 	var _flash_id := ""
 	var _flash_t := 0.0
 	var _btns: BoxContainer          # +, - and re-centre: taps there never reach the map
+	var desk := false                # a computer: zoom in the page header, hover, a picked node
+	var selected := ""               # desktop: the node shown in the panel
+	var _hover_id := ""
+	var _zmin := ZMIN
 
-	func _init() -> void:
+	func _init(on_desk := false) -> void:
 		custom_minimum_size = Vector2(0, 420)
 		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		desk = on_desk
+		if desk:
+			_zmin = 0.2   # far enough out to see the whole tree on a big map
+			mouse_exited.connect(func():
+				_hover_id = ""
+				queue_redraw())
+			return
 		# Zoom and centre buttons, 48 px (a finger's width), in a column inside the map's top
 		# right corner (branch names keep clear of them; drag the map to see
 		# anything under them).
@@ -314,6 +336,8 @@ class TreeView extends Control:
 	func _ready() -> void:
 		# Kit lets every button pass presses on to what is behind it (so lists
 		# scroll). Here that opened the node under the button: stop them.
+		if _btns == null:
+			return
 		for b in _btns.get_children():
 			(b as Control).mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -327,6 +351,33 @@ class TreeView extends Control:
 				zoom = hz   # still at the start view: follow the new size
 			home_zoom = hz
 			queue_redraw()
+
+	func zoom_step(f: float) -> void:
+		## Desktop header + and -: zoom about the middle of the map.
+		var z := clampf(zoom * f, _zmin, ZMAX)
+		_glide_to(pan * (z / zoom), z)
+
+	func fit_zoom() -> float:
+		## The zoom that shows the whole tree (its outer keystones and their names).
+		var reach := RebirthTree.STEP * 15.3
+		return clampf(minf(size.x, size.y) * 0.5 / reach, _zmin, ZMAX)
+
+	func fit() -> void:
+		_glide_to(Vector2.ZERO, fit_zoom())
+
+	func _get_tooltip(at: Vector2) -> String:
+		## Desktop: what a node gives and costs, under the mouse.
+		if not desk:
+			return ""
+		var id := _node_at(at)
+		if id == "":
+			return ""
+		var n := RebirthTree.node(id)
+		if id == "core":
+			return "Sol: the centre of your tree"
+		var st := _state(id)
+		var tail := "Owned" if st == 2 else ("%d RBP%s" % [int(n["cost"]), "" if st >= 0 else " · buy a node next to it first"])
+		return "%s\n%s\n%s" % [n["name"], RebirthTree.describe(n["fx"]), tail]
 
 	func _on_buttons(p: Vector2) -> bool:
 		## True for a point on the zoom and centre buttons (with a few pixels spare).
@@ -394,14 +445,25 @@ class TreeView extends Control:
 					if _press and not _dragging and _touches.size() < 2:
 						_tap(e.position)
 					_press = false
+					if desk:
+						mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _node_at(e.position) != "" else Control.CURSOR_MOVE
 			accept_event()
+		elif desk and e is InputEventMouseMotion and not _press:
+			# Hover: the node under the mouse lights up and the pointer says so.
+			var h := _node_at(e.position)
+			if h != _hover_id:
+				_hover_id = h
+				mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if h != "" else Control.CURSOR_MOVE
+				queue_redraw()
 		elif e is InputEventMouseMotion and _press:
 			if _touches.size() >= 2:
 				accept_event()
 				return
-			# A few pixels of wobble is still a tap, not a drag.
-			if not _dragging and e.position.distance_to(_press_pos) > 14.0:
+			# A few pixels of wobble is still a tap, not a drag (a mouse needs fewer).
+			if not _dragging and e.position.distance_to(_press_pos) > (4.0 if desk else 14.0):
 				_dragging = true
+				if desk:
+					mouse_default_cursor_shape = Control.CURSOR_DRAG
 			if _dragging:
 				pan += e.relative
 				_clamp_pan()
@@ -419,7 +481,7 @@ class TreeView extends Control:
 		return ((ps[0] as Vector2) + (ps[1] as Vector2)) * 0.5
 
 	func _zoom_about(f: float, at: Vector2) -> void:
-		var nz := clampf(zoom * f, ZMIN, ZMAX)
+		var nz := clampf(zoom * f, _zmin, ZMAX)
 		var k := nz / zoom
 		# Keep the point under the fingers still.
 		var c := size * 0.5 + pan
@@ -435,16 +497,20 @@ class TreeView extends Control:
 	func _tap(p: Vector2) -> void:
 		if _on_buttons(p):
 			return
+		var best := _node_at(p)
+		if best != "":
+			node_tapped.emit(best)
+
+	func _node_at(p: Vector2) -> String:
 		var best := ""
-		var best_d := 30.0   # finger-sized: 30 px around the node counts
+		var best_d := 8.0 if desk else 30.0   # finger-sized: 30 px around the node counts (a mouse: 8)
 		for n in RebirthTree.nodes():
 			var d := to_screen(n).distance_to(p)
 			if d < best_d + _radius(n):
 				if d - _radius(n) < best_d:
 					best_d = d - _radius(n)
 					best = String(n["id"])
-		if best != "":
-			node_tapped.emit(best)
+		return best
 
 	func _radius(n: Dictionary) -> float:
 		var r: float = {"core": 30.0, "key": 22.0, "unlock": 20.0, "notable": 17.0, "small": 12.0}.get(n["kind"], 12.0)
@@ -524,6 +590,8 @@ class TreeView extends Control:
 			if tex and r >= 9.0:
 				var sz := r * 1.1
 				draw_texture_rect(tex, Rect2(p - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), false, ink)
+			if desk and (id == selected or id == _hover_id):
+				draw_arc(p, r + 8.0, 0.0, TAU, 40, Color(UI.TEXT, 0.9 if id == selected else 0.35), 2.0, true)
 			if id == _flash_id and _flash_t > 0.0:
 				draw_arc(p, r + 4.0 + (1.0 - _flash_t) * 18.0, 0.0, TAU, 40, Color(UI.RED, _flash_t), 3.0, true)
 			# Zoomed in, a node you can buy shows its price underneath.
@@ -537,7 +605,8 @@ class TreeView extends Control:
 		_edge_fade()
 		_draw_labels(ns)
 		_draw_legend()
-		_round_corners(16.0)
+		if not desk:
+			_round_corners(16.0)   # a card on phones; on a computer the map fills the page
 
 	func _edge_fade() -> void:
 		## The map fades out at its edges, so nodes cut by the border never
@@ -669,3 +738,261 @@ class Legend:
 			ci.draw_arc(c, 6.0, 0.0, TAU, 24, UI.TEXT if st >= 1 else Color(UI.TRACK, 0.6), 1.5, true)
 			ci.draw_string(f, Vector2(cx + 11.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS, UI.SUB)
 			cx += 13.0 + f.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + GAP
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# The tree fills the page: the wheel zooms at the pointer, a drag moves it,
+# +, - and Fit sit in the header with the points. A click picks a node and
+# the panel beside the map (under it when narrow) shows what it gives and
+# buys it; with nothing picked the panel says how rebirth works.
+
+const DESK_SIDE_W := 320.0
+var _d_root: BoxContainer
+var _d_side: VBoxContainer
+var _d_pts: Label
+var _d_nodes: Label
+var _d_pts_box: VBoxContainer
+var _d_sel := ""
+var _d_info: Button
+var _d_title: Label
+var _d_kind: Label
+var _d_fx: Label
+var _d_state: Label
+var _d_leads: Label
+var _d_buy: Button
+var _d_help: VBoxContainer
+var _d_node: VBoxContainer
+var _d_pend: DeskPanel.Stat
+var _d_owned: DeskPanel.Stat
+var _d_count: DeskPanel.Stat
+
+
+func _build_desk() -> void:
+	scroll.visible = false   # the map moves, not the page
+	# Header: points, zoom, and the one main action.
+	_d_pts_box = VBoxContainer.new()
+	_d_pts_box.add_theme_constant_override("separation", 0)
+	_d_pts_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	DeskUI.tip(_d_pts_box, "Rebirth points to spend on nodes. Nodes stay through every rebirth")
+	header_right.add_child(_d_pts_box)
+	_d_pts = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	_d_pts.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_d_pts_box.add_child(_d_pts)
+	_d_nodes = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_nodes.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_d_pts_box.add_child(_d_nodes)
+	var sep := DeskUI.hairline(true)
+	sep.custom_minimum_size.y = 24
+	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_right.add_child(sep)
+	var zo := DeskUI.icon_button("minus", "Zoom out (or the mouse wheel)")
+	zo.pressed.connect(func(): _view.zoom_step(0.8))
+	header_right.add_child(zo)
+	var zi := DeskUI.icon_button("plus", "Zoom in (or the mouse wheel)")
+	zi.pressed.connect(func(): _view.zoom_step(1.25))
+	header_right.add_child(zi)
+	var fit := DeskUI.button("Fit", "plain", "Show the whole tree")
+	fit.pressed.connect(func(): _view.fit())
+	header_right.add_child(fit)
+	var info := DeskUI.icon_button("info", "How rebirth works")
+	_d_info = info
+	info.pressed.connect(func(): _desk_select(""))
+	header_right.add_child(info)
+	_go = DeskUI.button("", "primary")
+	_go.pressed.connect(_confirm)
+	header_right.add_child(_go)
+	# The map and its panel.
+	_d_root = BoxContainer.new()
+	_d_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_d_root.offset_top = HEADER_H
+	_d_root.add_theme_constant_override("separation", 0)
+	add_child(_d_root)
+	_view = TreeView.new(true)
+	_view.custom_minimum_size = Vector2(0, 240)
+	_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_view.node_tapped.connect(_on_node)
+	_d_root.add_child(_view)
+	_d_root.add_child(DeskUI.hairline(true))
+	var sm := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		sm.add_theme_constant_override("margin_" + side, 16)
+	_d_root.add_child(sm)
+	var ss := ScrollContainer.new()
+	ss.scroll_deadzone = 10   # (rule R2)
+	ss.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sm.add_child(ss)
+	_d_side = VBoxContainer.new()
+	_d_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_side.add_theme_constant_override("separation", 16)
+	ss.add_child(_d_side)
+	# Points and the next rebirth.
+	var pp := DeskPanel.new("Rebirth")
+	_d_side.add_child(pp)
+	var pr := HBoxContainer.new()
+	pr.add_theme_constant_override("separation", 12)
+	pp.body.add_child(pr)
+	_d_pend = DeskPanel.Stat.new("On rebirth", "Points a rebirth gives now. Richer means more")
+	_d_owned = DeskPanel.Stat.new("Nodes", "Nodes you own of the whole tree")
+	_d_count = DeskPanel.Stat.new("Rebirths", "Times you have started again")
+	for st in [_d_pend, _d_owned, _d_count]:
+		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pr.add_child(st)
+	_wait = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pp.body.add_child(_wait)
+	# How it works (nothing picked).
+	var hp := DeskPanel.new("How it works")
+	_d_side.add_child(hp)
+	_d_help = hp.body
+	var how := UI.label("Rebirth starts a new run from %s net worth and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag to move, the wheel zooms." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.SUB)
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_d_help.add_child(how)
+	# The picked node.
+	var np := DeskPanel.new("")
+	_d_side.add_child(np)
+	_d_node = np.body
+	_d_title = UI.label("", Kit.fs_section() + 3, UI.TEXT, true)
+	_d_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_d_node.add_child(_d_title)
+	_d_kind = DeskUI.caption("")
+	_d_node.add_child(_d_kind)
+	_d_fx = UI.label("", Kit.fs_body(), UI.TEXT)
+	_d_fx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_d_node.add_child(_d_fx)
+	_d_state = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_d_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_d_node.add_child(_d_state)
+	_d_leads = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_leads.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_d_node.add_child(_d_leads)
+	_d_buy = DeskUI.button("", "primary")
+	_d_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_buy.pressed.connect(_desk_buy)
+	_d_node.add_child(_d_buy)
+	resized.connect(_desk_fit)
+	_desk_fit()
+
+
+func desk_hosted() -> void:
+	## Profile shows this page beside its list, under its own header.
+	if _d_root != null:
+		_d_root.offset_top = 0.0
+
+
+func _desk_fit() -> void:
+	## The panel beside the map, or under it when the page is narrow (the
+	## inspector), where the points move out of the header too.
+	if _d_root == null:
+		return
+	var narrow := size.x > 0.0 and size.x < 820.0
+	_d_root.vertical = narrow
+	var sm := _d_side.get_parent().get_parent() as Control
+	sm.custom_minimum_size = Vector2(0.0, minf(300.0, size.y * 0.42)) if narrow else Vector2(DESK_SIDE_W, 0.0)
+	(_d_root.get_child(1) as Control).custom_minimum_size = Vector2(0, 1) if narrow else Vector2(1, 0)
+	_d_pts_box.visible = size.x >= 640.0
+	_d_info.visible = size.x >= 560.0
+	if is_inside_tree():
+		refresh()
+	(_d_pts_box.get_parent().get_child(_d_pts_box.get_index() + 1) as Control).visible = _d_pts_box.visible
+
+
+func _refresh_desk() -> void:
+	if _d_root == null:
+		return
+	var free := Game.rbp_free()
+	var owned := Game.tree_owned_count()
+	var total := RebirthTree.nodes().size() - 1
+	_d_pts.text = "%s RBP" % Game.group(free)
+	_d_nodes.text = "%d of %d nodes" % [owned, total]
+	var pend := Game.rebirth_pending()
+	if tree_complete():
+		_go.text = "Tree complete"
+		Page.set_enabled(_go, false)
+	elif pend > 0:
+		_go.text = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s RBP") % Game.group(pend)
+		Page.set_enabled(_go, true)
+	else:
+		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Data.REBIRTH_MIN)
+		Page.set_enabled(_go, false)
+	_go.tooltip_text = "Start a new run for points. Kept: tree, points, medals, settings" if pend > 0 else ("Every node is owned" if tree_complete() else "Opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
+	_d_pend.set_value(("+%s RBP" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.SUB)
+	_d_owned.set_value("%d / %d" % [owned, total])
+	_d_count.set_value(Game.group(Game.rebirths()))
+	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
+	_wait.visible = first or pend <= 0
+	_wait.text = _later_line() if first else ("%s of free points to spend." % Game.group(free) if pend <= 0 and free > 0 else ("Rebirth opens at %s net worth." % Game.money_short(Data.REBIRTH_MIN) if pend <= 0 else ""))
+	_desk_node_panel()
+	_view.queue_redraw()
+
+
+func _desk_select(id: String) -> void:
+	_d_sel = id
+	_view.selected = id
+	_desk_node_panel()
+	_view.queue_redraw()
+
+
+func _desk_node_panel() -> void:
+	var n := RebirthTree.node(_d_sel) if _d_sel != "" else {}
+	var on := not n.is_empty()
+	_d_node.get_parent().get_parent().get_parent().visible = on
+	_d_help.get_parent().get_parent().get_parent().visible = not on
+	if not on:
+		return
+	var id := _d_sel
+	_d_title.text = String(n["name"])
+	if id == "core":
+		_d_kind.text = "The centre"
+		_d_fx.text = "Everything grows out from here."
+		_d_state.text = ""
+		_d_leads.text = ""
+		_d_buy.visible = false
+		return
+	var kinds := {"small": "Node", "notable": "Notable", "key": "Keystone", "unlock": "Unlock"}
+	var br := ""
+	for b in RebirthTree.BRANCHES:
+		if String(b[0]) == String(n["branch"]):
+			br = String(b[1])
+	_d_kind.text = String(kinds.get(n["kind"], "Node")) + ((" · " + br) if br != "" else "")
+	_d_fx.text = RebirthTree.describe(n["fx"])
+	var cost := int(n["cost"])
+	var buy := false
+	if Game.node_owned(id):
+		_d_state.text = "Owned"
+		_d_state.add_theme_color_override("font_color", UI.TEXT)
+	elif not Game.node_open(id):
+		_d_state.text = "%d RBP · buy a node next to it first" % cost
+		_d_state.add_theme_color_override("font_color", UI.SUB)
+	else:
+		buy = true
+		_d_state.text = "%d RBP · you have %s" % [cost, Game.group(Game.rbp_free())]
+		_d_state.add_theme_color_override("font_color", UI.SUB)
+	var ahead: Array = []
+	for l in n["links"]:
+		var ln := RebirthTree.node(String(l))
+		if not ln.is_empty() and String(l) != "core" and not Game.node_owned(String(l)):
+			ahead.append(String(ln["name"]))
+	_d_leads.text = ("Leads to: " + ", ".join(ahead.slice(0, 3))) if not ahead.is_empty() else ""
+	_d_leads.visible = _d_leads.text != ""
+	_d_buy.visible = buy
+	if buy:
+		_d_buy.text = "Buy · %d RBP" % cost
+		Page.set_enabled(_d_buy, Game.rbp_free() >= cost)
+		_d_buy.tooltip_text = "" if Game.rbp_free() >= cost else "Needs %s more RBP" % Game.group(cost - Game.rbp_free())
+
+
+func _desk_buy() -> void:
+	var id := _d_sel
+	var n := RebirthTree.node(id)
+	if n.is_empty() or Game.node_owned(id) or not Game.node_open(id):
+		return
+	if Game.rbp_free() < int(n["cost"]):
+		Motion.shake(_d_buy)
+		Kit.toast("Needs %s more RBP" % Game.group(int(n["cost"]) - Game.rbp_free()))
+		return
+	if Game.buy_node(id):
+		Kit.sound("buy")
+		Kit.toast(String(n["name"]) + " bought", true)
+		_view.flash(id)
+		refresh()

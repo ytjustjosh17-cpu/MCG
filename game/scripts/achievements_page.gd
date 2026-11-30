@@ -58,6 +58,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	_pill = Kit.drop_pill("All")
 	_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -91,6 +94,9 @@ static func _label(v: String) -> String:
 
 
 func refresh() -> void:
+	if Kit.desktop:
+		_refresh_desk()
+		return
 	if _list == null:
 		return
 	_pill.text = "Show: " + _label(_filter) + "  ▾"
@@ -196,3 +202,222 @@ static func why(grp: Dictionary) -> String:
 				return "Buy shares first"
 	return String(HOW_SHORT.get(m, ""))
 
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# A table of medals: one row per kind, sortable, with the tier, the next goal,
+# a progress bar and what waits to be claimed. A click on a row with a reward
+# waiting claims it (as the phone's row does); Claim all sits in the header.
+# The tooltip on each row says how to earn it and lists its tiers.
+
+const NARROW_W := 1000.0   # under this (small windows, the inspector) the Next column folds into the tooltip
+static var desk_sort := ["act", false]
+
+var _dt: DeskTable
+var _dt_narrow := false
+var _dt_tiny := false
+var _desk_box: VBoxContainer
+var _filter_b: Button
+var _all_b: Button
+var _s_tiers: DeskPanel.Stat
+var _s_bonus: DeskPanel.Stat
+var _s_wait: DeskPanel.Stat
+var _badges := {}    # metric -> MedalRow.Badge
+var _meters := {}    # metric -> ProfilePage.Meter
+var _acts := {}      # metric -> [PanelContainer, Label]
+var _claim_ms := -100000
+
+
+func _build_desk() -> void:
+	_filter_b = DeskUI.button("", "secondary", "Show one kind of medal")
+	_filter_b.pressed.connect(func():
+		Kit.tick()
+		Kit.pick("Show", FILTERS, _filter, func(v):
+			_filter = v
+			refresh()))
+	header_right.add_child(_filter_b)
+	_all_b = DeskUI.button("", "primary", "Claim every medal reward that waits")
+	_all_b.pressed.connect(_desk_claim_all)
+	header_right.add_child(_all_b)
+	# Three figures over the table.
+	var sp := DeskPanel.new()
+	body.add_child(sp)
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 24)
+	sp.body.add_child(sh)
+	_s_tiers = DeskPanel.Stat.new("Tiers done", "Every medal climbs a tier at a time")
+	_s_bonus = DeskPanel.Stat.new("Income bonus", "Each medal tier adds a little to all income, up to %d%%" % int(Data.ACH_BONUS_CAP * 100.0))
+	_s_wait = DeskPanel.Stat.new("Waiting to claim", "Rewards are fixed when a tier is reached: waiting never pays more")
+	for st in [_s_tiers, _s_bonus, _s_wait]:
+		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sh.add_child(st)
+	var tp := DeskPanel.new("", true)
+	body.add_child(tp)
+	_desk_box = tp.body
+	resized.connect(_desk_fit)
+	_desk_fit()
+
+
+func _fit_column() -> void:
+	super()
+	if Kit.desktop:
+		ProfilePage.desk_fit(self)
+
+
+func _desk_fit() -> void:
+	## Builds the table for this width: all columns, or a slimmer set in the
+	## inspector. The same rows refill it.
+	var narrow := size.x > 0.0 and size.x < NARROW_W
+	var tiny := size.x > 0.0 and size.x < 560.0   # the inspector on a small window
+	_s_wait.visible = not tiny
+	if _dt != null and narrow == _dt_narrow and tiny == _dt_tiny:
+		return
+	_dt_narrow = narrow
+	_dt_tiny = tiny
+	if _dt != null:
+		# Keep the reused cells: take them out before the old table goes.
+		for d in [_badges, _meters]:
+			for c in (d as Dictionary).values():
+				if (c as Control).get_parent() != null:
+					(c as Control).get_parent().remove_child(c)
+		for a in _acts.values():
+			if (a[0] as Control).get_parent() != null:
+				(a[0] as Control).get_parent().remove_child(a[0])
+		desk_sort = [_dt.sort_key, _dt.sort_asc]
+		_dt.queue_free()
+	var cols: Array = [{"key": "name", "title": "Medal", "min": 96 if tiny else 120, "semibold": true}]
+	if not tiny:
+		cols.append({"key": "tier", "title": "Tier", "width": 56, "align": "center", "tip": "Tiers done of all its tiers"})
+	if not narrow:
+		cols.append({"key": "next", "title": "Next", "ratio": 1.4, "tip": "The next tier, or how to start it"})
+	cols.append({"key": "prog", "title": "Progress", "width": 110 if tiny else (170 if narrow else 220), "tip": "How close the next tier is"})
+	cols.append({"key": "act", "title": "Reward", "width": 72 if narrow else 124, "align": "right", "tip": "Rewards waiting first; click a row to claim"})
+	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
+	_dt.row_height = 48
+	_dt.selectable = false
+	_dt.set_empty_text("No medals of this kind")
+	_dt.row_clicked.connect(_desk_claim)
+	_dt.sort_changed.connect(func(k: String, asc: bool): desk_sort = [k, asc])
+	_desk_box.add_child(_dt)
+	if is_inside_tree():
+		refresh()
+
+
+func _refresh_desk() -> void:
+	if _dt == null:
+		return
+	_filter_b.text = ("%s  ▾" if _dt_tiny else "Show: %s  ▾") % _label(_filter)
+	var total := 0.0
+	var n := 0
+	for r in Game.rewards:
+		if String(r.get("kind", "")) == "ach":
+			total += float(r.get("amount", 0.0))
+			n += 1
+	_all_b.visible = n > 0
+	_all_b.text = "Claim all" if _dt_tiny else "Claim all · %s" % Game.money_short(total)
+	var tiers := 0
+	for grp in Game.medal_groups():
+		tiers += (grp["tiers"] as Array).size()
+	_s_tiers.set_value("%d of %d" % [Game.achieved.size(), tiers])
+	_s_bonus.set_value("+%.1f%%" % (Game.ach_bonus() * 100.0))
+	_s_bonus.tooltip_text = "+%.1f%% on all income from medals (at most %d%%)" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
+	_s_wait.set_value(("%d · %s" % [n, Game.money_short(total)]) if n > 0 else "None", UI.TEXT if n > 0 else UI.SUB)
+	var rows: Array = []
+	for grp in Game.medal_groups():
+		var m := String(grp["metric"])
+		if _filter != "all" and String(GROUP.get(m, "other")) != _filter:
+			continue
+		rows.append(_desk_row(grp))
+	_dt.set_rows(rows)
+
+
+func _desk_row(grp: Dictionary) -> Dictionary:
+	var m := String(grp["metric"])
+	var tiers: Array = grp["tiers"]
+	var lvl := int(grp["level"])
+	var nxt := int(grp["next"])
+	var wait := _waiting(grp)
+	var got := 0.0
+	for t in tiers:
+		if t["done"] and not t["claimed"]:
+			got += float(Game.reward_for("ach:" + String(t["id"])).get("amount", 0.0))
+	if not _badges.has(m):
+		_badges[m] = MedalRow.Badge.new(String(KIND_ICON.get(m, "trophy")))
+		var mt := ProfilePage.Meter.new()
+		mt.custom_minimum_size = Vector2(0, 20)
+		_meters[m] = mt
+		var pill := PanelContainer.new()
+		var pb := UI.box(Color(0, 0, 0, 0), 6, 10, 4)
+		pb.set_border_width_all(1)
+		pb.border_color = UI.TEXT
+		pill.add_theme_stylebox_override("panel", pb)
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var pl := UI.label("", Kit.fs_secondary(), UI.TEXT, true)
+		pill.add_child(pl)
+		_acts[m] = [pill, pl]
+	var badge: MedalRow.Badge = _badges[m]
+	badge.set_tiers(lvl, tiers.size())
+	var why := why(grp)
+	var next_txt := "Every tier done" if nxt < 0 else (why if why != "" else String(tiers[nxt]["title"]))
+	var meter: ProfilePage.Meter = _meters[m]
+	if nxt < 0:
+		meter.set_value(1.0, "Done", UI.GOLD)
+	else:
+		var goal := float(tiers[nxt]["goal"])
+		var have := minf(Game.metric(m), goal)
+		var txt := ("%s / %s" % [Game.money_short(have), Game.money_short(goal)]) if m in MONEY else ("%s / %s" % [Game.group(int(have)), Game.group(int(goal))])
+		meter.set_value(float(grp["progress"]), "" if _dt_tiny else txt)
+	var act: Array = _acts[m]
+	(act[0] as Control).visible = wait > 0
+	(act[1] as Label).text = "Claim" if _dt_narrow else "Claim %s" % Game.money_short(got)
+	# The tooltip: how to earn it, then every tier.
+	var tip := String(grp["title"]) + ("" if nxt < 0 else "\nNext: %s" % String(tiers[nxt]["title"]))
+	var h := how(m)
+	if h != "":
+		tip += "\n" + h
+	for t in tiers:
+		tip += "\n%s  %s" % ["✓" if t["done"] else "·", String(t["title"])]
+	if wait > 0:
+		tip += "\nClick to claim %s" % Game.money_short(got)
+	return {"id": m, "lead": badge, "dim": lvl == 0 and wait == 0, "tip": tip,
+		"cells": {"name": String(grp["title"]), "tier": "%d / %d" % [lvl, tiers.size()], "next": next_txt, "prog": meter, "act": act[0]},
+		"sort": {"tier": float(lvl) / float(maxi(1, tiers.size())), "prog": float(grp["progress"]) if nxt >= 0 else 2.0, "act": _rank(grp)},
+		"colors": {"next": UI.SUB}}
+
+
+func _desk_claim(metric) -> void:
+	## A click on a row claims what it has waiting (nothing otherwise).
+	for grp in Game.medal_groups():
+		if String(grp["metric"]) != String(metric):
+			continue
+		var ids: Array = []
+		for t in grp["tiers"]:
+			if t["done"] and not t["claimed"]:
+				ids.append(String(t["id"]))
+		if ids.is_empty() or Time.get_ticks_msec() - _claim_ms < 300:
+			return
+		_claim_ms = Time.get_ticks_msec()
+		var got := 0.0
+		for id in ids:
+			got += Game.claim("ach:" + id)
+		var b := _dt.row_button(metric)
+		_desk_paid(got, b.get_global_rect().get_center() if b != null else get_global_rect().get_center())
+		return
+
+
+func _desk_claim_all() -> void:
+	if Time.get_ticks_msec() - _claim_ms < 300:
+		return
+	_claim_ms = Time.get_ticks_msec()
+	_desk_paid(Game.claim_all("ach"), _all_b.get_global_rect().get_center())
+
+
+func _desk_paid(got: float, from: Vector2) -> void:
+	if got <= 0.0:
+		return
+	Kit.sound("fanfare")
+	Kit.toast("+" + Game.money_short(got), true)
+	Kit.fly_money(from, got)
+	Game.flush_changes()
+	refresh()

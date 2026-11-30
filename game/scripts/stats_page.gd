@@ -45,6 +45,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	_seg = Segmented.new(["1D", "1W", "All"], "bare")
 	_seg.changed.connect(func(_i: int):
 		Kit.tick()
@@ -137,10 +140,11 @@ func _axis(parent: Control) -> void:
 func refresh() -> void:
 	if _grid == null:
 		return
-	var start: String = ["24 hours ago", "7 days ago", "Start"][_seg.index]
+	var ri: int = desk_range if Kit.desktop else _seg.index
+	var start: String = ["24 hours ago", "7 days ago", "Start"][ri]
 	for a in _starts:
 		(a as Label).text = start
-	var span: float = RANGES[_seg.index]
+	var span: float = RANGES[ri]
 	_worth_chart.span = span
 	_income_chart.span = span
 	_worth_chart.queue_redraw()
@@ -148,7 +152,8 @@ func refresh() -> void:
 	_worth_l.text = Game.money_short(Game.net_worth())
 	_income_l.text = Game.money_short(Game.income_per_hour) + " /h"
 	_income_box.visible = HistoryChart.has_income()
-	_mix.queue_redraw()
+	if _mix != null:
+		_mix.queue_redraw()
 	var c := Game.counters
 	var bet := float(c.get("casino_bet", 0.0))
 	var won := float(c.get("casino_won", 0.0))
@@ -174,6 +179,8 @@ func refresh() -> void:
 	}
 	for k in vals.keys():
 		(_cells[k] as Label).text = String(vals[k])
+	if Kit.desktop:
+		_refresh_desk()
 
 
 static func _label(k: String) -> String:
@@ -198,10 +205,33 @@ class HistoryChart extends Control:
 	var field := 1
 	var span := 86400.0
 
+	var _hover := -1.0   # desktop: the mouse's x over the chart (-1 none)
+
 	func _init(f := 1) -> void:
 		field = f
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
+		if Kit.desktop:
+			# A computer: point at the line to read a value and when it was.
+			mouse_filter = Control.MOUSE_FILTER_PASS
+			mouse_default_cursor_shape = Control.CURSOR_CROSS
+			mouse_exited.connect(func():
+				_hover = -1.0
+				queue_redraw())
+
+	func _gui_input(e: InputEvent) -> void:
+		if Kit.desktop and e is InputEventMouseMotion:
+			_hover = (e as InputEventMouseMotion).position.x
+			queue_redraw()
+
+	func first_value() -> float:
+		## The oldest value in the span (0 when there is none).
+		var v := _values()
+		return float(v[0]) if v.size() >= 2 else 0.0
+
+	func has_span() -> bool:
+		## True when the span holds a saved point besides now.
+		return _values().size() >= 2
 
 	static func has_income() -> bool:
 		for p in Game.history:
@@ -210,13 +240,20 @@ class HistoryChart extends Control:
 		return false
 
 	func _values() -> Array:
+		var out: Array = []
+		for p in _series():
+			out.append(p[1])
+		return out
+
+	func _series() -> Array:
+		## [time, value] pairs in the span, ending with now.
 		var cutoff := Game.now() - span if span > 0.0 else -1.0e18
 		var out: Array = []
 		for p in Game.history:
 			var a: Array = p
 			if float(a[0]) >= cutoff and a.size() > field:
-				out.append(float(a[field]))
-		out.append(Game.net_worth() if field == 1 else Game.income_per_hour)
+				out.append([float(a[0]), float(a[field])])
+		out.append([Game.now(), Game.net_worth() if field == 1 else Game.income_per_hour])
 		# Long histories: thin out to about 160 points (fast to draw).
 		if out.size() > 160:
 			var step := float(out.size()) / 160.0
@@ -234,7 +271,10 @@ class HistoryChart extends Control:
 		var h := size.y
 		if w < 20.0 or h < 20.0:
 			return
-		var vals := _values()
+		var series := _series()
+		var vals: Array = []
+		for p in series:
+			vals.append(p[1])
 		if vals.size() < 2:
 			draw_dashed_line(Vector2(0, h * 0.6), Vector2(w, h * 0.6), UI.TRACK, 1.0, 4.0)
 			var f: Font = UI.REG
@@ -259,6 +299,30 @@ class HistoryChart extends Control:
 		draw_polygon(area, cols)
 		draw_polyline(line, UI.TEXT, 2.0, true)
 		draw_circle(line[line.size() - 1], 4.0, UI.RED)
+		if _hover >= 0.0:
+			_draw_hover(line, series)
+
+	func _draw_hover(line: PackedVector2Array, series: Array) -> void:
+		## Desktop: a guide at the mouse, the point on the line, and its value
+		## with how long ago it was, on a small card.
+		var i := clampi(int(round(_hover / maxf(1.0, line[line.size() - 1].x) * float(line.size() - 1))), 0, line.size() - 1)
+		var p := line[i]
+		draw_line(Vector2(p.x, 0), Vector2(p.x, size.y), Color(UI.TEXT, 0.18), 1.0)
+		draw_circle(p, 4.0, UI.TEXT)
+		var v := float(series[i][1])
+		var t := Game.money_short(v) + (" /h" if field == 2 else "")
+		var ago := NewsPage.ago(float(series[i][0]))
+		var sub := "Now" if ago == "now" else ago + " ago"
+		var f: Font = UI.SEMI
+		var fs := Kit.fs_secondary()
+		var w := maxf(f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, UI.REG.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x) + 20.0
+		var box := Rect2(Vector2(p.x + 10.0, 6.0), Vector2(w, 42.0))
+		if box.end.x > size.x:
+			box.position.x = p.x - 10.0 - w
+		draw_rect(box, UI.PANEL)
+		draw_rect(box, UI.DESK_LINE, false, 1.0)
+		draw_string(f, box.position + Vector2(10, 18), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+		draw_string(UI.REG, box.position + Vector2(10, 34), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption(), UI.SUB)
 
 
 class IncomeMix extends Control:
@@ -269,6 +333,10 @@ class IncomeMix extends Control:
 		resized.connect(queue_redraw)
 
 	func _parts() -> Array:
+		return parts()
+
+	static func parts() -> Array:
+		## [name, per hour, colour] for each source of income.
 		var p: Dictionary = Game._income_parts
 		return [
 			["Companies", float(p.get("biz", 0.0)), UI.TEXT],
@@ -301,3 +369,155 @@ class IncomeMix extends Control:
 			draw_circle(Vector2(cx + 5.0, cy - 4.0), 4.0, pt[2])
 			var pct := 0 if total <= 0.0 else int(round(float(pt[1]) / total * 100.0))
 			draw_string(f, Vector2(cx + 14.0, cy), "%s %d%%" % [pt[0], pct], HORIZONTAL_ALIGNMENT_LEFT, w * 0.5 - 16.0, 13, UI.SUB)
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# Two charts side by side (point at a line to read it), where income comes
+# from as a small table, and the totals in four panels of figures.
+
+const DESK_GROUPS := [
+	["Play", ["taps", "crits", "suns", "played", "streak"]],
+	["Money", ["earned", "best", "mined", "staked"]],
+	["Business", ["units", "expansions", "deals", "goals", "achievements"]],
+	["Rebirth and casino", ["rebirths", "rbp", "casino_bet", "casino_net"]],
+]
+const DESK_TIPS := {
+	"taps": "Every tap on the tower, all runs", "crits": "Taps that paid many times over",
+	"suns": "Golden suns caught", "played": "Time with the game open",
+	"streak": "Days in a row you have opened the game", "earned": "All money earned, all runs",
+	"best": "The highest income per hour you have reached", "mined": "What your rigs have mined, at the price then",
+	"staked": "Coins earned by locking coins", "units": "Units bought across every company",
+	"expansions": "Company expansions finished", "deals": "Deals taken", "goals": "Goals finished",
+	"achievements": "Medal tiers reached of all", "rebirths": "Times you started again for points",
+	"rbp": "Rebirth points earned in total", "casino_bet": "Chips bet in total",
+	"casino_net": "Won less bet, all games",
+}
+static var desk_range := 1
+
+var _d_tabs: ProfilePage.DeskTabs
+var _d_charts: BoxContainer
+var _d_lower: BoxContainer
+var _d_groups: GridContainer
+var _d_mix: DeskTable
+var _d_inc_panel: DeskPanel
+var _d_worth_v: Label
+var _d_inc_v: Label
+
+
+func _build_desk() -> void:
+	_d_tabs = ProfilePage.DeskTabs.new(["1D", "1W", "All"], desk_range, ["The past 24 hours", "The past 7 days", "Since this run began"])
+	_d_tabs.changed.connect(func(i: int):
+		desk_range = i
+		refresh())
+	header_right.add_child(_d_tabs)
+	_d_charts = BoxContainer.new()
+	_d_charts.add_theme_constant_override("separation", 16)
+	body.add_child(_d_charts)
+	var wp := DeskPanel.new("Net worth")
+	wp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_charts.add_child(wp)
+	_d_worth_v = DeskUI.value("")
+	_worth_l = _d_worth_v
+	wp.header_right.add_child(_d_worth_v)
+	_worth_chart = HistoryChart.new(1)
+	_worth_chart.custom_minimum_size = Vector2(0, 220)
+	wp.body.add_child(_worth_chart)
+	_axis(wp.body)
+	_d_inc_panel = DeskPanel.new("Income per hour")
+	_income_box = _d_inc_panel
+	_d_inc_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_charts.add_child(_d_inc_panel)
+	_d_inc_v = DeskUI.value("")
+	_income_l = _d_inc_v
+	_d_inc_panel.header_right.add_child(_d_inc_v)
+	_income_chart = HistoryChart.new(2)
+	_income_chart.custom_minimum_size = Vector2(0, 220)
+	_d_inc_panel.body.add_child(_income_chart)
+	_axis(_d_inc_panel.body)
+	for a in _starts:
+		(a as Label).add_theme_font_size_override("font_size", Kit.fs_caption())
+	# Income sources beside the totals.
+	_d_lower = BoxContainer.new()
+	_d_lower.add_theme_constant_override("separation", 16)
+	body.add_child(_d_lower)
+	var mp := DeskPanel.new("Income comes from", true)
+	mp.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_d_lower.add_child(mp)
+	_d_mix = DeskTable.new([
+		{"key": "src", "title": "Source", "min": 100},
+		{"key": "rate", "title": "Per hour", "width": 104, "align": "right", "semibold": true},
+		{"key": "share", "title": "Share", "width": 60, "align": "right"},
+	], "rate", false)
+	_d_mix.selectable = false
+	_d_mix.row_height = 36
+	mp.body.add_child(_d_mix)
+	_d_groups = GridContainer.new()
+	_d_groups.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_groups.add_theme_constant_override("h_separation", 16)
+	_d_groups.add_theme_constant_override("v_separation", 16)
+	_d_lower.add_child(_d_groups)
+	for grp in DESK_GROUPS:
+		var gp := DeskPanel.new(String(grp[0]))
+		gp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_d_groups.add_child(gp)
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 16)
+		g.add_theme_constant_override("v_separation", 10)
+		gp.body.add_child(g)
+		for k in grp[1]:
+			var st := DeskPanel.Stat.new(_label(String(k)), String(DESK_TIPS.get(k, "")))
+			st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			st.val.clip_text = true
+			st.val.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			g.add_child(st)
+			_cells[k] = st.val
+	_grid = _d_groups   # the phone's refresh fills _cells; this marks the page built
+	resized.connect(_desk_fit)
+	_desk_fit()
+
+
+func _fit_column() -> void:
+	super()
+	if Kit.desktop:
+		ProfilePage.desk_fit(self)
+
+
+func _desk_fit() -> void:
+	if _d_charts == null:
+		return
+	var w := size.x
+	_d_charts.vertical = w < 900.0
+	_d_lower.vertical = w < 1100.0
+	var mp := _d_lower.get_child(0) as Control
+	mp.custom_minimum_size.x = 0.0 if w < 1100.0 else 340.0
+	_d_groups.columns = 1 if w < 640.0 else (2 if w < 1500.0 else 4)
+
+
+func _refresh_desk() -> void:
+	var parts: Array = IncomeMix.parts()
+	var total := 0.0
+	for pt in parts:
+		total += maxf(0.0, float(pt[1]))
+	var rows: Array = []
+	for i in range(parts.size()):
+		var pt: Array = parts[i]
+		var v := maxf(0.0, float(pt[1]))
+		rows.append({"id": "m%d" % i, "lead": _mix_dot(i, pt[2]), "dim": v <= 0.0,
+			"cells": {"src": String(pt[0]), "rate": Game.money_short(v), "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
+			"sort": {"src": i, "rate": v, "share": v}})
+	_d_mix.set_rows(rows)
+
+
+var _dots := {}
+
+
+func _mix_dot(i: int, c: Color) -> Control:
+	if not _dots.has(i):
+		var holder := CenterContainer.new()
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(10, 10)
+		dot.add_theme_stylebox_override("panel", UI.box(c, 5))
+		holder.add_child(dot)
+		_dots[i] = holder
+	return _dots[i]

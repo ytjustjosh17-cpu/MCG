@@ -24,6 +24,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	# A compact hero: one line of label and date, then the number.
 	var hc := card()
 	var hp := padded(hc, 16, 2)
@@ -86,6 +89,9 @@ func _relayout() -> void:
 
 
 func refresh() -> void:
+	if Kit.desktop:
+		_refresh_desk()
+		return
 	if _hero_v == null:
 		return
 	var recs: Array = Game.records()
@@ -194,3 +200,100 @@ static func when_text(at: float, fallback: String) -> String:
 	if int(d["year"]) != int(now["year"]):
 		s += " %d" % int(d["year"])
 	return s
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# The bests as figures across the top (highest net worth, this run's times,
+# best day), then every all-time record in a table with the day it was set.
+
+var _d_grid: GridContainer
+var _d_cards: Array = []   # [value label, sub label] for: hero, run, then run_lines()
+var _dt: DeskTable
+
+
+func _build_desk() -> void:
+	_d_grid = GridContainer.new()
+	_d_grid.add_theme_constant_override("h_separation", 16)
+	_d_grid.add_theme_constant_override("v_separation", 16)
+	body.add_child(_d_grid)
+	_d_cards.append(_desk_card("Highest net worth", "The most you have been worth, in any run", true))
+	_d_cards.append(_desk_card("This run", "Runs start again at each rebirth; records here stay"))
+	var tips := ["From the start of this run", "From the start of this run", "The most earned in one day this run"]
+	var lines := run_lines()
+	for i in range(lines.size()):
+		_d_cards.append(_desk_card(String(lines[i][0]), tips[mini(i, tips.size() - 1)]))
+	var tp := DeskPanel.new("All time", true)
+	body.add_child(tp)
+	_dt = DeskTable.new([
+		{"key": "name", "title": "Record", "min": 160, "semibold": true},
+		{"key": "value", "title": "Best", "width": 150, "align": "right", "sortable": false},
+		{"key": "when", "title": "Set", "width": 120, "align": "right", "tip": "The day it was set (blank: today, or not kept)"},
+	], "", true)
+	_dt.selectable = false
+	tp.body.add_child(_dt)
+	resized.connect(_desk_fit)
+	_desk_fit()
+
+
+func _desk_card(caption: String, tip: String, big := false) -> Array:
+	var p := DeskPanel.new()
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	DeskUI.tip(p, tip)
+	_d_grid.add_child(p)
+	p.body.add_theme_constant_override("separation", 2)
+	p.body.add_child(DeskUI.caption(caption))
+	var v := UI.display("", 32) if big else UI.label("", Kit.fs_figure() - 2, UI.TEXT, true)
+	v.clip_text = true
+	v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	p.body.add_child(v)
+	var s := UI.label("", Kit.fs_caption(), UI.SUB)
+	s.clip_text = true
+	s.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	p.body.add_child(s)
+	return [v, s, p]
+
+
+func _fit_column() -> void:
+	super()
+	if Kit.desktop:
+		ProfilePage.desk_fit(self)
+
+
+func _desk_fit() -> void:
+	if _d_grid == null:
+		return
+	var w := size.x
+	_d_grid.columns = 2 if w < 760.0 else (3 if w < 1100.0 else 5)
+
+
+func _refresh_desk() -> void:
+	if _dt == null:
+		return
+	var recs: Array = Game.records()
+	var hero: Array = _d_cards[0]
+	(hero[0] as Label).text = Game.money_short(float(recs[0][1]))
+	(hero[0] as Label).add_theme_font_override("font", ProfilePage.caps_font((hero[0] as Label).text))
+	var hw := when_text(float(recs[0][2]), "")
+	(hero[1] as Label).text = hw if hw != "" else "Set today"
+	var run: Array = _d_cards[1]
+	(run[0] as Label).text = "Run %d" % (Game.rebirths() + 1)
+	(run[1] as Label).text = "Day %d · started %s" % [int(maxf(0.0, Game.now() - run_start()) / 86400.0) + 1, when_text(run_start(), "today").trim_prefix("Set ")]
+	var lines := run_lines()
+	for i in range(lines.size()):
+		var c: Array = _d_cards[i + 2]
+		var ln: Array = lines[i]
+		(c[0] as Label).text = String(ln[2])
+		(c[0] as Label).add_theme_color_override("font_color", UI.TEXT if bool(ln[3]) else UI.SUB)
+		(c[1] as Label).text = String(ln[1]) if String(ln[1]) != "" else " "
+		(c[2] as Control).visible = bool(ln[4])
+	var rows: Array = []
+	for i in range(1, recs.size()):
+		var rec: Array = recs[i]
+		var v := float(rec[1])
+		var at := float(rec[2])
+		rows.append({"id": "r%d" % i, "dim": v <= 0.0,
+			"cells": {"name": String(rec[0]), "value": value_text(v, String(rec[3])) if v > 0.0 else "Not yet", "when": when_text(at, "").trim_prefix("Set ") if v > 0.0 else ""},
+			"sort": {"when": at if v > 0.0 else -1.0}})
+	rows.append({"id": "days", "tip": "Counts every day you open the game",
+		"cells": {"name": "Days played", "value": value_text(float(Game.days_played()), "days"), "when": ""}, "sort": {"when": -1.0}})
+	_dt.set_rows(rows)

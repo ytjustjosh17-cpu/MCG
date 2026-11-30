@@ -21,6 +21,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	body.add_child(h)
@@ -118,6 +121,9 @@ func _sorted(nw: float) -> Array:
 
 
 func refresh() -> void:
+	if Kit.desktop:
+		_refresh_desk()
+		return
 	if _list == null:
 		return
 	var nw := Game.net_worth()
@@ -300,3 +306,165 @@ class Podium extends PanelContainer:
 static func worth_text(v: float) -> String:
 	## Short, like the podium (£131M): exact pounds blur the gaps between ranks.
 	return Game.money_short(v)
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# Every rival in one sortable table with you among them (your row marked),
+# the gap to each, and the podium and your standing beside it.
+
+static var desk_sort := ["rank", true]
+
+var _dt: DeskTable
+var _dbox: BoxContainer
+var _side: VBoxContainer
+var _s_place: Label
+var _s_of: Label
+var _s_next: Label
+var _s_gap: DeskPanel.Stat
+var _s_passed: DeskPanel.Stat
+var _s_best: DeskPanel.Stat
+var _scrolled := false
+
+
+func _build_desk() -> void:
+	_dbox = BoxContainer.new()
+	_dbox.add_theme_constant_override("separation", 16)
+	body.add_child(_dbox)
+	_side = VBoxContainer.new()
+	_side.add_theme_constant_override("separation", 16)
+	_dbox.add_child(_side)
+	var sp := DeskPanel.new("Your place")
+	_side.add_child(sp)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 8)
+	sp.body.add_child(ph)
+	_s_place = UI.display("", 44)
+	ph.add_child(_s_place)
+	_s_of = UI.label("", Kit.fs_body(), UI.SUB)
+	_s_of.size_flags_vertical = Control.SIZE_SHRINK_END
+	ph.add_child(_s_of)
+	_s_next = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_s_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sp.body.add_child(_s_next)
+	sp.body.add_child(DeskUI.hairline())
+	var sr := HBoxContainer.new()
+	sr.add_theme_constant_override("separation", 16)
+	sp.body.add_child(sr)
+	_s_gap = DeskPanel.Stat.new("To pass", "Net worth you still need to pass the next rival")
+	_s_passed = DeskPanel.Stat.new("Passed", "Rivals below you this run")
+	_s_best = DeskPanel.Stat.new("Best ever", "The most you have passed in any run")
+	for st in [_s_gap, _s_passed, _s_best]:
+		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sr.add_child(st)
+	var pp := DeskPanel.new("Top three")
+	_side.add_child(pp)
+	_podium = Podium.new()
+	_podium.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	for c in _podium._cols:
+		# Long names take two lines here instead of an ellipsis.
+		(c[2] as Label).clip_text = false
+		(c[2] as Label).text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		(c[2] as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pp.body.add_child(_podium)
+	var tp := DeskPanel.new("", true)
+	tp.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_dbox.add_child(tp)
+	_tbox = tp.body
+	resized.connect(_desk_fit)
+	_desk_fit()
+
+
+var _tbox: VBoxContainer
+var _narrow := false
+var _tiny := false
+
+
+func _fit_column() -> void:
+	super()
+	if Kit.desktop:
+		ProfilePage.desk_fit(self)
+
+
+func _desk_fit() -> void:
+	## Standing and podium beside the table when there is room; above it in
+	## the inspector, where Known for folds into the tooltip.
+	if _dbox == null:
+		return
+	var narrow := size.x > 0.0 and size.x < 1100.0
+	_dbox.vertical = narrow
+	_side.custom_minimum_size.x = 0.0 if narrow else 320.0
+	var tiny := size.x > 0.0 and size.x < 560.0   # the inspector on a small window
+	if _dt != null and narrow == _narrow and tiny == _tiny:
+		return
+	_narrow = narrow
+	_tiny = tiny
+	if _dt != null:
+		_dt.queue_free()
+	var cols: Array = [
+		{"key": "rank", "title": "#", "width": 36, "align": "right"},
+		{"key": "name", "title": "Rival", "min": 120, "semibold": true},
+	]
+	if not narrow:
+		cols.append({"key": "sub", "title": "Known for", "ratio": 1.2})
+	if not tiny:
+		cols.append({"key": "worth", "title": "Net worth", "width": 104, "align": "right", "tip": "Their fortune (rivals stand still; you climb)"})
+	cols.append({"key": "gap", "title": "Gap", "width": 132, "align": "right", "tip": "How far ahead of you they are, or how far you passed them"})
+	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
+	_dt.sort_changed.connect(func(k: String, asc: bool): desk_sort = [k, asc])
+	_dt.row_clicked.connect(func(_id): _dt.select("me"))   # your row stays marked
+	_tbox.add_child(_dt)
+	if is_inside_tree():
+		refresh()
+
+
+func _refresh_desk() -> void:
+	if _dt == null:
+		return
+	var nw := Game.net_worth()
+	var rows := _sorted(nw)
+	var me := 0
+	for i in range(rows.size()):
+		if rows[i]["me"]:
+			me = i
+	_s_place.text = "#%d" % (me + 1)
+	_s_of.text = "of %d" % rows.size()
+	_podium.set_rows(rows.slice(0, 3))
+	var live := rows.size() - 1 - me
+	var best := Game.rivals_beaten()
+	_s_passed.set_value(Game.group(live))
+	_s_best.set_value(Game.group(maxi(best, live)))
+	if me > 0:
+		var nx: Dictionary = rows[me - 1]
+		_s_next.text = "Next: %s, %s" % [nx["name"], String(nx["sub"]).to_lower()] if String(nx["sub"]) != "" else "Next: %s" % nx["name"]
+		_s_gap.set_value(Game.money_short(float(nx["worth"]) - nw))
+	else:
+		_s_next.text = "Richest of all"
+		_s_gap.set_value("None", UI.SUB)
+	var out: Array = []
+	for i in range(rows.size()):
+		var it: Dictionary = rows[i]
+		var w := float(it["worth"])
+		var gap := w - nw
+		var gap_t := "You" if it["me"] else ((Game.money_short(gap) + " ahead") if gap > 0.0 else ("passed by " + Game.money_short(-gap)))
+		var tip := "" if it["me"] else "%s%s\nNet worth %s\n%s" % [it["name"], (", " + String(it["sub"]).to_lower()) if String(it["sub"]) != "" else "", Game.money_short(w),
+			("%s more than you" % Game.money_short(gap)) if gap > 0.0 else "You passed them"]
+		out.append({"id": "me" if it["me"] else String(it["name"]), "tip": tip, "dim": i > me,
+			"cells": {"rank": str(i + 1), "name": String(it["name"]), "sub": String(it["sub"]), "worth": worth_text(w), "gap": gap_t},
+			"sort": {"rank": i, "worth": w, "gap": gap},
+			"colors": {"sub": UI.SUB, "gap": UI.TEXT if gap > 0.0 else UI.SUB}})
+	_dt.set_rows(out)
+	_dt.select("me")
+	if not _scrolled and _narrow:
+		_scrolled = true
+		_scroll_to_me.call_deferred()
+
+
+func _scroll_to_me() -> void:
+	## Opens with your row in view (the table is longer than the page).
+	await get_tree().process_frame
+	var b := _dt.row_button("me")
+	if b == null or not is_instance_valid(scroll):
+		return
+	var y := b.global_position.y - scroll.global_position.y + scroll.scroll_vertical
+	if y + b.size.y > scroll.scroll_vertical + scroll.size.y:
+		scroll.scroll_vertical = int(maxf(0.0, y - scroll.size.y * 0.5))

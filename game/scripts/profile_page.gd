@@ -21,7 +21,7 @@ var _days_row: Row
 var _rank_l: Label
 var _rank_next: Label
 var _rank_bar: ProgressBar
-var _show_box: HBoxContainer
+var _show_box: Container   # four showcase slots: a row on phones, a grid on a computer
 var _show_sig := "-"
 var _upd_card: PanelContainer
 var _upd_title: Label
@@ -40,6 +40,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	# Identity first: net worth, then one quiet line under it.
 	var id := VBoxContainer.new()
 	id.add_theme_constant_override("separation", 0)
@@ -265,6 +268,8 @@ func _split(last_left: Control) -> void:
 
 func entered() -> void:
 	## Content arrives in order, column by column.
+	if Kit.desktop:
+		return   # a computer: the dashboard is simply there
 	var items: Array = []
 	for ch in body.get_children():
 		if ch == _cols:
@@ -285,6 +290,9 @@ func _link(parent: Control, icon: String, make: Callable) -> Row:
 
 
 func refresh() -> void:
+	if Kit.desktop:
+		_refresh_desk()
+		return
 	if _fortune == null:
 		return
 	_fortune.set_value(Game.net_worth())
@@ -355,6 +363,9 @@ func refresh() -> void:
 
 
 func _refresh_update() -> void:
+	if Kit.desktop:
+		_refresh_update_desk()
+		return
 	if _upd_card == null:
 		return
 	var show := Updater.has_update()
@@ -366,22 +377,10 @@ func _refresh_update() -> void:
 	# The dot only while something waits for a tap (not mid-download).
 	_upd_dot.visible = Updater.state != Updater.State.DOWNLOADING and Updater.state != Updater.State.INSTALLING
 	# Short words: the button is compact, the title says what is happening.
-	match Updater.state:
-		Updater.State.DOWNLOADING:
-			_upd_title.text = "Update"
-			_upd_btn.text = "Downloading %d%%" % int(Updater.progress * 100.0)
-		Updater.State.INSTALLING:
-			_upd_title.text = "Opening installer"
-			_upd_btn.text = "Wait"
-		Updater.State.READY:
-			_upd_title.text = "Update downloaded"
-			_upd_btn.text = "Install"
-		Updater.State.FAILED:
-			_upd_title.text = "Update failed"
-			_upd_btn.text = "Try again"
-		_:
-			_upd_title.text = "Update ready"
-			_upd_btn.text = "Update"
+	# The words come from the updater (the PC saves a file instead of installing).
+	var tx := Updater.texts()
+	_upd_title.text = tx[0]
+	_upd_btn.text = tx[1]
 	# The title gets all the room the action word doesn't need (170 kept
 	# on phones; less on a fold's cover, so "Update ready" fits).
 	var aw := UI.SEMI.get_string_size(_upd_btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 28.0
@@ -512,6 +511,9 @@ func _fill_showcase() -> void:
 		slot.pressed.connect(_pick_showcase)
 		Kit.press_fx(slot)
 		_show_box.add_child(slot)
+		if Kit.desktop:
+			slot.custom_minimum_size = Vector2(72, 72)
+			slot.tooltip_text = item_name(String(keys[i])) if i < keys.size() else "Add an item you own"
 		if i < keys.size():
 			var p := String(keys[i]).split(":")
 			var art := ItemArt.new(p[0], int(p[1]), 52.0)
@@ -603,3 +605,724 @@ static func _ring_box() -> StyleBoxFlat:
 	sb.border_color = UI.TEXT
 	sb.set_border_width_all(2)
 	return sb
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# Profile on a computer: a list of views down the left (Overview, Achievements,
+# Rivals, Records, Stats, Rebirth, then Bank, What's new and Settings) and the
+# chosen view beside it. Overview is a dashboard of panels; the other views
+# are the pages themselves, hosted here instead of the inspector, with their
+# actions in Profile's header. The same pages still open in the inspector
+# when something else pushes them (the status bar's next step).
+
+const VIEWS := [
+	["overview", "Overview", "profile"],
+	["achievements", "Achievements", "trophy"],
+	["rivals", "Rivals", "goal"],
+	["records", "Records", "star"],
+	["stats", "Stats", "stats"],
+	["rebirth", "Rebirth", "sparkle"],
+]
+const SIDE_W := 232.0
+static var desk_view := "overview"   # the view on show (kept while the game runs, not saved)
+static var desk_range := 1           # the net worth chart's range: 0 1D, 1 1W, 2 All
+
+var _side_rows := {}        # view or link -> SideRow
+var _host: Control          # right of the list: the dashboard or a hosted page
+var _hosted: Page
+var _hosted_actions: Control   # the hosted page's header_right, shown in this header
+var _dash: ScrollContainer
+var _dcols: BoxContainer
+var _dcol_a: VBoxContainer
+var _dcol_b: VBoxContainer
+var _d_worth: Label
+var _d_change: Label
+var _d_sub: Label
+var _d_chart: StatsPage.HistoryChart
+var _d_from: Label
+var _d_tabs: DeskTabs
+var _d_rank: Label
+var _d_rank_bar: Meter
+var _d_rank_next: Label
+var _d_done: DeskPanel.Stat
+var _d_done_bar: Meter
+var _d_days: DeskPanel.Stat
+var _d_level: DeskPanel.Stat
+var _d_money: DeskTable
+var _d_upd: PanelContainer
+var _d_upd_title: Label
+var _d_upd_sub: Label
+var _d_upd_btn: Button
+var _d_upd_bar: Meter
+var _d_bests: Array = []   # [name label, value label] for three records
+
+
+func _build_desk() -> void:
+	scroll.visible = false   # the list and the view lay themselves out
+	var root := HBoxContainer.new()
+	root.name = "DeskProfile"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.offset_top = HEADER_H
+	root.add_theme_constant_override("separation", 0)
+	add_child(root)
+	# The list of views.
+	var sm := MarginContainer.new()
+	sm.custom_minimum_size.x = SIDE_W
+	sm.add_theme_constant_override("margin_left", 12)
+	sm.add_theme_constant_override("margin_right", 12)
+	sm.add_theme_constant_override("margin_top", 4)
+	sm.add_theme_constant_override("margin_bottom", 16)
+	root.add_child(sm)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 2)
+	sm.add_child(side)
+	_side_m = sm
+	for v in VIEWS:
+		var r := SideRow.new(String(v[2]), String(v[1]))
+		var key := String(v[0])
+		r.pressed.connect(func():
+			Kit.tick()
+			_show_view(key))
+		side.add_child(r)
+		_side_rows[key] = r
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 8
+	side.add_child(gap)
+	side.add_child(DeskUI.hairline())
+	var gap2 := Control.new()
+	gap2.custom_minimum_size.y = 8
+	side.add_child(gap2)
+	var bank := SideRow.new("home", "Bank")
+	bank.set_tip("Savings and loans (opens beside this page)")
+	bank.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(BankPage.new()))
+	side.add_child(bank)
+	_side_rows["bank"] = bank
+	var news := SideRow.new("info", "What's new")
+	news.pressed.connect(func():
+		_show_whats_new()
+		refresh())
+	side.add_child(news)
+	_side_rows["new"] = news
+	var st := SideRow.new("gear", "Settings")
+	st.set_tip("Ctrl+,")
+	st.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(SettingsPage.new()))
+	side.add_child(st)
+	root.add_child(DeskUI.hairline(true))
+	_host = Control.new()
+	_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_host.clip_contents = true
+	root.add_child(_host)
+	_build_dash()
+	Updater.state_changed.connect(_refresh_update)
+	resized.connect(_fit_side)
+	_fit_side()
+	_show_view(desk_view)
+
+
+var _side_m: MarginContainer
+
+
+func _fit_side() -> void:
+	## A small window (or the inspector open beside Profile): the list of
+	## views folds to its icons, with the names in tooltips.
+	if _side_m == null:
+		return
+	var slim := size.x > 0.0 and size.x < 900.0
+	_side_m.custom_minimum_size.x = 64.0 if slim else SIDE_W
+	for r in _side_m.get_child(0).get_children():
+		if r is SideRow:
+			(r as SideRow).set_compact(slim)
+
+
+func _fit_column() -> void:
+	super()
+	if Kit.desktop and header != null:
+		# The title starts in line with the list of views, not a centred column.
+		header.offset_left = 24.0
+		header.offset_right = -24.0
+
+
+static func desk_fit(p: Page) -> void:
+	## Desktop pages fill their area instead of a centred reading column:
+	## 24 at the sides, 16 in the inspector.
+	if p._margin == null:
+		return
+	var side := 16 if p.size.x > 0.0 and p.size.x < 640.0 else 24
+	p._margin.add_theme_constant_override("margin_left", side)
+	p._margin.add_theme_constant_override("margin_right", side)
+	if p.header != null:
+		p.header.offset_left = side
+		p.header.offset_right = -side
+
+
+func set_crumb(from: String, back := "none") -> void:
+	## A hosted view keeps "Profile /" before its title.
+	if Kit.desktop and back == "none" and from == "" and desk_view != "overview":
+		from = "Profile"
+	super(from, back)
+
+
+func _show_view(v: String) -> void:
+	## Shows one view beside the list: the dashboard, or a page hosted here.
+	var known := false
+	for it in VIEWS:
+		if String(it[0]) == v:
+			known = true
+	if not known:
+		v = "overview"
+	desk_view = v
+	if _hosted != null:
+		_hosted.queue_free()
+		_hosted = null
+	if _hosted_actions != null:
+		_hosted_actions.queue_free()
+		_hosted_actions = null
+	for k in _side_rows.keys():
+		(_side_rows[k] as SideRow).set_on(k == v)
+	_dash.visible = v == "overview"
+	if v == "overview":
+		set_title("Profile")
+		set_crumb("", "none")
+		refresh()
+		return
+	var p: Page
+	match v:
+		"achievements":
+			p = AchievementsPage.new()
+		"rivals":
+			p = RivalsPage.new()
+		"records":
+			p = RecordsPage.new()
+		"stats":
+			p = StatsPage.new()
+		_:
+			p = RebirthPage.new()
+	p.set_meta("hosted", true)
+	_host.add_child(p)   # builds it
+	_hosted = p
+	p.push_page.connect(func(q: Control): push_page.emit(q))
+	p.pop_page.connect(func(): _show_view("overview"))
+	# Its header goes: Profile's header shows the title and its actions.
+	if p.header != null:
+		p.header.visible = false
+		_hosted_actions = p.header_right
+		p.header.remove_child(_hosted_actions)
+		header_right.add_child(_hosted_actions)
+	if p.has_method("desk_hosted"):
+		p.call("desk_hosted")
+	elif p.scroll != null:
+		p.scroll.offset_top = 0.0
+	set_title(String(p.title))
+	set_crumb("Profile", "none")
+	refresh()
+
+
+func open_view(v: String) -> void:
+	## Opens one of Profile's views (for the status bar's next step).
+	_show_view(v)
+
+
+func _build_dash() -> void:
+	_dash = ScrollContainer.new()
+	_dash.scroll_deadzone = 10   # (rule R2; a mouse never drags)
+	_dash.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_dash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_host.add_child(_dash)
+	var m := MarginContainer.new()
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m.add_theme_constant_override("margin_left", 24)
+	m.add_theme_constant_override("margin_right", 24)
+	m.add_theme_constant_override("margin_top", 4)
+	m.add_theme_constant_override("margin_bottom", 24)
+	_dash.add_child(m)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 16)
+	m.add_child(col)
+	# A new version: one strip on top (the red dot is the page's one red).
+	_d_upd = PanelContainer.new()
+	var ub := UI.box(UI.PANEL, Kit.radius())
+	ub.set_border_width_all(1)
+	ub.border_color = UI.DESK_EDGE
+	ub.content_margin_left = 16
+	ub.content_margin_right = 12
+	ub.content_margin_top = 10
+	ub.content_margin_bottom = 10
+	_d_upd.add_theme_stylebox_override("panel", ub)
+	col.add_child(_d_upd)
+	var uh := HBoxContainer.new()
+	uh.add_theme_constant_override("separation", 12)
+	_d_upd.add_child(uh)
+	var dot := Panel.new()
+	dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 4))
+	dot.custom_minimum_size = Vector2(8, 8)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	uh.add_child(dot)
+	var uv := VBoxContainer.new()
+	uv.add_theme_constant_override("separation", 0)
+	uv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	uh.add_child(uv)
+	_d_upd_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	uv.add_child(_d_upd_title)
+	_d_upd_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	uv.add_child(_d_upd_sub)
+	_d_upd_bar = Meter.new()
+	_d_upd_bar.custom_minimum_size = Vector2(160, 20)
+	_d_upd_bar.size_flags_horizontal = Control.SIZE_FILL
+	_d_upd_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	uh.add_child(_d_upd_bar)
+	_d_upd_btn = DeskUI.button("", "primary")
+	_d_upd_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_d_upd_btn.pressed.connect(_on_update_pressed)
+	uh.add_child(_d_upd_btn)
+	# Two columns (one when narrow): worth and money on the left, rank and
+	# showcase on the right.
+	_dcols = BoxContainer.new()
+	_dcols.add_theme_constant_override("separation", 16)
+	col.add_child(_dcols)
+	_dcol_a = VBoxContainer.new()
+	_dcol_a.add_theme_constant_override("separation", 16)
+	_dcol_a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dcol_a.size_flags_stretch_ratio = 1.8
+	_dcols.add_child(_dcol_a)
+	_dcol_b = VBoxContainer.new()
+	_dcol_b.add_theme_constant_override("separation", 16)
+	_dcol_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dcols.add_child(_dcol_b)
+	_host.resized.connect(_fit_dash)
+
+	# Net worth, with its history.
+	var wp := DeskPanel.new("Net worth")
+	_dcol_a.add_child(wp)
+	_d_tabs = DeskTabs.new(["1D", "1W", "All"], desk_range, ["The past 24 hours", "The past 7 days", "Since this run began"])
+	_d_tabs.changed.connect(func(i: int):
+		desk_range = i
+		refresh())
+	wp.header_right.add_child(_d_tabs)
+	var wh := HBoxContainer.new()
+	wh.add_theme_constant_override("separation", 16)
+	wp.body.add_child(wh)
+	_d_worth = UI.display("", 44)
+	DeskUI.tip(_d_worth, "Everything you own at today's prices: companies, property, shares, coins, items, your home and cash, less any loan")
+	wh.add_child(_d_worth)
+	var wv := VBoxContainer.new()
+	wv.add_theme_constant_override("separation", 0)
+	wv.size_flags_vertical = Control.SIZE_SHRINK_END
+	wh.add_child(wv)
+	_d_change = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	wv.add_child(_d_change)
+	_d_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	wv.add_child(_d_sub)
+	_d_chart = StatsPage.HistoryChart.new(1)
+	_d_chart.custom_minimum_size = Vector2(0, 200)
+	wp.body.add_child(_d_chart)
+	var ax := HBoxContainer.new()
+	wp.body.add_child(ax)
+	_d_from = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_from.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ax.add_child(_d_from)
+	ax.add_child(UI.label("Now", Kit.fs_caption(), UI.SUB))
+
+	# Where the money is: one stacked bar, then a small table.
+	var mp := DeskPanel.new("Where your money is", true)
+	_dcol_a.add_child(mp)
+	var bm := MarginContainer.new()
+	bm.add_theme_constant_override("margin_left", 16)
+	bm.add_theme_constant_override("margin_right", 16)
+	bm.add_theme_constant_override("margin_bottom", 4)
+	mp.body.add_child(bm)
+	_mbar = MoneyBar.new()
+	bm.add_child(_mbar)
+	_d_money = DeskTable.new([
+		{"key": "kind", "title": "Kind"},
+		{"key": "value", "title": "Value", "width": 120, "align": "right", "semibold": true, "tip": "What it would fetch today"},
+		{"key": "share", "title": "Share", "width": 72, "align": "right"},
+	], "value", false)
+	_d_money.selectable = false
+	_d_money.row_height = 36
+	mp.body.add_child(_d_money)
+
+	# Rank and how far through the game you are.
+	var rp := DeskPanel.new("Rank")
+	_dcol_b.add_child(rp)
+	_d_rank = UI.label("", Kit.fs_figure() - 4, UI.TEXT, true)
+	rp.body.add_child(_d_rank)
+	_d_rank_bar = Meter.new()
+	rp.body.add_child(_d_rank_bar)
+	_d_rank_next = UI.label("", Kit.fs_caption(), UI.SUB)
+	_d_rank_next.clip_text = true
+	_d_rank_next.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	rp.body.add_child(_d_rank_next)
+	rp.body.add_child(DeskUI.hairline())
+	var sr := HBoxContainer.new()
+	sr.add_theme_constant_override("separation", 16)
+	rp.body.add_child(sr)
+	_d_done = DeskPanel.Stat.new("Game done", "Medals, companies, property, items, the tree and more, all counted together")
+	_d_done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sr.add_child(_d_done)
+	_d_level = DeskPanel.Stat.new("Level")
+	_d_level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sr.add_child(_d_level)
+	_d_days = DeskPanel.Stat.new("Days played", "Every day you open the game counts")
+	_d_days.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sr.add_child(_d_days)
+	_d_done_bar = Meter.new()
+	rp.body.add_child(_d_done_bar)
+
+	# Showcase: four items you own, picked by you.
+	var sp := DeskPanel.new("Showcase")
+	_dcol_b.add_child(sp)
+	var edit := DeskUI.button("Edit", "plain", "Pick up to four items to show here")
+	edit.pressed.connect(_pick_showcase)
+	sp.header_right.add_child(edit)
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 8)
+	sp.body.add_child(g)
+	_show_box = g
+
+	# Bests: three records, the rest one click away.
+	var bp := DeskPanel.new("Bests")
+	_dcol_b.add_child(bp)
+	var all := DeskUI.button("All records", "plain", "Every record, with the day it was set")
+	all.pressed.connect(func():
+		Kit.tick()
+		_show_view("records"))
+	bp.header_right.add_child(all)
+	var bg := GridContainer.new()
+	bg.columns = 2
+	bg.add_theme_constant_override("h_separation", 16)
+	bg.add_theme_constant_override("v_separation", 8)
+	bp.body.add_child(bg)
+	for i in range(3):
+		var nl := UI.label("", Kit.fs_body(), UI.SUB)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bg.add_child(nl)
+		var vl := UI.label("", Kit.fs_body(), UI.TEXT, true)
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		bg.add_child(vl)
+		_d_bests.append([nl, vl])
+	_fit_dash()
+
+
+func _fit_dash() -> void:
+	## Two columns when the view has the room, else one.
+	if _dcols == null or _host == null:
+		return
+	var one := _host.size.x > 0.0 and _host.size.x < 820.0
+	if _dcols.vertical != one:
+		_dcols.vertical = one
+
+
+func _refresh_desk() -> void:
+	if _host == null:
+		return
+	_refresh_side()
+	if desk_view != "overview":
+		return
+	var nw := Game.net_worth()
+	_d_worth.text = Game.money_short(nw)
+	_d_worth.add_theme_font_override("font", caps_font(_d_worth.text))
+	_d_chart.span = StatsPage.RANGES[desk_range]
+	_d_chart.queue_redraw()
+	_d_from.text = ["24 hours ago", "7 days ago", "Start"][desk_range]
+	var first := _d_chart.first_value()
+	var d := nw - first
+	if _d_chart.has_span() and absf(d) >= 0.005 * maxf(first, 1.0):
+		var pct := (" (%s%s%%)" % ["+" if d >= 0.0 else "-", Game.group(int(round(absf(d) / first * 100.0)))]) if first > 0.0 else ""
+		_d_change.text = ("+" if d >= 0.0 else "-") + Game.money_short(absf(d)) + pct
+		_d_change.add_theme_color_override("font_color", UI.UP if d >= 0.0 else UI.DOWN)
+	else:
+		_d_change.text = "No change yet"
+		_d_change.add_theme_color_override("font_color", UI.SUB)
+	_d_sub.text = ["Over the past day", "Over the past week", "Since this run began"][desk_range] + "  ·  %s taps" % Game.group(Game.taps)
+	var rk: Dictionary = Game.rank_title()
+	_d_rank.text = String(rk["title"])
+	var top := String(rk["next_title"]) == ""
+	_d_rank_bar.visible = not top
+	_d_rank_bar.set_value(float(rk["progress"]))
+	_d_rank_next.text = ("Next: %s at %s net worth" % [rk["next_title"], Game.money_short(float(rk["next_at"]))]) if not top else "The top rank"
+	DeskUI.tip(_d_rank_bar, "" if top else "%d%% of the way to %s (counted in powers of ten)" % [int(float(rk["progress"]) * 100.0), rk["next_title"]])
+	var c := clampf(Game.completion(), 0.0, 1.0)
+	_d_done.set_value("%d%%" % int(c * 100.0))
+	_d_done_bar.set_value(c)
+	_d_level.set_value(str(Game.level))
+	var nd := Game.next_days_milestone()
+	_d_days.set_value(Game.group(Game.days_played()))
+	_d_days.tooltip_text = ("Every day you open the game counts. Next reward on day %d" % nd) if nd > 0 else "Every day you open the game counts. Every milestone reached"
+	# Money: the same parts and colours as the phone's list.
+	var vals := {
+		"biz": Game.business_value(), "props": Game.props_value(), "shares": Game.book_value(Game.shares),
+		"coins": Game.book_value(Game.coins), "items": Game.items_value() + Game.home_value(), "cash": Game.cash,
+	}
+	var tips := {"biz": "What your companies would sell for", "props": "Your buildings at today's prices",
+		"shares": "Your shares at today's prices", "coins": "Your coins at today's prices, locked ones too",
+		"items": "Collections and your home", "cash": "Money in hand (a loan can take it below zero)"}
+	var parts: Array = []
+	var total := 0.0
+	for p in PARTS:
+		var v := maxf(0.0, float(vals[p[0]]))
+		parts.append(v)
+		total += v
+	_mbar.set_parts(parts)
+	var rows: Array = []
+	for i in range(PARTS.size()):
+		var key := String(PARTS[i][0])
+		var v := float(vals[key])
+		var share := maxf(0.0, v) / total if total > 0.0 else 0.0
+		rows.append({"id": key, "lead": _money_dot(i),
+			"cells": {"kind": String(PARTS[i][1]), "value": Game.money_short(v), "share": "%d%%" % roundi(share * 100.0)},
+			"sort": {"kind": i, "value": v, "share": share}, "tip": String(tips[key])})
+	_d_money.set_rows(rows)
+	var recs: Array = Game.records()
+	for i in range(_d_bests.size()):
+		var rec: Array = recs[i]
+		var v := float(rec[1])
+		(_d_bests[i][0] as Label).text = String(rec[0])
+		(_d_bests[i][1] as Label).text = RecordsPage.value_text(v, String(rec[3])) if v > 0.0 else "Not yet"
+	_fill_showcase()
+	_refresh_update()
+
+
+var _dots := {}
+
+
+func _money_dot(i: int) -> Control:
+	## The colour key before each kind (made once, reused by the table).
+	if not _dots.has(i):
+		var holder := CenterContainer.new()
+		holder.custom_minimum_size = Vector2(10, 0)
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(10, 10)
+		dot.add_theme_stylebox_override("panel", UI.box(MoneyBar.COLS[i], 5))
+		holder.add_child(dot)
+		_dots[i] = holder
+	return _dots[i]
+
+
+func _refresh_side() -> void:
+	var waiting := Game.unclaimed("ach")
+	(_side_rows["achievements"] as SideRow).set_value("%d to claim" % waiting if waiting > 0 else "%d/%d" % [Game.achieved.size(), Game.achievements().size()], waiting > 0)
+	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())
+	(_side_rows["rivals"] as SideRow).set_value(String(rt[1]).get_slice(" ", 0))
+	var pend := Game.rebirth_pending()
+	var free := Game.rbp_free()
+	var rv := ""
+	if RebirthPage.tree_complete():
+		rv = "Done"
+	elif pend > 0:
+		rv = "+%s ready" % Game.group(pend)
+	elif free > 0:
+		rv = "%s RBP" % Game.group(free)
+	(_side_rows["rebirth"] as SideRow).set_value(rv, pend > 0)
+	(_side_rows["bank"] as SideRow).set_value(Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
+	var nr := _side_rows["new"] as SideRow
+	nr.set_value("v" + Updater.current_version())
+	nr.set_dot(whats_new_unseen())
+	var na := next_medal_text(Game.next_achievement())
+	(_side_rows["achievements"] as SideRow).set_tip(na if na != "" else "Every medal done")
+	(_side_rows["rivals"] as SideRow).set_tip(String(rt[0]))
+	var sub := "Tree complete" if RebirthPage.tree_complete() else ("Ready: +%s points" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
+	(_side_rows["rebirth"] as SideRow).set_tip(sub)
+
+
+func _refresh_update_desk() -> void:
+	if _d_upd == null:
+		return
+	var show := Updater.has_update()
+	_d_upd.visible = show
+	if not show:
+		return
+	var tx := Updater.texts()
+	_d_upd_title.text = tx[0]
+	_d_upd_btn.text = tx[1]
+	var dl := Updater.state == Updater.State.DOWNLOADING
+	_d_upd_bar.visible = dl
+	_d_upd_bar.set_value(Updater.progress)
+	_d_upd_sub.text = "Version %s is out (you have %s). Your save carries over." % [Updater.latest_version, Updater.current_version()]
+
+
+class SideRow extends Button:
+	## One line in Profile's list of views: icon, name, a quiet value on the
+	## right (bright when it asks for a click), a red dot when something is new.
+	var _ic: Icon
+	var _name: Label
+	var _val: Label
+	var _dot: Panel
+	var _on := false
+	var _tip := ""
+	var _compact := false
+
+	func _init(icon: String, text_: String) -> void:
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = Vector2(0, 36)
+		set_meta("own_hover", true)
+		var h := HBoxContainer.new()
+		h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		h.offset_left = 12
+		h.offset_right = -10
+		h.add_theme_constant_override("separation", 10)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(h)
+		_ic = Icon.new(icon, UI.SUB, 18.0)
+		_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(_ic)
+		_name = UI.label(text_, Kit.fs_body(), UI.SUB)
+		_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(_name)
+		_dot = Panel.new()
+		_dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 3))
+		_dot.custom_minimum_size = Vector2(6, 6)
+		_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dot.visible = false
+		h.add_child(_dot)
+		var sp := Control.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(sp)
+		_val = UI.label("", Kit.fs_caption(), UI.SUB)
+		_val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_val.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(_val)
+		mouse_entered.connect(func(): _paint(true))
+		mouse_exited.connect(func(): _paint(false))
+		set_on(false)
+
+	func set_on(on: bool) -> void:
+		_on = on
+		var base := UI.box(UI.SELECTED if on else Color(0, 0, 0, 0), 6)
+		for st in ["normal", "focus", "disabled"]:
+			add_theme_stylebox_override(st, base)
+		add_theme_stylebox_override("hover", UI.box(Color(UI.TEXT, 0.14) if on else UI.HOVER, 6))   # the chosen one lifts too
+		add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 6))
+		_paint(false)
+
+	func _paint(hover: bool) -> void:
+		var c: Color = UI.TEXT if _on or hover else UI.SUB
+		_name.add_theme_color_override("font_color", c)
+		_name.add_theme_font_override("font", UI.SEMI if _on else UI.REG)
+		_ic.set_style(c, _on)
+
+	func set_value(t: String, bright := false) -> void:
+		_val.text = t
+		_paint_tip()
+		_val.add_theme_color_override("font_color", UI.TEXT if bright else UI.SUB)
+
+	func set_dot(on: bool) -> void:
+		_dot.visible = on
+
+	func set_tip(t: String) -> void:
+		_tip = t
+		_paint_tip()
+
+	func set_compact(on: bool) -> void:
+		## Icons only (the name and value move into the tooltip).
+		_compact = on
+		_name.visible = not on
+		_val.visible = not on
+		_paint_tip()
+
+	func _paint_tip() -> void:
+		if _compact:
+			var v := _val.text
+			tooltip_text = _name.text + ((" · " + v) if v != "" else "") + (("\n" + _tip) if _tip != "" else "")
+		else:
+			tooltip_text = _tip
+
+
+class DeskTabs extends PanelContainer:
+	## A small set of choices for a desktop header or panel (1D 1W All; All,
+	## Shares, Crypto): the chosen one filled, the rest quiet.
+	signal changed(index: int)
+	var index := 0
+	var _btns: Array = []
+
+	func _init(labels: Array, start := 0, tips: Array = []) -> void:
+		index = start
+		var sb := UI.box(Color(0, 0, 0, 0), 8, 2, 2)
+		sb.set_border_width_all(1)
+		sb.border_color = UI.DESK_LINE
+		add_theme_stylebox_override("panel", sb)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 2)
+		add_child(h)
+		for i in range(labels.size()):
+			var b := Button.new()
+			b.text = String(labels[i])
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size = Vector2(36, Kit.ctrl_h() - 4)
+			b.add_theme_font_override("font", UI.SEMI)
+			b.add_theme_font_size_override("font_size", Kit.fs_secondary())
+			b.set_meta("own_hover", true)
+			if i < tips.size():
+				b.tooltip_text = String(tips[i])
+			var k := i
+			b.pressed.connect(func():
+				if k != index:
+					Kit.tick()
+					select(k)
+					changed.emit(k))
+			h.add_child(b)
+			_btns.append(b)
+		_paint()
+
+	func select(i: int) -> void:
+		index = clampi(i, 0, _btns.size() - 1)
+		_paint()
+
+	func _paint() -> void:
+		for i in range(_btns.size()):
+			var b: Button = _btns[i]
+			var on := i == index
+			var base := UI.box(UI.SELECTED if on else Color(0, 0, 0, 0), 6, 10, 0)
+			for st in ["normal", "focus", "disabled"]:
+				b.add_theme_stylebox_override(st, base)
+			b.add_theme_stylebox_override("hover", UI.box(Color(UI.TEXT, 0.14) if on else UI.HOVER, 6, 10, 0))
+			b.add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 6, 10, 0))
+			for k in ["font_color", "font_focus_color", "font_disabled_color"]:
+				b.add_theme_color_override(k, UI.TEXT if on else UI.SUB)
+			for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+				b.add_theme_color_override(k, UI.TEXT)
+
+
+class Meter extends Control:
+	## A thin progress bar for desktop panels and table cells, with an
+	## optional caption at its right end ("12,480 / 50,000").
+	var value := 0.0
+	var text := ""
+	var fill: Color = UI.TEXT
+	const H := 4.0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, 8)
+		mouse_filter = Control.MOUSE_FILTER_PASS   # tooltips show
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		resized.connect(queue_redraw)
+
+	func set_value(v: float, t := "", c: Color = UI.TEXT) -> void:
+		v = clampf(v, 0.0, 1.0)
+		if is_equal_approx(v, value) and t == text and c == fill:
+			return
+		value = v
+		text = t
+		fill = c
+		queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var fs := Kit.fs_caption()
+		if text != "":
+			var tw := UI.REG.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(UI.REG, Vector2(w - tw, size.y * 0.5 + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+			w = maxf(0.0, w - tw - 12.0)
+		var y := floorf(size.y * 0.5 - H * 0.5)
+		draw_rect(Rect2(0, y, w, H), UI.TRACK)
+		if value > 0.0:
+			draw_rect(Rect2(0, y, maxf(2.0, w * value), H), fill)

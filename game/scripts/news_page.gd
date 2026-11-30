@@ -14,6 +14,9 @@ func _init(start_filter := 0) -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	_seg = Segmented.new(["All", "Shares", "Crypto"], "tabs")
 	_seg.changed.connect(func(i: int):
 		_filter = i
@@ -25,6 +28,9 @@ func build() -> void:
 
 
 func refresh() -> void:
+	if Kit.desktop:
+		_refresh_desk()
+		return
 	var n := int(Game.counters.get("news_total", 0))
 	if _list == null or n == _count:
 		return
@@ -110,3 +116,118 @@ static func news_row(item: Dictionary, chevron: bool, keep_gap := false) -> Row:
 			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			r._h.add_child(gap)
 	return r
+
+
+# ---- desktop (Kit.desktop) ----------------------------------------------------
+# A feed table: newest first, sortable by time, headline, ticker or move, the
+# filter in the header. A click opens the share or coin beside it.
+
+static var desk_sort := ["when", false]
+
+var _d_tabs: ProfilePage.DeskTabs
+var _dt: DeskTable
+var _dbox: VBoxContainer
+var _narrow := false
+var _tiny := false
+var _tiles := {}   # row key -> AssetTile (each row keeps its own)
+
+
+func _build_desk() -> void:
+	_d_tabs = ProfilePage.DeskTabs.new(["All", "Shares", "Crypto"], _filter)
+	_d_tabs.changed.connect(func(i: int):
+		_filter = i
+		_count = -1
+		refresh())
+	header_right.add_child(_d_tabs)
+	var tp := DeskPanel.new("", true)
+	body.add_child(tp)
+	_dbox = tp.body
+	_list = _dbox   # marks the page built for the shared refresh guard
+	resized.connect(_desk_fit)
+	_desk_fit()
+
+
+func _fit_column() -> void:
+	super()
+	if Kit.desktop:
+		ProfilePage.desk_fit(self)
+
+
+func _desk_fit() -> void:
+	## The inspector is narrow: the ticker folds into the tooltip there.
+	var narrow := size.x > 0.0 and size.x < 640.0
+	var tiny := size.x > 0.0 and size.x < 480.0
+	if _dt != null and narrow == _narrow and tiny == _tiny:
+		return
+	_narrow = narrow
+	_tiny = tiny
+	if _dt != null:
+		for t in _tiles.values():
+			if (t as Control).get_parent() != null:
+				(t as Control).get_parent().remove_child(t)
+		desk_sort = [_dt.sort_key, _dt.sort_asc]
+		_dt.queue_free()
+	var cols: Array = [{"key": "text", "title": "Headline", "min": 110 if tiny else 160}]
+	if not narrow:
+		cols.append({"key": "sym", "title": "Ticker", "width": 64, "semibold": true})
+	cols.append({"key": "move", "title": "Move", "width": 84 if tiny else 104, "align": "right", "tip": "What the news did to the price (mining news changes how fast coins are mined)"})
+	cols.append({"key": "when", "title": "When", "width": 52, "align": "right"})
+	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
+	_dt.selectable = false
+	_dt.sort_changed.connect(func(k: String, asc: bool): desk_sort = [k, asc])
+	_dt.row_clicked.connect(_desk_open)
+	_dbox.add_child(_dt)
+	_count = -1
+	if is_inside_tree():
+		refresh()
+
+
+func _refresh_desk() -> void:
+	if _dt == null:
+		return
+	_dt.set_empty_text(["No news yet", "No share news yet", "No crypto news yet"][_filter])
+	var rows: Array = []
+	var keep := {}
+	for i in range(Game.news.size() - 1, -1, -1):
+		var item: Dictionary = Game.news[i]
+		var sym := String(item.get("sym", ""))
+		var is_coin := not Game._coin(sym).is_empty()
+		if not (_filter == 0 or (_filter == 1 and not is_coin) or (_filter == 2 and is_coin)):
+			continue
+		var t := float(item.get("t", 0.0))
+		var key := "%d|%s|%s" % [int(t), sym, String(item.get("text", ""))]
+		while keep.has(key):
+			key += "+"   # the same headline twice in one second
+		keep[key] = true
+		if not _tiles.has(key):
+			var lead: Control
+			if not Game._stock(sym).is_empty() or is_coin:
+				lead = AssetTile.new(sym, 24.0)
+			else:
+				lead = Control.new()   # sector news: no logo, the headlines stay in line
+				lead.custom_minimum_size = Vector2(24, 24)
+			_tiles[key] = lead
+		var pct := float(item.get("pct", 0.0))
+		var move := AssetDetail.change_text(pct)
+		if item.has("mine"):
+			move = "Mining ×%s" % str(snappedf(1.0 + pct / 100.0, 0.1))
+		var opens := not Game._stock(sym).is_empty() or is_coin
+		var age := ago(t)
+		rows.append({"id": key, "lead": _tiles[key],
+			"tip": String(item.get("text", "")) + ("\n%s · %s" % [sym, "just now" if age == "now" else age + " ago"]) + ("\nClick to open %s" % sym if opens else ""),
+			"cells": {"text": String(item.get("text", "")), "sym": sym, "move": move, "when": age},
+			"sort": {"when": t, "move": pct},
+			"colors": {"move": UI.change_color(pct), "when": UI.SUB}})
+	for k in _tiles.keys():
+		if not keep.has(k):
+			(_tiles[k] as Node).queue_free()
+			_tiles.erase(k)
+	_dt.set_rows(rows)
+
+
+func _desk_open(key) -> void:
+	var sym := String(key).get_slice("|", 1)
+	var k := "share" if not Game._stock(sym).is_empty() else ("coin" if not Game._coin(sym).is_empty() else "")
+	if k != "":
+		Kit.tick()
+		push_page.emit(AssetDetail.new(k, sym))
