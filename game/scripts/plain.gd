@@ -44,13 +44,21 @@ static func desk_fit(p: Page, most := 1680.0) -> void:
 	## centred past `most`, the header lined up with the content.
 	if p._margin == null or p.scroll == null:
 		return
-	var side := maxf(24.0, (p.scroll.size.x - most) * 0.5)
+	var side := maxf(24.0, (Kit.main_width() - most) * 0.5)
 	p._margin.add_theme_constant_override("margin_left", int(side))
 	p._margin.add_theme_constant_override("margin_right", int(side))
 	p._margin.add_theme_constant_override("margin_bottom", 32)
 	if p.header != null:
 		p.header.offset_left = side
 		p.header.offset_right = -side
+
+
+static func desk_width(most := 1680.0) -> float:
+	## The content width of a desktop section page (desk_fit's margins). Read
+	## from the frame, not the page's own size: a ScrollContainer that can't
+	## scroll sideways grows to its content, so its size can't decide columns.
+	var w := Kit.main_width()
+	return w - 2.0 * maxf(24.0, (w - most) * 0.5)
 
 
 static func desk_row(sep := 16) -> HBoxContainer:
@@ -206,7 +214,7 @@ class DeskTabs extends PanelContainer:
 			var b := Button.new()
 			b.text = String(labels[i])
 			b.focus_mode = Control.FOCUS_NONE
-			b.custom_minimum_size = Vector2(0, 24 if small else 28)
+			b.custom_minimum_size = Vector2(40 if small else 0, 28)
 			b.add_theme_font_size_override("font_size", Kit.fs_caption() if small else Kit.fs_secondary())
 			b.set_meta("own_hover", true)
 			var k: int = i

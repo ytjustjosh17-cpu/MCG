@@ -636,6 +636,12 @@ func _ready_desk() -> void:
 	_field.tooltip_text = "Type an amount in pounds, then Enter"
 	_field.text_changed.connect(_on_typed)
 	_field.text_submitted.connect(func(_t: String): _confirm())
+	_field.gui_input.connect(func(e: InputEvent):
+		# Esc closes the dialog (a LineEdit would only drop the keyboard).
+		var k := e as InputEventKey
+		if k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
+			_field.accept_event()
+			Kit.close_top())
 	_field.focus_entered.connect(func(): _field_edge.border_color = UI.SUB)
 	_field.focus_exited.connect(func():
 		_field_edge.border_color = UI.DIM

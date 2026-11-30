@@ -57,6 +57,9 @@ static func pct(v: float) -> String:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	# What all of this does for you, before anything asks for money.
 	var sc := card()
 	var sp := padded(sc, 16, 14)
@@ -183,6 +186,9 @@ func _fit_cols(_l := false) -> void:
 func refresh() -> void:
 	if _total == null:
 		return
+	if Kit.desktop:
+		_dk_refresh()
+		return
 	var open := Game.casino_open()
 	if open:
 		# A very narrow row (a fold's cover): the amount without "Chips".
@@ -269,6 +275,9 @@ class CollectionPage extends Page:
 		wide = true   # wide screens (Plain.two_cols()): the set card on the left, the items on the right
 
 	func build() -> void:
+		if Kit.desktop:
+			_build_desk()
+			return
 		var col := Game.collection(cid)
 		# The reward, first and big.
 		var hc := card()
@@ -329,6 +338,10 @@ class CollectionPage extends Page:
 		return ItemsPage.pct(float(Game.collection(cid)["bonus"])) + " income"
 
 	func refresh() -> void:
+		if Kit.desktop:
+			if _dk_t != null:
+				_refresh_desk()
+			return
 		var col := Game.collection(cid)
 		var total: int = col["items"].size()
 		var have := Game.collection_count(cid)
@@ -380,6 +393,120 @@ class CollectionPage extends Page:
 			else:
 				Plain.price(r, Game.money_short(price), UI.TEXT if can else UI.SUB)
 
+	# ---- desktop (Kit.desktop) -----------------------------------------------
+	# In the inspector: the reward and progress in one panel, then the items
+	# as a table with a Buy (or Sell) button on each line.
+
+	var _dk_t: DeskTable
+	var _dk_btns: Array = []
+
+	func _build_desk() -> void:
+		var col := Game.collection(cid)
+		var hp := DeskPanel.new("")
+		body.add_child(hp)
+		var top := Plain.desk_row(14)
+		hp.body.add_child(top)
+		_hero_art = ItemArt.new(cid, col["items"].size() - 1, 64.0)
+		_hero_art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(_hero_art)
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 0)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(tv)
+		tv.add_child(DeskUI.caption("Full set bonus"))
+		_bonus = UI.display("", Kit.fs_figure())
+		tv.add_child(_bonus)
+		_gain = DeskUI.caption("")
+		tv.add_child(_gain)
+		_bar = Plain.desk_bar(4.0)
+		_bar.max_value = col["items"].size()
+		hp.body.add_child(_bar)
+		var lh := Plain.desk_row(8)
+		hp.body.add_child(lh)
+		_have = DeskUI.caption("")
+		_have.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lh.add_child(_have)
+		_left = DeskUI.caption("")
+		lh.add_child(_left)
+		var ip := DeskPanel.new("Items", true)
+		body.add_child(ip)
+		_dk_t = DeskTable.new([
+			{"key": "name", "title": "Item", "min": 100, "semibold": true, "sortable": false},
+			{"key": "price", "title": "Price", "width": 80, "align": "right", "sortable": false},
+			{"key": "act", "title": "", "width": 76, "align": "right", "sortable": false},
+		])
+		_dk_t.selectable = false
+		_dk_t.row_height = 48
+		ip.body.add_child(_dk_t)
+		for i in range(col["items"].size()):
+			var idx := i
+			var art := ItemArt.new(cid, i, 32.0)
+			art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_rows.append(art)
+			var b := DeskUI.button("", "secondary")
+			b.custom_minimum_size = Vector2(68, 28)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			b.pressed.connect(func(): _tap(idx))
+			_dk_btns.append(b)
+
+	func _refresh_desk() -> void:
+		var col := Game.collection(cid)
+		var items: Array = col["items"]
+		var total: int = items.size()
+		var have := Game.collection_count(cid)
+		var done := Game.collection_done(cid)
+		var b := float(col["bonus"])
+		_hero_art.set_owned(true)
+		_hero_art.modulate.a = 1.0 if done else 0.55
+		_bonus.text = _bonus_text()
+		var g := ItemsPage.gain_h(b)
+		if done:
+			_gain.text = "Until you rebirth" + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
+		else:
+			_gain.text = ("+" + Game.money_short(g) + " /h at your income now") if g >= 1.0 else "Adds to all your income"
+		_bar.value = have
+		_have.text = "%d of %d owned" % [have, total]
+		var cost_left := 0.0
+		for i in range(total):
+			if not Game.item_owned(cid, i):
+				cost_left += float(items[i][1])
+		_left.text = "" if done else Game.money_short(cost_left) + " to finish"
+		var rows: Array = []
+		var next := -1
+		for i in range(total):
+			var it: Array = items[i]
+			var price := float(it[1])
+			var own := Game.item_owned(cid, i)
+			(_rows[i] as ItemArt).set_owned(own)
+			var bt: Button = _dk_btns[i]
+			var tip := ""
+			if own:
+				bt.text = "Sell"
+				UI.paint(bt, Color(0, 0, 0, 0), UI.SUB, 8)
+				bt.set_meta("blocked", false)
+				bt.tooltip_text = "Sell for %s (%d%%)" % [Game.money_short(price * Data.ITEM_RESALE), int(round(Data.ITEM_RESALE * 100.0))]
+				tip = "Owned"
+			else:
+				if next < 0:
+					next = i
+				var can := Game.cash >= price
+				bt.text = "Buy"
+				Page.set_enabled(bt, can, false)
+				var wait := ItemsPage.wait_text(price)
+				bt.tooltip_text = ("Buy for " + Game.money(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash) + (" · afford in " + wait if wait != "" else ""))
+				tip = "Completes the set" if have == total - 1 else ("Next to buy" if i == next else "")
+			rows.append({"id": str(i), "lead": _rows[i], "tip": (String(it[0]) + ("\n" + tip if tip != "" else "")),
+				"cells": {"name": it[0], "price": "Owned" if own else Game.money_short(price), "act": bt},
+				"colors": {"price": UI.SUB if own or Game.cash < price else UI.TEXT}})
+		_dk_t.set_rows(rows)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			for n in _dk_btns + _rows:
+				if is_instance_valid(n) and (n as Node).get_parent() == null:
+					(n as Node).free()
+
 	func _tap(i: int) -> void:
 		var it: Array = Game.collection(cid)["items"][i]
 		if Game.item_owned(cid, i):
@@ -422,3 +549,286 @@ func _on_move() -> void:
 				Kit.toast("Moved to " + String(nh[0]), true)},
 		{"text": "Not yet", "style": "plain"},
 	])
+
+
+# ---- desktop (Kit.desktop) ---------------------------------------------------
+# The bonus in figures across the top; the collections as a grid of tiles
+# (4 to 8 across; hover for what is in the set, click to open it in the
+# inspector); your home and the casino in a column beside them, or under
+# them when the page is narrow.
+
+const DK_TILE_W := 156.0
+const DK_LEFT_W := 340.0
+var _dk_stats: Array = []
+var _dk_split: BoxContainer
+var _dk_left: VBoxContainer
+var _dk_grid: GridContainer
+var _dk_sets: DeskPanel
+var _dk_tiles := {}       # collection id -> {btn, bar, count, bonus, art}
+var _dk_home: DeskPanel
+var _dk_casino: DeskPanel
+var _dk_cas_sub: Label
+var _dk_cas_btn: Button
+var _dk_cas_art: Control
+var _dk_wide := -1
+
+
+func _fit_column() -> void:
+	if Kit.desktop:
+		Plain.desk_fit(self, 1480.0)
+		_dk_arrange()
+		return
+	super()
+
+
+func _build_desk() -> void:
+	var sp := DeskPanel.new("")
+	body.add_child(sp)
+	_dk_stats = Plain.desk_stats(sp.body, [
+		["Income bonus", "Full sets and your home add to all income until you rebirth", true],
+		["Worth now", "What the bonus adds an hour at your income now"],
+		["Sets complete", "A set counts once you own every item in it"],
+		["Home", "Each move up adds +%d%% income" % int(round(Data.HOME_BONUS * 100.0))],
+	])
+	_dk_stats[0].size_flags_stretch_ratio = 1.4
+	_sum_pct = _dk_stats[0].val
+	var how := DeskUI.caption("Finish a set to keep its bonus. Items sell back for %d%%." % int(round(Data.ITEM_RESALE * 100.0)))
+	sp.body.add_child(how)
+	_dk_split = BoxContainer.new()
+	_dk_split.add_theme_constant_override("separation", 16)
+	body.add_child(_dk_split)
+	_dk_left = Plain.desk_col(16)
+	_dk_left.size_flags_horizontal = Control.SIZE_FILL
+	_dk_left.custom_minimum_size.x = DK_LEFT_W
+	# Collections: a grid of tiles.
+	_dk_sets = DeskPanel.new("Collections")
+	_total = UI.label("", Kit.fs_caption(), UI.SUB)
+	_dk_sets.header_right.add_child(_total)
+	_dk_grid = GridContainer.new()
+	_dk_grid.add_theme_constant_override("h_separation", 12)
+	_dk_grid.add_theme_constant_override("v_separation", 12)
+	_dk_sets.body.add_child(_dk_grid)
+	for col in Data.COLLECTIONS + [Data.RELICS]:
+		_dk_grid.add_child(_dk_tile(col))
+	_dk_split.add_child(_dk_sets)
+	_dk_split.add_child(_dk_left)
+	# Home: the picture, the ladder, the next move.
+	_dk_home = DeskPanel.new("Home")
+	_dk_left.add_child(_dk_home)
+	var inside := DeskUI.button("Look inside", "plain", "Walk round your home")
+	inside.custom_minimum_size.y = 28
+	inside.pressed.connect(_look_inside)
+	_dk_home.header_right.add_child(inside)
+	var hb := Button.new()
+	hb.focus_mode = Control.FOCUS_NONE
+	hb.tooltip_text = "Look inside"
+	for st in ["normal", "pressed", "focus", "disabled"]:
+		hb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	var ring := UI.box(Color(0, 0, 0, 0), Kit.radius())
+	ring.draw_center = false
+	ring.set_border_width_all(1)
+	ring.border_color = UI.SUB
+	hb.add_theme_stylebox_override("hover", ring)   # the picture is a way in: a thin edge on hover
+	hb.set_meta("own_hover", true)
+	hb.custom_minimum_size = Vector2(0, 112)
+	hb.clip_contents = true
+	hb.pressed.connect(_look_inside)
+	_dk_home.body.add_child(hb)
+	_home_art = Control.new()
+	_home_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_home_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hb.add_child(_home_art)
+	_home_name = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	_dk_home.body.add_child(_home_name)
+	_home_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	_dk_home.body.add_child(_home_sub)
+	var lad := Plain.desk_row(3)
+	_dk_home.body.add_child(lad)
+	for i in range(1, Data.HOMES.size()):
+		var sq := ColorRect.new()
+		sq.custom_minimum_size = Vector2(0, 4)
+		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sq.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lad.add_child(sq)
+		_ladder.append(sq)
+	_steps = UI.label("", Kit.fs_caption(), UI.SUB)
+	_steps.custom_minimum_size = Vector2(40, 0)
+	_steps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lad.add_child(_steps)
+	_move = DeskUI.button("", "primary")
+	_move.pressed.connect(func():
+		if _move.get_meta("blocked", false):
+			Motion.shake(_move)
+			return
+		_on_move())
+	_dk_home.body.add_child(_move)
+	_next = UI.label("", Kit.fs_caption(), UI.SUB)
+	_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dk_home.body.add_child(_next)
+	# The casino: a line and a way in.
+	_dk_casino = DeskPanel.new("Casino")
+	_dk_left.add_child(_dk_casino)
+	var ch := Plain.desk_row(12)
+	_dk_casino.body.add_child(ch)
+	_dk_cas_art = CasinoPage.CasinoArt.new("roulette", 36.0)
+	_dk_cas_art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ch.add_child(_dk_cas_art)
+	_dk_cas_sub = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_dk_cas_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dk_cas_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_cas_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ch.add_child(_dk_cas_sub)
+	_dk_cas_btn = DeskUI.button("Open", "secondary")
+	_dk_cas_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_cas_btn.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(CasinoPage.new()))
+	ch.add_child(_dk_cas_btn)
+
+
+func _dk_tile(col: Dictionary) -> Control:
+	## One set: its top item, name, how far you are, and its bonus.
+	var cid: String = col["id"]
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(DK_TILE_W, 0)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var n := UI.box(UI.BG, 8)
+	n.set_border_width_all(1)
+	n.border_color = UI.DESK_LINE
+	var hv := n.duplicate() as StyleBoxFlat
+	hv.bg_color = UI.BG.lerp(UI.TEXT, 0.06)
+	hv.border_color = UI.DIM
+	var pr := n.duplicate() as StyleBoxFlat
+	pr.bg_color = UI.BG.lerp(UI.TEXT, 0.1)
+	for st in ["normal", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, n)
+	b.add_theme_stylebox_override("hover", hv)
+	b.add_theme_stylebox_override("pressed", pr)
+	b.set_meta("own_hover", true)
+	b.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(CollectionPage.new(cid)))
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, 12)
+	b.add_child(m)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 6)
+	m.add_child(v)
+	var art := ItemArt.new(cid, (col["items"] as Array).size() - 1, 64.0)
+	art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(art)
+	var name_l := UI.label(String(col["name"]), Kit.fs_body(), UI.TEXT, true)
+	name_l.clip_text = true
+	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	v.add_child(name_l)
+	var bar := Plain.desk_bar(4.0)
+	bar.max_value = (col["items"] as Array).size()
+	v.add_child(bar)
+	var h := Plain.desk_row(6)
+	v.add_child(h)
+	var cnt := UI.label("", Kit.fs_caption(), UI.SUB)
+	cnt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(cnt)
+	var bon := UI.label("", Kit.fs_caption(), UI.SUB, true)
+	h.add_child(bon)
+	# The layout needs the tile's own height: the margin box sizes the button.
+	m.resized.connect(func(): b.custom_minimum_size.y = m.get_combined_minimum_size().y)
+	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dk_tiles[cid] = {"btn": b, "bar": bar, "count": cnt, "bonus": bon, "art": art}
+	return b
+
+
+func _dk_arrange() -> void:
+	if _dk_split == null:
+		return
+	var cw := Plain.desk_width(1480.0)
+	var wide := cw >= DK_LEFT_W + 16.0 + 4.0 * DK_TILE_W + 3.0 * 12.0 + 32.0
+	if int(wide) != _dk_wide:
+		_dk_wide = int(wide)
+		_dk_split.vertical = not wide
+		_dk_left.custom_minimum_size.x = DK_LEFT_W if wide else 0.0
+		# Narrow: home and the casino first (as on phones), then the sets.
+		_dk_split.move_child(_dk_left, 0 if not wide else 1)
+	var gw := (cw - (DK_LEFT_W + 16.0 if wide else 0.0)) - 32.0
+	_dk_grid.columns = clampi(int((gw + 12.0) / (DK_TILE_W + 12.0)), 2, 8)
+
+
+func _dk_refresh() -> void:
+	var now := bonus_now()
+	_dk_stats[0].set_value(pct(now))
+	_dk_stats[1].set_value(("+" + Game.money_short(gain_h(now)) + " /h") if now > 0.0 and Game.base_income() > 0.0 else "-")
+	_dk_stats[3].set_value("%d of %d" % [Game.home, Data.HOMES.size() - 1])
+	# Home.
+	var h: Array = Data.HOMES[Game.home]
+	if _home_kind != String(h[3]):
+		_home_kind = h[3]
+		for c in _home_art.get_children():
+			c.queue_free()
+		var sc := Art.Scene.new(h[3], float(Kit.radius()))
+		sc.seed_id = String(h[0])
+		sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_home_art.add_child(sc)
+	_home_name.text = h[0]
+	var step := int(round(Data.HOME_BONUS * 100.0))
+	_home_sub.text = ("Each move up: +%d%% income" % step) if Game.home == 0 else ("Home bonus +%d%% income" % (step * Game.home))
+	for i in range(_ladder.size()):
+		_ladder[i].color = UI.TEXT if i < Game.home else UI.RAISED
+	_steps.text = "%d / %d" % [Game.home, _ladder.size()]
+	var nc := Game.next_home_cost()
+	_move.visible = nc > 0.0
+	if nc > 0.0:
+		var can := Game.cash >= nc
+		var wait := wait_text(nc)
+		var t := ("Move up · " + Game.money_short(nc)) if can else Game.money_short(nc) + ((" · afford in " + wait) if wait != "" else "")
+		if _move.text != t:
+			_move.text = t
+		Page.set_enabled(_move, can)
+		var g := gain_h(Data.HOME_BONUS)
+		_next.text = "Next: %s, +%d%% income" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" (+" + Game.money_short(g) + " /h)") if g >= 1.0 else "")
+	else:
+		_next.text = "Top home"
+	# Casino.
+	var open := Game.casino_open()
+	_dk_cas_sub.text = ("Slots and tables" + (" · chips " + Game.money_short(Game.chips()) if Game.chips() >= 0.01 else "")) if open else "Unlocks in the Rebirth tree"
+	_dk_cas_art.modulate.a = 1.0 if open else 0.35
+	_dk_cas_btn.visible = open
+	# Sets.
+	var done := 0
+	(_dk_tiles["relics"]["btn"] as Control).visible = Game.rb("u_relics") > 0.0
+	for col in Game.collections():
+		var cid: String = col["id"]
+		var t: Dictionary = _dk_tiles[cid]
+		var items: Array = col["items"]
+		var n := Game.collection_count(cid)
+		var total := items.size()
+		var b := float(col["bonus"])
+		var full := n == total
+		if full:
+			done += 1
+		(t["bar"] as ProgressBar).value = n
+		(t["count"] as Label).text = "Done" if full else "%d / %d" % [n, total]
+		(t["bonus"] as Label).text = pct(b)
+		(t["bonus"] as Label).add_theme_color_override("font_color", UI.TEXT if full else UI.SUB)
+		(t["art"] as ItemArt).set_owned(true)
+		(t["art"] as Control).modulate.a = 1.0 if full else 0.55
+		var tip := "%s: the full set adds %s income" % [String(col["name"]), pct(b)]
+		var g := gain_h(b)
+		if g >= 1.0:
+			tip += " (%s /h now)" % Game.money_short(g)
+		tip += "\n"
+		var left := 0.0
+		for i in total:
+			var own := Game.item_owned(cid, i)
+			tip += "\n%s  %s" % [String(items[i][0]), "owned" if own else Game.money_short(float(items[i][1]))]
+			if not own:
+				left += float(items[i][1])
+		if left > 0.0:
+			tip += "\n\n%s to finish. Click to open." % Game.money_short(left)
+		(t["btn"] as Control).tooltip_text = tip
+	_dk_stats[2].set_value("%d of %d" % [done, Game.collections().size()])
+	_total.text = "Complete %d / %d" % [done, Game.collections().size()]

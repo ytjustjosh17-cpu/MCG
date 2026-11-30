@@ -29,6 +29,9 @@ func _init() -> void:
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	body.add_child(ClaimList.new(["term"]))   # ended terms wait here for a tap
 	var sc := card()
 	var sp := padded(sc, 16, 14)
@@ -156,6 +159,8 @@ func refresh() -> void:
 	_refresh_terms()
 	_minus.visible = Game.in_minus()
 	_minus.text = "You're %s in the minus. Buying waits until your income covers it." % Game.money_short(-Game.cash)
+	if Kit.desktop and not has:
+		_loan_title.text = "No loan running"   # the panel is already called Loan
 
 
 func _on_loan() -> void:
@@ -207,6 +212,9 @@ static func when_text(unix: float) -> String:
 
 
 func _refresh_terms() -> void:
+	if Kit.desktop:
+		_dk_refresh_terms()
+		return
 	var room := Game.term_cap_left()
 	_room_l.text = "Up to %s can be locked" % Game.money_short(room)
 	for it in _opt_rows:
@@ -260,9 +268,9 @@ func _open_term_sheet(days: int, rate: float) -> void:
 		return
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	var amt := UI.display("", 40)
+	var amt := UI.display("", Kit.fs_title() if Kit.desktop else 40)
 	box.add_child(amt)
-	var back := UI.label("", 15, UI.SUB)
+	var back := UI.label("", Kit.fs_secondary() if Kit.desktop else 15, UI.SUB)
 	back.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(back)
 	var chips := HBoxContainer.new()
@@ -275,8 +283,12 @@ func _open_term_sheet(days: int, rate: float) -> void:
 		back.text = "Get %s back on %s\n%s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0), "About " + per_day(rate, days)]
 		go.text = "Lock %s for %d day%s" % [Game.money_short(cur[0]), days, "" if days == 1 else "s"]
 	for f in [0.25, 0.5, 0.75, 1.0]:
-		var c := UI.pill("Max" if f == 1.0 else "%d%%" % int(f * 100.0), UI.RAISED, UI.TEXT, 15, 16)
-		c.custom_minimum_size = Vector2(0, 48)
+		var c: Button
+		if Kit.desktop:
+			c = DeskUI.button("Max" if f == 1.0 else "%d%%" % int(f * 100.0), "secondary")
+		else:
+			c = UI.pill("Max" if f == 1.0 else "%d%%" % int(f * 100.0), UI.RAISED, UI.TEXT, 15, 16)
+			c.custom_minimum_size = Vector2(0, 48)
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ff: float = f
 		c.pressed.connect(func():
@@ -288,6 +300,10 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	box.add_child(go)
 	show.call()
 	var root := Kit.sheet("%d-day term · +%s%%" % [days, _pct(rate)], "Locked until the end. Break early: get %s%% back, no interest." % back_pct(), [{"text": "Close", "style": "plain"}], true, box)
+	if Kit.desktop:
+		for it in Kit._stack:
+			if it["root"] == root:
+				it["default"] = go   # Enter locks
 	var done := [false]   # a fast second tap while the sheet slides away opens nothing more
 	go.pressed.connect(func():
 		if done[0]:
@@ -321,3 +337,158 @@ func _on_break(i: int) -> void:
 				Kit.toast("%s back" % Game.money_short(got), true)
 				Game.flush_changes()},
 	])
+
+
+# ---- desktop (Kit.desktop) ---------------------------------------------------
+# Panels: savings and the loan side by side when the inspector has the room
+# (one above the other when not), then the fixed terms as a table (click a
+# line to lock cash) and the running terms as a table with Break on each.
+# The figures are the phone's own refresh(); only the terms differ.
+
+var _dk_split: BoxContainer
+var _dk_terms: DeskTable
+var _dk_run: DeskPanel
+var _dk_run_t: DeskTable
+var _dk_break: Array = []   # Break buttons, one per running term
+
+
+func _build_desk() -> void:
+	body.add_child(ClaimList.new(["term"]))   # ended terms wait here for a click
+	_dk_split = BoxContainer.new()
+	_dk_split.add_theme_constant_override("separation", 16)
+	body.add_child(_dk_split)
+	var sv := DeskPanel.new("Savings")
+	sv.size_flags_vertical = Control.SIZE_FILL
+	_dk_split.add_child(sv)
+	_saved = UI.display("", Kit.fs_title())
+	sv.body.add_child(_saved)
+	_rate = UI.label("", Kit.fs_body(), UI.TEXT)
+	sv.body.add_child(_rate)
+	_full = UI.label("", Kit.fs_caption(), UI.SUB)
+	_full.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sv.body.add_child(_full)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sv.body.add_child(gap)
+	var row := Plain.desk_row(8)
+	sv.body.add_child(row)
+	for spec in [["Deposit", "bank_in", "primary", "Move cash into savings"], ["Withdraw", "bank_out", "secondary", "Move savings back to cash"]]:
+		var b := DeskUI.button(String(spec[0]), String(spec[2]), String(spec[3]))
+		b.custom_minimum_size.y = Kit.primary_h()
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var m: String = spec[1]
+		b.pressed.connect(func():
+			Kit.tick()
+			if (m == "bank_in" and Game.cash < 0.01) or (m == "bank_out" and Game.savings() < 0.01):
+				Kit.toast("Nothing to move")
+				return
+			TradeSheet.open("bank", "", m))
+		row.add_child(b)
+	var lp := DeskPanel.new("Loan")
+	lp.size_flags_vertical = Control.SIZE_FILL
+	_dk_split.add_child(lp)
+	_loan_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	_loan_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lp.body.add_child(_loan_title)
+	_loan_line = UI.label("", Kit.fs_caption(), UI.SUB)
+	_loan_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lp.body.add_child(_loan_line)
+	_dots = HBoxContainer.new()
+	_dots.add_theme_constant_override("separation", 4)
+	lp.body.add_child(_dots)
+	for i in Data.LOAN_PAYMENTS:
+		var d := ColorRect.new()
+		d.custom_minimum_size = Vector2(0, 4)
+		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_dots.add_child(d)
+	_paid_l = UI.label("", Kit.fs_caption(), UI.SUB)
+	lp.body.add_child(_paid_l)
+	var gap2 := Control.new()
+	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lp.body.add_child(gap2)
+	_loan_btn = DeskUI.button("", "secondary")
+	_loan_btn.custom_minimum_size.y = Kit.primary_h()
+	_loan_btn.pressed.connect(_on_loan)
+	lp.body.add_child(_loan_btn)
+	# Fixed terms: what each pays, and when it comes back.
+	var tp := DeskPanel.new("Fixed terms", true)
+	body.add_child(tp)
+	_room_l = UI.label("", Kit.fs_caption(), UI.SUB)
+	tp.header_right.add_child(DeskUI.tip(_room_l, "All your running terms together can hold at most this much more"))
+	_dk_terms = DeskTable.new([
+		{"key": "term", "title": "Term", "min": 64, "semibold": true, "sortable": false},
+		{"key": "rate", "title": "Pays", "width": 64, "align": "right", "sortable": false, "tip": "On top of what you lock, at the end"},
+		{"key": "day", "title": "A day", "width": 64, "align": "right", "sortable": false},
+		{"key": "back", "title": "Back on", "width": 96, "align": "right", "sortable": false},
+	])
+	_dk_terms.selectable = false
+	_dk_terms.row_clicked.connect(func(id):
+		for it in _opt_rows:
+			if str(it[1]) == str(id):
+				_open_term_sheet(int(it[1]), float(it[2])))
+	tp.body.add_child(_dk_terms)
+	for r in Game.term_rates():
+		_opt_rows.append([null, int(r["days"]), float(r["rate"])])
+	_dk_run = DeskPanel.new("Running terms", true)
+	body.add_child(_dk_run)
+	_dk_run_t = DeskTable.new([
+		{"key": "amt", "title": "Locked", "min": 70, "semibold": true, "sortable": false},
+		{"key": "pay", "title": "Pays back", "width": 80, "align": "right", "sortable": false},
+		{"key": "left", "title": "Ends in", "width": 72, "align": "right", "sortable": false},
+		{"key": "brk", "title": "", "width": 72, "align": "right", "sortable": false},
+	])
+	_dk_run_t.selectable = false
+	_dk_run.body.add_child(_dk_run_t)
+	_minus = UI.label("", Kit.fs_secondary(), UI.DOWN)
+	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_minus)
+	resized.connect(_dk_arrange, CONNECT_DEFERRED)
+	Kit.layout_changed.connect(func(_l: bool): _dk_arrange())
+	_dk_arrange.call_deferred()
+
+
+func _dk_arrange() -> void:
+	## Savings beside the loan when each gets about 240.
+	if _dk_split == null:
+		return
+	var w := (Kit.inspector_width() if Kit.pane_open else Kit.main_width()) - 2.0 * Kit.margin()
+	var side := w >= 500.0
+	_dk_split.vertical = not side
+	for ch in _dk_split.get_children():
+		(ch as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _dk_refresh_terms() -> void:
+	var room := Game.term_cap_left()
+	_room_l.text = "Room for %s" % Game.money_short(room)
+	var rows: Array = []
+	for it in _opt_rows:
+		var d: int = it[1]
+		var rate: float = it[2]
+		rows.append({"id": str(d), "tip": "Lock cash for %d day%s: get it back with +%s%% on %s.\nBreak early: %s%% back, no interest. Click to choose how much." % [d, "" if d == 1 else "s", _pct(rate), when_text(Game.now() + float(d) * 86400.0), back_pct()],
+			"cells": {"term": "%d day%s" % [d, "" if d == 1 else "s"], "rate": "+%s%%" % _pct(rate), "day": per_day(rate, d).replace(" a day", ""), "back": when_text(Game.now() + float(d) * 86400.0)}})
+	_dk_terms.set_rows(rows)
+	var ts: Array = Game.terms()
+	_dk_run.visible = not ts.is_empty()
+	while _dk_break.size() < ts.size():
+		var idx := _dk_break.size()
+		var b := DeskUI.button("Break", "plain", "Get the cash back now, less the fee, with no interest")
+		b.custom_minimum_size = Vector2(64, 28)
+		b.pressed.connect(func(): _on_break(idx))
+		_dk_break.append(b)
+	var run: Array = []
+	for i in range(ts.size()):
+		var t: Dictionary = ts[i]
+		var ready := float(t["left_s"]) <= 0.0
+		run.append({"id": str(i), "tip": "%s for %d day%s, back on %s" % [Game.money_short(float(t["amount"])), int(t["days"]), "" if int(t["days"]) == 1 else "s", when_text(Game.now() + float(t["left_s"]))],
+			"cells": {"amt": Game.money_short(float(t["amount"])), "pay": Game.money_short(float(t["payout"])), "left": "Ready" if ready else Game.clock(float(t["left_s"])), "brk": "" if ready else _dk_break[i]}})
+	_dk_run_t.set_rows(run)
+
+
+func _notification(what: int) -> void:
+	# Break buttons out of the table go with the page.
+	if what == NOTIFICATION_PREDELETE:
+		for b in _dk_break:
+			if is_instance_valid(b) and (b as Node).get_parent() == null:
+				(b as Node).free()

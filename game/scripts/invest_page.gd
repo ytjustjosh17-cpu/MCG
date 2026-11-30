@@ -1038,7 +1038,7 @@ func _property(i: int) -> void:
 # when the player sorts, picks a tab or comes back, so a row never moves away
 # under the mouse.
 
-const DK_SIDE_W := 352.0      # the column beside the market
+const DK_SIDE_W := 368.0      # the column beside the market
 const DK_MAIN_MIN := 600.0    # the market needs this much beside it
 var _dk_stats: Array = []     # five DeskPanel.Stat figures; the tab names them
 var _dk_hint: Label
@@ -1061,6 +1061,8 @@ var _dk_leads := {}           # "where:id" -> the logo or picture a row shows (r
 var _dk_frozen := {}          # id -> sort values, kept until a sort, a tab or a visit
 var _dk_wide := -1
 var _dk_level := -1
+var _dk_sum: DeskPanel
+var _dk_sum_row: HBoxContainer
 
 
 func _fit_column() -> void:
@@ -1096,8 +1098,9 @@ func _build_desk() -> void:
 	var stats_box := VBoxContainer.new()
 	stats_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(stats_box)
-	_dk_stats = Plain.desk_stats(stats_box, [["", "", true], ["", ""], ["", ""], ["", ""], ["", ""]])
-	_dk_stats[0].size_flags_stretch_ratio = 1.6
+	_dk_stats = Plain.desk_stats(stats_box, [["", "", true], ["", ""], ["", ""], ["", ""], ["", ""]], 5)
+	_dk_sum = sum
+	_dk_sum_row = sh
 	_dk_reinvest = Plain.desk_row(10)
 	_dk_reinvest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh.add_child(_dk_reinvest)
@@ -1107,6 +1110,9 @@ func _build_desk() -> void:
 	_reinvest_sw = Switch.new(Game.div_reinvest)
 	_reinvest_sw.name = "ReinvestSwitch"
 	_reinvest_sw.custom_minimum_size = Vector2(56, 32)
+	_reinvest_sw.flat = false   # a faint wash under the mouse, like every desktop control
+	_reinvest_sw.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 16))
+	_reinvest_sw.set_meta("own_hover", true)
 	_reinvest_sw.toggled_on.connect(func(on: bool):
 		Game.div_reinvest = on
 		Game.save_game()
@@ -1154,7 +1160,7 @@ func _build_desk() -> void:
 	_dk_mine = DeskPanel.new("Yours", true)
 	_dk_news = DeskPanel.new("News", true)
 	var all_news := DeskUI.button("All news", "plain", "Every headline that moved a price")
-	all_news.custom_minimum_size.y = 24
+	all_news.custom_minimum_size.y = 28
 	all_news.pressed.connect(func():
 		push_page.emit(NewsPage.new({0: 1, 2: 2}.get(_seg.index, 0))))
 	_dk_news.header_right.add_child(all_news)
@@ -1181,9 +1187,16 @@ func _build_desk() -> void:
 func _dk_arrange() -> void:
 	## Beside or under: the market and the column of what you own, from the
 	## page's own width; and the market's columns from the room it has.
-	if _dk_split == null or scroll == null or _dk_market == null:
+	if _dk_split == null or _dk_market == null:
 		return
-	var cw := scroll.size.x - 2.0 * maxf(24.0, (scroll.size.x - 1680.0) * 0.5)
+	var cw := Plain.desk_width()
+	# The figures: five across, or three a row with the switch under them.
+	var roomy := cw >= 780.0
+	(_dk_stats[0].get_parent() as GridContainer).columns = 5 if roomy else 3
+	var rto: Control = _dk_sum_row if roomy else _dk_sum.body
+	if _dk_reinvest.get_parent() != rto:
+		_dk_reinvest.get_parent().remove_child(_dk_reinvest)
+		rto.add_child(_dk_reinvest)
 	var wide := cw >= DK_MAIN_MIN + 16.0 + DK_SIDE_W
 	if int(wide) != _dk_wide:
 		_dk_wide = int(wide)
@@ -1255,7 +1268,7 @@ func _dk_build_tables() -> void:
 	if want != _dk_set:
 		_dk_set = want
 		var key := "val" if tab != 1 else "price"
-		var asc := false
+		var asc := tab == 1   # property: cheapest first, the next one to aim for
 		var sel = null
 		if _dk_table != null:
 			sel = _dk_table.selected
@@ -1292,8 +1305,8 @@ func _dk_build_tables() -> void:
 			mc.append({"key": "rent", "title": "Rent / h", "width": 76, "align": "right"})
 			mc.append({"key": "val", "title": "Value", "width": 80, "align": "right"})
 		else:
-			mc.append({"key": "val", "title": "Value", "width": 80, "align": "right"})
-			mc.append({"key": "pl", "title": "Profit", "width": 72, "align": "right", "tip": "What it is worth now, less what you paid"})
+			mc.append({"key": "val", "title": "Value", "width": 72, "align": "right"})
+			mc.append({"key": "pl", "title": "Profit", "width": 68, "align": "right", "tip": "What it is worth now, less what you paid"})
 		_dk_mine_t = DeskTable.new(mc, "val", false)
 		_dk_mine_t.name = "MineTable"
 		_dk_mine_t.selectable = false
@@ -1310,20 +1323,12 @@ func _dk_build_tables() -> void:
 
 
 func _dk_lead(where: String, id) -> Control:
-	## The small logo (shares, coins) or picture (property) at a row's start.
+	## The small logo at a share's or coin's row. (Property rows have none:
+	## each little scene has a red sun, and a page keeps one red.)
 	var k := "%s:%s" % [where, str(id)]
 	if _dk_leads.has(k) and is_instance_valid(_dk_leads[k]):
 		return _dk_leads[k]
-	var c: Control
-	if _dk_prop(id) >= 0:
-		var p: Array = Data.property(_dk_prop(id))
-		var sc := Art.Scene.new(String(p[3]), 4.0)
-		sc.seed_id = String(p[0])
-		sc.muted = true
-		sc.custom_minimum_size = Vector2(36, 24)
-		c = sc
-	else:
-		c = AssetTile.new(String(id), 24.0)
+	var c := AssetTile.new(str(id), 24.0)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_leads[k] = c
 	return c
@@ -1507,12 +1512,12 @@ func _dk_refresh_props() -> void:
 			if not can and wait != "":
 				tip += "\nAfford in " + wait
 		if own:
-			mine.append({"id": "p%d" % i, "lead": _dk_lead("y", "p%d" % i), "tip": tip,
+			mine.append({"id": "p%d" % i, "tip": tip,
 				"cells": {"name": p[0], "rent": Game.money_short(rent), "val": Game.money_short(price)},
 				"sort": {"rent": rent, "val": price}})
 		if not own and not (_prop_filter == 0 or (_prop_filter == 1 and can) or (_prop_filter == 2 and not can)):
 			continue
-		rows.append({"id": "p%d" % i, "lead": _dk_lead("m", "p%d" % i), "tip": tip,
+		rows.append({"id": "p%d" % i, "tip": tip,
 			"cells": {"name": p[0], "place": p[1], "price": Game.money_short(price), "rent": Game.money_short(rent), "back": Game.clock(back_h * 3600.0), "state": state},
 			"sort": _dk_sort("p%d" % i, {"name": String(p[0]), "place": String(p[1]), "price": price, "rent": rent, "back": back_h, "state": 0 if own else (1 if can else 2)}),
 			"colors": {"state": UI.TEXT if own or can else UI.SUB, "price": UI.TEXT if own or can else UI.SUB}})

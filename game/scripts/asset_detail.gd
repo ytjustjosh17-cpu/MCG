@@ -623,7 +623,7 @@ func _refresh_desk() -> void:
 	_dk_fee.text = "Sell fee %s%%" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))
 	_dk_cash.text = Game.money(Game.cash)
 	var unit := " shares" if kind == "share" else " " + sym
-	_dk_own.text = InvestPage.qty_short(total) + unit + ((" · " + InvestPage.qty_short(locked) + " locked") if locked > 0.0 else "")
+	_dk_own.text = ("%s free · %s locked" % [InvestPage.qty_short(free), InvestPage.qty_short(locked)]) if locked > 0.0 else InvestPage.qty_short(total) + unit
 	if kind == "share":
 		_dk_pays_cap.text = "Pays"
 		_dk_pays.text = "%s a share /h · %s a day" % [price_text(Game.dividend_rate(sym)), AssetDetail.pct_text(div_pct_day(sym))]
