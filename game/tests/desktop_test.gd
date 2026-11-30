@@ -15,8 +15,8 @@ extends SceneTree
 ## Once (1920x1080): Esc goes back and closes a pop-up; number keys switch
 ## sections; the mouse wheel scrolls lists; a resize to the smallest window
 ## and back keeps the open page and its scroll; and "not a mobile port": the
-## page uses at least 60% of the window's width and no single narrow column
-## holds the whole page.
+## bulk of the page spans at least 60% of the window's width, so no single
+## narrow column holds the whole page.
 ## The test proves each detector first on planted problems (these always fail
 ## the suite). The desktop shell is being built: until DESK_STRICT is true,
 ## the checks on the game's own desktop layout only warn.
@@ -24,9 +24,8 @@ extends SceneTree
 const DESK_STRICT := false
 const MIN_CLICK := 28.0        # desktop: a mouse, not a thumb (phones keep 48)
 const MIN_WINDOW := Vector2(1024, 640)
-const PORT_SPAN := 0.60        # the page spans at least this share of the window width
-const PORT_COLUMN := 0.45      # no strip this share of the window wide...
-const PORT_SHARE := 0.90       # ...holds this much of the page (by area)
+const PORT_SPAN := 0.60        # the bulk of the page spans at least this share of the window width
+const PORT_TRIM := 0.10        # the bulk: without the outermost 10% of edges on each side
 const HOVER_CAP := 30          # buttons hovered per screen (time)
 
 # ---- the shell's names (the desktop shell in main.gd; see docs/TESTING.md) ----
@@ -343,42 +342,27 @@ static func _dialog_problems(r: Rect2, v: Vector2) -> Array:
 
 
 static func _port_problems(rects: Array, v: Vector2) -> Array:
-	## "Not a mobile port": the page's text and buttons span at least PORT_SPAN
-	## of the window width, and no strip PORT_COLUMN of the window wide holds
-	## PORT_SHARE of them by area (one phone column in the middle).
+	## "Not a mobile port": the bulk of the page (its text, buttons and drawn
+	## art from the PORT_TRIM-th to the (1 - PORT_TRIM)-th left and right
+	## edges, so one wide line can't stretch it) spans at least PORT_SPAN of
+	## the window width. One phone column in the middle never does; two real
+	## columns do, even when one is much longer than the other.
 	if rects.is_empty():
 		return ["nothing on the page to measure"]
-	var out: Array = []
-	var x0 := INF
-	var x1 := -INF
-	var bins := PackedFloat64Array()
-	bins.resize(100)
-	var total := 0.0
+	var starts: Array = []
+	var ends: Array = []
 	for r in rects:
-		var rr := r as Rect2
-		x0 = minf(x0, rr.position.x)
-		x1 = maxf(x1, rr.end.x)
-		var a := rr.size.x * rr.size.y
-		var b0 := clampi(int(rr.position.x / v.x * 100.0), 0, 99)
-		var b1 := clampi(int((rr.end.x - 0.01) / v.x * 100.0), 0, 99)
-		for i in range(b0, b1 + 1):
-			bins[i] += a / float(b1 - b0 + 1)
-		total += a
-	var span := (x1 - x0) / v.x
+		starts.append((r as Rect2).position.x)
+		ends.append((r as Rect2).end.x)
+	starts.sort()
+	ends.sort()
+	var n := rects.size()
+	var lo: float = starts[floori(PORT_TRIM * float(n - 1))]
+	var hi: float = ends[ceili((1.0 - PORT_TRIM) * float(n - 1))]
+	var span := (hi - lo) / v.x
 	if span < PORT_SPAN:
-		out.append("the page spans %d%% of the window width (at least %d%%)" % [roundi(span * 100.0), roundi(PORT_SPAN * 100.0)])
-	# The most of the page any strip PORT_COLUMN of the window wide holds.
-	var w := int(PORT_COLUMN * 100.0)
-	var acc := 0.0
-	var most := 0.0
-	for hi in 100:
-		acc += bins[hi]
-		if hi >= w:
-			acc -= bins[hi - w]
-		most = maxf(most, acc)
-	if most >= total * PORT_SHARE:
-		out.append("one strip %d%% of the window wide holds %d%% of the page" % [w, roundi(most / total * 100.0)])
-	return out
+		return ["the page's bulk spans %d%% of the window width, x %d to %d (at least %d%%)" % [roundi(span * 100.0), int(lo), int(hi), roundi(PORT_SPAN * 100.0)]]
+	return []
 
 
 var _draw_cache := {}
@@ -815,6 +799,19 @@ func _resize() -> void:
 
 func _not_a_port() -> void:
 	await _close_all()
+	# A typical game, not the rich one: owning every share and coin leaves
+	# Invest's Market column empty, and the page is one column for that reason.
+	var k := 0
+	for st in Data.STOCKS:
+		if k % 2 == 0:
+			g.sell_asset("share", st[0], 1.0)
+		k += 1
+	k = 0
+	for c in Data.COINS:
+		if k % 2 == 0:
+			g.sell_asset("coin", c[0], 1.0)
+		k += 1
+	g.recalc()
 	await _set_size(_dev("desk-1920"))
 	var v := _view()
 	var bad: Array = []
@@ -902,6 +899,12 @@ func _self_checks() -> void:
 		desk.append(Rect2(Vector2(1040, 80 + i * 70), Vector2(820, 56)))
 	_ok(not _port_problems(phone, v).is_empty(), "the mobile-port check catches one 400 unit column at 1920")
 	_ok(_port_problems(desk, v).is_empty(), "the mobile-port check passes two wide columns")
+	var uneven: Array = []   # a short card on the left, a long list on the right (Invest)
+	for i in 3:
+		uneven.append(Rect2(Vector2(430, 120 + i * 60), Vector2(600, 48)))
+	for i in 24:
+		uneven.append(Rect2(Vector2(1060, 120 + i * 40), Vector2(620, 36)))
+	_ok(_port_problems(uneven, v).is_empty(), "the mobile-port check passes a short column beside a long one")
 	var lone := phone.duplicate()
 	lone.append(Rect2(Vector2(240, 40), Vector2(1600, 24)))   # one full-width line over a phone column
 	_ok(not _port_problems(lone, v).is_empty(), "one wide line over a phone column is still a phone column")
