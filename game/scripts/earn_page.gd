@@ -528,6 +528,8 @@ func _on_next() -> void:
 	var tg := _next_target
 	if tg == "":
 		return
+	if Time.get_ticks_msec() - _away_shut_ms < 450:
+		return   # the away card just closed and this line moved up under the finger
 	Kit.tick()
 	match tg:
 		"goals":
@@ -665,7 +667,13 @@ func _refresh_away() -> void:
 		_layout()
 
 
+var _away_shut_ms := -10000   # when the away card closed (see _on_next)
+
+
 func _on_away() -> void:
+	if not Game.away_unseen:
+		return   # already taken: a quick second tap
+	_away_shut_ms = Time.get_ticks_msec()
 	Kit.tick()
 	var from := _away_btn.get_global_rect().get_center()
 	Game.away_unseen = false

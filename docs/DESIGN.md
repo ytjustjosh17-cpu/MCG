@@ -127,6 +127,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Sheets: glass, follow the finger down, rubber-band when dragged up, close on a quick flick.
 - Invest lists split into "Yours" (what you own) and "Market". Crypto has its own Mining section with one Buy rig button (pick the coin; best payers first).
 - A share or coin page: price, chart, Buy and Sell, one "You own" card, then (coins) one Lock row, and the latest 3 news items. Nothing else.
+- A pop-up's buttons ignore taps for 350 ms after it opens (`Kit.OPEN_GUARD_MS`), so the tap that opened it can't press them; tab taps are debounced (`main.tab_request`); one-shot buttons act once (`BusinessPage.once()`, or a done flag).
 - Rewards never pay by themselves. Finished goals, the daily gift and achievements wait in a "To claim" card (`ClaimList`) on Goals and Achievements, each with its own Claim button and Claim all at the top; the calendar gift waits there too; nothing opens by itself. Red dots show where something is waiting.
 - Profile shows the next achievement. The nav bar names only the active tab.
 

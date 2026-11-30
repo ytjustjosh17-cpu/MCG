@@ -2,6 +2,11 @@
 
 ## Smaller details
 
+- Double taps do things once everywhere: pop-up buttons ignore the tap that
+  opened them, trades, terms and claims happen once, and a second tap on a
+  tab no longer cuts its fade short.
+- Pop-up cards are near solid, so text behind them no longer shows through.
+
 - Companies: a fast double tap on an upgrade buys that one only, not the
   next one too. Expand and Merge redraw at once, so a second tap can't land
   on the next thing.

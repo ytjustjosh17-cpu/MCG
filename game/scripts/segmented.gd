@@ -48,7 +48,9 @@ func _init(labels: Array, style := "fill") -> void:
 			_:
 				b.custom_minimum_size.x = 48
 				b.add_theme_font_size_override("font_size", 15)
-		b.pressed.connect(func(): select(i, true))
+		b.pressed.connect(func():
+			if i != index:   # the chosen one again (a double tap) changes nothing
+				select(i, true))
 		h.add_child(b)
 		_buttons.append(b)
 	select(0)

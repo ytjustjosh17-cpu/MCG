@@ -12,7 +12,7 @@ func _ok(c: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	create_timer(90.0).timeout.connect(func():
+	create_timer(150.0).timeout.connect(func():
 		print("FAIL  test timed out")
 		quit(1))
 	_run.call_deferred()
@@ -517,6 +517,7 @@ func _run() -> void:
 	var pp3 = main._pages[4]
 	_ok(pp3._rank_l.text == String(g.rank_title()["title"]) and pp3._show_box.get_child_count() == Data.SHOWCASE_MAX and pp3._days_row.title_l.text == "Days played", "profile: rank title, four showcase slots and days played")
 	await _company_double_taps(g, main)
+	await _double_tap_checks(main, g)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -563,7 +564,7 @@ func _company_double_taps(g, main) -> void:
 		await create_timer(0.3).timeout
 		# One tap here: its small card floats right under the row, so a double
 		# tap can press Start until Kit.sheet waits a moment after opening.
-		await _sheet_double_tap(sd, jrow, "a contract", func(): return g.job("shipping").is_empty(), false)
+		await _sheet_double_tap(sd, jrow, "a contract", func(): return g.job("shipping").is_empty())
 	main.pop()
 	await create_timer(0.5).timeout
 	# Merge: one merger per double tap, and the next one (which opens in its
@@ -646,6 +647,196 @@ func _sheet_double_tap(page, c: Control, what: String, unchanged: Callable, twic
 	_ok(bool(unchanged.call()) and kit._stack.size() == 1, "%s on %s opens one card and does nothing yet (%d open)" % ["double tap" if twice else "tap", what, kit._stack.size()])
 	kit.close_top()
 	await create_timer(0.5).timeout
+func double_tap(p: Vector2, gap := 0.04) -> void:
+	## Shared helper: two quick real taps on one spot (a finger tapping twice
+	## about 40 ms apart). Waits until any opening motion has settled.
+	for k in 2:
+		_ev_button(p, true)
+		await process_frame
+		_ev_button(p + Vector2(2, 1), false)
+		if k == 0:
+			await create_timer(gap).timeout
+	await create_timer(0.7).timeout
+
+
+func _bring(sc: ScrollContainer, c: Control) -> void:
+	## Scrolls so c sits in the middle of the screen, clear of the tab bar.
+	sc.scroll_vertical = maxi(0, sc.scroll_vertical + int(c.get_global_rect().get_center().y - 360.0))
+	await create_timer(0.3).timeout
+
+
+func _settle(main) -> void:
+	## Closes every sheet and page, back on Earn.
+	var kit = root.get_node("Kit")
+	while kit.has_open():
+		kit._stack.back()["close"].call()
+		if kit.has_open():
+			kit._stack.pop_back()["root"].queue_free()   # a sheet that can't be dismissed
+	await create_timer(0.4).timeout
+	main.show_page(0)
+	await create_timer(0.6).timeout
+
+
+func _double_tap_checks(main, g) -> void:
+	## One-shot buttons: a quick double tap does the thing once (one page,
+	## one sheet, one claim), never twice and never the thing underneath.
+	var kit = root.get_node("Kit")
+	await _settle(main)
+	var earn = main._pages[0]
+	# Earn > Goals: one page.
+	await double_tap(earn._tasks.get_global_rect().get_center())
+	_ok(main._stack.size() == 1, "double tap on Goals opens one page (%d)" % main._stack.size())
+	await _settle(main)
+	# Earn > Spend: one sheet.
+	g.cash = 1.0e6
+	if g.biz.is_empty():
+		g.open_business("shop", "Tap Test")
+	await create_timer(0.3).timeout
+	await double_tap(earn._spend.get_global_rect().get_center())
+	_ok(kit._stack.size() == 1, "double tap on Spend opens one sheet (%d)" % kit._stack.size())
+	# A sheet action (A quarter): spends once, and the second tap doesn't
+	# close the result sheet or open anything else.
+	var quarter: Button = null
+	for n in kit.find_children("*", "Button", true, false):
+		if n.is_visible_in_tree() and String(n.text) == "A quarter":
+			quarter = n
+	var c0: float = g.cash
+	var quarter_found := quarter != null
+	if quarter:
+		await double_tap(quarter.get_global_rect().get_center())
+	var spent_share: float = (c0 - g.cash) / c0
+	_ok(quarter_found and spent_share > 0.0 and spent_share <= 0.26, "double tap on a sheet action spends at most a quarter (%.4f of cash, found %s)" % [spent_share, quarter_found])
+	_ok(kit._stack.size() == 1 and String(kit._stack.back().get("title", "")) == "Spent smart", "double tap on a sheet action leaves just its result open")
+	await _settle(main)
+	# Tabs: a double tap on Business switches once and lets the fade finish.
+	var nav_b: Button = main._nav._buttons[1]
+	var np: Vector2 = nav_b.get_global_rect().get_center()
+	_ev_button(np, true)
+	await process_frame
+	_ev_button(np, false)
+	await create_timer(0.04).timeout
+	_ev_button(np, true)
+	await process_frame
+	_ev_button(np, false)
+	await process_frame
+	_ok(main._current == 1 and main._pages[1].modulate.a < 0.99, "double tap on a tab doesn't cut its fade short (alpha %.2f)" % main._pages[1].modulate.a)
+	await create_timer(0.5).timeout
+	await _settle(main)
+	# A pushed row (Profile > Settings): one page.
+	main.show_page(4)
+	await create_timer(0.6).timeout
+	var set_row: Control = null
+	for n in main._pages[4].find_children("*", "Row", true, false):
+		if n.title_l.text == "Settings" and n.is_visible_in_tree():
+			set_row = n
+	var set_row_found := set_row != null
+	if set_row:
+		await _bring(main._pages[4].scroll, set_row)
+		await double_tap(set_row.get_global_rect().get_center())
+	_ok(set_row_found and main._stack.size() == 1, "double tap on a row opens one page (%d)" % main._stack.size())
+	# Settings > Reset game: one alert.
+	var sp = main._stack.back() if not main._stack.is_empty() else null
+	var reset_row: Control = null
+	if sp:
+		for n in sp.find_children("*", "Row", true, false):
+			if n.title_l.text == "Reset game":
+				reset_row = n
+	var reset_row_found := reset_row != null
+	if reset_row:
+		await _bring(sp.scroll, reset_row)
+		await double_tap(reset_row.get_global_rect().get_center())
+	_ok(reset_row_found and kit._stack.size() == 1, "double tap on Reset game opens one alert (%d)" % kit._stack.size())
+	# The alert's Keep: closes it, and the second tap doesn't land on Reset game again.
+	var keep: Button = null
+	for n in kit.find_children("*", "Button", true, false):
+		if n.is_visible_in_tree() and String(n.text) == "Keep":
+			keep = n
+	var taps_keep: int = g.taps
+	var keep_found := keep != null
+	if keep:
+		await double_tap(keep.get_global_rect().get_center())
+	_ok(keep_found and not kit.has_open() and g.taps == taps_keep, "double tap on an alert button closes it once (open %d)" % kit._stack.size())
+	await _settle(main)
+	# Claim: a double tap on a To claim row claims that one reward only.
+	g.rewards = []
+	for k in 3:
+		g.add_reward("dt_goal_%d" % k, "goal", "Double tap %d" % k, 10.0)
+	g.flush_changes()
+	var gp = load("res://scripts/goals_page.gd").new()
+	main.push(gp)
+	await create_timer(0.9).timeout
+	var claim_row: Control = null
+	for n in gp.find_children("*", "Row", true, false):
+		if n.title_l.text == "Double tap 0" and n.is_visible_in_tree():
+			claim_row = n
+	var claim_row_found := claim_row != null
+	if claim_row:
+		await double_tap(claim_row.get_global_rect().get_center())
+	_ok(claim_row_found and g.rewards.size() == 2, "double tap on a Claim row claims one reward (%d left)" % g.rewards.size())
+	# Claim all, then the second tap: nothing else happens.
+	var all_b: Button = null
+	for n in gp.find_children("*", "Button", true, false):
+		if n.is_visible_in_tree() and String(n.text).begins_with("Claim all"):
+			all_b = n
+	var stack_n: int = main._stack.size()
+	var all_b_found := all_b != null
+	if all_b:
+		await double_tap(all_b.get_global_rect().get_center())
+	_ok(all_b_found and g.rewards.is_empty() and main._stack.size() == stack_n and not kit.has_open(), "double tap on Claim all claims them and opens nothing (found %s, %d left, %d pages, sheet %s)" % [all_b_found, g.rewards.size(), main._stack.size(), kit.has_open()])
+	await _settle(main)
+	# Away card: Claim takes the money once; the second tap opens nothing.
+	g.rewards = []
+	g.add_reward("dt_away", "goal", "Away test", 10.0)
+	g.away_unseen = true
+	g.flush_changes()
+	await create_timer(0.6).timeout
+	earn._refresh()
+	await create_timer(0.3).timeout
+	var ab: Button = earn._away_btn
+	var away_ok: bool = ab.is_visible_in_tree()
+	if away_ok:
+		await double_tap(ab.get_global_rect().get_center())
+	_ok(away_ok and g.rewards.is_empty() and main._stack.is_empty() and not kit.has_open(), "double tap on the Away card's Claim claims once and opens nothing (%d pages, sheet %s)" % [main._stack.size(), kit.has_open()])
+	await _settle(main)
+	# A pop-up's buttons ignore the second tap of the double tap that opened
+	# it (the button can slide in under the finger), then work as normal.
+	var fired := [0]
+	kit.sheet("Guard test", "", [{"text": "Do it", "call": func(): fired[0] += 1}])
+	kit.sheet("Guard test", "", [{"text": "Do it", "call": func(): fired[0] += 100}])
+	_ok(kit._stack.size() == 1, "asking for the same sheet twice opens one")
+	await process_frame
+	await process_frame
+	var do_b: Button = null
+	for n in kit.find_children("*", "Button", true, false):
+		if n.is_visible_in_tree() and String(n.text) == "Do it":
+			do_b = n
+	var do_found := do_b != null
+	if do_b:
+		var dp: Vector2 = do_b.get_global_rect().get_center()
+		_ev_button(dp, true)
+		await process_frame
+		_ev_button(dp, false)
+		await process_frame
+		_ok(fired[0] == 0 and kit.has_open(), "a sheet button doesn't fire in the moment the sheet opens")
+		await create_timer(0.5).timeout
+		await double_tap(do_b.get_global_rect().get_center())
+	_ok(do_found and fired[0] == 1 and not kit.has_open(), "a double tap on a sheet button fires it once (%d)" % fired[0])
+	# A sheet opened from a button: the second tap of the double tap can't
+	# press the sheet's main button (Items > Move used to move home at once).
+	g.cash = 1.0e12
+	main.show_page(3)
+	await create_timer(0.8).timeout
+	var items_p = main._pages[3]
+	items_p.refresh()
+	await process_frame
+	var home0: int = g.home
+	await double_tap(items_p._move.get_global_rect().get_center())
+	_ok(g.home == home0 and kit._stack.size() == 1, "double tap on Move opens its sheet and doesn't move (home %d -> %d, %d open)" % [home0, g.home, kit._stack.size()])
+	await _settle(main)
+	kit.alert("Guard alert", "", [{"text": "OK", "style": "primary"}])
+	kit.alert("Guard alert", "", [{"text": "OK", "style": "primary"}])
+	_ok(kit._stack.size() == 1, "asking for the same alert twice opens one")
+	await _settle(main)
 
 
 func _check_targets(root_c: Control, out: Array) -> void:

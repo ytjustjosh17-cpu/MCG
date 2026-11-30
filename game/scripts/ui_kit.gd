@@ -3,8 +3,8 @@ extends CanvasLayer
 ## Nothing here uses Godot's or Android's default pop-ups.
 
 const DIM := Color(0.0, 0.03, 0.03, 0.62)
-const SHEET_TINT := Color(0.035, 0.133, 0.145, 0.9)
-const ALERT_TINT := Color(0.035, 0.133, 0.145, 0.94)
+const SHEET_TINT := Color(0.035, 0.133, 0.145, 0.97)   # near solid: text behind must not show through the card
+const ALERT_TINT := Color(0.035, 0.133, 0.145, 0.97)
 
 var top_inset := 0.0
 var bottom_inset := 0.0
@@ -341,6 +341,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 	var scr := screen()
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.set_meta("opened_ms", Time.get_ticks_msec())
 	add_child(root)
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -413,6 +414,8 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 		var cb: Callable = a.get("call", Callable())
 		var keep_open: bool = a.get("keep_open", false)
 		b.pressed.connect(func():
+			if just_opened(root):
+				return   # the second tap of the double tap that opened it
 			tick()
 			if keep_open:
 				if cb.is_valid():
@@ -609,9 +612,14 @@ func fly_money(from: Vector2, amount: float) -> void:
 # ---- centred alert ----------------------------------------------------------
 
 func alert(title: String, body: String, actions: Array) -> Control:
+	# A second request for the same alert while it is open is the same one.
+	for it in _stack:
+		if is_instance_valid(it["root"]) and String(it.get("alert", "")) == title:
+			return it["root"]
 	var scr := screen()
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.set_meta("opened_ms", Time.get_ticks_msec())
 	add_child(root)
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -657,6 +665,8 @@ func alert(title: String, body: String, actions: Array) -> Control:
 		btn.custom_minimum_size.x = w - 40
 		var cb: Callable = a.get("call", Callable())
 		btn.pressed.connect(func():
+			if just_opened(root):
+				return   # the second tap of the double tap that opened it
 			tick()
 			close.call(cb))
 		col.add_child(btn)
@@ -665,8 +675,18 @@ func alert(title: String, body: String, actions: Array) -> Control:
 	root.add_child(card)
 	card.add_child(col)
 	_present_alert(root, card, col, dim)
-	_stack.append({"root": root, "close": func(): close.call()})
+	_stack.append({"root": root, "alert": title, "close": func(): close.call()})
 	return root
+
+
+const OPEN_GUARD_MS := 350   # a pop-up's buttons ignore taps this soon after it opens
+
+
+func just_opened(root: Control) -> bool:
+	## True for a moment after a sheet or alert opens: a fast double tap on
+	## whatever opened it must not also press the button that slid under the
+	## finger. Buttons meant to repeat (keep_open) are only slowed at the start.
+	return is_instance_valid(root) and Time.get_ticks_msec() - int(root.get_meta("opened_ms", 0)) < OPEN_GUARD_MS
 
 
 func _present_alert(root: Control, card: Control, col: Control, dim: ColorRect) -> void:

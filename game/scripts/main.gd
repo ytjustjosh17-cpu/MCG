@@ -12,6 +12,8 @@ var back_btn: Button   # bottom right, under the thumb; shown while a page is op
 var cash_pill: Control  # top right on every screen but Earn: what you can spend
 var _cash_l: Label
 var _last_push_ms := -10000
+var _last_tab := -1        # the tab asked for last, and when (tab_request)
+var _last_tab_ms := -10000
 
 
 func _ready() -> void:
@@ -39,7 +41,7 @@ func _ready() -> void:
 		p.visible = false
 		if p.has_signal("push_page"):
 			p.push_page.connect(push)
-	earn.open_tab.connect(show_page)   # the next step line can open a tab
+	earn.open_tab.connect(tab_request)   # the next step line can open a tab
 	(_pages[1] as BusinessPage).deal_open.connect(open_waiting_deal)
 	# Achievements are quiet: the round dot on Profile says one is waiting.
 	Game.goal_done.connect(func(scope: String, text: String, reward: float):
@@ -124,7 +126,7 @@ func _ready() -> void:
 	top_fade.name = "TopFade"
 	add_child(top_fade)
 	add_child(_nav)
-	_nav.tab_selected.connect(show_page)
+	_nav.tab_selected.connect(tab_request)
 	# Back sits next to the tab bar on the right, where the thumb rests.
 	back_btn = UI.flat_button()
 	back_btn.name = "BackButton"
@@ -292,6 +294,21 @@ func _clear_stack() -> void:
 	base.position.x = 0.0
 	base.modulate.a = 1.0
 	base.visible = true
+
+
+const TAB_DEBOUNCE_MS := 350
+
+
+func tab_request(i: int) -> void:
+	## A tap on a tab (or a line that opens one). A quick second tap on the
+	## same tab is the same request: it is ignored, so it can't cut the
+	## fade short or jump the page back to the top.
+	var now_ms := Time.get_ticks_msec()
+	if i == _last_tab and now_ms - _last_tab_ms < TAB_DEBOUNCE_MS:
+		return
+	_last_tab = i
+	_last_tab_ms = now_ms
+	show_page(i)
 
 
 func show_page(i: int) -> void:

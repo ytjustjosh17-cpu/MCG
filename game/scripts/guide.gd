@@ -288,7 +288,15 @@ func _draw() -> void:
 	draw_polyline(poly, Color(UI.RED, 0.9), 3.0, true)
 
 
+var _finishing := false
+
+
 func finish() -> void:
+	if _finishing:
+		return   # a second tap on Skip while it fades
+	_finishing = true
+	if _skip != null:
+		_skip.mouse_filter = Control.MOUSE_FILTER_IGNORE   # the tap goes to what's behind, not a fading button
 	Game.ui["guide_done"] = true
 	Game.ui["guide_replay"] = false
 	Game.save_game()

@@ -10,7 +10,9 @@ var _card: VBoxContainer
 var _title: Label
 var _count: Label
 var _more := false   # show every row, not just the first few
+var _claim_ms := -10000   # when the last claim was taken (see _claim_ok)
 const SHOWN := 5
+const CLAIM_GAP_MS := 450   # after a claim the list moves up: a quick second tap is not a new claim
 
 
 func _init(k: Array = []) -> void:
@@ -45,8 +47,20 @@ func _mine() -> Array:
 	return out
 
 
+var _wait_queued := false
+
+
 func refresh() -> void:
 	if _card == null:
+		return
+	# Just claimed: the rows stay put a moment (the claimed one faded), so a
+	# quick second tap lands on them, not on whatever would move up into
+	# their place (a goal row that opens a tab, say).
+	var since := Time.get_ticks_msec() - _claim_ms
+	if since < CLAIM_GAP_MS:
+		if not _wait_queued and is_inside_tree():
+			_wait_queued = true
+			get_tree().create_timer(float(CLAIM_GAP_MS - since) / 1000.0 + 0.02).timeout.connect(_after_wait)
 		return
 	var list := _mine()
 	var sig := str(_more) + ":"
@@ -56,6 +70,7 @@ func refresh() -> void:
 		return
 	_sig = sig
 	visible = not list.is_empty()
+	_card.modulate.a = 1.0
 	for ch in _card.get_children():
 		ch.queue_free()
 	if list.is_empty():
@@ -72,6 +87,9 @@ func refresh() -> void:
 		var all := UI.pill("Claim all · " + Game.money_short(total), UI.TEXT, UI.INK, 17, 24)
 		all.custom_minimum_size = Vector2(0, 48)
 		all.pressed.connect(func():
+			if not _claim_ok():
+				return
+			_card.modulate.a = 0.4   # all taken: the list goes in a moment
 			var got := 0.0
 			var boosts := 0
 			for r in _mine():
@@ -89,7 +107,7 @@ func refresh() -> void:
 		_card.add_child(_row(list[i]))
 	if list.size() > n:
 		_card.add_child(_sep())
-		var more := Row.new("", "", true)
+		var more := Row.new("", "", false)   # opens nothing (the list grows in place): no chevron
 		more.set_texts("Show %d more" % (list.size() - n))
 		more.title_l.add_theme_color_override("font_color", UI.SUB)
 		more.pressed.connect(func():
@@ -97,6 +115,11 @@ func refresh() -> void:
 			_more = true
 			refresh())
 		_card.add_child(more)
+
+
+func _after_wait() -> void:
+	_wait_queued = false
+	refresh()
 
 
 static func claim_pill_box() -> StyleBoxFlat:
@@ -148,9 +171,23 @@ func _row(r: Dictionary) -> Control:
 	pill.add_child(pm)
 	row._h.add_child(pill)
 	var key := String(r["key"])
-	row.pressed.connect(func(): _celebrate(Game.claim(key), row.get_global_rect().get_center(), boost != ""))
+	row.pressed.connect(func():
+		if not _claim_ok() or Game.reward_for(key).is_empty():
+			return   # a second tap, or already claimed: no second fanfare
+		row.modulate.a = 0.4   # taken: it goes when the list closes up
+		_celebrate(Game.claim(key), row.get_global_rect().get_center(), boost != ""))
 	Kit.press_fx(row)
 	return row
+
+
+func _claim_ok() -> bool:
+	## One claim per tap: the rows rebuild after a claim, so the next reward
+	## slides under the finger. A second tap that quick is ignored.
+	var t := Time.get_ticks_msec()
+	if t - _claim_ms < CLAIM_GAP_MS:
+		return false
+	_claim_ms = t
+	return true
 
 
 func _celebrate(v: float, from := Vector2.ZERO, boosted := false) -> void:
