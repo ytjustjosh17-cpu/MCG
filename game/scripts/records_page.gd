@@ -13,11 +13,14 @@ var _rows: Array = []
 var _days: Row
 var _run_l: Label
 var _run_rows: Array = []
+var _grids: Array = []   # the row grids: one column on a phone, two when wide
+var _seps: Array = []    # the All time lines (hidden when the rows stand in two columns)
 
 
 func _init() -> void:
 	super("Records", true)
 	compact_title_land = true
+	wide = true   # wide screens: the rows in two columns
 
 
 func build() -> void:
@@ -30,7 +33,7 @@ func build() -> void:
 	hp.add_child(_hero_v)
 	# This run: times and the best day since the last rebirth.
 	_run_l = section("This run", " ")
-	var rc := card()
+	var rc := _grid(card())
 	for i in range(run_lines().size()):
 		var sep: Control = null
 		if i > 0:
@@ -41,19 +44,44 @@ func build() -> void:
 		rc.add_child(rr)
 		_run_rows.append([sep, rr])
 	section("All time")
-	var lc := card()
+	var lc := _grid(card())
 	var recs: Array = Game.records()
 	for i in range(1, recs.size()):
 		if i > 1:
 			separator(lc, 16)
+			_seps.append(lc.get_child(lc.get_child_count() - 1))
 		var r := Row.new("", "", false)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lc.add_child(r)
 		_rows.append(r)
 	separator(lc, 16)
+	_seps.append(lc.get_child(lc.get_child_count() - 1))
 	_days = Row.new("", "", false)
 	_days.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lc.add_child(_days)
+	Kit.layout_changed.connect(func(_l: bool): _relayout())
+	_relayout()
+
+
+func _grid(parent: Control) -> GridContainer:
+	## The rows of a card: one column (with lines between) on a phone, two
+	## columns side by side when the screen is wide (Kit.cols).
+	var g := GridContainer.new()
+	g.add_theme_constant_override("h_separation", 0)
+	g.add_theme_constant_override("v_separation", 0)
+	parent.add_child(g)
+	_grids.append(g)
+	return g
+
+
+func _relayout() -> void:
+	var n := clampi(Kit.cols, 1, 2)
+	for g in _grids:
+		(g as GridContainer).columns = n
+		for ch in (g as Node).get_children():
+			(ch as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for sep in _seps:
+		(sep as Control).visible = n == 1
 	refresh()
 
 
@@ -72,7 +100,7 @@ func refresh() -> void:
 		var rr: Row = _run_rows[i][1]
 		rr.visible = bool(ln[4])
 		if _run_rows[i][0] != null:
-			(_run_rows[i][0] as Control).visible = rr.visible
+			(_run_rows[i][0] as Control).visible = rr.visible and Kit.cols < 2
 		rr.set_texts(String(ln[0]), String(ln[1]), String(ln[2]))
 		rr.value_l.add_theme_color_override("font_color", UI.TEXT if bool(ln[3]) else UI.SUB)
 	for i in range(_rows.size()):

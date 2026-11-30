@@ -2,7 +2,7 @@ class_name StatsPage
 extends Page
 ## Charts and lifetime numbers, pushed from Profile. Net worth and income
 ## over time (1D, 1W, All), where income comes from, then the totals in two
-## compact columns.
+## compact columns (four when the screen is wide; the charts then pair up).
 
 const RANGES := [86400.0, 604800.0, 0.0]   # 1D, 1W, All (0 = everything)
 
@@ -41,6 +41,7 @@ const STATS := [
 
 func _init() -> void:
 	super("Stats", true)
+	wide = true   # wide screens: charts side by side, totals four across
 
 
 func build() -> void:
@@ -49,8 +50,12 @@ func build() -> void:
 		Kit.tick()
 		refresh())
 	body.add_child(_seg)
+	# The charts and the income mix: one under the other on a phone, two
+	# across when wide.
+	var charts := AdaptiveCols.new(2)
+	body.add_child(charts)
 	# Net worth over time.
-	var wc := card()
+	var wc := _card_in(charts)
 	var wp := padded(wc, 16, 6)
 	var wh := HBoxContainer.new()
 	wp.add_child(wh)
@@ -63,12 +68,8 @@ func build() -> void:
 	_worth_chart.custom_minimum_size = Vector2(0, 120)
 	wp.add_child(_worth_chart)
 	_axis(wp)
-	# Landscape: the range picker and the net worth chart stand on the left,
-	# the rest scrolls on the right.
-	pin_left(_seg)
-	pin_left(wc.get_parent())
 	# Income over time (needs the income saved with each history point).
-	var ic := card()
+	var ic := _card_in(charts)
 	_income_box = ic.get_parent()
 	var ip := padded(ic, 16, 6)
 	var ih := HBoxContainer.new()
@@ -83,7 +84,7 @@ func build() -> void:
 	ip.add_child(_income_chart)
 	_axis(ip)
 	# Where income comes from.
-	var mc := card()
+	var mc := _card_in(charts)
 	var mp := padded(mc, 16, 8)
 	mp.add_child(UI.label("Income comes from", 13, UI.SUB))
 	_mix = IncomeMix.new()
@@ -92,7 +93,8 @@ func build() -> void:
 	var tc := card()
 	var tp := padded(tc, 16, 0)
 	_grid = GridContainer.new()
-	_grid.columns = 2
+	_grid.columns = cells_across()
+	Kit.layout_changed.connect(func(_l: bool): _grid.columns = cells_across())
 	_grid.add_theme_constant_override("h_separation", 16)
 	_grid.add_theme_constant_override("v_separation", 12)
 	tp.add_child(_grid)
@@ -108,6 +110,17 @@ func build() -> void:
 		cell.add_child(val_l)
 		_grid.add_child(cell)
 		_cells[s[0]] = val_l
+
+
+static func cells_across() -> int:
+	## Totals: two across on a phone, four when the screen is wide.
+	return clampi(2 * Kit.cols, 2, 4)
+
+
+func _card_in(grid: Control) -> VBoxContainer:
+	var c := card(grid)
+	c.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return c
 
 
 func _axis(parent: Control) -> void:

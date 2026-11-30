@@ -46,7 +46,7 @@ const NEEDS_BIZ := ["expansions", "managers", "synergies", "full50", "mergers"]
 static var _filter := "all"
 var _pill: Button
 var _bonus: Label
-var _list: VBoxContainer
+var _list: VBoxContainer   # holds the medal card (phone) or the medal grid (wide)
 var _sig := ""
 var _rows: Array = []
 
@@ -54,6 +54,7 @@ var _rows: Array = []
 func _init() -> void:
 	super("Achievements", true)
 	compact_title_land = true
+	wide = true   # wide screens: medals in two columns
 
 
 func build() -> void:
@@ -72,7 +73,14 @@ func build() -> void:
 	body.add_child(_pill)
 	_bonus = UI.label("", 13, UI.SUB)
 	body.add_child(_bonus)
-	_list = card()
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 0)
+	body.add_child(_list)
+	# One card of rows on a phone, a grid of medal cards when wide: the rows
+	# are rebuilt (they only show the game's own numbers), nothing is lost.
+	Kit.layout_changed.connect(func(_l: bool):
+		_sig = ""
+		refresh())
 
 
 static func _label(v: String) -> String:
@@ -103,13 +111,22 @@ func refresh() -> void:
 		_sig = sig
 		_rows.clear()
 		for ch in _list.get_children():
+			_list.remove_child(ch)
 			ch.queue_free()
+		var grid: AdaptiveCols = AdaptiveCols.new(2) if Kit.wide else null
+		var one: VBoxContainer = null if Kit.wide else card(_list)
+		if grid != null:
+			_list.add_child(grid)
 		for i in range(gs.size()):
-			if i > 0:
-				separator(_list, 68)
+			if one != null and i > 0:
+				separator(one, 68)
 			var grp: Dictionary = gs[i]
 			var r := MedalRow.new(grp, KIND_ICON.get(String(grp["metric"]), "trophy"))
-			_list.add_child(r)
+			var box := one
+			if box == null:
+				box = card(grid)
+				box.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			box.add_child(r)
 			_rows.append(r)
 	else:
 		# Same medals in the same order: just update their progress.

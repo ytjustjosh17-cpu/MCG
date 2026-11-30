@@ -30,10 +30,12 @@ var _upd_bar: ProgressBar
 var _upd_dot: Panel
 var _new_dot: Panel
 var _upd_ms := -100000   # one tap starts the update; a double tap mustn't open the link twice
+var _cols: TwoCol   # wide: who you are on the left, the links and money on the right
 
 
 func _init() -> void:
 	super("Profile")
+	wide = true   # wide screens: two columns need more than the one 600 column
 
 
 func build() -> void:
@@ -71,11 +73,6 @@ func build() -> void:
 	_chart.custom_minimum_size = Vector2(0, 56)   # a glance; the full charts live in Stats
 	body.add_child(_chart)
 	Game.changed.connect(_chart.refresh)
-	# Landscape: who you are stays in a column on the left, the cards scroll
-	# on the right (the header used to fill the whole 390 px screen).
-	pin_left(id)
-	pin_left(rk)
-	pin_left(_chart)
 
 	# Update: one line when a new version is out. A small red dot says it
 	# waits; the word on the right is the action, and the whole line taps.
@@ -244,6 +241,36 @@ func build() -> void:
 	separator(lc, 50)
 	var set_row := _link(lc, "gear", func(): return SettingsPage.new())
 	set_row.set_texts("Settings")
+	_split(shc.get_parent())
+
+
+func _split(last_left: Control) -> void:
+	## Wide screens: who you are (net worth, rank, update, game done,
+	## showcase) on the left, the links, money and app rows on the right.
+	## Stacked on a phone that is the same order as before, so nothing moves.
+	var first := _fortune.get_parent().get_index()   # everything from net worth down
+	var nodes: Array = body.get_children().slice(first)
+	_cols = TwoCol.new(1.0, 1.0, 12)
+	body.add_child(_cols)
+	body.move_child(_cols, first)
+	var right := false
+	for n in nodes:
+		body.remove_child(n)
+		(_cols.right if right else _cols.left).add_child(n)
+		if n == last_left:
+			right = true
+
+
+func entered() -> void:
+	## Content arrives in order, column by column.
+	var items: Array = []
+	for ch in body.get_children():
+		if ch == _cols:
+			items.append_array(_cols.left.get_children())
+			items.append_array(_cols.right.get_children())
+		else:
+			items.append(ch)
+	Motion.enter_stagger(items)
 
 
 func _link(parent: Control, icon: String, make: Callable) -> Row:

@@ -2,7 +2,7 @@ class_name RivalsPage
 extends Page
 ## Made-up rival tycoons ranked by fortune, with you placed among them.
 
-var _list: VBoxContainer
+var _list: VBoxContainer   # the rows (phone: one card) or, when wide, the parts below
 var _rank: Label
 var _of: Label
 var _next: Label
@@ -17,6 +17,7 @@ var _top_open := false
 func _init() -> void:
 	super("Rivals", true)
 	compact_title_land = true
+	wide = true   # wide screens: rivals in two columns
 
 
 func build() -> void:
@@ -33,7 +34,14 @@ func build() -> void:
 	body.add_child(_next)
 	_podium = Podium.new()
 	body.add_child(_podium)
-	_list = card()
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 12)
+	body.add_child(_list)
+	# One card on a phone, a grid of rows when wide. Only the rows are
+	# rebuilt; which groups are open stays as it was.
+	Kit.layout_changed.connect(func(_l: bool):
+		_key = ""
+		refresh())
 	# Your own row, pinned above the tab bar while the real one is scrolled away.
 	_pin = PanelContainer.new()
 	_pin.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 16))
@@ -65,22 +73,28 @@ func _place_pin() -> void:
 	## same column as the list, just above the tab bar (or the bottom in landscape).
 	if _pin == null or _list == null:
 		return
-	var side := 16.0
-	if Kit.landscape:
-		side = maxf(16.0, (size.x - Kit.COLUMN_MAX) * 0.5)
+	# The list's own edges, so the pin follows whatever width the page has.
+	var lr := _list.get_global_rect()
+	var pr := get_global_rect()
+	var left := lr.position.x - pr.position.x
+	var right := pr.end.x - lr.end.x
+	if lr.size.x < 2.0:
+		left = Kit.margin()
+		right = Kit.margin()
+	var low := 16.0 if Kit.rail else 92.0   # just above the tab bar, if it is at the bottom
 	_pin.anchor_left = 0.0
 	_pin.anchor_right = 1.0
 	_pin.anchor_top = 1.0
 	_pin.anchor_bottom = 1.0
-	_pin.offset_left = side
-	_pin.offset_right = -side
-	_pin.offset_bottom = -(16.0 if Kit.landscape else 92.0)
+	_pin.offset_left = left
+	_pin.offset_right = -right
+	_pin.offset_bottom = -low
 	_pin.offset_top = _pin.offset_bottom - 60.0
 	var show := false
 	if is_instance_valid(_me) and _me.size.y > 0.0 and not _me.is_queued_for_deletion():
 		var r := _me.get_global_rect()
 		var view := scroll.get_global_rect()
-		view.size.y -= (16.0 if Kit.landscape else 92.0) + 60.0   # the part the pin would cover
+		view.size.y -= low + 60.0   # the part the pin would cover
 		show = not view.encloses(r)
 		# Never over the podium or the rank at the top (a short landscape view
 		# would otherwise lay the pin across them): wait until they scroll away.
@@ -131,8 +145,11 @@ func refresh() -> void:
 	_key = key
 	_me = null
 	for ch in _list.get_children():
+		_list.remove_child(ch)
 		ch.queue_free()
 	var first := true
+	var grid: AdaptiveCols = null
+	var phone: VBoxContainer = null if Kit.wide else card(_list)
 	# You in the middle: three rivals above you and three below, the rest
 	# folded behind one quiet row at each end ("Show 20 richer", "Show 4 passed").
 	var start := 0 if _top_open else maxi(0, me - 3)
@@ -143,20 +160,38 @@ func refresh() -> void:
 			Kit.tick()
 			_top_open = not _top_open
 			refresh())
-		_list.add_child(t)
+		_put(t, phone)
 		first = false
+	if phone == null:
+		grid = AdaptiveCols.new(2)
+		_list.add_child(grid)
 	for i in range(start, stop + 1):
-		if not first:
-			separator(_list, 56)
+		if phone != null and not first:
+			separator(phone, 56)
 		first = false
-		_add_row(rows[i], i, i > me)
+		_add_row(rows[i], i, i > me, phone if phone != null else grid)
 	var below := rows.size() - 1 - me
 	if below > 3:
-		separator(_list, 56)
-		_add_toggle(below - 3)
+		if phone != null:
+			separator(phone, 56)
+		_add_toggle(below - 3, phone)
 
 
-func _add_row(it: Dictionary, i: int, passed: bool) -> void:
+func _put(r: Control, phone: VBoxContainer, grid: Control = null, raised := false) -> void:
+	## Phone: into the one card. Wide: a card of its own, in the grid or
+	## across the full width (the Show/Hide rows).
+	if phone != null:
+		phone.add_child(r)
+		return
+	var c := card(grid if grid != null else _list)
+	var pc := c.get_parent() as PanelContainer
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if raised:
+		pc.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 16))
+	c.add_child(r)
+
+
+func _add_row(it: Dictionary, i: int, passed: bool, into: Control) -> void:
 	var r := Row.new("", "", false)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var num := UI.display(str(i + 1), 22, UI.TEXT if it["me"] else UI.DIM)
@@ -167,10 +202,14 @@ func _add_row(it: Dictionary, i: int, passed: bool) -> void:
 	if it["me"]:
 		_me = r
 		r.title_l.add_theme_font_override("font", UI.SEMI)
-		r.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 0))
+		if into is VBoxContainer:
+			r.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 0))
 	elif passed:
 		r.modulate.a = 0.55  # already passed
-	_list.add_child(r)
+	if into is VBoxContainer:
+		into.add_child(r)
+	else:
+		_put(r, null, into, bool(it["me"]))
 
 
 func _toggle(text: String, open: bool) -> Row:
@@ -193,13 +232,13 @@ func _toggle(text: String, open: bool) -> Row:
 	return t
 
 
-func _add_toggle(n: int) -> void:
+func _add_toggle(n: int, phone: VBoxContainer) -> void:
 	var t := _toggle("Hide passed rivals" if _open else "Show %d passed" % n, _open)
 	t.pressed.connect(func():
 		Kit.tick()
 		_open = not _open
 		refresh())
-	_list.add_child(t)
+	_put(t, phone)
 
 
 class Podium extends PanelContainer:

@@ -41,9 +41,9 @@ func build() -> void:
 	var tc := card()
 	var tp := padded(tc, 16, 0)
 	var grid := GridContainer.new()
-	grid.columns = 4 if Kit.landscape else 2   # sideways: four across, so the totals fit one screen
+	grid.columns = StatsPage.cells_across()   # wide: four across, so the totals fit one screen
 	_grid = grid
-	Kit.layout_changed.connect(func(land: bool): _grid.columns = 4 if land else 2)
+	Kit.layout_changed.connect(func(_l: bool): _grid.columns = StatsPage.cells_across())
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 12)
 	tp.add_child(grid)
