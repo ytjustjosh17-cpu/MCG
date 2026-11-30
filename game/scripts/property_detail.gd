@@ -216,7 +216,7 @@ func _refresh_desk() -> void:
 			_dk_buy.text = bt
 		Page.set_enabled(_dk_buy, can)
 		var wait := ItemsPage.wait_text(price)
-		_dk_need.text = "Rent starts the hour you buy it. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0)) if can else ("Afford in " + wait if wait != "" else "")
+		_dk_need.text = "Rent is paid every hour. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0)) if can else ("Afford in " + wait if wait != "" else "")
 		return
 	var rent_now := Game.prop_rent(index)
 	_dk_stats[0].cap.text = "Rent"

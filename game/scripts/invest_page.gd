@@ -1173,7 +1173,7 @@ func _build_desk() -> void:
 		var s := String(id).get_slice("|", 0)
 		var k := "share" if not Game._stock(s).is_empty() else ("coin" if not Game._coin(s).is_empty() else "")
 		if k != "":
-			_open(k, s))
+			_dk_open_row(s))
 	_dk_news.body.add_child(_dk_news_t)
 	_dk_miners = _dk_mining_panel()
 	for n in [_dk_market, _dk_mine, _dk_news, _dk_miners]:
@@ -1312,6 +1312,9 @@ func _dk_build_tables() -> void:
 		_dk_mine_t.selectable = false
 		_dk_mine_t.set_empty_text(["No shares yet. Pick one in the market.", "No property yet.", "No coins yet. Pick one in the market."][tab])
 		_dk_mine_t.row_clicked.connect(_dk_open_row)
+		_dk_mine_t.sort_changed.connect(func(_k: String, _a: bool):
+			_dk_frozen.clear()
+			refresh())
 		_dk_mine_t.row_context.connect(_dk_context)
 		_dk_mine.body.add_child(_dk_mine_t)
 		_dk_mine.set_title(["Your shares", "Your property", "Your crypto"][tab])
@@ -1334,6 +1337,14 @@ func _dk_lead(where: String, id) -> Control:
 	return c
 
 
+func _notification(what: int) -> void:
+	# Logos waiting out of a table (a row filtered away) go with the page.
+	if what == NOTIFICATION_PREDELETE:
+		for c in _dk_leads.values():
+			if is_instance_valid(c) and (c as Node).get_parent() == null:
+				(c as Node).free()
+
+
 func _dk_sort(id, vals: Dictionary) -> Dictionary:
 	## Sort values as they were when the order was last set.
 	if not _dk_frozen.has(id):
@@ -1348,13 +1359,20 @@ static func _dk_prop(id) -> int:
 
 
 func _dk_open_row(id) -> void:
+	## Opens a row's page in the inspector; the market marks that row (and
+	## goes back to what it had if the frame didn't take the page).
 	if id == null:
 		return
+	var was = _dk_table.selected
+	var p: Page
 	if _dk_prop(id) >= 0:
-		Kit.tick()
-		push_page.emit(PropertyDetail.new(_dk_prop(id)))
+		p = PropertyDetail.new(_dk_prop(id))
 	else:
-		_open("share" if not Game._stock(String(id)).is_empty() else "coin", String(id))
+		p = AssetDetail.new("share" if not Game._stock(str(id)).is_empty() else "coin", str(id))
+	Kit.tick()
+	push_page.emit(p)
+	var took := is_instance_valid(p) and not p.is_queued_for_deletion()
+	_dk_table.select((id if _dk_table.row_button(id) != null else null) if took else was)
 
 
 func _dk_context(id, at: Vector2) -> void:
@@ -1445,7 +1463,6 @@ func _dk_refresh_shares() -> void:
 	_dk_stat(3, "Dividends", Game.money_short(dph) + " /h", "Paid on the hour. Next in %d min." % int(ceil(Game.next_dividend_in() / 60.0)))
 	_dk_stat(4, "Paid so far", "+" + Game.money_short(paid_out) if paid_out >= 0.01 else "-", "Every dividend your shares have paid")
 	_dk_reinvest.visible = dph > 0.0
-	var owned := _owned_set("shares", Game.shares)
 	var rows: Array = []
 	var mine: Array = []
 	for st in Data.STOCKS:
@@ -1464,7 +1481,7 @@ func _dk_refresh_shares() -> void:
 					"pays": AssetDetail.pct_text(pays), "held": qty_short(held) if held > 0.0 else "", "val": Game.money_short(val) if held > 0.0 else ""},
 				"sort": _dk_sort(sym, {"name": String(st[1]), "tick": sym, "price": p, "ch": ch, "pays": pays, "held": held, "val": val}),
 				"colors": {"ch": UI.change_color(ch)}})
-		if owned.has(sym):
+		if held > 0.0:   # live: a share bought a moment ago is here at once
 			mine.append(_dk_mine_row(sym, held, Game.shares, tip))
 	_dk_table.set_rows(rows)
 	_dk_table.set_empty_text("No shares in this sector")
@@ -1482,14 +1499,14 @@ func _dk_mine_row(sym: String, held: float, book: Dictionary, tip: String) -> Di
 	var name := String((Game._stock(sym) if book == Game.shares else Game._coin(sym))[1])
 	return {"id": sym, "lead": _dk_lead("y", sym), "tip": tip + ("\nPaid %s" % Game.money_short(paid) if paid > 0.0 else ""),
 		"cells": {"name": name, "val": Game.money_short(val), "pl": pl},
-		"sort": {"val": val, "pl": gain},
+		"sort": _dk_sort("y:" + sym, {"val": val, "pl": gain}),
 		"colors": {"pl": UI.change_color(gain) if paid > 0.0 and absf(gain) >= val * 0.0005 else UI.SUB}}
 
 
 func _dk_refresh_props() -> void:
 	_dk_stat(0, "My property", Game.money(Game.props_value()), "What your homes and offices are worth now")
 	_dk_stat(1, "Owned", "%d of %d" % [Game.props_owned(), Game.property_count()], "Island estates join the list once the Rebirth tree opens them")
-	_dk_stat(2, "Rent", Game.money_short(Game.rent_per_hour()) + " /h", "Paid every hour, while you are away too")
+	_dk_stat(2, "Rent", Game.money_short(Game.rent_per_hour()) + " /h", "Paid every hour, as part of your income")
 	var best := -1
 	for i in range(Game.property_count()):
 		if not Game.prop_owned(i) and Game.cash >= Game.prop_price(i) and (best < 0 or Game.prop_price(i) > Game.prop_price(best)):
@@ -1514,7 +1531,7 @@ func _dk_refresh_props() -> void:
 		if own:
 			mine.append({"id": "p%d" % i, "tip": tip,
 				"cells": {"name": p[0], "rent": Game.money_short(rent), "val": Game.money_short(price)},
-				"sort": {"rent": rent, "val": price}})
+				"sort": _dk_sort("y:p%d" % i, {"rent": rent, "val": price})})
 		if not own and not (_prop_filter == 0 or (_prop_filter == 1 and can) or (_prop_filter == 2 and not can)):
 			continue
 		rows.append({"id": "p%d" % i, "tip": tip,
@@ -1538,7 +1555,6 @@ func _dk_refresh_coins() -> void:
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Game.money_short(v), Game.money_short(cost)], UI.change_color(v - cost) if v > 0.0 and absf(v - cost) >= 0.01 else UI.TEXT)
 	_dk_stat(3, "Earns", Game.money_short(sph + mph) + " /h", "Locks %s /h · miners %s /h" % [Game.money_short(sph), Game.money_short(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
-	var owned := _owned_set("coins", Game.coins)
 	var rows: Array = []
 	var mine: Array = []
 	for c in Data.COINS:
@@ -1557,7 +1573,7 @@ func _dk_refresh_coins() -> void:
 				"risk": risk_name("coin", sym), "held": qty_short(held) if held > 0.0 else "", "val": Game.money_short(val) if held > 0.0 else ""},
 			"sort": _dk_sort(sym, {"name": String(c[1]), "tick": sym, "price": p, "ch": ch, "risk": ["Low", "Medium", "High"].find(risk_name("coin", sym)), "held": held, "val": val}),
 			"colors": {"ch": UI.change_color(ch)}})
-		if owned.has(sym):
+		if held > 0.0:
 			mine.append(_dk_mine_row(sym, held, Game.coins, tip))
 	_dk_table.set_rows(rows)
 	_dk_mine_t.set_rows(mine)
@@ -1586,9 +1602,16 @@ func _dk_refresh_news(coins: bool) -> void:
 		if it.has("mine"):
 			move = "Mining ×%s" % str(snappedf(1.0 + pct / 100.0, 0.1))
 		var sym := String(it["sym"])
-		var lead: Control = AssetTile.new(sym, 20.0) if not Game._stock(sym).is_empty() or not Game._coin(sym).is_empty() else Control.new()
-		lead.custom_minimum_size = Vector2(20, 20)
-		lead.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var lead: AssetTile = _dk_leads.get("n:%d" % k, null)   # one per line, reused
+		if lead == null:
+			lead = AssetTile.new("", 20.0)
+			lead.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_dk_leads["n:%d" % k] = lead
+		var named := not Game._stock(sym).is_empty() or not Game._coin(sym).is_empty()
+		lead.sym = sym
+		lead.col = UI.asset_color(sym)
+		lead.modulate.a = 1.0 if named else 0.0   # sector news: an empty slot keeps the lines even
+		lead.queue_redraw()
 		rows.append({"id": "%s|%d" % [sym, k], "lead": lead, "tip": "%s\n%s · %s" % [String(it["text"]), sym, NewsPage.ago(float(it.get("t", 0.0)))],
 			"cells": {"head": String(it["text"]), "move": move}, "colors": {"move": UI.change_color(pct)}})
 	_dk_news_t.set_rows(rows)
