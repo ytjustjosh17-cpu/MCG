@@ -29,6 +29,7 @@ var _upd_btn: Button
 var _upd_bar: ProgressBar
 var _upd_dot: Panel
 var _new_dot: Panel
+var _upd_ms := -100000   # one tap starts the update; a double tap mustn't open the link twice
 
 
 func _init() -> void:
@@ -158,6 +159,12 @@ func build() -> void:
 	stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shh.add_child(stl)
 	var edit := UI.text_btn("Edit")
+	# The word lines up with the cards' right edge, like Sort on Invest; the
+	# tap target stays 64 x 48.
+	edit.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	edit.custom_minimum_size.x = 64
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		(edit.get_theme_stylebox(st) as StyleBoxFlat).content_margin_right = 0
 	edit.pressed.connect(_pick_showcase)
 	Kit.press_fx(edit)
 	shh.add_child(edit)
@@ -345,6 +352,9 @@ func _refresh_update() -> void:
 
 
 func _on_update_pressed() -> void:
+	if Time.get_ticks_msec() - _upd_ms < 1000:
+		return
+	_upd_ms = Time.get_ticks_msec()
 	Kit.haptic("medium")
 	if Updater.state == Updater.State.FAILED:
 		Updater.state = Updater.State.AVAILABLE
@@ -401,7 +411,7 @@ static func _show_whats_new() -> void:
 	Game.ui["seen_new"] = Data.RELEASE
 	# One short line each, no bullets (easier to read). On a short landscape
 	# screen the text scrolls and the button stays pinned in view (Kit).
-	Kit.sheet("What's new in %s" % Data.RELEASE, "\n".join(Data.WHATS_NEW), [{"text": "Close", "style": "primary"}])
+	Kit.sheet("What's new in %s" % Data.RELEASE, "\n".join(Data.WHATS_NEW), [{"text": "Done", "style": "primary"}])   # one-button sheets say Done (Backup, Report)
 
 
 

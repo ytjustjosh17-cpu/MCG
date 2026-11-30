@@ -2,6 +2,8 @@ extends SceneTree
 ## Bank and company-upgrade screens, through the UI, upright and sideways:
 ## the next-upgrade card buys a step; a fixed term opens from its sheet, one
 ## breaks early, and an ended one is collected from "To claim".
+## A fast double tap on a one-shot button (term Lock, a trade sheet's confirm,
+## Pay it all) acts once.
 ##   godot --headless --path game -s res://tests/bank_ui_test.gd
 
 var fails := 0
@@ -91,8 +93,10 @@ func _run() -> void:
 		var cash0: float = g.cash
 		if go != null:
 			go.pressed.emit()
+			go.pressed.emit()   # a double tap while the sheet slides away
 		await create_timer(0.5).timeout
 		_ok(g.terms().size() == n0 + 1 and g.cash < cash0, "%s: Lock opens a term and takes the cash" % tag)
+		_ok(g.terms().size() == n0 + 1, "%s: a double tap on Lock opens one term (%d)" % [tag, g.terms().size() - n0])
 		_ok(bp._run_card.visible, "%s: running terms are listed" % tag)
 		# A second one, then break it from its row's confirm.
 		bp._open_term_sheet(1, 0.025)
@@ -169,6 +173,27 @@ func _shown_is_paid() -> void:
 	for n in kit.find_children("*", "TradeSheet", true, false):
 		ts = n
 	_ok(ts != null and ts._sub.text.contains(g.money_short(bp_s.saved_earns(g.savings() + ts._amount))), "deposit sheet shows the real interest after (%s)" % (ts._sub.text if ts else "none"))
+	if ts != null:
+		# A double tap on Deposit saves once, and leaves what's under the sheet alone.
+		var sv0: float = g.savings()
+		var amt: float = ts._amount
+		var under: int = kit._stack.size() - 1
+		ts._go.pressed.emit()
+		ts._go.pressed.emit()
+		await create_timer(0.6).timeout
+		_ok(absf(g.savings() - sv0 - amt) <= maxf(0.01, amt * 1e-9) and kit._stack.size() == under, "a double tap on Deposit saves once (%s, %s)" % [g.money_short(g.savings() - sv0), g.money_short(amt)])
+	while kit.close_top():
+		await create_timer(0.3).timeout
+	# Pay it all, tapped twice fast: pays the loan off and doesn't open Borrow.
+	g.cash = 1.0e9
+	if g.loan().is_empty():
+		g.take_loan(minf(1000.0, g.loan_limit()))
+	bp.refresh()
+	var had_loan: bool = not g.loan().is_empty()
+	bp._loan_btn.pressed.emit()
+	bp._loan_btn.pressed.emit()
+	await create_timer(0.6).timeout
+	_ok(had_loan and g.loan().is_empty() and kit._stack.is_empty(), "a double tap on Pay it all pays off and opens nothing (sheets %d)" % kit._stack.size())
 	while kit.close_top():
 		await create_timer(0.3).timeout
 	main.pop()

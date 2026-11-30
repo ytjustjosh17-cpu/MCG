@@ -104,8 +104,8 @@ func build() -> void:
 	nv.add_child(_home_name)
 	_home_sub = UI.label("", 13, UI.SUB)
 	nv.add_child(_home_sub)
-	var inside := UI.pill("Look inside", UI.RAISED, UI.TEXT, 15, 20)
-	Plain.outline(inside, 20)   # Move is the filled one; this is a way in, not a purchase
+	var inside := UI.pill("Look inside", UI.RAISED, UI.TEXT, 15, 24)
+	Plain.outline(inside)   # Move is the filled one; this is a way in, not a purchase
 	inside.custom_minimum_size = Vector2(0, UI.BTN_H)
 	inside.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	inside.pressed.connect(_look_inside)

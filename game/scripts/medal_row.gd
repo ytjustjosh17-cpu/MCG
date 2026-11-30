@@ -74,6 +74,8 @@ func set_group(group: Dictionary) -> void:
 	sub_l.clip_text = true
 	sub_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pill.visible = not waiting().is_empty()
+	# Nothing to claim: no press highlight on a row a tap does nothing with.
+	disabled = not _pill.visible
 	value_l.visible = not _pill.visible
 	title_l.add_theme_color_override("font_color", UI.TEXT if lvl > 0 else UI.SUB)
 	_badge.set_tiers(lvl, n)

@@ -19,6 +19,7 @@ var _room_l: Label
 var _opt_rows: Array = []   # [Row, days, rate]
 var _run_card: VBoxContainer
 var _run_sig := "-"
+var _repaid_ms := -100000   # a quick second tap after paying off must not open Borrow
 
 
 func _init() -> void:
@@ -43,11 +44,11 @@ func build() -> void:
 	row.add_theme_constant_override("separation", 8)
 	sp.add_child(row)
 	for spec in [["Deposit", "bank_in", true], ["Withdraw", "bank_out", false]]:
-		var b := UI.pill(String(spec[0]), UI.TEXT if spec[2] else UI.RAISED, UI.INK if spec[2] else UI.TEXT, 17, 16)
-		b.custom_minimum_size = Vector2(0, 48)
+		var b := UI.pill(String(spec[0]), UI.TEXT if spec[2] else UI.RAISED, UI.INK if spec[2] else UI.TEXT, 17, 24)
+		b.custom_minimum_size = Vector2(0, UI.BTN_PRIMARY_H)   # the same pair as Buy and Sell on a coin
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if not spec[2]:
-			Plain.outline(b, 16)   # Deposit is the filled one; Withdraw is an outline
+			Plain.outline(b)   # Deposit is the filled one; Withdraw is an outline
 		var m: String = spec[1]
 		b.pressed.connect(func():
 			Kit.tick()
@@ -150,9 +151,12 @@ func refresh() -> void:
 
 func _on_loan() -> void:
 	Kit.tick()
+	if Time.get_ticks_msec() - _repaid_ms < 600:
+		return
 	if Game.loan().is_empty():
 		TradeSheet.open("loan", "", "loan")
 	elif Game.repay_loan():
+		_repaid_ms = Time.get_ticks_msec()
 		Kit.haptic("success")
 		Kit.toast("Loan paid off", true)
 		Game.flush_changes()
@@ -275,8 +279,12 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	box.add_child(go)
 	show.call()
 	var root := Kit.sheet("%d-day term · +%s%%" % [days, _pct(rate)], "Locked until the end. Break early: get %s%% back, no interest." % back_pct(), [{"text": "Close", "style": "plain"}], true, box)
+	var done := [false]   # a fast second tap while the sheet slides away opens nothing more
 	go.pressed.connect(func():
+		if done[0]:
+			return
 		if Game.open_term(days, cur[0]):
+			done[0] = true
 			Kit.haptic("success")
 			Kit.toast("Locked %s for %d day%s" % [Game.money_short(cur[0]), days, "" if days == 1 else "s"], true)
 			Game.flush_changes()

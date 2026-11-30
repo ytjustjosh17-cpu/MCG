@@ -37,6 +37,7 @@ var _rcol: VBoxContainer
 var _go_row: HBoxContainer
 var _into: Button          # convert: the coin to convert into (a drop-down)
 var _into_tile: AssetTile
+var _done := false         # traded: the sheet is sliding away, a second tap does nothing
 
 
 static func open(k: String, s: String, m: String) -> void:
@@ -216,7 +217,7 @@ func _arrange(land: bool) -> void:
 	# Converting puts the coins on top; what you own then joins the left column
 	# so the button still fits the short screen.
 	var top: Array = ["grid"] if mode == "convert" else ["have"]   # "Into" stays portrait only
-	var left: Array = ["have", "big", "sub", "warn", "after"] if mode == "convert" else ["big", "sub", "warn", "after"]
+	var left: Array = ["have", "big", "sub", "after", "warn"] if mode == "convert" else ["big", "sub", "after", "warn"]   # "After" under the amount, as upright
 	for n in top:
 		if _parts.has(n):
 			add_child(_parts[n])
@@ -363,10 +364,11 @@ func _update() -> void:
 		_after.text = "After: %s chips · %s cash" % [Game.money_short(Game.chips() + (amount if inn else -amount)), Game.money_short(Game.cash + (-amount if inn else amount))]
 		_go.text = ("Buy chips · " if inn else "Cash out · ") + Game.money_short(amount)
 	elif mode == "buy":
-		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), InvestPage.qty_short(free + (Game.staked(sym) if kind == "coin" else 0.0)), sym]
 		_big.text = Game.money_short(amount)
 		_sub.text = "You get %s %s at %s" % [InvestPage.qty_short(units), sym, AssetDetail.price_text(p)]
-		_after.text = "After: %s %s · %s cash" % [InvestPage.qty_short(free + units), sym, Game.money_short(Game.cash - amount)]
+		var owned := free + (Game.staked(sym) if kind == "coin" else 0.0)   # the same count as "you own" above
+		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), InvestPage.qty_short(owned), sym]
+		_after.text = "After: %s %s · %s cash" % [InvestPage.qty_short(owned + units), sym, Game.money_short(Game.cash - amount)]
 		_go.text = "Buy · " + Game.money_short(amount)
 	else:
 		var got := amount * (1.0 - Data.SELL_SPREAD)
@@ -429,6 +431,8 @@ func _process(_d: float) -> void:
 
 
 func _confirm() -> void:
+	if _done:
+		return   # a fast second tap while the sheet slides away must not trade again
 	_update()   # trade exactly what the button shows right now
 	var ok := false
 	var msg := ""
@@ -464,6 +468,7 @@ func _confirm() -> void:
 			ok = Game.cash_out(_amount)
 			msg = "Cashed out " + Game.money_short(_amount)
 	if ok:
+		_done = true
 		Kit.haptic("success")
 		Kit.toast(msg, true)
 		Game.flush_changes()

@@ -896,6 +896,7 @@ func _on_pick_target() -> void:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 0)
 	# The coin being mined comes first, so its tick is always in view.
+	var picked := [false]   # one pick: a fast second tap on the closing list does nothing
 	var coins: Array = Data.COINS.filter(func(c): return String(c[0]) == cur)
 	coins.append_array(Data.COINS.filter(func(c): return String(c[0]) != cur))
 	for c in coins:
@@ -905,11 +906,13 @@ func _on_pick_target() -> void:
 		r.set_texts(String(c[1]), sym)
 		r.set_bold(sym == cur)
 		if sym == cur:
-			var tick := Icon.new("check", UI.TEXT, 22.0)
-			tick.filled = true
+			var tick := Mark.new(20.0, UI.TEXT)   # the same bare tick as every drop-down list
 			tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.value_l.get_parent().add_child(tick)
 		r.pressed.connect(func():
+			if picked[0]:
+				return
+			picked[0] = true
 			Kit.tick()
 			Kit.close_top()
 			if sym == cur:

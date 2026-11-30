@@ -59,6 +59,8 @@ func _init() -> void:
 func build() -> void:
 	_pill = Kit.drop_pill("All")
 	_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		(_pill.get_theme_stylebox(st) as StyleBoxFlat).content_margin_left = 0   # in line with "To claim" and the cards
 	_pill.pressed.connect(func():
 		Kit.tick()
 		Kit.pick("Show", FILTERS, _filter, func(v):
