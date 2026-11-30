@@ -933,6 +933,10 @@ static func set_go(b: Button, on: bool, live := false) -> void:
 	b.set_meta("blocked", not on)
 	if not on:
 		UI.paint(b, UI.RAISED, UI.SUB, rad(28))
+	elif live and Kit.desktop:
+		# A computer: buttons are never red (the sun's colour is an accent);
+		# the live one keeps the mint fill with a red edge.
+		UI.paint(b, UI.TEXT, UI.INK, rad(28), UI.RED)
 	elif live:
 		UI.paint(b, UI.RED, UI.TEXT, rad(28))
 	else:
