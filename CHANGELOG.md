@@ -1,5 +1,10 @@
 # Changelog
 
+## Sol on PC
+
+- Short messages at the bottom of the screen now stay up for their full
+  time; they used to vanish after under a second.
+
 ## New home for the game
 
 - The repo is now called Sol. Update checks use the new address (the old
