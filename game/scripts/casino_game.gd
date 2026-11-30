@@ -283,6 +283,8 @@ func _apply_layout() -> void:
 			side.move_child(_desk_info, side.get_child_count() - 1)   # rules and pays above the spare room
 		if _desk_play != null:
 			side.move_child(_desk_play, side.get_child_count() - 1)   # then your numbers at this game
+		if _desk_recent != null:
+			side.move_child(_desk_recent, side.get_child_count() - 1)   # then this visit's rounds, in the spare room
 		side.move_child(spacer, side.get_child_count() - 1)
 		side.move_child(dock, side.get_child_count() - 1)
 		if _keys_l != null:
@@ -464,6 +466,9 @@ func _desk_keys_line() -> void:
 	side.add_child(_keys_l)
 	_desk_play = PlayStats.new(self)
 	side.add_child(_desk_play)
+	_desk_recent = RecentRounds.new()
+	_desk_recent.visible = false
+	side.add_child(_desk_recent)
 	resized.connect(_fit_rail_info)
 	side.minimum_size_changed.connect(_fit_rail_info.call_deferred)
 	var info := rail_info_content()
@@ -481,6 +486,11 @@ func _desk_keys_line() -> void:
 
 var _desk_info: VBoxContainer
 var _desk_play: PlayStats
+var _desk_recent: RecentRounds
+# A computer: the rounds played at each game since the app opened (game id ->
+# [[stake, net], ...], newest first). Not saved: the rail's "This visit".
+static var _recent := {}
+const RECENT_KEEP := 12
 
 
 func rail_info_content() -> Control:
@@ -544,12 +554,87 @@ func _fit_rail_info() -> void:
 		rest -= play_h
 	# The rail grows to fit what's in it, so measure the page, not the rail.
 	var room := _page_size().y - HEADER_H - 24.0 - _bottom_m() - 32.0
+	if _desk_recent != null and _desk_recent.visible:
+		rest -= _desk_recent.get_combined_minimum_size().y + sep
 	var info_on := _desk_info != null and rest + info_h <= room
 	var play_on := _desk_play != null and rest + (info_h if info_on else 0.0) + play_h <= room
 	if _desk_info != null and _desk_info.visible != info_on:
 		_desk_info.visible = info_on
 	if _desk_play != null and _desk_play.visible != play_on:
 		_desk_play.visible = play_on
+	# This visit's rounds take what is left, as many rows as fit.
+	if _desk_recent != null:
+		var left := room - rest - (info_h if info_on else 0.0) - (play_h if play_on else 0.0) - sep - _desk_recent.head_h()
+		var rows := clampi(int(floorf(left / RecentRounds.ROW_H)), 0, RECENT_KEEP)
+		var list: Array = _recent.get(game_id(), [])
+		var on := rows >= 1 and not list.is_empty()
+		_desk_recent.paint(list, rows)
+		if _desk_recent.visible != on:
+			_desk_recent.visible = on
+
+
+func _note_round(stake: float, net: float) -> void:
+	## A computer: a round ended (win_fx), so the rail's list gains it.
+	if not Kit.desktop or stake <= 0.0:
+		return
+	var gid := game_id()
+	var list: Array = _recent.get(gid, [])
+	list.push_front([stake, net])
+	if list.size() > RECENT_KEEP:
+		list.resize(RECENT_KEEP)
+	_recent[gid] = list
+	if _desk_recent != null:
+		_fit_rail_info()
+
+
+class RecentRounds extends VBoxContainer:
+	## A computer's rail: the rounds played here since the app opened, newest
+	## first, each its stake and what it came to (gold for a win, quiet for a
+	## loss). Fed at each round's end (win_fx), never ahead of the reveal.
+	const ROW_H := 24.0
+	var _rows: VBoxContainer
+	var _sig := ""
+
+	func _init() -> void:
+		add_theme_constant_override("separation", 8)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(DeskUI.hairline())
+		add_child(DeskUI.caption("This visit"))
+		_rows = VBoxContainer.new()
+		_rows.add_theme_constant_override("separation", 0)
+		_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_rows)
+
+	func head_h() -> float:
+		## Its height with no rows (the line and the caption).
+		var sep := float(get_theme_constant("separation"))
+		return get_child(0).get_combined_minimum_size().y + get_child(1).get_combined_minimum_size().y + 2.0 * sep
+
+	func paint(list: Array, rows: int) -> void:
+		var n := mini(rows, list.size())
+		var sig := "%d|%s" % [n, str(list.slice(0, n))]
+		if sig == _sig:
+			return
+		_sig = sig
+		for c in _rows.get_children():
+			_rows.remove_child(c)
+			c.queue_free()
+		for i in n:
+			var stake := float(list[i][0])
+			var net := float(list[i][1])
+			var r := HBoxContainer.new()
+			r.custom_minimum_size.y = ROW_H
+			r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var l := UI.label("Bet " + Game.money_short(stake), Kit.fs_secondary(), UI.sub())
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			r.add_child(l)
+			var won := net > 0.004
+			var t := ("+" if won else ("-" if net < -0.004 else "")) + Game.money_short(absf(net))
+			var v := UI.label(t, Kit.fs_secondary(), UI.GOLD if won else UI.sub(), won)
+			v.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			r.add_child(v)
+			_rows.add_child(r)
 
 
 class PlayStats extends VBoxContainer:
@@ -1006,6 +1091,7 @@ func win_fx(paid: float, stake: float, big_x := CONFETTI_X, at := Vector2.INF) -
 	## a big one throws confetti, a loss gives a soft tap. Never blocks a tap.
 	## A jackpot won on this round is paid here and gets its own celebration.
 	var jp := Game.settle_jackpot()
+	_note_round(stake, paid + jp - stake)   # a computer: the rail's "This visit"
 	if jp > 0.0:
 		_jp_unrecorded += jp   # the "Last" strip shows the real net (record_result)
 		jackpot_fx(jp, at)

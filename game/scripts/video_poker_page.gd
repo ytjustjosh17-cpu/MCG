@@ -66,7 +66,7 @@ func build_game() -> void:
 	_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fv.add_child(_result)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
+	row.add_theme_constant_override("separation", 4 if not Kit.desktop else 12)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	fv.add_child(row)
 	for i in 5:
@@ -96,11 +96,37 @@ func build_game() -> void:
 	_go = primary("Deal", _on_go)
 	dock.add_child(_go)
 	tree_exiting.connect(_settle_on_leave)
+	if Kit.desktop:
+		felt.resized.connect(func(): _fit_cards(felt))
 	_show_idle_line()
 
 
 func in_jackpot() -> bool:
 	return false
+
+
+func desk_board_max() -> Vector2:
+	## A computer: a wider machine, so five big cards sit side by side.
+	return Vector2(1120, board_max().y * DESK_BOARD_K)
+
+
+func rail_info_content() -> Control:
+	## The rail: how it plays only. The pays are on the machine, where the
+	## hand you hold lights up (the Rules sheet keeps them too).
+	return how_to(["Deal five cards.", "Tap the cards to keep, then draw.", "Pays are times your bet."])
+
+
+func _fit_cards(felt: Control) -> void:
+	## A computer: the cards as big as the machine allows (at most 200 wide),
+	## with the pays, the result line and Suggest holds still fitting under.
+	if felt.size.x < 100.0:
+		return
+	var w := (felt.size.x - 16.0 - 4.0 * 12.0) / 5.0 * 0.92
+	var h_room := felt.size.y - 32.0 - 30.0 - 48.0 - 40.0 - 26.0 - 150.0
+	var cw := floorf(clampf(minf(w, h_room * CARD.x / CARD.y), CARD.x, 200.0))
+	var sz := Vector2(cw, floorf(cw * CARD.y / CARD.x))
+	for c in _cards:
+		(c as CardSlot).set_card(sz)
 
 
 func go_word() -> String:
@@ -261,21 +287,34 @@ class CardSlot extends Button:
 			queue_redraw()
 	var _face: TextureRect
 	var _card: Dictionary = {}
+	var card := VideoPokerPage.CARD   # its size (a computer deals them bigger)
+	var tag_h := 17.0
 
 	func _init(i := 0) -> void:
 		index = i
 		focus_mode = Control.FOCUS_NONE
 		flat = true
-		custom_minimum_size = Vector2(VideoPokerPage.CARD.x, VideoPokerPage.CARD.y + 22)
+		custom_minimum_size = Vector2(card.x, card.y + 22)
 		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		_face = TextureRect.new()
 		_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_face.size = VideoPokerPage.CARD
+		_face.size = card
 		_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_face.texture = load("res://assets/cards/cardBack.png")
 		add_child(_face)
+
+	func set_card(sz: Vector2) -> void:
+		## A computer: a bigger card and HOLD tag.
+		if sz == card:
+			return
+		card = sz
+		tag_h = 17.0 if sz.x < 100.0 else 24.0
+		_face.size = sz
+		_face.pivot_offset = sz * 0.5
+		custom_minimum_size = Vector2(sz.x, sz.y + tag_h + 5.0)
+		queue_redraw()
 
 	func show_card(c: Dictionary, delay: float) -> void:
 		_card = c
@@ -284,7 +323,7 @@ class CardSlot extends Button:
 			_face.texture = tex
 			return
 		# A quick flip: squash to nothing, swap the face, open again.
-		_face.pivot_offset = VideoPokerPage.CARD * 0.5
+		_face.pivot_offset = card * 0.5
 		var t := create_tween()
 		t.tween_interval(delay)
 		t.tween_property(_face, "scale:x", 0.0, Motion.d(0.1))
@@ -293,16 +332,18 @@ class CardSlot extends Button:
 
 	func _draw() -> void:
 		# A soft shadow under the card (the card face itself is a child, drawn on top).
-		draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(2, 4), VideoPokerPage.CARD), 6.0), Color(UI.INK, 0.45))
-		var r := Rect2(Vector2(4, VideoPokerPage.CARD.y + 3), Vector2(size.x - 8, 17))
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(2, 4), card), 6.0), Color(UI.INK, 0.45))
+		var r := Rect2(Vector2(4, card.y + 3), Vector2(size.x - 8, tag_h))
+		var fs := 13 if tag_h < 20.0 else 15
+		var ty := 13.0 if tag_h < 20.0 else r.size.y * 0.5 + float(fs) * 0.36   # phones as they were
 		if held:
-			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(-5, -5), VideoPokerPage.CARD + Vector2(10, 10)), 9.0), Color(UI.GOLD, 0.25))
-			draw_polyline(UI.rounded_rect_poly(Rect2(Vector2(-2, -2), VideoPokerPage.CARD + Vector2(4, 4)), 7.0), UI.GOLD, 2.5, true)
-			draw_colored_polygon(UI.rounded_rect_poly(r, 8.5), UI.GOLD)
-			draw_string(UI.SEMI, r.position + Vector2(0, 13), "HELD", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, UI.INK)
+			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(-5, -5), card + Vector2(10, 10)), 9.0), Color(UI.GOLD, 0.25))
+			draw_polyline(UI.rounded_rect_poly(Rect2(Vector2(-2, -2), card + Vector2(4, 4)), 7.0), UI.GOLD, 2.5, true)
+			draw_colored_polygon(UI.rounded_rect_poly(r, r.size.y * 0.5), UI.GOLD)
+			draw_string(UI.SEMI, r.position + Vector2(0, ty), "HELD", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UI.INK)
 		elif choosing:
-			draw_polyline(UI.rounded_rect_poly(r, 8.5), Color(UI.TEXT, 0.4), 1.2, true)
-			draw_string(UI.SEMI, r.position + Vector2(0, 13), "HOLD", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 13, UI.SUB)
+			draw_polyline(UI.rounded_rect_poly(r, r.size.y * 0.5), Color(UI.TEXT, 0.4), 1.2, true)
+			draw_string(UI.SEMI, r.position + Vector2(0, ty), "HOLD", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UI.SUB)
 
 
 class PayTable extends Control:
@@ -322,14 +363,18 @@ class PayTable extends Control:
 		## Two columns (five rows and four), half the height of one long list.
 		var n := PokerMath.PAYTABLE.size()
 		var per := int(ceil(float(n) / 2.0))
-		var h := minf(18.0, (size.y - 26.0) / float(per))
+		var fs := 13 if not Kit.desktop else 15   # a computer reads it from further back
+		var h := minf(18.0 if not Kit.desktop else 24.0, (size.y - 26.0) / float(per))
 		if h < 14.0:
 			return   # too short to read: the i sheet has the pays
+		if h < 20.0:
+			fs = 13
 		var tot := h * float(per) + 26.0
-		var pr := Rect2(Vector2(4, (size.y - tot) * 0.5), Vector2(size.x - 8, tot))
+		var pw := size.x - 8.0 if not Kit.desktop else minf(size.x - 8.0, 760.0)   # a computer: a panel, not a banner
+		var pr := Rect2(Vector2(floorf((size.x - pw) * 0.5), (size.y - tot) * 0.5), Vector2(pw, tot))
 		draw_colored_polygon(UI.rounded_rect_poly(pr, 10.0), Color(UI.INK, 0.45))
 		draw_polyline(UI.rounded_rect_poly(pr, 10.0), Color(UI.GOLD, 0.3), 1.0, true)
-		draw_string(UI.SEMI, Vector2(pr.position.x, pr.position.y + 16), "JACKS OR BETTER · PAYS × BET", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 13, UI.GOLD)
+		draw_string(UI.SEMI, Vector2(pr.position.x, pr.position.y + 16), "JACKS OR BETTER · PAYS × BET", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, fs, UI.GOLD)
 		var y0 := pr.position.y + 22.0
 		var cw := (pr.size.x - 8.0) / 2.0
 		draw_line(Vector2(pr.position.x + 4.0 + cw, y0), Vector2(pr.position.x + 4.0 + cw, y0 + h * float(per)), Color(UI.GOLD, 0.2), 1.0)
@@ -345,5 +390,6 @@ class PayTable extends Control:
 			elif on:
 				draw_polyline(UI.rounded_rect_poly(Rect2(Vector2(x + 2, y), Vector2(cw - 4, h)), 6.0), UI.GOLD, 1.5, true)
 			var tc: Color = UI.INK if lit else (UI.GOLD if on else Color(UI.TEXT, 0.8))
-			draw_string(UI.SEMI, Vector2(x + 8, y + h * 0.74), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 52, 13, tc)
-			draw_string(UI.SEMI, Vector2(x + cw - 48, y + h * 0.74), "×%d" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, 40, 13, UI.INK if lit else UI.GOLD)
+			var ly := y + h * 0.74 if not Kit.desktop else y + h * 0.5 + float(fs) * 0.36
+			draw_string(UI.SEMI, Vector2(x + 8, ly), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 52, fs, tc)
+			draw_string(UI.SEMI, Vector2(x + cw - 48, ly), "×%d" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, 40, fs, UI.INK if lit else UI.GOLD)

@@ -613,9 +613,16 @@ class TableView extends Control:
 			var st := BlackjackPage.card_step(2, size.x - 2.0 * (SHOE.x + 34.0))   # as the cards will sit
 			var dx := size.x * 0.5 - (cs.x + st) * 0.5
 			var py := size.y - cs.y - 52.0
-			for k in 2:
-				_slot(Rect2(Vector2(dx + st * float(k), 34.0), cs))
-				_slot(Rect2(Vector2(dx + st * float(k), py - float(k) * 2.0), cs))
+			if Kit.desktop:
+				# A computer: one clean place each where the hand will land,
+				# not two overlapping outlines.
+				var x1 := size.x * 0.5 - cs.x * 0.5
+				_slot(Rect2(Vector2(x1, 34.0), cs))
+				_slot(Rect2(Vector2(x1, py), cs))
+			else:
+				for k in 2:
+					_slot(Rect2(Vector2(dx + st * float(k), 34.0), cs))
+					_slot(Rect2(Vector2(dx + st * float(k), py - float(k) * 2.0), cs))
 			_tag(Vector2(size.x * 0.5, py + cs.y + 22.0), "You", UI.SUB, UI.SIDE)
 		# Player totals and outcomes.
 		for i in range(hand_labels.size()):
@@ -658,12 +665,10 @@ class TableView extends Control:
 	func _slot(r: Rect2) -> void:
 		## An empty card place printed on the felt.
 		if Kit.desktop:
-			# A computer: a solid place with a clear printed edge, so the
-			# second one covers the first's line (no crossed outlines) and
-			# both read from across the desk.
-			draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), UI.FELT.darkened(0.3))
-			draw_polyline(UI.rounded_rect_poly(r.grow(-0.5), 6.0), Color(UI.TEXT, 0.34), 1.5, true)
-			draw_polyline(UI.rounded_rect_poly(r.grow(-5.0), 3.0), Color(UI.GOLD, 0.16), 1.0, true)
+			# A computer: a printed place, one gold line on a shade of the
+			# felt, that reads from across the desk.
+			draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), UI.FELT.darkened(0.22))
+			draw_polyline(UI.rounded_rect_poly(r.grow(-0.5), 6.0), Color(UI.GOLD, 0.4), 1.5, true)
 			return
 		draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), Color(UI.INK, 0.16))
 		draw_polyline(UI.rounded_rect_poly(r, 6.0), Color(UI.TEXT, 0.16), 1.2, true)

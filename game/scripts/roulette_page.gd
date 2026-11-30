@@ -367,13 +367,16 @@ func _put(key: String, r: Rect2) -> void:
 	b.custom_minimum_size = r.size
 	var m: ChipMark = _marks[key]
 	m.z_index = 0
+	m.size = Vector2(26, 26)
 	m.position = Vector2(r.size.x - 28.0, r.size.y * 0.5 - 13.0)
 	if r.size.y > 120.0:   # the tall zero: the chip sits under the number
 		m.position = Vector2(r.size.x * 0.5 - 13.0, r.size.y * 0.5 + 18.0)
 	elif _full and key.begins_with("straight:"):
-		# A number on the whole mat: the chip sits on its lower right corner,
-		# over the line, so the number stays readable.
-		m.position = r.size - Vector2(20.0, 20.0)
+		# A number on the whole mat: a smaller chip in its lower right
+		# corner, so the number stays readable.
+		var d := floorf(clampf(minf(r.size.x, r.size.y) * 0.4, 18.0, 26.0))
+		m.size = Vector2(d, d)
+		m.position = r.size - Vector2(d + 2.0, d + 2.0)
 		m.z_index = 1
 
 
@@ -882,8 +885,9 @@ class ChipMark extends Control:
 		if amount <= 0.0:
 			return
 		var c := size * 0.5
-		draw_circle(c + Vector2(0, 3), 13.0, Color(UI.INK, 0.5))
-		CasinoGame.draw_chip(self, c, 13.0, tier, CasinoGame.chip_text(amount))
+		var r := size.x * 0.5   # 13 (a smaller one on a computer's whole mat)
+		draw_circle(c + Vector2(0, 3), r, Color(UI.INK, 0.5))
+		CasinoGame.draw_chip(self, c, r, tier, CasinoGame.chip_text(amount))
 
 
 class WheelView extends Control:
