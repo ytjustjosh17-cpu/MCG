@@ -247,7 +247,7 @@ func _on_expand_all() -> void:
 func _on_boost() -> void:
 	if Game.start_ibost():
 		Kit.tick(20)
-		Kit.toast("×2 income for 4 h", true)
+		Kit.toast(("×2 income for " + UI.dur(Game.IBOOST_LEN_S)) if Kit.desktop else "×2 income for 4 h", true)
 	elif Game.companies() == 0:
 		Kit.toast("Open a company first")
 	elif not Game.ibost_active():

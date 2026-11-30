@@ -227,9 +227,10 @@ func _build_desk() -> void:
 	var tp := DeskPanel.new("All time", true)
 	body.add_child(tp)
 	_dt = DeskTable.new([
-		{"key": "name", "title": "Record", "min": 160, "semibold": true},
-		{"key": "value", "title": "Best", "width": 150, "align": "right", "sortable": false},
-		{"key": "when", "title": "Set", "width": 120, "align": "right", "tip": "The day it was set (blank: not kept)"},
+		# Fits beside Profile's list with the inspector open (a 1024 window).
+		{"key": "name", "title": "Record", "min": 120, "semibold": true},
+		{"key": "value", "title": "Best", "width": 124, "align": "right", "sortable": false},
+		{"key": "when", "title": "Set", "width": 100, "align": "right", "tip": "The day it was set (blank: not kept)"},
 	], "", true)
 	_dt.selectable = false
 	tp.body.add_child(_dt)

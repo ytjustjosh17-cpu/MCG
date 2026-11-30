@@ -499,7 +499,7 @@ func _on_twist() -> void:
 		opts.append([String(t[0]), String(t[1])])
 		lines.append("%s: %s." % [String(t[1]), String(t[2])])
 	var lock := Game.twist_lock_left(id)
-	var head := ("You can change this once every 12 h.\n" if lock <= 0.0 else "Can change again in %s.\n" % BusinessPage.clk(lock))
+	var head := (("You can change this once every %s.\n" % (UI.dur(Data.TWIST_LOCK_S) if Kit.desktop else "12 h")) if lock <= 0.0 else "Can change again in %s.\n" % BusinessPage.clk(lock))
 	Kit.pick(String(EXTRA_TITLE[id]), opts, Game.twist_mode(id), func(v):
 		var key := String(v)
 		if key == Game.twist_mode(id):

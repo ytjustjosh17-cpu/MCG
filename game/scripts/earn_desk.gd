@@ -458,6 +458,7 @@ class Pulse extends PanelContainer:
 	var session: DeskPanel.Stat
 	var next_btn: Button
 	var _session_cell: Control
+	var _income_cell: Control
 	var _next_l: Label
 	var _next_sub: Label
 	var _bar: Bar
@@ -477,7 +478,8 @@ class Pulse extends PanelContainer:
 		h.add_theme_constant_override("separation", 0)
 		add_child(h)
 		income = DeskPanel.Stat.new("Income", "", false, FIG)
-		h.add_child(_cell(income, 168))
+		_income_cell = _cell(income, 168)
+		h.add_child(_income_cell)
 		h.add_child(DeskUI.hairline(true))
 		next_btn = Button.new()
 		next_btn.name = "NextMeter"
@@ -508,12 +510,15 @@ class Pulse extends PanelContainer:
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nv.add_child(top)
 		var cap := UI.label("Next", Kit.fs_caption(), EarnDesk.sub())
-		cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cap.size_flags_horizontal = Control.SIZE_FILL   # the words on the right take the rest
 		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(cap)
 		_next_sub = UI.label("", Kit.fs_caption(), EarnDesk.sub())
 		_next_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_next_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_next_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_next_sub.clip_text = true   # a narrow cell: "... to go" shortens (the tooltip has it whole), never spills into the column beside
+		_next_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		top.add_child(_next_sub)
 		_next_l = UI.label("", Kit.fs_body() + 2, UI.TEXT, true)
 		_next_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a narrow window wraps it, never cuts it
@@ -526,10 +531,22 @@ class Pulse extends PanelContainer:
 		session = DeskPanel.Stat.new("This session", "Everything earned since you opened Sol this time: taps, income, dividends, claimed rewards and pay for time away.", false, FIG)
 		_session_cell = _cell(session, 168)
 		h.add_child(_session_cell)
-		resized.connect(func():
-			var wide := size.x >= 600.0   # a narrow window keeps income and the next step
-			_session_cell.visible = wide
-			_line2.visible = wide)
+		resized.connect(func(): fit_width(size.x))
+
+	func fit_width(w: float) -> void:
+		## Called before the page sets this width (else the minimum of the wide
+		## form, with This session, would hold it wider than the tower).
+		var wide := w >= 600.0   # a narrow window keeps income and the next step
+		_session_cell.visible = wide
+		_line2.visible = wide
+		# Beside the inspector the tower is narrow: income takes less, so the
+		# next step keeps its words inside its own cell.
+		_income_cell.custom_minimum_size.x = 168.0 if w >= 420.0 else 136.0
+		# Narrower still (a small window with the inspector open): the next
+		# step alone, so its words are never broken letter by letter. The
+		# status bar keeps showing income.
+		_income_cell.visible = w >= 300.0
+		(_income_cell.get_parent().get_child(_income_cell.get_index() + 1) as Control).visible = w >= 300.0
 
 	static func _cell(st: Control, w: float) -> Control:
 		var m := MarginContainer.new()
@@ -574,7 +591,7 @@ class Pulse extends PanelContainer:
 			sub = Game.money_short(cost - Game.cash) + " to go" + ((" · " + wait) if wait != "" else "")
 		_next_sub.text = sub
 		_bar.set_value(prog, UI.TEXT)
-		var tip := shown
+		var tip := shown + ("\n" + sub if sub != "" and sub != "Ready now" else "")
 		if cost > 0.0:
 			tip += "\nCosts %s. You have %s." % [Game.money_short(cost), Game.money_short(Game.cash)]
 		next_btn.tooltip_text = tip + ("" if tg == "" else "\nClick to go there")

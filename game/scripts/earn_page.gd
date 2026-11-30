@@ -965,7 +965,7 @@ func _on_auto() -> void:
 	Kit.tick()
 	var lv := Game.auto_level
 	var maxed := Game.auto_cost() <= 0.0
-	var body := "Taps for you while you play. Each auto tap is %s a tap. Stops after %d minutes idle." % [share_text(Data.AUTO_TAP_SHARE), int(Data.AUTO_IDLE_S / 60.0)]
+	var body := "Taps for you while you play. Each auto tap is %s a tap. Stops after %s idle." % [share_text(Data.AUTO_TAP_SHARE), UI.dur(Data.AUTO_IDLE_S) if Kit.desktop else "%d minutes" % int(Data.AUTO_IDLE_S / 60.0)]
 	if lv > 0:
 		body += "\nNow: level %d, %s." % [lv, auto_rate_text(Game.auto_rate(), true)]
 	var actions: Array = []
@@ -1192,6 +1192,7 @@ func _layout_desk() -> void:
 	_card.position = Vector2(m, top)
 	_card.size = Vector2(cw, ch - ph - 12.0)
 	_dk_pulse.position = Vector2(m, bot - ph)
+	_dk_pulse.fit_width(cw)
 	_dk_pulse.size = Vector2(cw, ph)
 	_fit_rcol()
 
@@ -1318,6 +1319,15 @@ func _tap_at(lv: int) -> float:
 	return v
 
 
+static func _fits(l: Label, text: String) -> bool:
+	## Whether text fits the label's width in its own font (a 0 width fits).
+	if l == null or l.size.x <= 0.0:
+		return true
+	var f := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	return f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= l.size.x
+
+
 static func level_gain_text(now: float, after: float) -> String:
 	## "£393 → £590 a tap (+50%)". When income makes most of a tap, a level
 	## adds too little to show in short money ("£11.3M → £11.3M"): then the
@@ -1348,6 +1358,8 @@ func _tick_level(tv: float, best: String) -> void:
 	# the line says how much is still to go, so the grey button reads as a
 	# goal, not a dead end.
 	var sub := level_gain_text(tv, nv) if can else ("Level %d · %s to go" % [lv + 1, Game.money_short(maxf(0.0, cost - Game.cash))])
+	if can and sub.contains(" a tap (") and not _fits(_dk_level.sub_l, sub):
+		sub = sub.replace(" a tap (", " (")   # a narrow row: "£495K → £940K (+90%)", the title says it is the tap
 	_dk_level.set_state(sub,
 		Game.level_progress(), Game.money_short(cost), "main" if best == "level" else ("line" if can else "off"), tip)
 
@@ -1565,7 +1577,7 @@ func _desk_upkeep(dt: float) -> void:
 		_dk_earned = Game.total_earned
 		_dk_known = 0.0
 		if inc >= 0.01:
-			_dk_log.add("inc", "Income, last minute", inc, -1, 1, "Income, last %d min")
+			_dk_log.add("inc", "Income, last minute", inc, -1, 1, "Income, last %dm" if Kit.desktop else "Income, last %d min")
 	if not is_visible_in_tree():
 		return
 	_dk_log.render()

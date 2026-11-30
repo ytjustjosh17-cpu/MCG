@@ -781,12 +781,20 @@ func _fit_side() -> void:
 
 
 func _view_min_w() -> float:
-	## The narrowest a hosted view can be without cutting it. (The overview
-	## lays itself out to any width: one column, lines that wrap.)
-	if _hosted == null or not is_instance_valid(_hosted):
+	## The narrowest the view beside the list can be without cutting it:
+	## a hosted page's own minimum, or the overview's widest panel in one
+	## column (its two columns fold to one by themselves, see _fit_dash).
+	if _hosted != null and is_instance_valid(_hosted):
+		var sc: Control = _hosted.scroll if _hosted.scroll != null and _hosted.scroll.visible else _hosted
+		return sc.get_combined_minimum_size().x
+	if _dcols == null:
 		return 0.0
-	var sc: Control = _hosted.scroll if _hosted.scroll != null and _hosted.scroll.visible else _hosted
-	return sc.get_combined_minimum_size().x
+	var w := _d_upd.get_combined_minimum_size().x if _d_upd.visible else 0.0
+	for col in [_dcol_a, _dcol_b]:
+		for k in (col as Control).get_children():
+			if (k as Control).visible:
+				w = maxf(w, (k as Control).get_combined_minimum_size().x)
+	return w + 48.0   # the dashboard's side margins
 
 
 func _fit_column() -> void:

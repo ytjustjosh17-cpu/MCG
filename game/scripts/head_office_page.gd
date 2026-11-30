@@ -173,7 +173,7 @@ static func _on_away() -> void:
 	var can := Game.cash >= price
 	var wait := BusinessPage.eta(price)
 	Kit.sheet("Away time", "Companies earn for up to %s while you're away.\nNext step: %s. Resets when you rebirth." % [hrs(hn), hrs(int(st["next_hours"]))], [
-		{"text": ("Buy +1 h · " + Game.money_short(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
+		{"text": ("Buy +%s · %s" % [hrs(int(st["next_hours"]) - hn) if Kit.desktop else "1 h", Game.money_short(price)]) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_away_step():
 				Kit.haptic("success")
 				Kit.toast("Away time %s" % hrs(int(Game.away_steps()["hours_now"])), true)
