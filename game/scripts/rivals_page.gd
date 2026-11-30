@@ -381,6 +381,7 @@ func _build_desk() -> void:
 	_all_b.pressed.connect(func():
 		Kit.tick()
 		desk_all = not desk_all
+		_scrolled = false   # Show all: your row comes into view again
 		refresh())
 	tp.header_right.add_child(_all_b)
 	_tbox = tp.body
@@ -477,7 +478,7 @@ func _refresh_desk() -> void:
 			"colors": {"sub": UI.SUB}})
 	_dt.set_rows(out)
 	_dt.select("me")
-	if not _scrolled and _tiny:
+	if not _scrolled and (_tiny or desk_all):
 		_scrolled = true
 		_scroll_to_me.call_deferred()
 

@@ -1642,7 +1642,7 @@ static var _dur_res: Array = []
 static func _dur_problems(t: String) -> Array:
 	## Old duration shapes and plural slips in one text (warned by _dur_scan).
 	if _dur_res.is_empty():
-		for it in [["N h", "(?<![\\w.,/])\\d+ h\\b"], ["N min", "(?<![\\w.,])\\d+ min\\b"], ["Nh 0Nm", "\\b\\d+h 0\\d+m\\b"],
+		for it in [["N h", "(?<![\\w.,/])\\d+(\\.\\d+)? h\\b"], ["N d", "(?<![\\w.,/])\\d+ d\\b"], ["N min", "(?<![\\w.,])\\d+ min\\b"], ["Nh 0Nm", "\\b\\d+h 0\\d+m\\b"],
 				["N.N d", "\\b\\d+\\.\\d+ ?d(ays?)?\\b"], ["~N days", "~ ?\\d+ days?\\b"], ["N:NN countdown", "(?:(?<=in )|(?<=· )|(?<=for ))\\d{1,3}:\\d{2}\\b|\\b\\d{1,3}:\\d{2} left\\b"],
 				["1 <word>s", "(?<![\\d.,])1 (unit|miner|minute|hour|day)s\\b"], ["<Plural name> units", "\\b[A-Za-z]+[a-z]s units\\b"],
 				["1 <Name> units", "(?<![\\d.,])1 (?:[A-Za-z&']+ )+units\\b"]]:
@@ -1691,7 +1691,7 @@ func _dur_scan() -> void:
 	var planted := {"21 h": true, "1 h 4 min": true, "Away 2h 05m": true, "2.5 d": true, "~1708 days": true, "17:45 left": true,
 		"1 miners": true, "15 Food trucks units": true, "1 Car dealer units": true, "1 days": true,
 		"£9K/h": false, "Taxi company: 21 units": false, "3h 59m": false, "1,001 days": false, "2d 5h": false, "Pays 3:2": false, "1 unit": false,
-		"Ready in 0:45": true, "Tue 22:34": false, "22:34": false}
+		"Ready in 0:45": true, "6.5 h": true, "12 d": true, "Payback 40 min": true, "Tue 22:34": false, "22:34": false}
 	var wrong: Array = []
 	for t in planted:
 		if (not _dur_problems(String(t)).is_empty()) != bool(planted[t]):
@@ -1778,6 +1778,30 @@ func _desk_words() -> void:
 	gd.queue_free()
 	g.ui["guide_done"] = true
 	_ok(gt == "Click the tower or press Space", "the guide's first step on a computer says click (%s)" % gt)
+	# Rivals: the table shows the rivals near you, your row among them;
+	# Show all lists every one.
+	await _close_all()
+	main._open_profile_view("rivals")
+	await _settle(0.3)
+	var rp = main._pages[4].get("_hosted")
+	if rp is RivalsPage:
+		var keep_all: bool = RivalsPage.desk_all
+		RivalsPage.desk_all = false
+		rp.refresh()
+		await _settle(0.1)
+		var near: int = rp._dt.row_count()
+		var me_near: bool = rp._dt.row_button("me") != null
+		rp._all_b.pressed.emit()
+		await _settle(0.2)
+		var all_n: int = rp._dt.row_count()
+		_ok(me_near and rp._dt.row_button("me") != null and near <= RivalsPage.NEAR_ABOVE + RivalsPage.NEAR_BELOW + 1 and all_n == Data.RIVALS.size() + 1,
+			"Rivals shows the ones near you with your row, Show all every one (%d, then %d)" % [near, all_n])
+		RivalsPage.desk_all = keep_all
+		rp.refresh()
+	else:
+		_ok(false, "Profile hosts the Rivals view")
+	main._pages[4].open_view("overview")
+	await _settle(0.1)
 
 
 func _edge_1366() -> void:

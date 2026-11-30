@@ -248,10 +248,12 @@ here runs, so phones and tablets look exactly as before.
 | Tab | Move between a dialog's buttons |
 | Space | Taps the tower on Earn: `EarnPage.key_tap(event)` counts the combo when `Game.key_tap_ok(event)` and calls `Game.key_tap(event, Game.combo_mult(combo))`; without it main.gd calls `Game.key_tap(event)`. A held key pays nothing |
 | F11, Alt+Enter | Full screen |
-| In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick; Esc back to the lobby. Games add their own (blackjack H and S; roulette Left and Right for the chip, Tab between numbers and outside, Backspace undo, C clear, R rebet) and show them under their rail. `CasinoGame.desk_key(code)`; a held key plays nothing |
+| In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick; Esc back to the lobby. Games add their own (blackjack H and S; roulette Left and Right for the chip, Backspace undo, C clear, R rebet) and show them under their rail. `CasinoGame.desk_key(code)`; a held key plays nothing |
 | 7 (or Casino) in a game | Back to the lobby |
 
 Keys are ignored while an amount box has focus, and 1 to 7 while a dialog is open.
+
+On a computer, roulette shows one whole mat with the wheel above it. With the inspector open beside it, it uses the tabs.
 
 Any `_input()` that calls `set_input_as_handled()` must first call
 `Game.note_input(event)`, or the click never counts as the player being there.

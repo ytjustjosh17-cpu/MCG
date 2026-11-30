@@ -134,7 +134,7 @@ func _run() -> void:
 		g.counters["units_bought"] = float(units + 9)   # a few sold along the way
 		g.counters["expansions"] = float(stages)
 		g.counters["play_s"] = 41.0 * 3600.0 + 23.0 * 60.0
-		g.counters["crits"] = 1180.0
+		g.counters["crits"] = float(roundi(float(g.taps) * g.crit_chance()))   # the share of taps the Tapping panel says
 		g.counters["deals"] = 6.0
 		g.total_earned = maxf(g.total_earned, nw * 1.7)   # more came in than the fortune holds
 	else:
@@ -324,8 +324,18 @@ func _run() -> void:
 		if rk.begins_with("cal:") or rk.begins_with("goal:monthly:"):
 			g.rewards.erase(r)
 	await create_timer(0.4).timeout
+	var keep_riv: float = float(g.counters.get("rivals", 0.0))
+	if _desk():
+		# The set-up marks every rival passed (no pop-ups); for this one shot
+		# the record is the rivals really passed, so Most passed fits #30.
+		var passed := 0
+		for rv in Data.RIVALS:
+			if float(rv[2]) < g.net_worth():
+				passed += 1
+		g.counters["rivals"] = float(passed)
 	await _view("rivals", func(): return RivalsPage.new())
 	await _shot("17_rivals")
+	g.counters["rivals"] = keep_riv
 	_view_done()
 	await create_timer(0.4).timeout
 	await _view("records", func(): return RecordsPage.new())
@@ -507,18 +517,24 @@ func _run() -> void:
 	await _shot("37b_sun_forge")
 	_game_close()
 	await create_timer(0.6).timeout
-	_game("classic", load("res://scripts/slots_page.gd").new("classic"))
+	var sp = _game("classic", load("res://scripts/slots_page.gd").new("classic"))
 	await create_timer(1.0).timeout
+	if _desk():
+		await _play_rounds(sp, "slots")
 	await _shot("37_slots")
 	_game_close()
 	await create_timer(0.6).timeout
-	_game("roulette", load("res://scripts/roulette_page.gd").new())
+	var rlp = _game("roulette", load("res://scripts/roulette_page.gd").new())
 	await create_timer(1.0).timeout
+	if _desk():
+		await _play_rounds(rlp, "roulette")
 	await _shot("38_roulette")
 	_game_close()
 	await create_timer(0.6).timeout
-	_game("blackjack", load("res://scripts/blackjack_page.gd").new())
+	var bjp = _game("blackjack", load("res://scripts/blackjack_page.gd").new())
 	await create_timer(1.0).timeout
+	if _desk():
+		await _play_rounds(bjp, "blackjack")
 	await _shot("39_blackjack")
 	_game_close()
 	await create_timer(0.6).timeout
@@ -561,7 +577,10 @@ func _run() -> void:
 	await _shot("39f_races")
 	_game_close()
 	await create_timer(0.4).timeout
-	_game("tower", load("res://scripts/tower_page.gd").new())
+	var twp = _game("tower", load("res://scripts/tower_page.gd").new())
+	if _desk():
+		await create_timer(0.8).timeout
+		await _play_rounds(twp, "tower")
 	await _shot("39g_tower")
 	_game_close()
 	await create_timer(0.6).timeout
@@ -794,6 +813,45 @@ func _run() -> void:
 	g.ui["guide_done"] = true
 	g.reset_game()
 	quit()
+
+func _play_rounds(pg, kind: String) -> void:
+	## A computer: a round or two through the game's own page, so its Last
+	## spin and This visit lists show real rounds. Each call is guarded, so a
+	## page without that method is shot as it is.
+	if pg == null or not is_instance_valid(pg):
+		return
+	for k in 2:
+		match kind:
+			"slots":
+				if pg.has_method("spin"):
+					pg.spin()
+				await create_timer(3.2).timeout
+			"roulette":
+				var cells = pg.get("_cells")
+				if cells is Dictionary and (cells as Dictionary).has("red"):
+					(cells["red"] as Button).pressed.emit()
+				if pg.has_method("_on_spin"):
+					pg._on_spin()
+				await create_timer(6.0).timeout
+			"blackjack":
+				if pg.has_method("_on_deal"):
+					pg._on_deal()
+				await create_timer(1.6).timeout
+				if pg.has_method("_on_stand"):
+					pg._on_stand()
+				await create_timer(2.6).timeout
+			"tower":
+				if pg.has_method("_on_go"):
+					pg._on_go()
+				await create_timer(0.5).timeout
+				if pg.has_method("_on_pick"):
+					pg._on_pick(k)
+				await create_timer(1.2).timeout
+				var r = root.get_node("Game").ui.get("tower_round")
+				if r is Dictionary and not bool(r.get("over", true)) and pg.has_method("_on_go"):
+					pg._on_go()   # cash out what the pick won
+				await create_timer(1.2).timeout
+
 
 func _aim(page, node) -> void:
 	## Scrolls a page so a card sits near the top (shots follow the layout, not a fixed offset).
