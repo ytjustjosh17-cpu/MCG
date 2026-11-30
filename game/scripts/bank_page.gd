@@ -20,18 +20,17 @@ var _opt_rows: Array = []   # [Row, days, rate]
 var _run_card: VBoxContainer
 var _run_sig := "-"
 var _repaid_ms := -100000   # a quick second tap after paying off must not open Borrow
+var _cols: TwoColMove
 
 
 func _init() -> void:
 	super("Bank", true)
-	wide = true   # landscape: savings on the left, terms and the loan on the right
+	wide = true   # wide screens: savings and the loan on the left, fixed terms on the right
 
 
 func build() -> void:
 	body.add_child(ClaimList.new(["term"]))   # ended terms wait here for a tap
-	var tc := TwoCol.new()
-	body.add_child(tc)
-	var sc := card(tc.left)
+	var sc := card()
 	var sp := padded(sc, 16, 14)
 	sp.add_child(UI.label("Savings", 13, UI.SUB))
 	_saved = UI.display("", 40)
@@ -62,14 +61,14 @@ func build() -> void:
 	# Fixed terms: lock cash for a set time at a set rate; the return is shown
 	# before you commit.
 	var th := HBoxContainer.new()
-	tc.right.add_child(th)
+	body.add_child(th)
 	var tl := UI.label("Fixed terms", 17, UI.TEXT, true)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(tl)
 	_room_l = UI.label("", 13, UI.SUB)
 	_room_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(_room_l)
-	var oc := card(tc.right)
+	var oc := card()
 	var first := true
 	for r in Game.term_rates():
 		if not first:
@@ -81,10 +80,10 @@ func build() -> void:
 		orow.pressed.connect(func(): _open_term_sheet(d, rate))
 		oc.add_child(orow)
 		_opt_rows.append([orow, d, rate])
-	_run_card = card(tc.right)
+	_run_card = card()
 	_run_card.visible = false
 
-	var lc := card(tc.right)
+	var lc := card()
 	var lp := padded(lc, 16, 14)
 	_loan_title = UI.label("", 17, UI.TEXT, true)
 	lp.add_child(_loan_title)
@@ -110,6 +109,16 @@ func build() -> void:
 	_minus = UI.label("", 13, UI.DOWN)
 	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_minus)
+	# Narrow: one column, as built. Wide (Plain.two_cols()): savings and the loan on
+	# the left, the fixed terms beside them. Nodes move, nothing is rebuilt.
+	_cols = TwoColMove.new(body, [sc.get_parent(), lc.get_parent()], [th, oc.get_parent(), _run_card.get_parent()], 0.5)
+	_fit_cols.call_deferred()
+	Kit.layout_changed.connect(_fit_cols)   # after TwoColMove's own Kit.wide
+	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
+
+
+func _fit_cols(_l := false) -> void:
+	_cols.apply(Plain.two_cols())
 
 
 func refresh() -> void:

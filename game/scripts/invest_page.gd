@@ -53,6 +53,9 @@ var _order_key := {}   # list -> last order, so rows only move when it changes
 var _sorted := {}   # list -> [mode, order]; kept until the player asks again
 const SORTS := [["", "Sort"], ["up", "Rising"], ["down", "Falling"], ["pays", "Pays most"]]   # "Pays most": shares only
 var _news_rows: Array = []   # one news Row per tab that has one
+var _tc: TwoCol
+var _two := false   # two columns now (Plain.two_cols())
+var _pill_lines: Array = []   # [drop-downs, "Yours" line, "Market" line] per tab
 var _mood_box: Control
 var _mood_bar: Control
 var _mood_label: Label
@@ -61,7 +64,7 @@ var _mood_value := 50.0
 
 func _init() -> void:
 	super("Invest")
-	wide = true   # landscape: summary on the left, the lists on the right (TwoCol)
+	wide = true   # wide screens: summary and yours on the left, the market on the right (TwoCol)
 
 
 func build() -> void:
@@ -77,9 +80,10 @@ func build() -> void:
 		if is_visible_in_tree():
 			_sorted.clear())
 	_seg.select(int(Game.ui.get("invest_tab", 0)))
-	# Portrait: one column. Landscape: tabs and the summary on the left, the
-	# lists on the right, so the first rows show without scrolling.
-	var tc := TwoCol.new(0.42, 0.58)
+	# Narrow: one column. Wide (Plain.two_cols()): tabs, the summary and what you own
+	# on the left, the market on the right, so both lists show at once.
+	var tc := TwoCol.new(0.5, 0.5)
+	_tc = tc
 	body.add_child(tc)
 	tc.left.add_child(_seg)
 	_summary_card(tc.left)
@@ -87,9 +91,7 @@ func build() -> void:
 	_park.visible = false
 
 	# ---- shares ----
-	var shares_box := VBoxContainer.new()
-	shares_box.add_theme_constant_override("separation", 12)
-	tc.right.add_child(shares_box)
+	var shares_box := _half(tc.left)
 	shares_box.add_child(_news_card())
 	# One slim line: "Yours" and its count on the left, the drop-downs on the right.
 	var drops := HBoxContainer.new()
@@ -112,30 +114,31 @@ func build() -> void:
 			_paint_chips()
 			refresh()))
 	Kit.press_fx(_sector_pill)
-	drops.add_child(_sector_pill)
-	var sort_p := _sort_pill("shares")
-	drops.add_child(sort_p)
+	var spills := _pills(drops)
+	spills.add_child(_sector_pill)
+	spills.add_child(_sort_pill("shares"))
 	_sector = String(Game.ui.get("sector", ""))
 	if _sector != "" and not Data.SECTORS.has(_sector):
 		_sector = ""
 	_paint_chips()
 	# Your shares first, then the rest of the market.
 	_my_shares = card(shares_box)
-	_all_shares_l = _head(shares_box, "Market")
-	_all_shares = card(shares_box)
+	var shares_mkt := _half(tc.right)
+	_all_shares_l = _head(shares_mkt, "Market")
+	_pill_lines.append([spills, drops, _market_line(_all_shares_l)])
+	_all_shares = card(shares_mkt)
 	for st in Data.STOCKS:
 		var r := Row.new()
 		var sym: String = st[0]
 		r.set_lead(AssetTile.new(sym))
 		r.set_bold()
+		_wrap(r)
 		r.pressed.connect(func(): _open("share", sym))
 		_share_rows[sym] = r
 		_park.add_child(r)
 
 	# ---- property ----
-	var props_box := VBoxContainer.new()
-	props_box.add_theme_constant_override("separation", 12)
-	tc.right.add_child(props_box)
+	var props_box := _half(tc.left)
 	# "Yours" and "Market", like Shares and Crypto; the Market filter is a
 	# drop-down on the same line (filters are drop-downs everywhere).
 	var prow := HBoxContainer.new()
@@ -154,18 +157,21 @@ func build() -> void:
 			_paint_prop_pill()
 			refresh()))
 	Kit.press_fx(_prop_pill)
-	prow.add_child(_prop_pill)
+	var ppills := _pills(prow)
+	ppills.add_child(_prop_pill)
 	_paint_prop_pill()
 	_my_props = card(props_box)
-	_all_props_l = _head(props_box, "Market")
-	_all_props = card(props_box)
+	var props_mkt := _half(tc.right)
+	_all_props_l = _head(props_mkt, "Market")
+	_pill_lines.append([ppills, prow, _market_line(_all_props_l)])
+	_all_props = card(props_mkt)
 	for i in range(Data.PROPERTIES.size()):
 		var r := _prop_row(String(Data.PROPERTIES[i][3]), String(Data.PROPERTIES[i][0]), i)
 		_prop_rows_s[str(i)] = r
 		_park.add_child(r)
 	# Island estates: a tree unlock, shown once you own the node.
-	_isles_l = _head(props_box, "Island estates")
-	var isles_v := card(props_box)
+	_isles_l = _head(props_mkt, "Island estates")
+	var isles_v := card(props_mkt)
 	_isles_card = isles_v.get_parent()
 	for k in range(Data.ISLES.size()):
 		if k > 0:
@@ -173,9 +179,7 @@ func build() -> void:
 		isles_v.add_child(_prop_row(String(Data.ISLES[k][3]), String(Data.ISLES[k][0]), Data.PROPERTIES.size() + k))
 
 	# ---- crypto ----
-	var coins_box := VBoxContainer.new()
-	coins_box.add_theme_constant_override("separation", 12)
-	tc.right.add_child(coins_box)
+	var coins_box := _half(tc.left)
 	coins_box.add_child(_news_card())
 	# One line: "Yours" and its count on the left, the sort drop-down on the right.
 	var sort_row := HBoxContainer.new()
@@ -186,23 +190,86 @@ func build() -> void:
 	var gap := Control.new()   # keeps Sort on the right even when "Yours" is hidden
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sort_row.add_child(gap)
-	sort_row.add_child(_sort_pill("coins"))
+	var cpills := _pills(sort_row)
+	cpills.add_child(_sort_pill("coins"))
 	_my_coins = card(coins_box)
 	# Mining is a section of Crypto: the rack, the coin, one button.
 	coins_box.add_child(_mining_section())
-	_all_coins_l = _head(coins_box, "Market")
-	_all_coins = card(coins_box)
+	var coins_mkt := _half(tc.right)
+	_all_coins_l = _head(coins_mkt, "Market")
+	_pill_lines.append([cpills, sort_row, _market_line(_all_coins_l)])
+	_all_coins = card(coins_mkt)
 	for c in Data.COINS:
 		var r := Row.new()
 		var sym: String = c[0]
 		r.set_lead(AssetTile.new(sym))
 		r.set_bold()
+		_wrap(r)
 		r.pressed.connect(func(): _open("coin", sym))
 		_coin_rows[sym] = r
 		_park.add_child(r)
 	body.add_child(_park)
-	_views = [shares_box, props_box, coins_box]
+	# Each tab has two halves: what you own (left when wide) and the market.
+	_views = [[shares_box, shares_mkt], [props_box, props_mkt], [coins_box, coins_mkt]]
+	_fit_cols(true)
+	Kit.layout_changed.connect(_fit_cols)
+	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class
 	refresh_view()
+
+
+static func _wrap(r: Row) -> void:
+	## A long name beside a long price wraps to a second line, never "...".
+	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.title_l.max_lines_visible = 2
+
+
+func _fit_cols(_l := false) -> void:
+	## Side by side only when both lists fit (TwoCol alone flips at Kit.wide,
+	## and runs first on the same signal).
+	var was := _two
+	_two = Plain.two_cols()
+	_tc.vertical = not _two
+	_tc.add_theme_constant_override("separation", 20 if _two else 12)
+	_place_pills()
+	if was != _two and _seg != null and _views.size() == 3:
+		refresh()
+
+
+func _pills(line: HBoxContainer) -> HBoxContainer:
+	## A tab's drop-downs (sector, sort, show), kept together so they can move.
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	line.add_child(h)
+	return h
+
+
+func _market_line(market_l: Label) -> HBoxContainer:
+	## The "Market" title line, with room on the right for the drop-downs.
+	var h := market_l.get_parent() as HBoxContainer
+	market_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(gap)
+	return h
+
+
+func _place_pills() -> void:
+	## The drop-downs sit with the list they sort and filter: on the "Yours"
+	## line in one column, beside "Market" when the market has its own column.
+	for it in _pill_lines:
+		var pills: Control = it[0]
+		var to: Control = it[2] if _two else it[1]
+		if pills.get_parent() != to:
+			pills.get_parent().remove_child(pills)
+			to.add_child(pills)
+
+
+func _half(parent: Control) -> VBoxContainer:
+	## One tab's half of the page: shown only while its tab is picked.
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	parent.add_child(v)
+	return v
 
 
 func _head(parent: Control, text: String) -> Label:
@@ -226,6 +293,7 @@ func _prop_row(art: String, seed_id: String, i: int) -> Row:
 	if "muted" in r.lead:
 		r.lead.set("muted", true)
 	r.set_bold()
+	_wrap(r)
 	r.pressed.connect(func(): _property(i))
 	_prop_rows[i] = r
 	return r
@@ -371,20 +439,22 @@ func _open(k: String, sym: String) -> void:
 
 
 func refresh_view() -> void:
-	var was: Control = null
-	for v in _views:
-		if v.visible:
-			was = v
+	var was := -1
 	for i in range(_views.size()):
-		_views[i].visible = i == _seg.index
+		if (_views[i][0] as Control).visible:
+			was = i
+	for i in range(_views.size()):
+		for half in _views[i]:
+			(half as Control).visible = i == _seg.index
 	refresh()
 	# Shares, Property and Crypto fade in, not a hard cut.
-	var now: Control = _views[_seg.index]
-	if was != null and was != now:
-		now.modulate.a = 0.0
-		var t := Motion.tween(now, "seg")
-		t.set_parallel(true)
-		t.tween_property(now, "modulate:a", 1.0, Motion.d(0.2))
+	if was >= 0 and was != _seg.index:
+		for half in _views[_seg.index]:
+			var now := half as Control
+			now.modulate.a = 0.0
+			var t := Motion.tween(now, "seg")
+			t.set_parallel(true)
+			t.tween_property(now, "modulate:a", 1.0, Motion.d(0.2))
 
 
 func _latest_news(kind: String) -> Dictionary:
@@ -678,7 +748,10 @@ func _place(key: String, mine: Array, rest: Array, rows: Dictionary, my_v: VBoxC
 	_counts[my_l].text = str(mine.size())
 	my_l.get_parent().visible = has_mine
 	my_v.get_parent().visible = has_mine
-	all_l.get_parent().visible = has_mine   # "Market" title only needed when there are two lists
+	# "Market" title only needed when there are two lists, or (wide) for the
+	# drop-downs it then carries; an empty "Yours" line then hides.
+	all_l.get_parent().visible = has_mine or _two
+	my_l.get_parent().get_parent().visible = has_mine or not _two
 	if _order_key.get(key, "") == sig:
 		return
 	_order_key[key] = sig
