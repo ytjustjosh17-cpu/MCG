@@ -476,6 +476,7 @@ var _dk_pos: DeskPanel
 var _dk_news: DeskPanel
 var _dk_news_t: DeskTable
 var _dk_info: Label
+const DK_CHART_ROOM := 500.0   # the inspector's height less this is the chart's (the rest of the quote and the trade ticket)
 
 
 func _build_desk() -> void:
@@ -514,6 +515,7 @@ func _build_desk() -> void:
 	_chart.custom_minimum_size = Vector2(0, 240)
 	_chart.scrub.connect(_on_scrub)
 	q.body.add_child(_chart)
+	resized.connect(_dk_fit_chart)
 	var hl := Plain.desk_row(16)
 	q.body.add_child(hl)
 	_dk_hi = _dk_fig(hl, "High", "The highest price in this range")
@@ -591,6 +593,17 @@ func _build_desk() -> void:
 	_news_box = VBoxContainer.new()   # (the phone's list; unused here)
 
 
+func _dk_fit_chart() -> void:
+	## The chart gives up height on a short window (a 768 laptop), so the
+	## trade buttons stay on screen without scrolling: 240 when there is room,
+	## never under 132.
+	if _chart == null:
+		return
+	var h := clampf(size.y - DK_CHART_ROOM, 132.0, 240.0)
+	if absf(_chart.custom_minimum_size.y - h) >= 1.0:
+		_chart.custom_minimum_size.y = h
+
+
 func _dk_fig(parent: Control, cap: String, tip: String) -> Label:
 	var s := DeskPanel.Stat.new(cap, tip, false, Kit.fs_body())
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -624,35 +637,48 @@ func _refresh_desk() -> void:
 	_dk_cash.text = Game.money(Game.cash)
 	var unit := " shares" if kind == "share" else " " + sym
 	_dk_own.text = ("%s free · %s locked" % [InvestPage.qty_short(free), InvestPage.qty_short(locked)]) if locked > 0.0 else InvestPage.qty_short(total) + unit
+	var left := Game.stake_left(sym) if kind == "coin" else 0.0
 	if kind == "share":
 		_dk_pays_cap.text = "Pays"
-		_dk_pays.text = "%s a share /h · %s a day" % [price_text(Game.dividend_rate(sym)), AssetDetail.pct_text(div_pct_day(sym))]
+		_dk_pays.text = "%s a share/h · %s a day" % [price_text(Game.dividend_rate(sym)), AssetDetail.pct_text(div_pct_day(sym))]
 	else:
+		# The lock's time shows here only: the buttons say what they do and
+		# their tooltips say why not.
 		var la := lock_after(sym, 0.0 if locked > 0.0 else free)
 		_dk_pays_cap.text = "Locked earns" if locked > 0.0 else "Lock pays"
-		_dk_pays.text = "%s a day · %d h lock" % [pct_text(float(la["day"])), int(Data.STAKE_LOCK_H)]
+		var when := "%d h lock" % int(Data.STAKE_LOCK_H)
+		if locked > 0.0:
+			when = ("unlocks in " + Game.clock(left)) if left > 0.0 else "unlocked"
+		_dk_pays.text = "%s a day · %s" % [pct_text(float(la["day"])), when]
 		(_dk_pays.get_parent() as Control).tooltip_text = lock_earn_text(la) + (("\n" + lock_limit_text()) if bool(la["capped"]) else "")
-	# Sell: why it can't be used, on the button itself.
-	Page.set_enabled(_sell, free > 0.0, false)
-	var sell_t := "Sell"
-	if free <= 0.0 and locked > 0.0:
-		sell_t = ("Sell · locked " + Game.clock(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "Sell · unlock first"
-	if _sell.text != sell_t:
-		_sell.text = sell_t
-	_sell.tooltip_text = "Sell for cash, less the %s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1)) if free > 0.0 else "Nothing free to sell"
+	# Sell: the button keeps its name; why it can't be used is in its tooltip.
+	Plain.desk_enabled(_sell, free > 0.0)
+	if _sell.text != "Sell":
+		_sell.text = "Sell"
+	var sell_tip := "Sell for cash, less the %s%% fee" % str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))
+	if free <= 0.0:
+		sell_tip = "Nothing to sell yet"
+		if locked > 0.0:
+			sell_tip = ("All locked: unlocks in " + Game.clock(left)) if left > 0.0 else "Unlock them first"
+	_sell.tooltip_text = sell_tip
+	Plain.desk_enabled(_dk_buy, Game.cash >= 0.01, true)
+	_dk_buy.tooltip_text = "Buy with your cash" if Game.cash >= 0.01 else "No cash to spend"
 	if kind == "coin":
-		var left := Game.stake_left(sym)
 		var lt := "Lock to earn"
+		var ltip := "Lock coins for %d h to earn more" % int(Data.STAKE_LOCK_H)
 		if locked > 0.0 and left <= 0.0:
 			lt = "Unlock " + InvestPage.qty_short(locked)
-		elif locked > 0.0 and free <= 0.0:
-			lt = "Locked · " + Game.clock(left)
+			ltip = "Free them to sell or convert"
 		elif locked > 0.0:
 			lt = "Lock more"
+			ltip = "Add free coins to the lock" if free > 0.0 else "Nothing free to lock"
+		elif free <= 0.0:
+			ltip = "Buy some first"
 		if _dk_lock.text != lt:
 			_dk_lock.text = lt
-		Page.set_enabled(_dk_lock, free > 0.0 or (locked > 0.0 and left <= 0.0), false)
-		Page.set_enabled(_dk_conv, free > 0.0, false)
+		_dk_lock.tooltip_text = ltip
+		Plain.desk_enabled(_dk_lock, free > 0.0 or (locked > 0.0 and left <= 0.0))
+		Plain.desk_enabled(_dk_conv, free > 0.0)
 	var why := ""
 	if total <= 0.0:
 		why = "Buy some to sell later." if kind == "share" else "Buy some, then lock them to earn more."
@@ -663,7 +689,7 @@ func _refresh_desk() -> void:
 	var earn := free * Game.dividend_rate(sym) if kind == "share" else Game.stake_earn_per_hour(sym) + Game.mine_per_hour(sym) * p
 	_own_qty.text = InvestPage.qty_short(total)
 	_own_val.text = Game.money_short(worth)
-	_own_earn.text = "+%s /h" % Game.money_short(earn) if earn > 0.0 else Game.CUR + "0 /h"
+	_own_earn.text = Plain.per_h(earn, true) if earn > 0.0 else Plain.per_h(0.0)
 	var gain := worth - paid
 	var pct := gain / paid * 100.0 if paid > 0.0 else 0.0
 	_profit.text = "%s%s" % ["+" if gain >= 0 else "−", Game.money_short(absf(gain))]
@@ -681,7 +707,7 @@ func _refresh_desk() -> void:
 	else:
 		var mq := Game.mine_per_hour(sym)
 		var mt := Game.money_short(mq).substr(Game.CUR.length()) if mq >= 1000.0 else InvestPage.qty_short(mq)
-		_mine_rate.text = "%s %s /h" % [mt, sym] if Game.rig_count(sym) > 0 else "-"
+		_mine_rate.text = "%s %s/h" % [mt, sym] if Game.rig_count(sym) > 0 else "-"
 	var news_n := int(Game.counters.get("news_total", 0))
 	if news_n != _news_count:
 		_news_count = news_n

@@ -943,14 +943,14 @@ func _refresh_mining() -> void:
 	var capped := false
 	if n >= Data.RIG_MAX:
 		_rig_btn.text = "All miners bought"
-		Page.set_enabled(_rig_btn, false)
+		Plain.desk_enabled(_rig_btn, false, true)
 	else:
 		var gain := Game.miner_gain()
 		var back_h := Game.rig_price() / maxf(gain, 0.001)
 		_rig_btn.text = "Buy miner · " + Game.money_short(Game.rig_price())
 		capped = gain < 0.01 or back_h > 24.0 * 365.0
 		# A useless buy shouldn't look like the main action: quiet while capped.
-		Page.set_enabled(_rig_btn, Game.cash >= Game.rig_price(), not capped)
+		Plain.desk_enabled(_rig_btn, Game.cash >= Game.rig_price(), not capped)
 		note = "At the limit: a new miner adds nothing yet. Try Better cooling." if capped else "Earns it back in ~%s." % Game.clock(back_h * 3600.0)
 	_mine_note.text = note
 	_mine_note.visible = note != ""
@@ -1039,6 +1039,7 @@ func _property(i: int) -> void:
 # under the mouse.
 
 const DK_SIDE_W := 368.0      # the column beside the market
+const DK_SIDE_WIDE := 440.0   # ...on a roomy page (its tables keep their names whole)
 const DK_MAIN_MIN := 600.0    # the market needs this much beside it
 var _dk_stats: Array = []     # five DeskPanel.Stat figures; the tab names them
 var _dk_hint: Label
@@ -1056,6 +1057,8 @@ var _dk_news: DeskPanel
 var _dk_news_t: DeskTable
 var _dk_news_sig := ""
 var _dk_miners: DeskPanel
+var _dk_pups: DeskPanel       # Property: the upgrades your homes can still take
+var _dk_pups_t: DeskTable
 var _dk_ups: DeskTable
 var _dk_leads := {}           # "where:id" -> the logo or picture a row shows (reused)
 var _dk_frozen := {}          # id -> sort values, kept until a sort, a tab or a visit
@@ -1176,7 +1179,18 @@ func _build_desk() -> void:
 			_dk_open_row(s))
 	_dk_news.body.add_child(_dk_news_t)
 	_dk_miners = _dk_mining_panel()
-	for n in [_dk_market, _dk_mine, _dk_news, _dk_miners]:
+	_dk_pups = DeskPanel.new("Upgrades to do", true)
+	_dk_pups_t = DeskTable.new([
+		{"key": "name", "title": "Upgrade", "min": 80, "sortable": false},
+		{"key": "home", "title": "Home", "min": 70, "ratio": 1.2, "sortable": false},
+		{"key": "gain", "title": "Rent / h", "width": 64, "align": "right", "sortable": false, "tip": "What it adds to that home's rent an hour"},
+		{"key": "cost", "title": "Cost", "width": 56, "align": "right", "sortable": false},
+	])
+	_dk_pups_t.name = "UpgradeTable"
+	_dk_pups_t.selectable = false
+	_dk_pups_t.row_clicked.connect(func(id): _dk_open_row(String(id).get_slice(":", 0)))
+	_dk_pups.body.add_child(_dk_pups_t)
+	for n in [_dk_market, _dk_mine, _dk_pups, _dk_news, _dk_miners]:
 		_dk_main.add_child(n)
 	_dk_build_tables()
 	Kit.layout_changed.connect(func(_l: bool):
@@ -1198,11 +1212,13 @@ func _dk_arrange() -> void:
 		_dk_reinvest.get_parent().remove_child(_dk_reinvest)
 		rto.add_child(_dk_reinvest)
 	var wide := cw >= DK_MAIN_MIN + 16.0 + DK_SIDE_W
+	var sw := DK_SIDE_WIDE if cw >= 1360.0 else DK_SIDE_W
+	_dk_side.custom_minimum_size.x = sw
 	if int(wide) != _dk_wide:
 		_dk_wide = int(wide)
 		_dk_side.visible = wide
 		# Narrow: what you own first, then the market, the news and the miners.
-		var order: Array = [_dk_market, _dk_mine, _dk_news, _dk_miners] if wide else [_dk_mine, _dk_market, _dk_news, _dk_miners]
+		var order: Array = [_dk_market, _dk_mine, _dk_pups, _dk_news, _dk_miners] if wide else [_dk_mine, _dk_pups, _dk_market, _dk_news, _dk_miners]
 		for i in order.size():
 			var n: Control = order[i]
 			var to: Control = _dk_main if (not wide or i == 0) else _dk_side
@@ -1210,7 +1226,7 @@ func _dk_arrange() -> void:
 				n.get_parent().remove_child(n)
 				to.add_child(n)
 			to.move_child(n, -1)
-	var tw := cw - (DK_SIDE_W + 16.0 if wide else 0.0)
+	var tw := cw - (sw + 16.0 if wide else 0.0)
 	var level := 2 if tw >= 820.0 else (1 if tw >= 640.0 else 0)
 	if level != _dk_level:
 		_dk_level = level
@@ -1225,9 +1241,12 @@ func _dk_cols(tab: int, level: int) -> Array:
 	var c: Array = []
 	match tab:
 		0:
-			c.append({"key": "name", "title": "Company", "min": 120, "semibold": true})
+			# Wide: the name keeps its own width and the ticker sits right beside
+			# it (the spare room goes after the ticker, not between the two).
+			c.append({"key": "name", "title": "Company", "min": 120, "semibold": true, "width": _dk_name_w(Data.STOCKS) if full else 0})
 			if full:
 				c.append({"key": "tick", "title": "Ticker", "width": 60})
+				c.append({"key": "sector", "title": "Sector", "min": 80})
 			c.append({"key": "price", "title": "Price", "width": 92, "align": "right"})
 			c.append({"key": "ch", "title": "1D", "width": 80, "align": "right", "tip": "How far the price moved in the last day"})
 			if mid:
@@ -1245,9 +1264,9 @@ func _dk_cols(tab: int, level: int) -> Array:
 				c.append({"key": "back", "title": "Pays back", "width": 84, "align": "right", "tip": "Price divided by rent: how long the rent takes to pay for it"})
 			c.append({"key": "state", "title": "Status", "width": 104, "align": "right"})
 		_:
-			c.append({"key": "name", "title": "Coin", "min": 110, "semibold": true})
+			c.append({"key": "name", "title": "Coin", "min": 110, "semibold": true, "width": _dk_name_w(Data.COINS) if full else 0})
 			if full:
-				c.append({"key": "tick", "title": "Ticker", "width": 60})
+				c.append({"key": "tick", "title": "Ticker", "min": 60})
 			c.append({"key": "price", "title": "Price", "width": 100, "align": "right"})
 			c.append({"key": "ch", "title": "1D", "width": 80, "align": "right", "tip": "How far the price moved in the last day"})
 			if mid:
@@ -1256,6 +1275,14 @@ func _dk_cols(tab: int, level: int) -> Array:
 				c.append({"key": "held", "title": "Holding", "width": 84, "align": "right", "tip": "Free and locked together"})
 			c.append({"key": "val", "title": "Value", "width": 88, "align": "right"})
 	return c
+
+
+static func _dk_name_w(list: Array) -> float:
+	## The widest name in a market, in the table's semibold body size.
+	var w := 0.0
+	for it in list:
+		w = maxf(w, UI.SEMI.get_string_size(String(it[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_body()).x)
+	return ceilf(w) + 12.0
 
 
 func _dk_build_tables() -> void:
@@ -1285,7 +1312,8 @@ func _dk_build_tables() -> void:
 			has_key = has_key or String(c["key"]) == key
 		if not has_key:
 			key = "price"
-		_dk_table = DeskTable.new(cols, key, asc)
+		# Shares and coins: what you hold stays at the top of the market in any sort.
+		_dk_table = DeskTable.new(cols, key, asc) if tab == 1 else Plain.PinTable.new(cols, key, asc)
 		_dk_table.set_meta("tab", str(tab))
 		_dk_table.name = "MarketTable"
 		_dk_table.selected = sel
@@ -1322,6 +1350,7 @@ func _dk_build_tables() -> void:
 	_prop_pill.visible = tab == 1
 	_dk_news.visible = tab != 1
 	_dk_miners.visible = tab == 2
+	_dk_pups.visible = tab == 1
 	_dk_news_sig = ""
 
 
@@ -1460,7 +1489,7 @@ func _dk_refresh_shares() -> void:
 	_dk_stat(0, "My shares", Game.money(v), "What all your shares are worth at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Game.money_short(absf(today))], UI.change_color(today) if v > 0.0 else UI.SUB)
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Game.money_short(v), Game.money_short(cost)], UI.change_color(v - cost) if v > 0.0 and absf(v - cost) >= 0.01 else UI.TEXT)
-	_dk_stat(3, "Dividends", Game.money_short(dph) + " /h", "Paid on the hour. Next in %d min." % int(ceil(Game.next_dividend_in() / 60.0)))
+	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %d min." % int(ceil(Game.next_dividend_in() / 60.0)))
 	_dk_stat(4, "Paid so far", "+" + Game.money_short(paid_out) if paid_out >= 0.01 else "-", "Every dividend your shares have paid")
 	_dk_reinvest.visible = dph > 0.0
 	var rows: Array = []
@@ -1476,11 +1505,11 @@ func _dk_refresh_shares() -> void:
 		if held > 0.0:
 			tip += "\nYou hold %s shares, worth %s" % [qty_short(held), Game.money_short(val)]
 		if _sector == "" or st[4] == _sector:
-			rows.append({"id": sym, "lead": _dk_lead("m", sym), "tip": tip,
-				"cells": {"name": st[1], "tick": sym, "price": AssetDetail.price_text(p), "ch": AssetDetail.change_text(ch),
+			rows.append({"id": sym, "lead": _dk_lead("m", sym), "tip": tip, "pin": held > 0.0,
+				"cells": {"name": st[1], "tick": sym, "sector": String(st[4]), "price": AssetDetail.price_text(p), "ch": AssetDetail.change_text(ch),
 					"pays": AssetDetail.pct_text(pays), "held": qty_short(held) if held > 0.0 else "", "val": Game.money_short(val) if held > 0.0 else ""},
-				"sort": _dk_sort(sym, {"name": String(st[1]), "tick": sym, "price": p, "ch": ch, "pays": pays, "held": held, "val": val}),
-				"colors": {"ch": UI.change_color(ch)}})
+				"sort": _dk_sort(sym, {"name": String(st[1]), "tick": sym, "sector": String(st[4]), "price": p, "ch": ch, "pays": pays, "held": held, "val": val}),
+				"colors": {"ch": UI.change_color(ch), "sector": Plain.sub_col()}})
 		if held > 0.0:   # live: a share bought a moment ago is here at once
 			mine.append(_dk_mine_row(sym, held, Game.shares, tip))
 	_dk_table.set_rows(rows)
@@ -1506,12 +1535,12 @@ func _dk_mine_row(sym: String, held: float, book: Dictionary, tip: String) -> Di
 func _dk_refresh_props() -> void:
 	_dk_stat(0, "My property", Game.money(Game.props_value()), "What your homes and offices are worth now")
 	_dk_stat(1, "Owned", "%d of %d" % [Game.props_owned(), Game.property_count()], "Island estates join the list once the Rebirth tree opens them")
-	_dk_stat(2, "Rent", Game.money_short(Game.rent_per_hour()) + " /h", "Paid every hour, as part of your income")
+	_dk_stat(2, "Rent", Plain.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income")
 	var best := -1
 	for i in range(Game.property_count()):
 		if not Game.prop_owned(i) and Game.cash >= Game.prop_price(i) and (best < 0 or Game.prop_price(i) > Game.prop_price(best)):
 			best = i
-	_dk_stat(3, "Best you can buy", String(Data.property(best)[0]) if best >= 0 else "-", ("%s for %s /h rent" % [Game.money_short(Game.prop_price(best)), Game.money_short(Game.rent_quote(best))]) if best >= 0 else "Nothing in reach yet")
+	_dk_stat(3, "Best you can buy", String(Data.property(best)[0]) if best >= 0 else "-", ("%s for %s rent" % [Game.money_short(Game.prop_price(best)), Plain.per_h(Game.rent_quote(best))]) if best >= 0 else "Nothing in reach yet")
 	(_dk_stats[4] as Control).visible = false
 	var rows: Array = []
 	var mine: Array = []
@@ -1523,7 +1552,7 @@ func _dk_refresh_props() -> void:
 		var can := Game.cash >= Game.prop_price(i)
 		var back_h := Game.prop_price(i) / maxf(rent, 0.0001)
 		var state := "Owned" if own else ("Can buy" if can else Game.money_short(Game.prop_price(i) - Game.cash) + " to go")
-		var tip := "%s · %s\n%s for %s /h rent: pays for itself in about %s" % [p[0], p[1], Game.money_short(Game.prop_price(i)), Game.money_short(rent), Game.clock(back_h * 3600.0)]
+		var tip := "%s · %s\n%s for %s rent: pays for itself in about %s" % [p[0], p[1], Game.money_short(Game.prop_price(i)), Plain.per_h(rent), Game.clock(back_h * 3600.0)]
 		if not own:
 			var wait := ItemsPage.wait_text(Game.prop_price(i))
 			if not can and wait != "":
@@ -1541,6 +1570,48 @@ func _dk_refresh_props() -> void:
 	_dk_table.set_rows(rows)
 	_dk_table.set_empty_text("Nothing to show with this filter")
 	_dk_mine_t.set_rows(mine)
+	_dk_refresh_pups()
+
+
+const DK_PUPS_MAX := 6   # the cheapest few upgrades across your homes
+
+
+func _dk_refresh_pups() -> void:
+	## Every upgrade your homes can still take, cheapest first (the same sums
+	## the home's own page shows and charges: Game.improve_property).
+	var all: Array = []
+	for i in range(Game.property_count()):
+		if not Game.prop_owned(i):
+			continue
+		var imps: Array = Game.props[str(i)]["imps"]
+		var extra := 0.0
+		for k in range(imps.size()):
+			if imps[k]:
+				extra += float(Data.IMPROVEMENTS[k][2])
+		var base := Game.prop_rent(i) / (1.0 + extra)
+		for k in range(imps.size()):
+			if imps[k]:
+				continue
+			var imp: Array = Data.IMPROVEMENTS[k]
+			all.append({"i": i, "k": k, "cost": Game.prop_price(i) * float(imp[1]), "gain": base * float(imp[2])})
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["cost"]) < float(b["cost"]))
+	var rows: Array = []
+	for u in all.slice(0, DK_PUPS_MAX):
+		var i: int = u["i"]
+		var imp: Array = Data.IMPROVEMENTS[int(u["k"])]
+		var cost: float = u["cost"]
+		var can := Game.cash >= cost
+		var home := String(Data.property(i)[0])
+		var tip := "%s at %s: %s for +%s rent\nPays for itself in about %s. Click to open %s." % [imp[0], home, Game.money_short(cost), Plain.per_h(float(u["gain"])), Game.clock(cost / maxf(float(u["gain"]), 0.0001) * 3600.0), home]
+		if not can:
+			var wait := ItemsPage.wait_text(cost)
+			tip += "\nNeed %s more" % Game.money_short(cost - Game.cash) + (" · afford in " + wait if wait != "" else "")
+		rows.append({"id": "p%d:%d" % [i, int(u["k"])], "tip": tip,
+			"cells": {"name": String(imp[0]), "home": home, "gain": "+" + Game.money_short(float(u["gain"])), "cost": Game.money_short(cost)},
+			"colors": {"cost": Plain.afford_col(can), "home": Plain.sub_col()}})
+	_dk_pups_t.set_rows(rows)
+	_dk_pups.visible = not rows.is_empty()
+	_dk_pups.set_title("Upgrades to do" if all.size() <= DK_PUPS_MAX else "Upgrades to do · %d" % all.size())
 
 
 func _dk_refresh_coins() -> void:
@@ -1553,7 +1624,7 @@ func _dk_refresh_coins() -> void:
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Game.money_short(absf(today))], UI.change_color(today) if v > 0.0 else UI.SUB)
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Game.money_short(v), Game.money_short(cost)], UI.change_color(v - cost) if v > 0.0 and absf(v - cost) >= 0.01 else UI.TEXT)
-	_dk_stat(3, "Earns", Game.money_short(sph + mph) + " /h", "Locks %s /h · miners %s /h" % [Game.money_short(sph), Game.money_short(mph)])
+	_dk_stat(3, "Earns", Plain.per_h(sph + mph), "Locks %s · miners %s" % [Plain.per_h(sph), Plain.per_h(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
 	var rows: Array = []
 	var mine: Array = []
@@ -1568,7 +1639,7 @@ func _dk_refresh_coins() -> void:
 		var tip := "%s (%s) · %s risk" % [c[1], sym, risk_name("coin", sym)]
 		if held > 0.0:
 			tip += "\nFree %s · locked %s · worth %s" % [qty_short(free), qty_short(locked), Game.money_short(val)]
-		rows.append({"id": sym, "lead": _dk_lead("m", sym), "tip": tip,
+		rows.append({"id": sym, "lead": _dk_lead("m", sym), "tip": tip, "pin": held > 0.0,
 			"cells": {"name": c[1], "tick": sym, "price": AssetDetail.price_text(p), "ch": AssetDetail.change_text(ch),
 				"risk": risk_name("coin", sym), "held": qty_short(held) if held > 0.0 else "", "val": Game.money_short(val) if held > 0.0 else ""},
 			"sort": _dk_sort(sym, {"name": String(c[1]), "tick": sym, "price": p, "ch": ch, "risk": ["Low", "Medium", "High"].find(risk_name("coin", sym)), "held": held, "val": val}),

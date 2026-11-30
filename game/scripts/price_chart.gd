@@ -135,7 +135,7 @@ func _draw() -> void:
 		draw_rect(Rect2(0, ay - 9.0, aw + 8.0, 18.0), UI.BG)
 		draw_string(font, Vector2(4.0, ay + 5.0), at, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
 	if show_range:
-		var faint := Color(UI.SUB, 0.75)   # the high and low: quieter than the avg line
+		var faint := Plain.sub_col() if Kit.desktop else Color(UI.SUB, 0.75)   # the high and low: quieter than the avg line (a computer: readable at a distance)
 		var tw := 120.0
 		var x0 := size.x - 24.0 - tw
 		draw_string(font, Vector2(x0, float(fs) + 1.0), AssetDetail.price_text(hi), HORIZONTAL_ALIGNMENT_RIGHT, tw, fs, faint)

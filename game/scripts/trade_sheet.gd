@@ -667,22 +667,17 @@ func _ready_desk() -> void:
 		_update())
 	add_child(_slider)
 	add_child(DeskUI.hairline())
-	# What you get, and what's left after.
-	var rh := HBoxContainer.new()
-	rh.add_theme_constant_override("separation", 16)
-	add_child(rh)
-	_big = UI.display("", Kit.fs_title())
-	_big.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rh.add_child(_big)
+	# What you trade and what you get as one block (the big figure with its
+	# result right under it), then what's left after.
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 2)
-	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rh.add_child(rv)
-	_sub = UI.label("", Kit.fs_body(), UI.TEXT)
+	add_child(rv)
+	_big = UI.display("", Kit.fs_title())
+	rv.add_child(_big)
+	_sub = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rv.add_child(_sub)
-	_after = UI.label("", Kit.fs_caption(), UI.SUB)
+	_after = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_after.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rv.add_child(_after)
 	var wh := HBoxContainer.new()
@@ -702,7 +697,7 @@ func _ready_desk() -> void:
 	bh.add_theme_constant_override("separation", 8)
 	bh.alignment = BoxContainer.ALIGNMENT_END
 	add_child(bh)
-	var keys := UI.label("Enter to confirm · Esc to close", Kit.fs_caption(), UI.DIM)
+	var keys := UI.label("Enter to confirm · Esc to close", Kit.fs_caption(), Plain.sub_col())
 	keys.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	keys.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bh.add_child(keys)

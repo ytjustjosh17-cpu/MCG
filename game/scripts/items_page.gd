@@ -492,7 +492,7 @@ class CollectionPage extends Page:
 					next = i
 				var can := Game.cash >= price
 				bt.text = "Buy"
-				Page.set_enabled(bt, can, false)
+				Plain.desk_enabled(bt, can)
 				var wait := ItemsPage.wait_text(price)
 				bt.tooltip_text = ("Buy for " + Game.money(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash) + (" · afford in " + wait if wait != "" else ""))
 				tip = "Completes the set" if have == total - 1 else ("Next to buy" if i == next else "")
@@ -553,9 +553,11 @@ func _on_move() -> void:
 
 # ---- desktop (Kit.desktop) ---------------------------------------------------
 # The bonus in figures across the top; the collections as a grid of tiles
-# (4 to 8 across; hover for what is in the set, click to open it in the
-# inspector); your home and the casino in a column beside them, or under
-# them when the page is narrow.
+# (full rows: 6, 3 or 2 across for six sets; hover for what is in the set,
+# click to open it in the inspector) and under it the next item to buy in
+# each set (its price, and when you can afford it); your home and the casino
+# in a column beside them, or above them when the page is narrow. Panels end
+# at their content.
 
 const DK_TILE_W := 156.0
 const DK_LEFT_W := 340.0
@@ -567,6 +569,11 @@ var _dk_sets: DeskPanel
 var _dk_tiles := {}       # collection id -> {btn, bar, count, bonus, art}
 var _dk_home: DeskPanel
 var _dk_casino: DeskPanel
+var _dk_main: VBoxContainer   # the sets and the next buys
+var _dk_n := -1              # how many sets the grid was tiled for
+var _dk_next: DeskPanel
+var _dk_next_t: DeskTable
+var _dk_next_art := {}        # "cid:i" -> ItemArt (reused)
 var _dk_cas_sub: Label
 var _dk_cas_btn: Button
 var _dk_cas_art: Control
@@ -575,7 +582,7 @@ var _dk_wide := -1
 
 func _fit_column() -> void:
 	if Kit.desktop:
-		Plain.desk_fit(self, 1480.0)
+		Plain.desk_fit(self)
 		_dk_arrange()
 		return
 	super()
@@ -597,6 +604,7 @@ func _build_desk() -> void:
 	_dk_split = BoxContainer.new()
 	_dk_split.add_theme_constant_override("separation", 16)
 	body.add_child(_dk_split)
+	_dk_main = Plain.desk_col(16)
 	_dk_left = Plain.desk_col(16)
 	_dk_left.size_flags_horizontal = Control.SIZE_FILL
 	_dk_left.custom_minimum_size.x = DK_LEFT_W
@@ -610,7 +618,23 @@ func _build_desk() -> void:
 	_dk_sets.body.add_child(_dk_grid)
 	for col in Data.COLLECTIONS + [Data.RELICS]:
 		_dk_grid.add_child(_dk_tile(col))
-	_dk_split.add_child(_dk_sets)
+	_dk_main.add_child(_dk_sets)
+	# The next buy in each set, cheapest first.
+	_dk_next = DeskPanel.new("Next to buy", true)
+	_dk_next_t = DeskTable.new([
+		{"key": "name", "title": "Item", "min": 120, "semibold": true, "sortable": false},
+		{"key": "set", "title": "Set", "min": 90, "ratio": 0.7, "sortable": false},
+		{"key": "price", "title": "Price", "width": 80, "align": "right", "sortable": false},
+		{"key": "when", "title": "Afford", "width": 120, "align": "right", "sortable": false, "tip": "When your cash covers it at your income now"},
+	])
+	_dk_next_t.name = "NextItems"
+	_dk_next_t.selectable = false
+	_dk_next_t.row_clicked.connect(func(id):
+		Kit.tick()
+		push_page.emit(CollectionPage.new(String(id).get_slice(":", 0))))
+	_dk_next.body.add_child(_dk_next_t)
+	_dk_main.add_child(_dk_next)
+	_dk_split.add_child(_dk_main)
 	_dk_split.add_child(_dk_left)
 	# Home: the picture, the ladder, the next move.
 	_dk_home = DeskPanel.new("Home")
@@ -746,8 +770,8 @@ func _dk_tile(col: Dictionary) -> Control:
 func _dk_arrange() -> void:
 	if _dk_split == null:
 		return
-	var cw := Plain.desk_width(1480.0)
-	var wide := cw >= DK_LEFT_W + 16.0 + 4.0 * DK_TILE_W + 3.0 * 12.0 + 32.0
+	var cw := Plain.desk_width()
+	var wide := cw >= DK_LEFT_W + 16.0 + 3.0 * DK_TILE_W + 2.0 * 12.0 + 32.0
 	if int(wide) != _dk_wide:
 		_dk_wide = int(wide)
 		_dk_split.vertical = not wide
@@ -755,13 +779,28 @@ func _dk_arrange() -> void:
 		# Narrow: home and the casino first (as on phones), then the sets.
 		_dk_split.move_child(_dk_left, 0 if not wide else 1)
 	var gw := (cw - (DK_LEFT_W + 16.0 if wide else 0.0)) - 32.0
-	_dk_grid.columns = clampi(int((gw + 12.0) / (DK_TILE_W + 12.0)), 2, 8)
+	_dk_n = Game.collections().size()
+	_dk_grid.columns = full_rows(_dk_n, clampi(int((gw + 12.0) / (DK_TILE_W + 12.0)), 2, 8))
+
+
+static func full_rows(n: int, most: int) -> int:
+	## Tiles a row so the grid has no half-empty last row where it can: the
+	## most columns (up to `most`) that leave the fewest gaps (6 sets: 6, 3
+	## or 2 across; 7: 7, else 4 and 3).
+	var best := clampi(most, 1, maxi(1, n))
+	var gaps := 1 << 20
+	for c in range(clampi(most, 1, maxi(1, n)), 1, -1):
+		var g := (c - n % c) % c
+		if g < gaps:
+			gaps = g
+			best = c
+	return best
 
 
 func _dk_refresh() -> void:
 	var now := bonus_now()
 	_dk_stats[0].set_value(pct(now))
-	_dk_stats[1].set_value(("+" + Game.money_short(gain_h(now)) + " /h") if now > 0.0 and Game.base_income() > 0.0 else "-")
+	_dk_stats[1].set_value(Plain.per_h(gain_h(now), true) if now > 0.0 and Game.base_income() > 0.0 else "-")
 	_dk_stats[3].set_value("%d of %d" % [Game.home, Data.HOMES.size() - 1])
 	# Home.
 	var h: Array = Data.HOMES[Game.home]
@@ -787,9 +826,9 @@ func _dk_refresh() -> void:
 		var t := ("Move up · " + Game.money_short(nc)) if can else Game.money_short(nc) + ((" · afford in " + wait) if wait != "" else "")
 		if _move.text != t:
 			_move.text = t
-		Page.set_enabled(_move, can)
+		Plain.desk_enabled(_move, can, true)
 		var g := gain_h(Data.HOME_BONUS)
-		_next.text = "Next: %s, +%d%% income" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" (+" + Game.money_short(g) + " /h)") if g >= 1.0 else "")
+		_next.text = "Next: %s, +%d%% income" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" (" + Plain.per_h(g, true) + ")") if g >= 1.0 else "")
 	else:
 		_next.text = "Top home"
 	# Casino.
@@ -832,3 +871,47 @@ func _dk_refresh() -> void:
 		(t["btn"] as Control).tooltip_text = tip
 	_dk_stats[2].set_value("%d of %d" % [done, Game.collections().size()])
 	_total.text = "Complete %d / %d" % [done, Game.collections().size()]
+	if _dk_n != Game.collections().size():
+		_dk_arrange()   # relics joined: tile the rows again
+	_dk_refresh_next()
+
+
+func _dk_refresh_next() -> void:
+	## The cheapest item you don't own in each set (the price the set's page
+	## charges), cheapest first, with when your cash covers it.
+	var rows: Array = []
+	for col in Game.collections():
+		var cid: String = col["id"]
+		var items: Array = col["items"]
+		var pick := -1
+		for i in items.size():
+			if not Game.item_owned(cid, i) and (pick < 0 or float(items[i][1]) < float(items[pick][1])):
+				pick = i
+		if pick < 0:
+			continue
+		var price := float(items[pick][1])
+		var can := Game.cash >= price
+		var key := "%s:%d" % [cid, pick]
+		var art: ItemArt = _dk_next_art.get(key, null)
+		if art == null:
+			art = ItemArt.new(cid, pick, 24.0)
+			art.set_owned(true)
+			art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_dk_next_art[key] = art
+		var wait := "" if can else wait_text(price)
+		var left := items.size() - Game.collection_count(cid)
+		rows.append({"id": key, "lead": art, "sort": {"price": price},
+			"tip": "%s, %s set\n%s%s. Click to open the set." % [String(items[pick][0]), String(col["name"]), "Completes the set" if left == 1 else "%d left to finish the set" % left, "" if can else " · need %s more" % Game.money_short(price - Game.cash)],
+			"cells": {"name": String(items[pick][0]), "set": String(col["name"]), "price": Game.money_short(price), "when": "Now" if can else (wait if wait != "" else "-")},
+			"colors": {"price": Plain.afford_col(can), "when": Plain.afford_col(can), "set": Plain.sub_col()}})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["sort"]["price"]) < float(b["sort"]["price"]))
+	_dk_next_t.set_rows(rows)
+	_dk_next.visible = not rows.is_empty()
+
+
+func _notification(what: int) -> void:
+	# Pictures waiting out of the next-buys table go with the page.
+	if what == NOTIFICATION_PREDELETE:
+		for a in _dk_next_art.values():
+			if is_instance_valid(a) and (a as Node).get_parent() == null:
+				(a as Node).free()

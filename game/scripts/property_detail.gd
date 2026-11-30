@@ -163,6 +163,7 @@ func _build_desk() -> void:
 		var kk := k
 		var b := DeskUI.button("", "secondary")
 		b.custom_minimum_size = Vector2(92, 28)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(func(): _dk_improve(kk, b))
 		_dk_up_btns.append(b)
 	# Not yours yet: a buy ticket.
@@ -205,7 +206,7 @@ func _refresh_desk() -> void:
 	if not own:
 		var rent := Game.rent_quote(index)
 		_dk_stats[0].cap.text = "Rent"
-		_dk_stats[0].set_value(Game.money_short(rent) + " /h")
+		_dk_stats[0].set_value(Plain.per_h(rent))
 		_dk_stats[1].cap.text = "Price"
 		_dk_stats[1].set_value(Game.money_short(price))
 		_dk_stats[2].set_value(Game.clock(price / maxf(rent, 0.0001) * 3600.0))
@@ -214,13 +215,13 @@ func _refresh_desk() -> void:
 		var bt := ("Buy · " + Game.money_short(price)) if can else ("Need " + Game.money_short(price - Game.cash))
 		if _dk_buy.text != bt:
 			_dk_buy.text = bt
-		Page.set_enabled(_dk_buy, can)
+		Plain.desk_enabled(_dk_buy, can, true)
 		var wait := ItemsPage.wait_text(price)
 		_dk_need.text = "Rent is paid every hour. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0)) if can else ("Afford in " + wait if wait != "" else "")
 		return
 	var rent_now := Game.prop_rent(index)
 	_dk_stats[0].cap.text = "Rent"
-	_dk_stats[0].set_value(Game.money_short(rent_now) + " /h")
+	_dk_stats[0].set_value(Plain.per_h(rent_now))
 	_dk_stats[0].tooltip_text = "Rent an hour with the upgrades done"
 	_dk_stats[1].cap.text = "Worth"
 	_dk_stats[1].set_value(Game.money_short(Game.prop_value(index)))
@@ -245,7 +246,7 @@ func _refresh_desk() -> void:
 			var t := Game.money_short(cost)
 			if b.text != t:
 				b.text = t
-			Page.set_enabled(b, Game.cash >= cost, false)
+			Plain.desk_enabled(b, Game.cash >= cost)
 			b.tooltip_text = "Buy for %s: +%d%% rent on this home" % [Game.money(cost), int(float(imp[2]) * 100)]
 		rows.append({"id": str(k), "cells": {"name": imp[0], "eff": eff, "buy": cell}, "colors": {"buy": UI.SUB, "eff": UI.TEXT if not imps[k] else UI.SUB}})
 	_dk_ups.set_rows(rows)

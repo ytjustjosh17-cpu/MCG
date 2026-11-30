@@ -38,27 +38,75 @@ static func two_cols(min_content := TWO_COL_MIN) -> bool:
 # never build them.
 
 
-static func desk_fit(p: Page, most := 1680.0) -> void:
-	## Desktop section pages lay out from their own width (Kit.page_width()
-	## gives the narrower side while the inspector is open): 24 at the sides,
-	## centred past `most`, the header lined up with the content.
+const DESK_MAX := 1600.0   # the widest a desktop section page's content gets (one rule for every page)
+const DESK_SIDE := 24.0    # the gutter between the sidebar and the content
+
+
+static func desk_max() -> float:
+	## The shared widest content of a desktop page. The shell may own the
+	## number (Kit.desk_content_max()); until then, DESK_MAX.
+	if Kit.has_method("desk_content_max"):
+		return float(Kit.call("desk_content_max"))
+	return DESK_MAX
+
+
+static func desk_fit(p: Page, most := -1.0) -> void:
+	## Desktop section pages lay out from the frame's width (Kit.page_width()
+	## gives the narrower side while the inspector is open): every page starts
+	## at the same left edge (the sidebar and a 24 gutter) and stops at
+	## desk_max(), left-aligned, never centred. The header lines up with it.
 	if p._margin == null or p.scroll == null:
 		return
-	var side := maxf(24.0, (Kit.main_width() - most) * 0.5)
-	p._margin.add_theme_constant_override("margin_left", int(side))
-	p._margin.add_theme_constant_override("margin_right", int(side))
+	var right := _desk_right(most)
+	p._margin.add_theme_constant_override("margin_left", int(DESK_SIDE))
+	p._margin.add_theme_constant_override("margin_right", int(right))
 	p._margin.add_theme_constant_override("margin_bottom", 32)
 	if p.header != null:
-		p.header.offset_left = side
-		p.header.offset_right = -side
+		p.header.offset_left = DESK_SIDE
+		p.header.offset_right = -right
 
 
-static func desk_width(most := 1680.0) -> float:
+static func _desk_right(most := -1.0) -> float:
+	var m := desk_max() if most <= 0.0 else most
+	return maxf(DESK_SIDE, Kit.main_width() - m - DESK_SIDE)
+
+
+static func desk_width(most := -1.0) -> float:
 	## The content width of a desktop section page (desk_fit's margins). Read
 	## from the frame, not the page's own size: a ScrollContainer that can't
 	## scroll sideways grows to its content, so its size can't decide columns.
-	var w := Kit.main_width()
-	return w - 2.0 * maxf(24.0, (w - most) * 0.5)
+	return Kit.main_width() - DESK_SIDE - _desk_right(most)
+
+
+static func per_h(v: float, plus := false) -> String:
+	## A money rate an hour. On a computer one form everywhere, "£9K/h" (no
+	## space); phones keep their own "£9K /h". (The shell's UI.per_h, once it
+	## lands, gives the same text.)
+	return ("+" if plus else "") + Game.money_short(v) + ("/h" if Kit.desktop else " /h")
+
+
+static func sub_col() -> Color:
+	## Secondary text on a computer (captions, hints, quiet figures): the
+	## shell's lighter desktop token when it has one, else SUB.
+	return UI.SUB
+
+
+static func afford_col(can: bool) -> Color:
+	## A cost you can pay now reads in TEXT, one you can't in the quiet colour
+	## (as Plain.price does on phones). Never red: that is not a warning.
+	return UI.TEXT if can else sub_col()
+
+
+static func desk_enabled(b: Button, on: bool, primary := false) -> void:
+	## Page.set_enabled for a computer, with an off look that still reads: no
+	## fill, a faint edge and the label in the quiet colour (a grey fill made
+	## the words hard to read). Still clickable, so a click can say why not.
+	if on or not Kit.desktop:
+		Page.set_enabled(b, on, primary)
+		return
+	b.disabled = false
+	b.set_meta("blocked", true)
+	UI.paint(b, Color(0, 0, 0, 0), sub_col(), 8, UI.DESK_LINE.lerp(UI.DIM, 0.5))
 
 
 static func desk_row(sep := 16) -> HBoxContainer:
@@ -184,3 +232,18 @@ class DeskTabs extends PanelContainer:
 			Kit.tick(5)
 			changed.emit(index)
 
+
+
+class PinTable extends DeskTable:
+	## A DeskTable whose rows marked "pin": true stay on top in any sort (your
+	## holdings in a market), each group in the chosen order.
+	func _init(cols: Array, sort_by := "", ascending := true) -> void:
+		super(cols, sort_by, ascending)
+
+	func _sorted(rows: Array) -> Array:
+		var all: Array = super(rows)
+		var top: Array = []
+		var rest: Array = []
+		for r in all:
+			(top if bool((r as Dictionary).get("pin", false)) else rest).append(r)
+		return top + rest

@@ -152,7 +152,7 @@ func refresh() -> void:
 			(_dots.get_child(i) as ColorRect).color = UI.TEXT if i < paid else UI.TRACK
 		_paid_l.text = "%d of %d paid · %d%% fee included" % [paid, Data.LOAN_PAYMENTS, fee]
 		_loan_btn.text = "Pay it all now · " + Game.money_short(Game.loan_owed())
-		Page.set_enabled(_loan_btn, Game.cash >= Game.loan_owed(), false)
+		Plain.desk_enabled(_loan_btn, Game.cash >= Game.loan_owed())
 	else:
 		_loan_title.text = "Loan"
 		_loan_line.text = "Borrow up to %s. Repay in %d parts, one every %d hours. Fee: %d%%." % [Game.money_short(Game.loan_limit()), Data.LOAN_PAYMENTS, int(Data.LOAN_EVERY_H), fee]
@@ -340,16 +340,35 @@ func _on_break(i: int) -> void:
 
 
 # ---- desktop (Kit.desktop) ---------------------------------------------------
-# Panels: savings and the loan side by side when the inspector has the room
-# (one above the other when not), then the fixed terms as a table (click a
-# line to lock cash) and the running terms as a table with Break on each.
-# The figures are the phone's own refresh(); only the terms differ.
+# Panels: savings and the loan side by side (one above the other when
+# narrow); under them two columns: the fixed terms as a table (click a line
+# to lock cash) and the running terms with Break on each, beside the loan's
+# payments still to come and the bank's rules in figures. The page starts at
+# the same left edge as every section (Plain.desk_fit) and each panel ends
+# at its content. The figures are the phone's own refresh(); only the
+# terms differ.
 
 var _dk_split: BoxContainer
+var _dk_lower: BoxContainer   # the terms beside the loan's payments and the rules
+var _dk_interest: Label
+var _dk_pay: DeskPanel
+var _dk_pay_t: DeskTable
+var _dk_rules: Array = []     # value labels of "How the bank works"
+var _dk_how: DeskPanel
+var _dk_lc: VBoxContainer
+var _dk_rc: VBoxContainer
 var _dk_terms: DeskTable
 var _dk_run: DeskPanel
 var _dk_run_t: DeskTable
 var _dk_break: Array = []   # Break buttons, one per running term
+
+
+func _fit_column() -> void:
+	if Kit.desktop:
+		Plain.desk_fit(self)
+		_dk_arrange()
+		return
+	super()
 
 
 func _build_desk() -> void:
@@ -364,9 +383,12 @@ func _build_desk() -> void:
 	sv.body.add_child(_saved)
 	_rate = UI.label("", Kit.fs_body(), UI.TEXT)
 	sv.body.add_child(_rate)
-	_full = UI.label("", Kit.fs_caption(), UI.SUB)
+	_full = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_full.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sv.body.add_child(_full)
+	_dk_interest = UI.label("", Kit.fs_caption(), Plain.sub_col())
+	DeskUI.tip(_dk_interest, "All the interest your savings have paid")
+	sv.body.add_child(_dk_interest)
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sv.body.add_child(gap)
@@ -411,9 +433,19 @@ func _build_desk() -> void:
 	_loan_btn.custom_minimum_size.y = Kit.primary_h()
 	_loan_btn.pressed.connect(_on_loan)
 	lp.body.add_child(_loan_btn)
+	# Under them: the terms on the left, the loan's payments and the rules on the right.
+	_dk_lower = BoxContainer.new()
+	_dk_lower.add_theme_constant_override("separation", 16)
+	body.add_child(_dk_lower)
+	var lc := Plain.desk_col(16)
+	_dk_lower.add_child(lc)
+	var rc := Plain.desk_col(16)
+	_dk_lower.add_child(rc)
+	_dk_lc = lc
+	_dk_rc = rc
 	# Fixed terms: what each pays, and when it comes back.
 	var tp := DeskPanel.new("Fixed terms", true)
-	body.add_child(tp)
+	lc.add_child(tp)
 	_room_l = UI.label("", Kit.fs_caption(), UI.SUB)
 	tp.header_right.add_child(DeskUI.tip(_room_l, "All your running terms together can hold at most this much more"))
 	_dk_terms = DeskTable.new([
@@ -431,7 +463,7 @@ func _build_desk() -> void:
 	for r in Game.term_rates():
 		_opt_rows.append([null, int(r["days"]), float(r["rate"])])
 	_dk_run = DeskPanel.new("Running terms", true)
-	body.add_child(_dk_run)
+	lc.add_child(_dk_run)
 	_dk_run_t = DeskTable.new([
 		{"key": "amt", "title": "Locked", "min": 70, "semibold": true, "sortable": false},
 		{"key": "pay", "title": "Pays back", "width": 80, "align": "right", "sortable": false},
@@ -440,6 +472,25 @@ func _build_desk() -> void:
 	])
 	_dk_run_t.selectable = false
 	_dk_run.body.add_child(_dk_run_t)
+	# The loan's payments still to come (only while one runs).
+	_dk_pay = DeskPanel.new("Loan payments", true)
+	rc.add_child(_dk_pay)
+	_dk_pay_t = DeskTable.new([
+		{"key": "n", "title": "Payment", "min": 80, "sortable": false},
+		{"key": "amt", "title": "Amount", "width": 80, "align": "right", "sortable": false},
+		{"key": "due", "title": "Due", "width": 96, "align": "right", "sortable": false},
+		{"key": "in", "title": "In", "width": 80, "align": "right", "sortable": false},
+	])
+	_dk_pay_t.selectable = false
+	_dk_pay.body.add_child(_dk_pay_t)
+	# The rules, in figures (the same numbers the bank uses).
+	var hw := DeskPanel.new("How the bank works")
+	rc.add_child(hw)
+	_dk_how = hw
+	for spec in [["Savings", "Interest is paid every hour"], ["Fixed terms", "All your running terms together"], ["Break a term early", "Get this part back now, with no interest"], ["Loan", "One at a time, paid back in equal parts"], ["Loan fee", "Already in the payments"], ["A payment due", "It is paid even if your cash runs out"]]:
+		var ln: Array = Plain.desk_line(String(spec[0]), "", String(spec[1]))
+		hw.body.add_child(ln[0])
+		_dk_rules.append(ln[1])
 	_minus = UI.label("", Kit.fs_secondary(), UI.DOWN)
 	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_minus)
@@ -449,14 +500,16 @@ func _build_desk() -> void:
 
 
 func _dk_arrange() -> void:
-	## Savings beside the loan when each gets about 240.
-	if _dk_split == null:
+	## Savings beside the loan when each gets about 240; the lower two
+	## columns side by side when each gets about 400.
+	if _dk_split == null or _dk_lower == null:
 		return
-	var w := (Kit.inspector_width() if Kit.pane_open else Kit.main_width()) - 2.0 * Kit.margin()
-	var side := w >= 500.0
-	_dk_split.vertical = not side
-	for ch in _dk_split.get_children():
-		(ch as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var w := Plain.desk_width()
+	_dk_split.vertical = w < 500.0
+	_dk_lower.vertical = w < 820.0
+	for box in [_dk_split, _dk_lower]:
+		for ch in (box as Control).get_children():
+			(ch as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func _dk_refresh_terms() -> void:
@@ -484,6 +537,46 @@ func _dk_refresh_terms() -> void:
 		run.append({"id": str(i), "tip": "%s for %d day%s, back on %s" % [Game.money_short(float(t["amount"])), int(t["days"]), "" if int(t["days"]) == 1 else "s", when_text(Game.now() + float(t["left_s"]))],
 			"cells": {"amt": Game.money_short(float(t["amount"])), "pay": Game.money_short(float(t["payout"])), "left": "Ready" if ready else Game.clock(float(t["left_s"])), "brk": "" if ready else _dk_break[i]}})
 	_dk_run_t.set_rows(run)
+	_dk_refresh_more()
+
+
+func _dk_refresh_more() -> void:
+	## Interest so far, the loan's payments to come, and the rules in figures.
+	var got := float(Game.counters.get("interest_earned", 0.0))
+	_dk_interest.text = ("Interest so far " + Game.money_short(got)) if got >= 0.01 else ""
+	_dk_interest.visible = got >= 0.01
+	var l := Game.loan()
+	_dk_pay.visible = not l.is_empty()
+	# The rules sit under the terms while the loan's payments fill the right
+	# column, else on the right: the two columns stay about as tall.
+	var to: Control = _dk_lc if not l.is_empty() else _dk_rc
+	if _dk_how.get_parent() != to:
+		_dk_how.get_parent().remove_child(_dk_how)
+		to.add_child(_dk_how)
+	if not l.is_empty():
+		var left := int(l["left"])
+		var rows: Array = []
+		for k in range(left):
+			var due := float(l["next"]) + float(k) * Data.LOAN_EVERY_H * 3600.0
+			rows.append({"id": str(k), "cells": {"n": "%d of %d" % [Data.LOAN_PAYMENTS - left + k + 1, Data.LOAN_PAYMENTS],
+				"amt": Game.money_short(float(l["payment"])), "due": when_text(due), "in": Game.clock(maxf(0.0, due - Game.now()))},
+				"colors": {"amt": UI.TEXT if k == 0 else Plain.sub_col(), "n": UI.TEXT if k == 0 else Plain.sub_col()}})
+		_dk_pay_t.set_rows(rows)
+	var days: Array = []
+	for r in Game.term_rates():
+		days.append(str(int(r["days"])))
+	var dl: String = (", ".join(days.slice(0, days.size() - 1)) + " or " + String(days.back())) if days.size() > 1 else "".join(days)
+	var vals := [
+		"%s%% an hour, full rate up to %s" % [_pct(Data.BANK_RATE_H), Game.money_short(full_rate_up_to())],
+		"%s days · up to %s locked" % [dl, Game.money_short(Game.term_cap())],
+		"%s%% back, no interest" % back_pct(),
+		"Up to %s · %d payments, one every %d h" % [Game.money_short(Game.loan_limit()), Data.LOAN_PAYMENTS, int(Data.LOAN_EVERY_H)],
+		"%d%%" % int(round(Data.LOAN_FEE * 100.0)),
+		"Comes out of cash, even into the minus",
+	]
+	for i in _dk_rules.size():
+		if (_dk_rules[i] as Label).text != vals[i]:
+			(_dk_rules[i] as Label).text = vals[i]
 
 
 func _notification(what: int) -> void:
