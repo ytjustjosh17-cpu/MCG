@@ -2,6 +2,8 @@
 
 ## Every screen size
 
+Released as v1.3.132.
+
 - Sol now fits every Android screen: small and large phones, foldables
   (folded and open), 7 to 13 inch tablets, sideways, split screen and
   resizable windows. Buttons and text are the same real size everywhere,
