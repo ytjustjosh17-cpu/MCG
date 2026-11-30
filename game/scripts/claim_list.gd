@@ -10,6 +10,7 @@ var _card: VBoxContainer
 var _title: Label
 var _count: Label
 var _more := false   # show every row, not just the first few
+var _all: Button     # desktop: Claim all sits in the panel's header
 var _claim_ms := -10000   # when the last claim was taken (see _claim_ok)
 const SHOWN := 5
 const CLAIM_GAP_MS := 450   # after a claim the list moves up: a quick second tap is not a new claim
@@ -22,6 +23,11 @@ func _init(k: Array = []) -> void:
 
 
 func _ready() -> void:
+	if Kit.desktop:
+		_build_desk()
+		Game.changed.connect(refresh)
+		refresh()
+		return
 	var head := HBoxContainer.new()
 	add_child(head)
 	_title = UI.label("To claim", 17, UI.TEXT, true)
@@ -37,6 +43,64 @@ func _ready() -> void:
 	pc.add_child(_card)
 	Game.changed.connect(refresh)
 	refresh()
+
+
+func _build_desk() -> void:
+	## A computer: one panel (as DeskPanel) with the title, the count and
+	## Claim all in its header, then the rows.
+	var pc := PanelContainer.new()
+	var sb := UI.box(UI.PANEL, Kit.radius())
+	sb.set_border_width_all(1)
+	sb.border_color = UI.DESK_EDGE
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(pc)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	pc.add_child(col)
+	var hm := MarginContainer.new()
+	hm.add_theme_constant_override("margin_left", 16)
+	hm.add_theme_constant_override("margin_right", 12)
+	hm.add_theme_constant_override("margin_top", 10)
+	hm.add_theme_constant_override("margin_bottom", 6)
+	col.add_child(hm)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.custom_minimum_size.y = Kit.ctrl_h()
+	hm.add_child(head)
+	_title = UI.label("To claim", Kit.fs_section(), UI.TEXT, true)
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_title)
+	_count = UI.label("", Kit.fs_caption(), UI.SUB)
+	_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_count)
+	_all = DeskUI.button("Claim all", "secondary")
+	_all.focus_mode = Control.FOCUS_NONE
+	_all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_all.pressed.connect(_claim_all.bind(_all))
+	head.add_child(_all)
+	var bm := MarginContainer.new()
+	bm.add_theme_constant_override("margin_left", 4)
+	bm.add_theme_constant_override("margin_right", 4)
+	bm.add_theme_constant_override("margin_bottom", 4)
+	col.add_child(bm)
+	_card = VBoxContainer.new()
+	_card.add_theme_constant_override("separation", 0)
+	bm.add_child(_card)
+
+
+func _claim_all(from: Control) -> void:
+	if not _claim_ok():
+		return
+	_card.modulate.a = 0.4   # all taken: the list goes in a moment
+	var got := 0.0
+	var boosts := 0
+	for r in _mine():
+		if String(r.get("boost", "")) != "":
+			boosts += 1
+		got += Game.claim(String(r["key"]))
+	_celebrate(got, from.get_global_rect().get_center(), boosts > 0)
 
 
 func _mine() -> Array:
@@ -79,24 +143,19 @@ func refresh() -> void:
 	for r in list:
 		total += float(r.get("amount", 0.0))
 	_count.text = str(list.size())
-	if list.size() > 1:
+	if _all != null:
+		_all.visible = list.size() > 1
+		_all.text = "Claim all · " + Game.money_short(total)
+		_all.tooltip_text = "Claims all %d: %s in cash%s." % [list.size(), Game.money_short(total),
+			" and the boosts" if list.any(func(r): return String(r.get("boost", "")) != "") else ""]
+	if list.size() > 1 and _all == null:
 		# Claim all first, so a long list never pushes it out of reach.
 		var top := MarginContainer.new()
 		for side in ["left", "right", "top", "bottom"]:
 			top.add_theme_constant_override("margin_" + side, 12)
 		var all := UI.pill("Claim all · " + Game.money_short(total), UI.TEXT, UI.INK, 17, 24)
 		all.custom_minimum_size = Vector2(0, 48)
-		all.pressed.connect(func():
-			if not _claim_ok():
-				return
-			_card.modulate.a = 0.4   # all taken: the list goes in a moment
-			var got := 0.0
-			var boosts := 0
-			for r in _mine():
-				if String(r.get("boost", "")) != "":
-					boosts += 1
-				got += Game.claim(String(r["key"]))
-			_celebrate(got, all.get_global_rect().get_center(), boosts > 0))
+		all.pressed.connect(_claim_all.bind(all))
 		Kit.press_fx(all)
 		top.add_child(all)
 		_card.add_child(top)
@@ -124,7 +183,13 @@ func _after_wait() -> void:
 
 static func claim_pill_box() -> StyleBoxFlat:
 	## The one "Claim" pill look, on every list: a light outline on the card,
-	## so it reads as a button without a row of bright fills.
+	## so it reads as a button without a row of bright fills. A computer: the
+	## outline button look (corners 8, a 1 px edge).
+	if Kit.desktop:
+		var d := UI.box(UI.PANEL, 8)
+		d.border_color = UI.DIM
+		d.set_border_width_all(1)
+		return d
 	var sb := UI.box(UI.PANEL, 16)
 	sb.border_color = UI.TEXT
 	sb.set_border_width_all(2)
@@ -133,7 +198,7 @@ static func claim_pill_box() -> StyleBoxFlat:
 
 func _sep() -> ColorRect:
 	var sep := ColorRect.new()
-	sep.color = UI.RAISED
+	sep.color = UI.DESK_LINE if Kit.desktop else UI.RAISED
 	sep.custom_minimum_size = Vector2(0, 1)
 	return sep
 
@@ -159,9 +224,9 @@ func _row(r: Dictionary) -> Control:
 	pill.add_theme_stylebox_override("panel", claim_pill_box())
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var pl := UI.label("Claim", 13, UI.TEXT, true)
+	var pl := UI.label("Claim", Kit.fs_caption() if Kit.desktop else 13, UI.TEXT, true)
 	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pl.custom_minimum_size = Vector2(0, 32)
+	pl.custom_minimum_size = Vector2(0, 26 if Kit.desktop else 32)
 	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var pm := MarginContainer.new()
 	pm.add_theme_constant_override("margin_left", 12)
@@ -171,6 +236,8 @@ func _row(r: Dictionary) -> Control:
 	pill.add_child(pm)
 	row._h.add_child(pill)
 	var key := String(r["key"])
+	if Kit.desktop:
+		row.tooltip_text = "Click to claim %s" % (val if boost == "" else "it: " + val)
 	row.pressed.connect(func():
 		if not _claim_ok() or Game.reward_for(key).is_empty():
 			return   # a second tap, or already claimed: no second fanfare

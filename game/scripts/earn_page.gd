@@ -63,9 +63,9 @@ var _away_wrow: HBoxContainer
 var _away_was := false
 var _away_key := ""
 var _dirty := false   # Game.changed fires ~10 times a second; redraw at 4 Hz
-var _level_btn: IconButton
-var _boost_btn: IconButton
-var _auto_btn: IconButton
+var _level_btn: Button      # IconButtons on a phone; the Tapping panel's buttons on a computer
+var _boost_btn: Button
+var _auto_btn: Button
 var _gaps_n := -1
 var _gaps_long := false
 var side := false   # wide layout: the tower beside the column (the guide reads it)
@@ -246,12 +246,16 @@ func _ready() -> void:
 	# The action strip: a solid panel under the art, three equal tiles.
 	_strip = UI.panel(UI.PANEL, 16)
 	add_child(_strip)
-	_level_btn = _action("level", "Level up", _on_level_up)
-	_boost_btn = _action("bolt", "Boost ×%d" % int(Game.BOOST_MULT), _on_boost)
-	_auto_btn = _action("cpu", "Auto taps", _on_auto)
-	Game.auto_tapped.connect(func(_n: int, _v: float):
-		if is_visible_in_tree() and not Motion.reduced():
-			Motion.pop(_auto_btn, 1.04))
+	if Kit.desktop:
+		_strip.visible = false
+		_build_desk()   # a dashboard: the tower, a column of panels, the log
+	else:
+		_level_btn = _action("level", "Level up", _on_level_up)
+		_boost_btn = _action("bolt", "Boost ×%d" % int(Game.BOOST_MULT), _on_boost)
+		_auto_btn = _action("cpu", "Auto taps", _on_auto)
+		Game.auto_tapped.connect(func(_n: int, _v: float):
+			if is_visible_in_tree() and not Motion.reduced():
+				Motion.pop(_auto_btn, 1.04))
 
 	resized.connect(_layout)
 	Kit.layout_changed.connect(func(_l: bool): _layout())
@@ -262,6 +266,8 @@ func _ready() -> void:
 	t.wait_time = 0.25
 	t.autostart = true
 	t.timeout.connect(func():
+		if Kit.desktop:
+			_desk_upkeep(t.wait_time)   # the log follows the game even while another section shows
 		if _dirty:
 			_refresh()   # also runs _tick
 		else:
@@ -315,6 +321,9 @@ func _bottom() -> float:
 
 
 func _layout() -> void:
+	if Kit.desktop:
+		_layout_desk()
+		return
 	# Side by side on a sideways page that fits two columns, or any short
 	# sideways window (no height for the stacked look). Upright pages, even
 	# wide tablets, stack: cash, the tower, the actions.
@@ -367,7 +376,7 @@ func _layout() -> void:
 	_strip.size = Vector2(cw, STRIP_H)
 	var tw := (_strip.size.x - 16.0) / 3.0
 	for i in 3:
-		var b: IconButton = [_level_btn, _boost_btn, _auto_btn][i]
+		var b := [_level_btn, _boost_btn, _auto_btn][i] as IconButton
 		b.position = Vector2(8.0 + tw * i, 8.0)
 		b.size = Vector2(tw, STRIP_H - 16.0)
 	_set_titles()
@@ -429,7 +438,7 @@ func _layout_land() -> void:
 	_strip.position = Vector2(x0, maxf(ytop, h - bottom - strip_h))
 	_strip.size = Vector2(col, strip_h)
 	for i in 3:
-		var b: IconButton = [_level_btn, _boost_btn, _auto_btn][i]
+		var b := [_level_btn, _boost_btn, _auto_btn][i] as IconButton
 		b.position = Vector2(8.0, 8.0 + row_h * i)
 		b.size = Vector2(col - 16.0, row_h)
 	# A very tall card sits at the foot, level with the actions.
@@ -444,14 +453,17 @@ func _set_titles() -> void:
 	## Each tile says what it does. Portrait tiles are narrow (about 68 px of
 	## text), so they get the short form; the wide layout's rows the long one.
 	var bx := int(Game.BOOST_MULT)
+	var lv := _level_btn as IconButton
+	var bo := _boost_btn as IconButton
+	var au := _auto_btn as IconButton
 	if side:
-		_level_btn.set_title("Level up · bigger taps")
-		_boost_btn.set_title("Boost · taps ×%d for %s" % [bx, _dur(Game.BOOST_LEN_S)])
-		_auto_btn.set_title("Auto · taps for you")
+		lv.set_title("Level up · bigger taps")
+		bo.set_title("Boost · taps ×%d for %s" % [bx, _dur(Game.BOOST_LEN_S)])
+		au.set_title("Auto · taps for you")
 	else:
-		_level_btn.set_title("Level up")
-		_boost_btn.set_title("Boost ×%d" % bx)
-		_auto_btn.set_title("Auto taps")
+		lv.set_title("Level up")
+		bo.set_title("Boost ×%d" % bx)
+		au.set_title("Auto taps")
 
 
 static func _dur(s: float) -> String:
@@ -476,10 +488,18 @@ func _fit_next() -> void:
 	_next_chev.position = Vector2(6.0 + tw + 6.0, (NEXT_H - 16.0) * 0.5)
 
 
+func refresh() -> void:
+	## main.gd calls this when the player is back at the PC.
+	_refresh()
+
+
 func _refresh() -> void:
 	if _worth == null or not is_visible_in_tree():
 		return   # nothing to update while another tab is showing
 	_dirty = false
+	if Kit.desktop:
+		_refresh_desk()
+		return
 	var cf := UI.caps_font(Game.cash_text(Game.cash))
 	if cf != _worth_font:
 		# Huge sums ("£3Qi") swap to Switzer, which keeps small letters.
@@ -704,12 +724,13 @@ func _refresh_away() -> void:
 			if _away_btn.get_parent() != slot:
 				_away_btn.get_parent().remove_child(_away_btn)
 				slot.add_child(_away_btn)
+			var ar := 8 if Kit.desktop else 24
 			if count > 0:
 				_away_btn.text = "Claim"
-				UI.paint(_away_btn, UI.TEXT, UI.INK, 24)
+				UI.paint(_away_btn, UI.TEXT, UI.INK, ar)
 			else:
 				_away_btn.text = "Got it"
-				UI.paint_outline(_away_btn)
+				UI.paint_outline(_away_btn, UI.TEXT, ar)
 			if show == _away_was:
 				_layout()   # the card's height may have changed
 		# The calendar gift is in the claim list (and named here), so nothing
@@ -844,6 +865,9 @@ static func tap_excess() -> float:
 func _tick() -> void:
 	if _boost_btn == null or not is_visible_in_tree():
 		return
+	if Kit.desktop:
+		_tick_desk()
+		return
 	var tired := Game.tap_tired()
 	_per_tap.text = Game.money_short(Game.tap_value() * _tap_mult() * (Data.TAP_TIRED_MULT if tired else 1.0)) + " /tap"
 	# Tired taps: the chip dims and a thin bar fills as they come back (no
@@ -875,22 +899,22 @@ func _tick() -> void:
 		var wait := afford(Game.level_cost())
 		if wait != "":
 			lv_val += " · " + wait   # the wide layout's rows have room for when
-	_level_btn.set_state(UI.TEXT if can or maxed else UI.SUB, 1.0 if maxed else Game.level_progress(), false,
+	(_level_btn as IconButton).set_state(UI.TEXT if can or maxed else UI.SUB, 1.0 if maxed else Game.level_progress(), false,
 		lv_val, UI.RED if best == "level" else UI.TEXT)
 	if Game.boost_active():
-		_boost_btn.set_state(UI.TEXT, Game.boost_left() / Game.BOOST_LEN_S, false, Game.clock(Game.boost_left()))
+		(_boost_btn as IconButton).set_state(UI.TEXT, Game.boost_left() / Game.BOOST_LEN_S, false, Game.clock(Game.boost_left()))
 	elif Game.boost_ready():
-		_boost_btn.set_state(UI.TEXT, 1.0, false, "Ready" if side else _dur(Game.BOOST_LEN_S), UI.RED if best == "boost" else UI.TEXT)
+		(_boost_btn as IconButton).set_state(UI.TEXT, 1.0, false, "Ready" if side else _dur(Game.BOOST_LEN_S), UI.RED if best == "boost" else UI.TEXT)
 	else:
-		_boost_btn.set_state(UI.SUB, Game.boost_wait_progress(), false, Game.clock(Game.boost_cooldown_left()))
+		(_boost_btn as IconButton).set_state(UI.SUB, Game.boost_wait_progress(), false, Game.clock(Game.boost_cooldown_left()))
 	# Auto clicker: the ring fills towards the next auto tap.
 	if Game.auto_level == 0:
-		_auto_btn.set_state(UI.TEXT if Game.cash >= Game.auto_cost() else UI.SUB, 1.0 if best == "auto" else -1.0, false,
+		(_auto_btn as IconButton).set_state(UI.TEXT if Game.cash >= Game.auto_cost() else UI.SUB, 1.0 if best == "auto" else -1.0, false,
 			Game.money_short(Game.auto_cost()), UI.RED)
 	elif Game.auto_running():
-		_auto_btn.set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, auto_rate_text(Game.auto_rate(), side))
+		(_auto_btn as IconButton).set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, auto_rate_text(Game.auto_rate(), side))
 	else:
-		_auto_btn.set_state(UI.SUB, 0.0, false, "Paused")
+		(_auto_btn as IconButton).set_state(UI.SUB, 0.0, false, "Paused")
 
 
 func _show_tasks() -> void:
@@ -963,6 +987,488 @@ func _on_boost() -> void:
 	else:
 		Motion.shake(_boost_btn)
 	_tick()
+
+
+# ---- desktop (Kit.desktop) -------------------------------------------------------
+# A dashboard instead of the phone's stack: the page header (Earn, Service,
+# Spend smart), the tower in the middle, a column of panels on the right
+# (the away card, Tapping with Level up, Boost and the Auto clicker, rewards
+# to claim, the daily gift) and the Recent log under the tower (or in a
+# left column on a very wide window). The status bar above already shows
+# cash, income, net worth, level and the next step, so none of that repeats.
+# Space taps the tower (key_tap). Phones never build any of this.
+
+const DESK_RCOL_MIN := 320.0
+const DESK_RCOL_MAX := 400.0
+const DESK_THREE_W := 1600.0   # page width from which the log gets its own column
+const DESK_LOG_W := 340.0
+const DESK_TOWER_MIN_H := 380.0   # under this the log steps aside, the tower keeps its room
+const DESK_HEAD_H := 56.0
+
+var _dk_head: HBoxContainer
+var _dk_spend: Button
+var _dk_service: Button
+var _dk_rcol: ScrollContainer
+var _dk_rbox: VBoxContainer
+var _dk_tap: DeskPanel
+var _dk_pertap: DeskPanel.Stat
+var _dk_crit: DeskPanel.Stat
+var _dk_combo: DeskPanel.Stat
+var _dk_level: EarnDesk.ActionRow
+var _dk_boost: EarnDesk.ActionRow
+var _dk_auto: EarnDesk.ActionRow
+var _dk_gift: EarnDesk.GiftPanel
+var _dk_claims: ClaimList
+var _dk_log: EarnDesk.EventLog
+# The log's bookkeeping (this session only, nothing saved).
+var _dk_earned := -1.0      # total_earned when the last income line was written
+var _dk_known := 0.0        # earned since then on lines of their own (taps, auto, dividends, claims)
+var _dk_income_t := 0.0     # seconds of play since the last income line
+var _dk_keys := {}          # rewards waiting: key -> [title, amount]
+var _dk_frenzy := false
+var _dk_rush := false
+const DESK_INCOME_S := 60.0
+
+
+func _build_desk() -> void:
+	side = true   # the guide floats its card on the tower, as in the wide layout
+	for n in [_tasks, _pill, _worth, _rate, _next, _spend, _service]:
+		(n as CanvasItem).visible = false
+	_per_tap.get_parent().get_parent().visible = false   # per tap is a figure in the Tapping panel
+	(_hint.get_child(0) as Label).text = "Click the tower or press Space"
+	# The page header, as on every section: the title, then its actions.
+	_dk_head = HBoxContainer.new()
+	_dk_head.name = "DeskHeader"
+	_dk_head.add_theme_constant_override("separation", 8)
+	_dk_head.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(_dk_head)
+	var title := UI.display("Earn", Kit.fs_title())
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_head.add_child(title)
+	_dk_service = DeskUI.button("Service", "secondary")
+	_dk_service.name = "ServiceAll"
+	_dk_service.focus_mode = Control.FOCUS_NONE
+	_dk_service.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_service.visible = false
+	_dk_service.pressed.connect(_on_service_desk)
+	_dk_head.add_child(_dk_service)
+	_dk_spend = DeskUI.button("Spend smart", "secondary",
+		"Spends a share of your cash on the company buys that pay back fastest: units, expansions and upgrade steps.")
+	_dk_spend.name = "SpendSmart"
+	_dk_spend.focus_mode = Control.FOCUS_NONE
+	_dk_spend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_spend.pressed.connect(_on_spend)
+	_dk_head.add_child(_dk_spend)
+	# The right column: panels in a scroll (a short window scrolls it).
+	_dk_rcol = ScrollContainer.new()
+	_dk_rcol.name = "DeskPanels"
+	_dk_rcol.scroll_deadzone = 10
+	_dk_rcol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_dk_rcol)
+	_dk_rbox = VBoxContainer.new()
+	_dk_rbox.add_theme_constant_override("separation", 12)
+	_dk_rbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dk_rcol.add_child(_dk_rbox)
+	# The away card becomes the column's first panel.
+	var sb := UI.box(UI.PANEL, Kit.radius(), 16, 14)
+	sb.set_border_width_all(1)
+	sb.border_color = UI.DESK_EDGE
+	_away.add_theme_stylebox_override("panel", sb)
+	_away_btn.custom_minimum_size = Vector2(88, Kit.ctrl_h())
+	_away_btn.add_theme_font_size_override("font_size", Kit.fs_body())
+	_away_title.add_theme_font_size_override("font_size", Kit.fs_section())
+	for l in [_away_body, _away_notes, _away_tip, _away_wait_sub]:
+		(l as Label).add_theme_font_size_override("font_size", Kit.fs_secondary())
+	_away_wait.add_theme_font_size_override("font_size", Kit.fs_body())
+	_away_sep.color = UI.DESK_LINE
+	remove_child(_away)
+	_dk_rbox.add_child(_away)
+	# Tapping: three figures, then the three actions.
+	_dk_tap = DeskPanel.new("Tapping")
+	_dk_tap.name = "TappingPanel"
+	_dk_rbox.add_child(_dk_tap)
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 16)
+	_dk_tap.body.add_child(stats)
+	_dk_pertap = DeskPanel.Stat.new("Per tap", "", false, Kit.fs_figure())
+	_dk_crit = DeskPanel.Stat.new("Big taps", "")
+	_dk_combo = DeskPanel.Stat.new("Combo", "")
+	_dk_pertap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for st in [_dk_pertap, _dk_crit, _dk_combo]:
+		stats.add_child(st)
+	_dk_crit.size_flags_vertical = Control.SIZE_SHRINK_END
+	_dk_combo.size_flags_vertical = Control.SIZE_SHRINK_END
+	var line := MarginContainer.new()
+	line.add_theme_constant_override("margin_top", 4)
+	line.add_theme_constant_override("margin_bottom", 4)
+	line.add_child(DeskUI.hairline())
+	_dk_tap.body.add_child(line)
+	_dk_level = EarnDesk.ActionRow.new("level", "Level up")
+	_dk_boost = EarnDesk.ActionRow.new("bolt", "Boost")
+	_dk_auto = EarnDesk.ActionRow.new("cpu", "Auto clicker")
+	for r in [_dk_level, _dk_boost, _dk_auto]:
+		_dk_tap.body.add_child(r)
+	_dk_tap.body.add_theme_constant_override("separation", 12)
+	_level_btn = _dk_level.btn
+	_boost_btn = _dk_boost.btn
+	_auto_btn = _dk_auto.btn
+	_level_btn.pressed.connect(_on_level_desk)
+	_boost_btn.pressed.connect(_on_boost_desk)
+	_auto_btn.pressed.connect(_on_auto_desk)
+	# The daily gift, then rewards to claim (the gift claims in its own panel).
+	_dk_gift = EarnDesk.GiftPanel.new()
+	_dk_rbox.add_child(_dk_gift)
+	_dk_claims = EarnClaims.new()
+	_dk_rbox.add_child(_dk_claims)
+	# Recent events, under the tower.
+	_dk_log = EarnDesk.EventLog.new()
+	_dk_log.name = "RecentLog"
+	add_child(_dk_log)
+	_dk_hooks()
+
+
+func _layout_desk() -> void:
+	var w := size.x
+	var h := size.y
+	if w < 10.0 or h < 10.0:
+		return
+	var m := Kit.margin()
+	_dk_head.position = Vector2(m, 0)
+	_dk_head.size = Vector2(w - m * 2.0, DESK_HEAD_H)
+	var top := DESK_HEAD_H + 4.0
+	var bot := h - 24.0
+	var rw := clampf(w * 0.3, DESK_RCOL_MIN, DESK_RCOL_MAX)
+	var three := w >= DESK_THREE_W
+	var x := m
+	var ch := bot - top
+	if three:
+		_dk_log.visible = true
+		_dk_log.position = Vector2(m, top)
+		_dk_log.size = Vector2(DESK_LOG_W, ch)
+		x += DESK_LOG_W + 16.0
+	var cw := maxf(160.0, w - m - rw - 16.0 - x)
+	_dk_rcol.position = Vector2(w - m - rw, top)
+	_dk_rcol.size = Vector2(rw, ch)
+	if not three:
+		var lh := clampf(ch * 0.3, 180.0, 280.0)
+		_dk_log.visible = ch - lh - 16.0 >= DESK_TOWER_MIN_H
+		if _dk_log.visible:
+			ch -= lh + 16.0
+			_dk_log.position = Vector2(x, top + ch + 16.0)
+			_dk_log.size = Vector2(cw, lh)
+	_card.position = Vector2(x, top)
+	_card.size = Vector2(cw, ch)
+
+
+func key_tap(event: InputEvent = null) -> float:
+	## Desktop: Space taps the tower (main.gd sends the key here while Earn
+	## shows). Through TowerCard.key_tap and Game.key_tap: a held key (echo)
+	## pays nothing and lights nothing; the combo counts fresh presses only.
+	if event == null:
+		var k := InputEventKey.new()   # an old caller with no event: main has already checked it is a fresh press
+		k.keycode = KEY_SPACE
+		k.pressed = true
+		event = k
+	if _card == null:
+		return 0.0
+	return _card.key_tap(event)
+
+
+func _refresh_desk() -> void:
+	_hint.visible = Game.taps < 10 and bool(Game.ui.get("guide_done", false)) and not (Game.frenzy_active() or Game.rush_active())
+	var worn: Array = Game.needs_service()
+	_dk_service.visible = not worn.is_empty()
+	if _dk_service.visible:
+		_dk_service.text = "Service · %s" % Game.money_short(Game.service_all_cost())
+		_dk_service.tooltip_text = "Services the %d compan%s that need it, as far as your cash goes: they run well kept again." % [
+			worn.size(), "y" if worn.size() == 1 else "ies"]
+	_dk_spend.visible = not Game.biz.is_empty()
+	_refresh_away()
+	_dk_gift.refresh()
+	_tick_desk()
+
+
+func _tick_desk() -> void:
+	var tv := Game.tap_value()
+	var tired := Game.tap_tired()
+	var mult := _tap_mult()
+	var shown := tv * mult * (Data.TAP_TIRED_MULT if tired else 1.0)
+	_dk_pertap.set_value(Game.money_short(shown), UI.SUB if tired else UI.TEXT)
+	_dk_pertap.cap.text = "Per tap · tired" if tired else ("Per tap · ×%d" % int(mult) if mult > 1.0 else "Per tap")
+	_dk_pertap.tooltip_text = _pertap_tip(tv, tired)
+	_dk_crit.set_value("%s%% · ×%d" % [_pct(Game.crit_chance()), int(Game.crit_mult())])
+	_dk_crit.tooltip_text = "Each tap has a %s%% chance to be a big tap, paying ×%d (%s now). The chance grows %s%% a level." % [
+		_pct(Game.crit_chance()), int(Game.crit_mult()), Game.money_short(tv * Game.crit_mult()), _pct(Data.CRIT_PER_LEVEL)]
+	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
+	var cm := Game.combo_mult(combo)
+	_dk_combo.set_value("×%.1f" % cm if cm > 1.0 else "×1", UI.TEXT if cm > 1.0 else UI.SUB)
+	_dk_combo.tooltip_text = "Taps in a row, each within %s s of the last: from %d each tap pays more, up to ×%s at %d.%s" % [
+		str(snappedf(TowerCard.COMBO_GAP_MS / 1000.0, 0.1)), Data.COMBO_START, _num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
+		(" Now %d in a row." % combo) if combo > 0 else ""]
+	# Golden sun buffs: chips on the art, as on a phone.
+	_frenzy.get_parent().visible = Game.frenzy_active()
+	if Game.frenzy_active():
+		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), Game.clock(Game.frenzy_until - Game.now())]
+	_rush.get_parent().visible = Game.rush_active()
+	if Game.rush_active():
+		_rush.text = "×2 income · %s" % Game.clock(Game.rush_until - Game.now())
+	_buff_row.visible = Game.frenzy_active() or Game.rush_active()
+	var best := _best()
+	_tick_level(tv, best)
+	_tick_boost(tv, best)
+	_tick_auto(tv, best)
+	_dk_log.render()
+
+
+func _pertap_tip(tv: float, tired: bool) -> String:
+	var base := Data.tap_base(Game.level)
+	var inc := Game.income_per_hour * Data.TAP_INCOME_SHARE
+	var lines: Array = ["Level %d: %s a tap, plus %s of an hour's income (%s)." % [Game.level, Game.money_short(base),
+		_pct(Data.TAP_INCOME_SHARE), Game.money_short(inc)]]
+	var extra := tv / (base + inc) if base + inc > 0.0 else 1.0
+	if extra > 1.001:
+		lines.append("Head office and rebirth bonuses: ×%s, so %s a tap." % [_num(extra), Game.money_short(tv)])
+	lines.append("Boost ×%d or Frenzy ×%d multiply it (the bigger one), a combo adds up to ×%s." % [
+		int(Game.BOOST_MULT), int(Data.FRENZY_MULT), _num(Data.COMBO_MAX_MULT)])
+	if tired:
+		var rest := tap_excess() / Data.TAP_HEAT_COOL
+		lines.append("Tired hands: taps pay %s%% until you rest (about %s)." % [_pct(Data.TAP_TIRED_MULT), Game.clock(rest)])
+	return "\n".join(lines)
+
+
+func _tap_at(lv: int) -> float:
+	## Per tap at another level, from Game.tap_value itself (so it is the number paid).
+	var keep := Game.level
+	Game.level = lv
+	var v := Game.tap_value()
+	Game.level = keep
+	return v
+
+
+func _tick_level(tv: float, best: String) -> void:
+	var lv := Game.level
+	if lv >= Data.MAX_LEVEL:
+		_dk_level.set_state("Level %d, the top level" % lv, 1.0, "Max", "off",
+			"Level %d is the top level. Each tap pays %s." % [lv, Game.money_short(tv)])
+		return
+	var cost := Game.level_cost()
+	var nv := _tap_at(lv + 1)
+	var can := Game.can_level_up()
+	var tip := "Level %d costs %s.\nPer tap: %s now, %s at level %d (+%s)." % [lv + 1, Game.money_short(cost),
+		Game.money_short(tv), Game.money_short(nv), lv + 1, Game.money_short(nv - tv)]
+	if can:
+		tip += "\nYou can buy it now."
+	else:
+		var wait := afford(cost)
+		tip += "\nYou have %s: %s to go%s." % [Game.money_short(Game.cash), Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
+	_dk_level.set_state("Level %d · %s a tap" % [lv + 1, Game.money_short(nv)],
+		Game.level_progress(), Game.money_short(cost), "main" if best == "level" else ("line" if can else "off"), tip)
+
+
+func _tick_boost(tv: float, best: String) -> void:
+	var bm := Game.BOOST_MULT
+	var tip := "Every tap pays ×%d for %s: %s a tap instead of %s.\nReady again %s after it ends, or after %s of play if that comes first." % [
+		int(bm), _dur(Game.BOOST_LEN_S), Game.money_short(tv * bm), Game.money_short(tv), _span(Game.BOOST_COOLDOWN_S), _span(Game.BOOST_PLAY_S)]
+	if Game.boost_active():
+		_dk_boost.set_state("Taps ×%d · %s left" % [int(bm), Game.clock(Game.boost_left())],
+			Game.boost_left() / Game.BOOST_LEN_S, "On", "off", tip)
+	elif Game.boost_ready():
+		_dk_boost.set_state("Taps ×%d for %s" % [int(bm), _dur(Game.BOOST_LEN_S)], 1.0, "Start",
+			"main" if best == "boost" else "line", tip)
+	else:
+		_dk_boost.set_state("Ready in %s" % Game.clock(Game.boost_cooldown_left()), Game.boost_wait_progress(), "Wait", "off", tip, UI.SUB)
+
+
+func _tick_auto(tv: float, best: String) -> void:
+	var lv := Game.auto_level
+	var cost := Game.auto_cost()
+	var each := tv * Data.AUTO_TAP_SHARE
+	var tip := "Taps for you while you play. Each auto tap is %s a tap: %s." % [share_text(Data.AUTO_TAP_SHARE), Game.money_short(each)]
+	if lv > 0:
+		tip += "\nNow %s: %s a second." % [auto_rate_text(Game.auto_rate(), true), Game.money_short(each * Game.auto_rate())]
+	tip += "\nIt stops %s after your last tap." % _span(Data.AUTO_IDLE_S)
+	if cost > 0.0:
+		var nr := float(Data.AUTO_LEVELS[lv][1])
+		tip += "\nLevel %d: %s (%s a second) for %s." % [lv + 1, auto_rate_text(nr, true), Game.money_short(each * nr), Game.money_short(cost)]
+	var can := cost > 0.0 and Game.cash >= cost
+	var look := "main" if best == "auto" else ("line" if can else "off")
+	if lv == 0:
+		_dk_auto.set_state("Taps while you play", clampf(Game.cash / cost, 0.0, 1.0) if cost > 0.0 else 0.0,
+			"Buy · " + Game.money_short(cost), look, tip)
+		return
+	var state := "running" if Game.auto_running() else "paused"
+	var sub := "Level %d · %s · %s" % [lv, auto_rate_text(Game.auto_rate(), false), state]
+	var prog := float(lv) / float(Data.AUTO_LEVELS.size())
+	if cost <= 0.0:
+		_dk_auto.set_state(sub, 1.0, "Max", "off", tip)
+	else:
+		_dk_auto.set_state(sub, prog, "Up · " + Game.money_short(cost), look, tip, UI.TEXT if Game.auto_running() else UI.SUB)
+
+
+static func _pct(f: float) -> String:
+	## 0.042 -> "4.2", 0.5 -> "50", 0.0012 -> "0.12".
+	var p := f * 100.0
+	if is_equal_approx(p, roundf(p)):
+		return "%d" % int(roundf(p))
+	return str(snappedf(p, 0.01 if p < 1.0 else 0.1))
+
+
+static func _num(f: float) -> String:
+	return ("%d" % int(f)) if is_equal_approx(f, roundf(f)) else str(snappedf(f, 0.01))
+
+
+static func _span(s: float) -> String:
+	## A wait in words: "an hour", "10 min", "2 min".
+	if s >= 3600.0 and int(s) % 3600 == 0:
+		return "an hour" if int(s) == 3600 else "%d hours" % (int(s) / 3600)
+	return _dur(s)
+
+
+# ---- desktop actions ------------------------------------------------------------
+
+func _on_level_desk() -> void:
+	var lv := Game.level
+	var cost := Game.level_cost()
+	_on_level_up()
+	if Game.level > lv:
+		_dk_log.add("level", "Level %d" % Game.level, -cost)
+	_tick()
+
+
+func _on_boost_desk() -> void:
+	if Game.boost_active():
+		Kit.toast("Boost is on: %s left" % Game.clock(Game.boost_left()))
+		return
+	if not Game.boost_ready():
+		Motion.shake(_boost_btn)
+		Kit.toast("Boost ready in %s" % Game.clock(Game.boost_cooldown_left()))
+		return
+	var was := Game.boost_active()
+	_on_boost()
+	if Game.boost_active() and not was:
+		_dk_log.add("boost", "Boost on: taps ×%d for %s" % [int(Game.BOOST_MULT), _dur(Game.BOOST_LEN_S)])
+
+
+func _on_auto_desk() -> void:
+	## Buys or upgrades in place (no sheet on a computer: the tooltip says it all).
+	var cost := Game.auto_cost()
+	if cost <= 0.0:
+		Kit.toast("The auto clicker is fully upgraded")
+		return
+	if Game.buy_auto():
+		Kit.sound("buy")
+		Kit.toast("Auto clicker · level %d · %s" % [Game.auto_level, auto_rate_text(Game.auto_rate(), true)], true)
+		_dk_log.add("autobuy", "Auto clicker level %d" % Game.auto_level, -cost)
+		Game.flush_changes()
+		_tick()
+		return
+	Motion.shake(_auto_btn)
+	var wait := afford(cost)
+	Kit.toast("Auto clicker needs %s more%s" % [Game.money_short(cost - Game.cash), (" · " + wait) if wait != "" else ""])
+
+
+func _on_service_desk() -> void:
+	var cost := Game.service_all_cost()
+	var n := Game.service_all()
+	if n > 0:
+		Kit.toast("Serviced %d compan%s: well kept again" % [n, "y" if n == 1 else "ies"])
+		_dk_log.add("service", "Serviced %d compan%s" % [n, "y" if n == 1 else "ies"], -cost)
+		Game.flush_changes()
+	else:
+		Kit.toast("Not enough cash to service yet")
+	_refresh()
+
+
+# ---- desktop: the Recent log -----------------------------------------------------
+
+func _dk_hooks() -> void:
+	_card.tapped.connect(func(v: float, crit: bool):
+		_dk_known += v
+		if crit:
+			_dk_log.add("crit", "Big tap", v)
+		else:
+			_dk_log.add("tap", "Taps ×%d", v, 4000))
+	Game.auto_tapped.connect(func(n: int, v: float):
+		_dk_known += v
+		_dk_log.add("auto", "Auto clicker ×%d", v, 60000, n))
+	Game.dividends_paid.connect(func(v: float):
+		if v >= 0.01:
+			_dk_known += v
+			_dk_log.add("div", "Dividends paid", v))
+	Game.golden_sun.connect(func(): _dk_log.add("sun", "A golden sun is up"))
+	Game.expansion_done.connect(func(id: String, stage: int):
+		if Game.biz.has(id):
+			_dk_log.add("exp", "%s reached stage %d" % [String(Game.biz[id]["name"]), stage]))
+	Game.rival_beaten.connect(func(i: int):
+		_dk_log.add("rival", "Passed %s" % String(Data.RIVALS[i][0])))
+	Game.desk_away_changed.connect(_on_desk_away)
+	_dk_earned = Game.total_earned
+	for r in Game.rewards:
+		_dk_keys[String(r.get("key", ""))] = [String(r.get("title", "")), float(r.get("amount", 0.0))]
+
+
+func _on_desk_away(away: bool) -> void:
+	if away:
+		_dk_log.add("away", "Away from the PC")
+		return
+	# Back: what the time away paid, once; then the income line starts afresh.
+	if Game.away_unseen:
+		_dk_log.add("back", "Back after %s" % Game.clock(Game.away_seconds), Game.away_earned)
+	_dk_earned = Game.total_earned
+	_dk_known = 0.0
+	_dk_income_t = 0.0
+	_refresh()
+
+
+func _desk_upkeep(dt: float) -> void:
+	## Four times a second, on any section: rewards that arrived or were
+	## claimed, buffs that started, and a line of income each minute of play.
+	if _dk_log == null:
+		return
+	var now_keys := {}
+	for r in Game.rewards:
+		var k := String(r.get("key", ""))
+		now_keys[k] = [String(r.get("title", "")), float(r.get("amount", 0.0))]
+		if not _dk_keys.has(k):
+			_dk_log.add("new", "To claim: " + String(r.get("title", "")), 0.0, 3000, 1, "%d new rewards to claim")
+	for k in _dk_keys.keys():
+		if not now_keys.has(k):
+			var it: Array = _dk_keys[k]
+			_dk_known += float(it[1])
+			_dk_log.add("claim", "Claimed: " + String(it[0]), float(it[1]), 3000, 1, "Claimed %d rewards")
+	_dk_keys = now_keys
+	if Game.frenzy_active() and not _dk_frenzy:
+		_dk_log.add("frenzy", "Frenzy: taps ×%d for %s" % [int(Data.FRENZY_MULT), _dur(Data.FRENZY_S)])
+	if Game.rush_active() and not _dk_rush:
+		_dk_log.add("rush", "Rush: " + GoalsPage.rush_text())
+	_dk_frenzy = Game.frenzy_active()
+	_dk_rush = Game.rush_active()
+	if Game.desk_away():
+		return
+	_dk_income_t += dt
+	if _dk_income_t >= DESK_INCOME_S:
+		_dk_income_t = 0.0
+		# What total_earned grew by that has no line of its own: company
+		# income, Rush, interest. The number paid, not an estimate.
+		var inc := Game.total_earned - _dk_earned - _dk_known
+		_dk_earned = Game.total_earned
+		_dk_known = 0.0
+		if inc >= 0.01:
+			_dk_log.add("inc", "Income", inc)
+	if not is_visible_in_tree():
+		return
+	_dk_log.render()
+
+
+class EarnClaims extends ClaimList:
+	## Earn's "To claim" on a computer: the calendar gift has its own panel.
+	func _mine() -> Array:
+		var out: Array = []
+		for r in super():
+			if not String(r.get("key", "")).begins_with("cal:"):
+				out.append(r)
+		return out
 
 
 class HeadBtn extends Button:

@@ -45,6 +45,9 @@ var _month_grp: VBoxContainer
 
 
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()   # a dashboard (see the desktop part below)
+		return
 	wide = true   # two columns get up to 1040 (Page centres it); a phone held sideways the full width
 	compact_title_land = true
 	_cols = AdaptiveCols.new(2)
@@ -113,6 +116,9 @@ func _relayout() -> void:
 
 func entered() -> void:
 	## Content arrives in order, card by card, as on any page.
+	if _desk:
+		Motion.enter_stagger([_dk_season, _dk_left, _dk_right])
+		return
 	var items: Array = [_title_label]
 	items.append_array(_left.get_children())
 	items.append_array(_right.get_children())
@@ -266,6 +272,9 @@ func _claim_calendar() -> void:
 
 
 func refresh() -> void:
+	if _desk:
+		_refresh_desk()
+		return
 	if _day_box == null:
 		return
 	var top_pts := 0
@@ -372,6 +381,250 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 		if i > 0:
 			separator(box, 52)
 		box.add_child(GoalRow.new(order[i]))
+
+
+# ---- desktop (Kit.desktop) -------------------------------------------------------
+# One dashboard: the season across the top; the rewards calendar and this
+# month on the left; what waits to claim, today and this week on the right.
+# Goals are table rows (a bar, the count, the reward in the tooltip); a click
+# goes where you can work on one. Phones never build any of this.
+
+var _desk := false
+var _dk_left: VBoxContainer
+var _dk_right: VBoxContainer
+var _dk_season: DeskPanel
+var _dk_season_pts: Label
+var _dk_cal: DeskPanel
+var _dk_today: DeskPanel
+var _dk_week: DeskPanel
+var _dk_month: DeskPanel
+var _dk_tables := {}   # "day", "week", "month" -> DeskTable
+var _dk_cells := {}    # "<list>:<id>:<part>" -> Control kept for the table's cells
+var _dk_claims: ClaimList
+
+
+func _build_desk() -> void:
+	_desk = true
+	wide = true
+	# The season: points and the milestones, the whole width.
+	_dk_season = DeskPanel.new("Season")
+	_dk_season.name = "SeasonPanel"
+	body.add_child(_dk_season)
+	_season_note = DeskUI.caption("")
+	_dk_season.header_right.add_child(_season_note)
+	var sr := HBoxContainer.new()
+	sr.add_theme_constant_override("separation", 24)
+	_dk_season.body.add_child(sr)
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 0)
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv.custom_minimum_size.x = 120
+	sr.add_child(pv)
+	pv.add_child(DeskUI.caption("Points this week"))
+	_dk_season_pts = UI.label("", Kit.fs_figure(), UI.TEXT, true)
+	pv.add_child(_dk_season_pts)
+	_season_bar = SeasonBar.new()
+	_season_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sr.add_child(_season_bar)
+	_season_hint = DeskUI.caption("")
+	_dk_season.body.add_child(_season_hint)
+	DeskUI.tip(_dk_season, "Points come from goals, golden suns and each day's first tap. Each milestone puts its reward in To claim; the season starts again each week.")
+	# Two columns.
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	body.add_child(cols)
+	_dk_left = VBoxContainer.new()
+	_dk_right = VBoxContainer.new()
+	for c in [_dk_left, _dk_right]:
+		c.add_theme_constant_override("separation", 16)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		cols.add_child(c)
+	_build_desk_calendar()
+	_dk_month = _desk_list_panel("This month", "month")
+	_dk_left.add_child(_dk_month)
+	_month_note = _dk_month.header_right.get_child(0)
+	_dk_claims = GoalsClaims.new(["goal", "streak", "season", "days", "term"])
+	_dk_right.add_child(_dk_claims)
+	_dk_today = _desk_list_panel("Today", "day")
+	_dk_right.add_child(_dk_today)
+	_day_note = _dk_today.header_right.get_child(0)
+	_dk_week = _desk_list_panel("This week", "week")
+	_dk_right.add_child(_dk_week)
+	_week_note = _dk_week.header_right.get_child(0)
+	_month_box = _dk_month.body   # where tests and the shots look for this month
+
+
+func _build_desk_calendar() -> void:
+	_dk_cal = DeskPanel.new("Rewards calendar")
+	_dk_cal.name = "CalendarPanel"
+	_dk_left.add_child(_dk_cal)
+	_cal_best = DeskUI.caption("")
+	_dk_cal.header_right.add_child(_cal_best)
+	DeskUI.tip(_dk_cal, "A box fills on each day you play and its gift waits here. A missed day just waits: the next box is still there tomorrow.")
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override("separation", 6)
+	_dk_cal.body.add_child(strip)
+	_cal_strip = strip
+	strip.resized.connect(func(): _cal_sig = "")
+	for i in range(Data.CAL_REWARDS.size()):
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 4)
+		strip.add_child(col)
+		var bx := CalBox.new()
+		bx.custom_minimum_size.y = 40
+		col.add_child(bx)
+		var amt := UI.label("", Kit.fs_caption(), UI.SUB)
+		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		amt.clip_text = true
+		col.add_child(amt)
+		_cal_cols.append([bx, amt])
+	_cal_line = UI.label("", Kit.fs_caption(), UI.SUB)
+	_cal_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cal_line.visible = false
+	_dk_cal.body.add_child(_cal_line)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	foot.custom_minimum_size.y = Kit.ctrl_h()
+	_dk_cal.body.add_child(foot)
+	_cal_next = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_cal_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cal_next.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(_cal_next)
+	_cal_claim = DeskUI.button("Claim", "secondary")
+	_cal_claim.focus_mode = Control.FOCUS_NONE
+	_cal_claim.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_cal_claim.pressed.connect(_claim_calendar)
+	foot.add_child(_cal_claim)
+
+
+func _desk_list_panel(title: String, list: String) -> DeskPanel:
+	## A panel holding one list of goals as a table: the goal, a bar, the count.
+	var p := DeskPanel.new(title, true)
+	p.header_right.add_child(DeskUI.caption(""))
+	var t := DeskTable.new([
+		{"key": "goal", "title": "Goal"},
+		{"key": "prog", "title": "Progress", "width": 120, "tip": "How far along it is"},
+		{"key": "count", "title": "", "width": 128, "align": "right", "sortable": false},
+	])
+	t.selectable = false
+	t.row_clicked.connect(func(id): _desk_go(list, String(id)))
+	p.body.add_child(t)
+	_dk_tables[list] = t
+	return p
+
+
+func _desk_cell(key: String, make: Callable) -> Control:
+	if not _dk_cells.has(key) or not is_instance_valid(_dk_cells[key]):
+		_dk_cells[key] = make.call()
+	return _dk_cells[key]
+
+
+func _desk_rows(list: String, tasks: Array, reward: float) -> Array:
+	## Table rows for daily or weekly tasks (or this month's, made to look alike).
+	var rows: Array = []
+	var i := 0
+	for t in tasks:
+		var id := String(t["id"])
+		var done := GoalRow.finished(t)
+		var g := float(t["goal"])
+		var p := minf(float(t["progress"]), g)
+		var frac := clampf(p / g, 0.0, 1.0) if g > 0.0 else 1.0
+		var money := bool(t.get("money", false))
+		var waiting := float(t.get("claim", -1.0))
+		var bar := _desk_cell("%s:%s:bar" % [list, id], func():
+			var b := EarnDesk.Bar.new()
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			return b) as EarnDesk.Bar
+		bar.set_value(frac, UI.TEXT)
+		bar.visible = not done or waiting >= 0.0   # a finished goal has no bar (as on a phone)
+		var lead := _desk_cell("%s:%s:lead:%s" % [list, id, done], func():
+			var ic := Icon.new("check" if done else "goal", UI.TEXT if done else UI.SUB, 18.0)
+			ic.set_style(UI.TEXT if done else UI.SUB, done)
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			return ic)
+		var count = "Done" if done else "%s / %s" % [GoalRow._n(p, money), GoalRow._n(g, money)]
+		if waiting >= 0.0:
+			var key := "%s:%s:claim" % [list, id]
+			var b := _desk_cell(key, func():
+				var cb := DeskUI.button("", "secondary")
+				cb.focus_mode = Control.FOCUS_NONE
+				cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				cb.custom_minimum_size.y = 28
+				cb.pressed.connect(func(): _desk_go(list, id))
+				return cb) as Button
+			b.text = "Claim +" + Game.money_short(waiting)
+			count = b
+		var stay := GoalRow.STAY.has(id)
+		var tip := "%s: %s of %s." % [String(t["text"]), GoalRow._n(p, money), GoalRow._n(g, money)]
+		if waiting >= 0.0:
+			tip += " Done: click to claim %s." % Game.money_short(waiting)
+		elif done:
+			tip += " Done."
+		else:
+			tip += " Pays %s when done.%s" % [Game.money_short(reward), "" if stay else " Click to go there."]
+		rows.append({"id": id, "cells": {"goal": String(t["text"]), "prog": bar, "count": count},
+			"sort": {"goal": "%d%s" % [int(done), String(t["text"])], "prog": frac},
+			"lead": lead, "dim": done and waiting < 0.0, "tip": tip, "order": i})
+		i += 1
+	# Still to do first, finished ones after (as on a phone).
+	rows.sort_custom(func(a, b):
+		if bool(a["dim"]) != bool(b["dim"]):
+			return not bool(a["dim"])
+		return int(a["order"]) < int(b["order"]))
+	return rows
+
+
+func _refresh_desk() -> void:
+	var top_pts := 0
+	if not Data.SEASON.is_empty():
+		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
+	_season_note.text = "Resets in " + Game.clock(Game.season_week_left_s())
+	_dk_season_pts.text = "%d / %d" % [int(Game.season_pts()), top_pts]
+	_season_hint.text = "Goals, golden suns and each day's first tap add points. Milestone rewards wait in To claim."
+	_season_bar.refresh()
+	_refresh_calendar()
+	if _cal_claim.visible:
+		_cal_next.text = "Today's box is full"
+		_cal_next.visible = true
+	var left := 86400.0 - fmod(Game.now(), 86400.0)
+	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), Game.clock(left)]
+	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), Game.clock(Game.week_left())]
+	var days := int(ceil(Game.month_left() / 86400.0))
+	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
+	(_dk_tables["day"] as DeskTable).set_rows(_desk_rows("day", Game.daily_tasks(), Game.daily_reward()))
+	(_dk_tables["week"] as DeskTable).set_rows(_desk_rows("week", Game.weekly_tasks(), Game.weekly_reward()))
+	var mt: Array = []
+	for g in Game.monthly_goals():
+		var waiting: bool = g["done"] and not g["claimed"]
+		mt.append({"id": g["id"], "text": g["text"], "goal": g["need"], "progress": g["have"],
+			"done": g["done"], "money": false, "claim": float(g["reward"]) if waiting else -1.0})
+	(_dk_tables["month"] as DeskTable).set_rows(_desk_rows("month", mt, Game.monthly_reward()))
+
+
+func _desk_go(list: String, id: String) -> void:
+	## A click on a goal: claim it (a month goal that waits), else go where
+	## you can work on it (as GoalRow does on a phone).
+	if list == "month":
+		var mg: Array = Game.monthly_goals()
+		for i in range(mg.size()):
+			if String(mg[i]["id"]) == id and mg[i]["done"] and not mg[i]["claimed"]:
+				_claim_month(i)
+				return
+	var tasks: Array = Game.daily_tasks() if list == "day" else (Game.weekly_tasks() if list == "week" else [])
+	for t in tasks:
+		if String(t["id"]) == id and GoalRow.finished(t):
+			return
+	if GoalRow.STAY.has(id):
+		return
+	var main := get_tree().root.get_node_or_null("Main")
+	if main and main.has_method("show_page"):
+		Kit.tick()
+		main.show_page(int(GoalRow.TAB.get(id, 0)))
+		if id == "wheel" and main.has_method("push"):
+			main.push(CasinoPage.new())
 
 
 class GoalsClaims extends ClaimList:

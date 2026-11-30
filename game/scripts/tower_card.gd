@@ -6,6 +6,13 @@ extends Control
 const COLS := 4
 const RADIUS := 24.0
 
+signal tapped(value: float, crit: bool)   # a paid tap (click or key), for the desktop log
+
+
+static func radius() -> float:
+	## Corners of the card: 24 on phones, the panel corners on a computer.
+	return float(Kit.radius()) + 2.0 if Kit.desktop else RADIUS
+
 var _order: Array = []
 var _rows := 0
 var _flash_index := -1
@@ -75,6 +82,10 @@ func _geo() -> Dictionary:
 	# 170 wide at most on a phone; a tall card (tablets) lets it grow a little,
 	# so the tower never looks lost in a big sky.
 	var tw := clampf(w * 0.34, 96.0, clampf(h * 0.26, 170.0, 220.0))
+	if Kit.desktop:
+		# A computer's card is much bigger: the tower grows with it, so it
+		# never stands small in a wide sky.
+		tw = clampf(minf(w * 0.3, h * 0.26), 170.0, 360.0)
 	var tx := w * 0.6 - tw / 2.0
 	var top := h * (0.27 - 0.025 * float(tier))   # the tower gets taller with each wealth tier
 	var win_w := tw * 0.125
@@ -112,7 +123,7 @@ func _draw_tower() -> void:
 	var w := size.x
 	var h := size.y
 	var g := _geo()
-	var clip := UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), RADIUS)
+	var clip := UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), radius())
 	# The sky, sun, skyline and pylon live on _sky (drawn behind, only when needed).
 	var tx: float = g["tx"]
 	var tw: float = g["tw"]
@@ -359,6 +370,35 @@ func _do_tap(pos: Vector2) -> void:
 	# The combo counts this tap first, so its bonus applies to it.
 	_combo_tick(pos)
 	var v := Game.tap(Game.combo_mult(_combo))
+	_tap_fx(pos, v)
+
+
+func key_tap(event: InputEvent) -> float:
+	## Desktop: a key that taps the tower (Space). Only a fresh press counts
+	## towards the combo and lights the tower; Game.key_tap pays nothing for
+	## a held key (echo) or a release.
+	var ok := Game.key_tap_ok(event)
+	var pos := _key_pos()
+	if ok:
+		_combo_tick(pos)
+	var v := Game.key_tap(event, Game.combo_mult(_combo))
+	if ok:
+		_tap_fx(pos, v)
+	return v
+
+
+func _key_pos() -> Vector2:
+	## Where a key tap shows: somewhere on the tower's face.
+	if size.x < 100.0 or size.y < 100.0:
+		return size * 0.5
+	var g := _geo()
+	var tx: float = g["tx"]
+	var tw: float = g["tw"]
+	var top: float = g["top"]
+	return Vector2(tx + tw * randf_range(0.2, 0.8), lerpf(top + 40.0, size.y - 60.0, randf()))
+
+
+func _tap_fx(pos: Vector2, v: float) -> void:
 	# Very fast tapping (or a tapping app): sound and buzz at most ~14 a second.
 	var ms := Time.get_ticks_msec()
 	var fx_ok := ms - _fx_ms >= 70
@@ -373,6 +413,7 @@ func _do_tap(pos: Vector2) -> void:
 		Kit.tap_buzz()   # Settings > Tap buzz (off unless chosen)
 	if v <= 0.0:
 		return   # an unpaid extra tap: no "+£0"
+	tapped.emit(v, Game.last_tap_crit)
 	if Game.last_tap_crit:
 		_spawn_crit(pos, v)
 	elif _float_count < 12:
@@ -493,7 +534,7 @@ class TowerSky extends Control:
 		var h := size.y
 		if w < 100.0 or h < 100.0:
 			return
-		var clip := UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), TowerCard.RADIUS)
+		var clip := UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), TowerCard.radius())
 		var sun_col := SkyTime.sun_colour()
 		if Game.boost_active():
 			sun_col = sun_col.lightened(0.12)
@@ -517,7 +558,7 @@ class TowerSky extends Control:
 				mine.append([bid, String(b["kind"]), int(Game.biz[bid]["stage"])])
 		if mine.is_empty():
 			return
-		var clip := UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), TowerCard.RADIUS)
+		var clip := UI.rounded_rect_poly(Rect2(Vector2.ZERO, size), TowerCard.radius())
 		var base := h - 10.0   # the street
 		# Only the gaps either side of the tower block can be seen: put the
 		# city there, a front row and (when it is crowded) a back row.
