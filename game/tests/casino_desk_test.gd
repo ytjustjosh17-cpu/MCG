@@ -335,9 +335,14 @@ func _run() -> void:
 		# With the inspector open beside the game, Esc closes the inspector first.
 		main.push(load("res://scripts/casino_stats_page.gd").new(), true)
 		await _settle(0.6)
+		# The board beside the inspector is too narrow for the whole mat:
+		# the tabs come back, every cell still a fair size.
+		var n7: Button = rp._cells["straight:7"]
+		_ok(not rp._full and rp._tabs.is_visible_in_tree() and n7.size.x >= 30.0, "roulette with the inspector open: the tabbed mat, cells %s" % n7.size)
 		await _key(KEY_ESCAPE)
 		await _settle(0.4)
 		_ok(lobby.hosted_game() == rp and main._stack.is_empty(), "Esc closes the inspector before the game")
+		_ok(rp._full and not rp._tabs.is_visible_in_tree() and rp._wheel.is_visible_in_tree(), "roulette: the inspector closed, the whole mat and the wheel are back")
 		lobby.close_game()
 		await _settle(0.3)
 	# A game pushed into the inspector (as a plain page) still works there,

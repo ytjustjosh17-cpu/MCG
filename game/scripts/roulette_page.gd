@@ -100,6 +100,11 @@ func build_game() -> void:
 	# a spin (never takes a tap).
 	if Kit.desktop:
 		_build_wheel_slot()
+		# Only the width can change (the inspector opens or closes beside the
+		# game): switch between the whole mat and the tabs then too.
+		resized.connect(func():
+			if _top != null and beside and _wants_full(true) != _full:
+				_set_full(not _full))
 	var board := Control.new()
 	_board = board
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -186,7 +191,7 @@ func layout_changed_game(land: bool) -> void:
 	## chips, so the mat gets the whole height.
 	if _top == null:
 		return
-	_set_full(Kit.desktop and land and _stage != null)
+	_set_full(_wants_full(land))
 	if land:
 		for n in [_top, _tabs, _trim]:
 			_move(n, side)
@@ -221,7 +226,20 @@ func go_word() -> String:
 
 func desk_board_max() -> Vector2:
 	## A computer: the whole mat across, the wheel in the height above it.
-	return Vector2(1100, 1000)
+	return FULL_MAX
+
+
+const FULL_MAX := Vector2(1100, 1000)
+const FULL_MIN_W := 520.0   # the whole mat needs this (cells about 34 wide); else the tabs
+const TABS_MAX := Vector2(880, 7.0 * ROW_MAX + 8.0 * GAP + 24.0)   # the tabbed mat: wide and low
+
+
+func _wants_full(land: bool) -> bool:
+	## The whole mat beside the rail, when the board gets the width for it
+	## (the inspector open beside the game can leave it too little).
+	if not Kit.desktop or not land or _stage == null:
+		return false
+	return _frame_w() - DESK_GAP - DESK_RAIL_W >= FULL_MIN_W
 
 
 func desk_keys_text() -> String:
@@ -419,6 +437,8 @@ func _set_full(on: bool) -> void:
 	if _wheel_slot == null or on == _full:
 		return
 	_full = on
+	_stage.cap = FULL_MAX if on else TABS_MAX
+	_stage.queue_sort()
 	_tabs.visible = not on
 	_top.visible = not on
 	_wheel_slot.visible = on
@@ -451,6 +471,18 @@ func _set_full(on: bool) -> void:
 			b.add_theme_font_size_override("font_size", int(b.get_meta("fs")))
 	_draw_history()
 	_layout_mat()
+	_relayout_soon()
+
+
+func _relayout_soon() -> void:
+	## Lays the mat out again once the stage has sorted to its new size (a
+	## switch comes mid-resize, before the felt has its new width).
+	if not is_inside_tree():
+		return   # not shown yet: the first layout sizes it
+	for i in 2:
+		await get_tree().process_frame
+	if is_instance_valid(self) and is_inside_tree():
+		_layout_mat()
 
 
 func _place_wheel() -> void:
