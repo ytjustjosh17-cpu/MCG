@@ -167,13 +167,21 @@ here runs, so phones and tablets look exactly as before.
 ### Scale
 
 - One unit is one pixel times the **UI scale** times Text size. The UI scale
-  is automatic (Windows dpi / 96, rounded to a quarter: 100% to 250%) or set in
-  Settings > Display > Interface size (Automatic, 100% to 200%). It is kept on
-  that computer in `user://window.cfg`, never in the save.
+  is automatic or set in Settings > Display > Interface size (Automatic, 100%
+  to 200%; the setting wins). Automatic (`DeskWindow.auto_scale()`) is the
+  larger of the screen's DPI scale (Windows dpi / 96, to a quarter) and its
+  size scale (the screen over 1920 x 1080, floored to a quarter), 100% to
+  250%: a 1920 x 1080 or 1366 x 768 screen is 1, 2560 x 1440 at 100% is
+  1.25 (2048 x 1152 units, so the page fills the screen instead of stopping
+  at x 1848 with a 710 px empty band), 3840 x 2160 is 2. It reads the
+  screen, never the window, so a resize never rescales. It is kept on that
+  computer in `user://window.cfg`, never in the save.
 - The window never lays out smaller than `Kit.DESK_MIN` (960 x 600 units): a
   smaller window shrinks the scale instead.
-- `--ui-scale=1.5` after `--` sets the scale for a render. A headless
-  `--desktop` run lays out at 1440 x 900 (`Kit.DESK_HEADLESS`).
+- `--ui-scale=1.5` after `--` sets the scale for a render (`tools/shots.sh`
+  passes each desktop size's `scale` from devices.json this way; the desktop
+  build ignores `--dp-scale`). A headless `--desktop` run lays out at
+  1440 x 900 (`Kit.DESK_HEADLESS`).
 
 ### The window (`DeskWindow`, `desktop_window.gd`)
 
@@ -279,6 +287,14 @@ Read these instead of typing sizes, so one page reads right on both.
 `UI.primary_btn()`, `secondary_btn()`, `text_btn()`, `Page.button()`,
 `Page.section()`, `Page.card()`, `Row`, `Kit.list_row()` and `Kit.drop_pill()`
 already follow these on a computer.
+
+Words and colours that differ on a computer: `UI.dur(seconds)` is the one
+duration style ("2d 5h", "3h 59m", "45m", "30s"; countdowns too; phones keep
+their wording), `UI.per_h(v)` the one rate ("£9K/h"), `UI.track()` the empty
+part of a progress bar (`TRACK_DESK`, 3.2:1 on PANEL, where TRACK is 1.7:1),
+`Data.whats_new_text(true)` What's new without phone-only lines (the widget)
+and with a gap between notes, `Game.tap_words()` "Click the tower or press
+Space".
 
 ### Layout values on a computer
 
