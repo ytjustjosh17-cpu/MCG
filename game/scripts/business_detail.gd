@@ -1462,6 +1462,8 @@ func _d_refresh_stats() -> void:
 	_d_stats["mgr"].tooltip_text = _manager_text()
 	_scene.lit = 1 + stage / 4
 	_badge.set_stage(stage)
+	_boost_note.visible = false            # the Bonuses figure says it
+	_d_mgr_panel.visible = _mgr.visible    # a fully expanded company has no manager's job
 	_exp_bar.visible = Game.expanding(id)
 	_d_up_panel.visible = true
 	if _exp_btn.visible:

@@ -242,6 +242,8 @@ var _d_inc_ms := -100000
 
 func _build_desk() -> void:
 	_desk = true
+	for b in Game.businesses():
+		_name_index[b["id"]] = 0   # New name in the confirm steps through these
 	_d_panel = DeskPanel.new("", true)
 	body.add_child(_d_panel)
 	_d_panel.resized.connect(_d_fit)
