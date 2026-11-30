@@ -4,7 +4,7 @@ extends Page
 ## type, the stage, and condition as one bar with Service. Then two cards:
 ## units with the expansion, and a list of the upgrade, the company's extra
 ## and the manager. Partners and Sell come last.
-## Landscape: two columns (picture, status, partners and sell on the left;
+## Wide screens: two columns (picture, status, partners and sell on the left;
 ## units and the list on the right). The same nodes move between the layouts,
 ## nothing is rebuilt.
 
@@ -75,13 +75,14 @@ var _right: VBoxContainer
 
 func _init(biz_id := "") -> void:
 	id = biz_id
-	wide = true   # landscape: two columns across the full width
+	wide = true   # wide screens: two columns across the full width
 	super(Game.biz[id]["name"] if Game.biz.has(id) else "Company", true)
 
 
 func _ready() -> void:
 	super()
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
+	resized.connect(_fit_art)   # the pane or window changed width
 	_arrange()
 
 
@@ -123,10 +124,14 @@ func _card(side: String) -> VBoxContainer:
 
 
 func _arrange() -> void:
-	## Portrait: one column in order. Landscape: left and right columns.
+	## One column in order, or (wide) left and right columns.
 	if _blocks.is_empty():
 		return
-	var land := Kit.landscape
+	var land := Kit.wide
+	# A short window (a phone held sideways) gets a lower picture, and the
+	# picture never grows wider than Kit.art_max() (centred in spare room).
+	var short := Kit.short
+	_fit_art()
 	if land:
 		if _split == null:
 			_split = HBoxContainer.new()
@@ -149,7 +154,7 @@ func _arrange() -> void:
 				if n.get_parent() != null:
 					n.get_parent().remove_child(n)
 				col.add_child(n)
-		_scene.custom_minimum_size.y = 150
+		_scene.custom_minimum_size.y = 150 if short else 180
 	else:
 		for bl in _blocks:
 			var n: Control = bl[0]
@@ -160,7 +165,15 @@ func _arrange() -> void:
 			body.move_child(n, -1)
 		if _split != null and _split.get_parent() != null:
 			body.remove_child(_split)
-		_scene.custom_minimum_size.y = 180
+		_scene.custom_minimum_size.y = 150 if short else 180
+
+
+func _fit_art() -> void:
+	## One column on a wide upright screen: the picture stops at
+	## Kit.art_max() and sits in the middle. Two columns: it fills its column.
+	var cap := not Kit.wide and Kit.column_width() > Kit.art_max() + 1.0
+	_scene.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if cap else Control.SIZE_FILL
+	_scene.custom_minimum_size.x = Kit.art_max() if cap else 0.0
 
 
 # ---- status: income, stage and condition, on the page itself -------------

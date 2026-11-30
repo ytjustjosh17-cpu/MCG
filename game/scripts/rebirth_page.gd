@@ -12,13 +12,13 @@ var _view: TreeView
 var _top_panel: Control
 var _head: HBoxContainer      # RBP and facts, then (upright) Rebirth and ? on the same line
 var _head_v: VBoxContainer
-var _split: HBoxContainer   # landscape: hero on the left, the map on the right
+var _split: HBoxContainer   # wide: hero on the left, the map on the right
 var _left: VBoxContainer
 
 
 func _init() -> void:
 	super("Rebirth", true)
-	wide = true   # landscape: the tree gets all the width beside its card
+	wide = true   # wide screens: the tree gets all the width beside its card
 
 
 func build() -> void:
@@ -73,9 +73,14 @@ func build() -> void:
 	_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_left = VBoxContainer.new()
 	_left.add_theme_constant_override("separation", 12)
-	_left.custom_minimum_size.x = 250.0
+	_left.custom_minimum_size.x = LEFT_MIN
 	_split.add_child(_left)
 	Kit.layout_changed.connect(func(_l: bool): _arrange())
+	resized.connect(func(): _fit_map.call_deferred())   # a resized window gives the map its new room
+
+
+const LEFT_MIN := 250.0   # the hero column beside the map (wider on big screens)
+const LEFT_MAX := 320.0
 
 
 func _ready() -> void:
@@ -84,12 +89,12 @@ func _ready() -> void:
 
 
 func _arrange() -> void:
-	## Portrait: title, hero card, legend and the map one under another.
-	## Landscape: title, hero and legend in a left column; the map fills the
+	## One column: title, hero card, legend and the map one under another.
+	## Wide: title, hero and legend in a left column; the map fills the
 	## rest of the width and the height. The same nodes move, nothing is rebuilt.
 	if _view == null:
 		return
-	var land := Kit.landscape
+	var land := Kit.wide
 	var nodes: Array = [_title_label, _top_panel]
 	# The Rebirth button sits beside the RBP upright; under it in the narrow
 	# sideways column.
@@ -120,16 +125,22 @@ func _arrange() -> void:
 
 
 func _fit_map() -> void:
-	# The map fills what's left of the screen above the bottom bar (portrait)
-	# or down to the bottom edge (landscape).
+	# The map fills what's left of the screen: down to the bottom bar, or to
+	# the bottom edge when the tabs are a rail on the left.
 	await get_tree().process_frame
 	if not is_instance_valid(_view) or not is_inside_tree():
 		return
-	var used := _view.global_position.y
-	if Kit.landscape:
-		_view.custom_minimum_size.y = maxf(240.0, get_viewport_rect().size.y - used - 24.0)
-	else:
-		_view.custom_minimum_size.y = maxf(320.0, get_viewport_rect().size.y - used - 104.0)
+	_left.custom_minimum_size.x = clampf(Kit.page_width() * 0.24, LEFT_MIN, LEFT_MAX)
+	var used := _view.global_position.y - global_position.y + scroll.scroll_vertical
+	var room := size.y - used - (24.0 if Kit.rail else 104.0)
+	var floor_h := 240.0 if Kit.short else 320.0   # a short window still shows a usable map
+	var want := maxf(floor_h, room)
+	if absf(_view.custom_minimum_size.y - want) > 0.5:
+		_view.custom_minimum_size.y = want
+	# Too short for the map under the card (a short, narrow split screen):
+	# the page scrolls so the whole map and its buttons can be reached.
+	# Drags on the map still move the map.
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if room < floor_h - 0.5 else ScrollContainer.SCROLL_MODE_DISABLED
 
 
 func refresh() -> void:

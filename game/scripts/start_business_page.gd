@@ -22,7 +22,7 @@ func build() -> void:
 	# Cash is in the pill at the top; this line only shows when nothing is left.
 	_cash = UI.label("You own every kind of company.", 15, UI.SUB)
 	body.add_child(_cash)
-	Kit.layout_changed.connect(_on_layout)
+	body.resized.connect(_fit_cols)
 	# Two groups with a heading each: what you can open now, then the rest.
 	_can_head = UI.label("Can open", 17, UI.TEXT, true)
 	body.add_child(_can_head)
@@ -197,14 +197,21 @@ func _rank(b: Dictionary) -> int:
 
 func _new_grid() -> GridContainer:
 	var gr := GridContainer.new()
-	gr.columns = 3 if Kit.landscape else 2   # the wider landscape column fits three tiles
+	gr.columns = 2
 	gr.add_theme_constant_override("h_separation", 8)
 	gr.add_theme_constant_override("v_separation", 8)
 	body.add_child(gr)
 	return gr
 
 
-func _on_layout(land: bool) -> void:
+const TILE_MIN := 170.0   # a tile's narrowest: picture, name and price still fit
+
+
+func _fit_cols() -> void:
+	## As many tiles across as the column fits: two on a phone, three or four
+	## on a wider column. Follows the width, so turning, folding or resizing
+	## the window reflows it.
+	var n := clampi(int((body.size.x + 8.0) / (TILE_MIN + 8.0)), 2, 4)
 	for gr in [_grid, _grid_lock]:
-		if gr != null:
-			gr.columns = 3 if land else 2
+		if gr != null and gr.columns != n:
+			gr.columns = n
