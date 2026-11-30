@@ -219,7 +219,7 @@ func _place_slim() -> void:
 	## free), as wide as the page column and centred. Side rail (Kit.rail):
 	## on the top row, left of the cash pill, above the page title (a short
 	## screen has no spare room at the foot).
-	var w := minf(size.x - 32.0, Kit.column_width() - 32.0)
+	var w := minf(size.x - 32.0, Kit.column_width())
 	var x := (size.x - w) * 0.5
 	var foot := size.y - 92.0
 	if main != null and main._nav != null:

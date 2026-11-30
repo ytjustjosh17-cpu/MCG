@@ -34,11 +34,10 @@ func _init() -> void:
 	super("Goals", true)
 
 
-# Wide screens (Kit.cols >= 2): two columns, the season, calendar and this
+# Wide screens (room for two 300 unit columns): two columns, the season, calendar and this
 # month on the left, what to claim, today and this week on the right. On a
 # phone the same nodes stack in today's order (this month last); turning the
 # screen only moves them, never rebuilds them.
-const COL_MAX := 600.0   # each column reads no wider than this
 var _cols: AdaptiveCols
 var _left: VBoxContainer
 var _right: VBoxContainer
@@ -46,7 +45,7 @@ var _month_grp: VBoxContainer
 
 
 func build() -> void:
-	wide = true   # the page column is ours: _fit_wrap caps and centres it
+	wide = true   # two columns get up to 1040 (Page centres it); a phone held sideways the full width
 	compact_title_land = true
 	_cols = AdaptiveCols.new(2)
 	body.add_child(_cols)
@@ -87,7 +86,6 @@ func build() -> void:
 	_month_box = card(_month_grp)
 	_relayout()
 	Kit.layout_changed.connect(func(_l: bool): _relayout.call_deferred())
-	scroll.resized.connect(_fit_wrap)
 
 
 func _col_box(into: Control) -> VBoxContainer:
@@ -101,29 +99,16 @@ func _col_box(into: Control) -> VBoxContainer:
 
 
 func _relayout() -> void:
-	## This month sits under the calendar when there are two columns, and
-	## last of all (as on a phone) when there is one.
-	var to := _left if Kit.cols >= 2 else _right
+	## Two columns only when each gets about 300 units (Kit.cols_for), so
+	## goal names aren't cut short. This month sits under the calendar when
+	## there are two, and last of all (as on a phone) when there is one.
+	var n := Kit.cols_for(Kit.column_width(), 2)
+	_cols.columns = n   # after AdaptiveCols' own reflow (this runs deferred)
+	var to := _left if n >= 2 else _right
 	if _month_grp.get_parent() != to:
 		if _month_grp.get_parent() != null:
 			_month_grp.get_parent().remove_child(_month_grp)
 		to.add_child(_month_grp)
-	_fit_wrap()
-
-
-func _fit_wrap() -> void:
-	## Two columns never read wider than COL_MAX each: past that the pair
-	## (and the title over it) is centred.
-	if _cols == null or _margin == null:
-		return
-	var avail := scroll.size.x - float(_margin.get_theme_constant("margin_left") + _margin.get_theme_constant("margin_right"))
-	var cap := COL_MAX * float(_cols.columns) + float(_cols.get_theme_constant("h_separation")) * float(_cols.columns - 1)
-	var centre := Kit.cols >= 2 and avail > cap
-	for c in [_title_label, _cols]:
-		if c == null:
-			continue
-		(c as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER if centre else Control.SIZE_EXPAND_FILL
-		(c as Control).custom_minimum_size.x = cap if centre else 0.0
 
 
 func entered() -> void:

@@ -6,7 +6,7 @@ extends Control
 ## Wide screens (Kit.wide: phone sideways, tablets): side by side. Cash,
 ## level, the next step, the away card (when it fits) and the three actions
 ## (as a column of rows) on the left; the tower art on the right, never wider
-## than CARD_MAX_W, and the pair centred on very wide screens.
+## than Kit.art_max(), and the pair centred on very wide screens.
 ## The same nodes are moved, never rebuilt, so a combo survives a turn.
 
 signal push_page(page: Control)
@@ -17,8 +17,7 @@ const STRIP_H := 72.0
 const LAND_COL := 340.0     # wide: width of the cash and actions column...
 const LAND_COL_MAX := 400.0 # ...growing a little on big screens
 const LAND_ROW_H := 56.0    # wide: each action is one row of the strip
-const CARD_MAX_W := 600.0   # wide: the tower art never stretches wider than this...
-const CARD_MAX_TALL := 1.8  # ...or taller than this times its width (tall tablets)
+const CARD_MAX_TALL := 1.8  # the tower art is never wider than Kit.art_max() or taller than this times its width
 const NEXT_H := 48.0        # the next step line: one quiet line, a 48 px tap area
 const GAP_LONG_S := 4.0 * 3600.0   # visits usually this far apart: a "long gap" player
 
@@ -102,7 +101,7 @@ func _ready() -> void:
 	# Big number is cash to the penny; net worth sits on the line below.
 	_worth = CountLabel.new(Game.cash_text)
 	_worth.name = "CashLabel"   # claimed money flies here (Kit.fly_money)
-	_worth.fit_width = minf(Kit.column_width() - 32.0, CARD_MAX_W)   # _layout refits it
+	_worth.fit_width = Kit.art_max()   # _layout refits it to its column
 	_worth.add_theme_font_size_override("font_size", 44)
 	_worth.add_theme_font_override("font", UI.DISPLAY)
 	_worth.add_theme_color_override("font_color", UI.TEXT)
@@ -315,42 +314,56 @@ func _bottom() -> float:
 
 
 func _layout() -> void:
-	side = Kit.wide
+	# Side by side on a sideways page that fits two columns, or any short
+	# sideways window (no height for the stacked look). Upright pages, even
+	# wide tablets, stack: cash, the tower, the actions.
+	side = size.x > size.y and (Kit.wide or Kit.short)
 	if side:
 		_layout_land()
 		return
 	var w := size.x
 	var h := size.y
-	# One column: as wide as the page column (16 side margins on a phone),
-	# never wider than CARD_MAX_W and centred on big portrait screens.
-	var cw := minf(minf(w, Kit.column_width()) - 32.0, CARD_MAX_W)
+	# One column: the page less its side margins (16 on a phone), never
+	# wider than Kit.art_max() and centred on big upright screens.
+	var cw := minf(w - Kit.margin() * 2.0, Kit.art_max())
 	var x0 := (w - cw) * 0.5
 	_refit_cash(cw)
-	_tasks.position = Vector2(x0 - 4.0, 2)
-	_tasks.size = Vector2(52, 52)
-	_pill.size = Vector2(112, 48)
-	_pill.position = Vector2(x0 + cw - 112, 4)
-	_lv_track.position = Vector2(16, 34)
-	_worth.position = Vector2(x0 + 4.0, 58)
-	_rate.position = Vector2(x0 + 6.0, 112)
-	_spend.position = Vector2(x0 + 50.0, 2)
-	_spend.size = Vector2(52, 52)
-	_place_service(Vector2(x0 + 110.0, 4), _pill.position.x - 8.0 - (x0 + 110.0))
+	# Heights first: what sits above the art, then how tall the art may be.
 	var top := 148.0
 	if _next.visible:
-		_place_next(Vector2(x0, 128), cw)
 		top = 128.0 + NEXT_H + 4.0
+	var away_h := 0.0
 	if _away.visible:
-		_away.position = Vector2(x0, top)
 		_place_away(cw)
-		top += _away.size.y + 10.0
-	var strip_y := maxf(top + 260.0 + 12.0, h - _bottom() - STRIP_H)
-	_strip.position = Vector2(x0, strip_y)
-	_strip.size = Vector2(cw, STRIP_H)
-	# A very tall card (big portrait screens) sits on the strip, not stretched.
-	var ch := minf(strip_y - 12.0 - top, cw * CARD_MAX_TALL)
-	_card.position = Vector2(x0, strip_y - 12.0 - ch)
+		away_h = _away.size.y + 10.0
+	var room := h - _bottom() - STRIP_H - 12.0 - top - away_h
+	var ch := maxf(120.0, room)   # at least 120, so a small screen with the away card still fits
+	# A very tall screen: the art stops at CARD_MAX_TALL times its width and
+	# the whole stack sits in the middle, the actions just under the art.
+	var y0 := 0.0
+	if ch > cw * CARD_MAX_TALL:
+		ch = cw * CARD_MAX_TALL
+		y0 = (room - ch) * 0.5
+	_tasks.position = Vector2(x0 - 4.0, y0 + 2)
+	_tasks.size = Vector2(52, 52)
+	_pill.size = Vector2(112, 48)
+	_pill.position = Vector2(x0 + cw - 112, y0 + 4)
+	_lv_track.position = Vector2(16, 34)
+	_worth.position = Vector2(x0 + 4.0, y0 + 58)
+	_rate.position = Vector2(x0 + 6.0, y0 + 112)
+	_spend.position = Vector2(x0 + 50.0, y0 + 2)
+	_spend.size = Vector2(52, 52)
+	_place_service(Vector2(x0 + 110.0, y0 + 4), _pill.position.x - 8.0 - (x0 + 110.0))
+	if _next.visible:
+		_place_next(Vector2(x0, y0 + 128), cw)
+	var y := y0 + top
+	if _away.visible:
+		_away.position = Vector2(x0, y)
+		y += away_h
+	_card.position = Vector2(x0, y)
 	_card.size = Vector2(cw, ch)
+	_strip.position = Vector2(x0, y + ch + 12.0)
+	_strip.size = Vector2(cw, STRIP_H)
 	var tw := (_strip.size.x - 16.0) / 3.0
 	for i in 3:
 		var b: IconButton = [_level_btn, _boost_btn, _auto_btn][i]
@@ -371,7 +384,7 @@ func _layout_land() -> void:
 	var rpad := 16.0 if Kit.rail else Kit.margin()
 	var room := w - lpad - rpad
 	var col := minf(room * 0.45, clampf(room * 0.36, LAND_COL, LAND_COL_MAX))
-	var cw := clampf(room - col - 16.0, 160.0, CARD_MAX_W)
+	var cw := clampf(room - col - 16.0, 160.0, maxf(160.0, Kit.art_max()))
 	var x0 := lpad + maxf(0.0, (room - (col + 16.0 + cw)) * 0.5)   # centred when very wide
 	_refit_cash(col - 8.0)
 	_tasks.position = Vector2(x0, 6)
