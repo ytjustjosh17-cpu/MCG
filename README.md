@@ -1,6 +1,6 @@
 # Sol
 
-An idle tycoon game for Android that I made for my own phone. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. A normal run to £10B takes about two weeks.
+An idle tycoon game for Android and Windows that I made for myself. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. A normal run to £10B takes about two weeks.
 
 <p align="center">
   <img src="docs/screenshots/readme/hero.png" width="760" alt="Three screens of Sol: the tower on Earn, a taxi company, and the casino lobby">
@@ -14,7 +14,7 @@ There are 19 companies in all. Alongside them you can buy shares, property and c
 
 Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 229 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 11 games, all played with chips you buy with in-game cash. Nothing in it costs real money.
 
-It works upright or sideways, and there's a home screen widget that shows your income an hour.
+On a phone it works upright or sideways, and there's a home screen widget that shows your income an hour.
 
 ## A closer look
 
@@ -36,19 +36,35 @@ It works upright or sideways, and there's a home screen widget that shows your i
   <sub>Every screen works sideways too</sub>
 </p>
 
+## On a computer
+
+There's a Windows version too, `Sol.exe`, built from the same project, with its own layout for a mouse and keyboard: a sidebar for the sections, a status bar along the top with your cash and income, tables you can sort, a panel that opens beside the page, right-click menus and a key for nearly everything (1 to 7 for the sections, Space taps the tower, Esc goes back). The casino gets full-size tables. Your phone and computer saves are separate, but a backup code moves a save from one to the other.
+
+<p align="center">
+  <img src="docs/screenshots/readme/desktop_01_earn.png" width="760" alt="Sol on a computer: the Earn page with the tower, the status bar and the goals column"><br>
+  <sub>Earn on a computer</sub>
+</p>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/readme/desktop_06_invest_shares.png" width="380" alt="Invest on a computer: a sortable market table and your shares"><br><sub>A market table you can sort</sub></td>
+    <td align="center"><img src="docs/screenshots/readme/desktop_36_casino.png" width="380" alt="The casino lobby on a computer"><br><sub>The casino lobby</sub></td>
+  </tr>
+</table>
+
 What changed recently is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Please read
 
-**I made this game for myself, on my phone. It isn't meant for anyone else.**
+**I made this game for myself. It isn't meant for anyone else.**
 
-Most of it was built with AI help and nobody has checked it for security or safety. It may have bugs or lose your progress. If you install it, you do so at your own risk, and I take no responsibility for what happens (see [LICENSE](LICENSE)). There's no support, and I can't promise it works on your phone.
+Most of it was built with AI help and nobody has checked it for security or safety. It may have bugs or lose your progress. If you install it, you do so at your own risk, and I take no responsibility for what happens (see [LICENSE](LICENSE)). There's no support, and I can't promise it works on your phone or computer.
 
 It's a game. There's no real money, no real shares and no real crypto here. Companies and places are made up. Real coin names are only there to describe the coins; the game has no link to them, and their prices are a simulation. Nothing here is financial advice. There are no ads, no payments and no accounts.
 
 ## Checking it's safe
 
-Every `Sol.apk` is built by GitHub Actions from the code in this repo, never on a personal computer, and each release links to its build log. Each APK also carries a signed GitHub stamp you can check with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/Sol`. Each release lists the file's SHA-256, so you can compare it with your download, and the in-game Update does the same check before it installs anything. There's a VirusTotal link for each file too.
+Every `Sol.apk` and `Sol.exe` is built by GitHub Actions from the code in this repo, never on a personal computer, and each release links to its build log. Both carry a signed GitHub stamp you can check with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/Sol` (or `Sol.exe`). Each release lists both files' SHA-256, so you can compare them with your download, and the in-game Update does the same check before it uses anything. There's a VirusTotal link for each file too. Before every release, `Sol.exe` is started on a Windows machine in GitHub Actions to check that it loads and saves.
 
 The app asks for three permissions:
 
@@ -60,9 +76,11 @@ The app asks for three permissions:
 
 Android warns about any app that isn't from the Play Store. That's normal for apps you install yourself. Only install `Sol.apk` from this repo's Releases page.
 
+On Windows, `Sol.exe` is one file with nothing to install; double-click it to play. It isn't signed with a paid certificate, so Windows SmartScreen may say "Windows protected your PC". Choose More info, then Run anyway, but only for a `Sol.exe` from this repo's Releases page. A few antivirus tools flag unsigned game files like this one by mistake; the VirusTotal link on each release shows the full scan. It asks for no special permissions. Its save lives in `%APPDATA%\Sol`. The in-game Update downloads the new `Sol.exe` to your Downloads folder; close the game and run the new file.
+
 ## Privacy
 
-Your progress is saved on your phone and nowhere else. The app collects nothing about you and sends nothing. Its only network use is checking this repo's public releases and downloading an update when you tap Update. The problem report stays on your phone unless you paste it somewhere, and it doesn't include your phone's model.
+Your progress is saved on your phone or computer and nowhere else. The app collects nothing about you and sends nothing. Its only network use is checking this repo's public releases and downloading an update when you tap Update. The problem report stays on your device unless you paste it somewhere, and it doesn't include your device's model.
 
 ## Built with
 
