@@ -67,6 +67,7 @@ Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 - GitHub sometimes returns 502 when publishing. Re-run the job later.
 - Pop-ups never open by themselves during play. Celebrations never block taps.
 - Play-tester agents found real exploits every time. Re-run the exploit persona after economy changes.
+- Every screen change is checked on the device list (`devices_test`, strict on all 22 sizes) and previewed with `tools/shots.sh --devices`. Classes are in units (1 unit is about 1.055 dp; narrowest side at least 320).
 - Big batches: split agents by file, one owner each for `game_state.gd`, `data.gd`, `main.gd`, `ui_kit.gd`, `ui.gd`; cherry-pick their commits.
 - The pacing robot must play like the game. Its shortcuts once gave the tap boost to every tap of a visit and never tired, so tapping looked three times stronger than it is. Any robot shortcut needs a matching smoke check against the real code.
 - A number shown to the player must be the number paid. Labels read their values from `Data` (never typed by hand), and a test compares the two.

@@ -221,7 +221,7 @@ for f in tracked_files():
 #     line that truly needs a fixed width. R14_FAIL = False only warns (-v
 #     lists the places), while
 #     pages are being moved over; set it to True once they all pass.
-R14_FAIL = False
+R14_FAIL = True
 R14_ALLOW = ("ui_kit.gd", "main.gd")
 WIDE_RES = [
     re.compile(r"custom_minimum_size\.x\s*=\s*(\d+(?:\.\d+)?)"),

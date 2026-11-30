@@ -1,5 +1,19 @@
 # Changelog
 
+## Every screen size
+
+- Sol now fits every Android screen: small and large phones, foldables
+  (folded and open), 7 to 13 inch tablets, sideways, split screen and
+  resizable windows. Buttons and text are the same real size everywhere,
+  so small phones no longer shrink and tablets no longer blow up.
+- Big screens use the room: a side rail, two or three columns, and pages
+  that open beside the list (a company beside Business, a share beside
+  Invest). Folding, rotating or resizing keeps your page, scroll and pop-up.
+- Settings > Text size: Small, Normal, Large or Extra.
+- Casino games keep a sensible size on tablets, with controls beside them
+  when the screen is sideways.
+- Long names wrap instead of being cut off.
+
 ## Smaller details
 
 Released as v1.3.126.
