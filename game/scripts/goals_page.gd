@@ -406,6 +406,7 @@ var _dk_claims: ClaimList
 func _build_desk() -> void:
 	_desk = true
 	wide = true
+	resized.connect(_desk_unstick)
 	# The season: points and the milestones, the whole width.
 	_dk_season = DeskPanel.new("Season")
 	_dk_season.name = "SeasonPanel"
@@ -427,6 +428,7 @@ func _build_desk() -> void:
 	_season_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sr.add_child(_season_bar)
 	_season_hint = DeskUI.caption("")
+	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # never sets the page's width
 	_dk_season.body.add_child(_season_hint)
 	DeskUI.tip(_dk_season, "Points come from goals, golden suns and each day's first tap. Each milestone puts its reward in To claim; the season starts again each week.")
 	# Two columns.
@@ -453,6 +455,18 @@ func _build_desk() -> void:
 	_dk_right.add_child(_dk_week)
 	_week_note = _dk_week.header_right.get_child(0)
 	_month_box = _dk_month.body   # where tests and the shots look for this month
+
+
+func _desk_unstick() -> void:
+	## Page centres a wide page with margins worked out from the scroll's
+	## width; when the window shrinks, those margins plus two columns can keep
+	## the scroll wider than the page. Start from the plain margin, so the
+	## scroll can shrink, then let Page centre it again.
+	if _margin == null:
+		return
+	_margin.add_theme_constant_override("margin_left", int(Kit.margin()))
+	_margin.add_theme_constant_override("margin_right", int(Kit.margin()))
+	_fit_column.call_deferred()
 
 
 func _build_desk_calendar() -> void:
@@ -504,9 +518,9 @@ func _desk_list_panel(title: String, list: String) -> DeskPanel:
 	var p := DeskPanel.new(title, true)
 	p.header_right.add_child(DeskUI.caption(""))
 	var t := DeskTable.new([
-		{"key": "goal", "title": "Goal"},
-		{"key": "prog", "title": "Progress", "width": 120, "tip": "How far along it is"},
-		{"key": "count", "title": "", "width": 128, "align": "right", "sortable": false},
+		{"key": "goal", "title": "Goal", "min": 150, "ratio": 1.6},   # goal names stay whole on the smallest window
+		{"key": "prog", "title": "Progress", "min": 56, "tip": "How far along it is"},
+		{"key": "count", "title": "", "width": 112, "align": "right", "sortable": false},
 	])
 	t.selectable = false
 	t.row_clicked.connect(func(id): _desk_go(list, String(id)))
@@ -555,7 +569,7 @@ func _desk_rows(list: String, tasks: Array, reward: float) -> Array:
 				cb.custom_minimum_size.y = 28
 				cb.pressed.connect(func(): _desk_go(list, id))
 				return cb) as Button
-			b.text = "Claim +" + Game.money_short(waiting)
+			b.text = "Claim " + Game.money_short(waiting)
 			count = b
 		var stay := GoalRow.STAY.has(id)
 		var tip := "%s: %s of %s." % [String(t["text"]), GoalRow._n(p, money), GoalRow._n(g, money)]

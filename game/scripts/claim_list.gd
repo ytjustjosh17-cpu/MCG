@@ -237,6 +237,7 @@ func _row(r: Dictionary) -> Control:
 	row._h.add_child(pill)
 	var key := String(r["key"])
 	if Kit.desktop:
+		row.flat = false   # a flat Button never draws its hover box; Row's normal box is empty anyway
 		row.tooltip_text = "Click to claim %s" % (val if boost == "" else "it: " + val)
 	row.pressed.connect(func():
 		if not _claim_ok() or Game.reward_for(key).is_empty():
