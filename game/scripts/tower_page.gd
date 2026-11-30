@@ -63,6 +63,10 @@ func build_game() -> void:
 		_board.show_empty(_mode)
 
 
+func go_word() -> String:
+	return "start, cash out"
+
+
 func game_id() -> String:
 	return "tower"
 
@@ -323,6 +327,8 @@ class Board extends Control:
 				return
 
 	func _draw() -> void:
+		if size.x < 40.0 or size.y < 40.0:
+			return   # not laid out yet (a first frame)
 		var f: Font = UI.SEMI
 		var step := int(rnd.get("step", 0))
 		var picks: Array = rnd.get("picks", [])

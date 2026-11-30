@@ -76,6 +76,7 @@ func build_game() -> void:
 	_buy_b = quiet("", _on_buy)
 	_ante_b = quiet("", func(): set_ante(not ante))
 	_auto_b = quiet("Auto", _on_auto)
+	_auto_b.set_meta("auto", true)   # A on a computer
 	dock_row([_buy_b, _ante_b, _auto_b])   # three equal pills
 	_spin_b = primary("SPIN", _on_spin_pressed)
 	_spin_b.add_theme_font_size_override("font_size", 20)
@@ -125,6 +126,10 @@ func _build_ladder() -> void:
 	if _ladder.is_empty():
 		_ladder = [0.01]
 	_bet_i = clampi(_bet_i, 0, _ladder.size() - 1)
+
+
+func go_word() -> String:
+	return "spin"
 
 
 func game_id() -> String:
@@ -188,9 +193,9 @@ func _refresh_bet() -> void:
 	# Ante is a switch: gold and filled when on, a plain pill when off.
 	_ante_b.text = "Ante on" if ante else "Ante off"
 	if ante:
-		UI.paint(_ante_b, UI.GOLD, UI.INK, 24)
+		UI.paint(_ante_b, UI.GOLD, UI.INK, rad(24))
 	else:
-		UI.paint(_ante_b, UI.RAISED, UI.TEXT, 24)
+		UI.paint(_ante_b, UI.RAISED, UI.TEXT, rad(24))
 	_update_buttons()
 
 
@@ -216,7 +221,7 @@ func _update_buttons() -> void:
 	_spin_b.text = "SKIP" if _busy else ("STOP AUTO" if auto_on else "SPIN")
 	set_go(_spin_b, _busy or auto_on or Game.chips() >= stake())
 	_auto_b.text = ("%d left" % auto_left if auto_left > 0 else "Stop") if auto_on else "Auto"
-	UI.paint(_auto_b, UI.RAISED, UI.GOLD if auto_on else UI.TEXT, 24)
+	UI.paint(_auto_b, UI.RAISED, UI.GOLD if auto_on else UI.TEXT, rad(24))
 	var idle := not _busy
 	_bet.locked = not idle
 	_ante_b.modulate.a = 1.0 if idle else 0.4
@@ -594,7 +599,7 @@ class ForgeGrid extends Control:
 		custom_minimum_size = Vector2(0, MIN_CELL * 5.0 + PAD * 2.0 + 4.0)
 		resized.connect(func():
 			# Cells shrink on a shorter screen so the buttons never sit under the nav.
-			cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), MIN_CELL, CELL)
+			cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), MIN_CELL, CELL if not Kit.desktop else 104.0)   # a computer: the grid grows with the window
 			queue_redraw())
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		syms.resize(30)

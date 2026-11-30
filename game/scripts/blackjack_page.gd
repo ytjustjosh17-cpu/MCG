@@ -89,10 +89,42 @@ func build_game() -> void:
 	pr.add_child(_hit_b)
 	_stand_b = primary("Stand", _on_stand)
 	pr.add_child(_stand_b)
+	if Kit.desktop:
+		_hit_b.tooltip_text = "Take a card  (H)"
+		_stand_b.tooltip_text = "Keep your hand  (S or Space)"
+		_double_b.tooltip_text = "Double the bet, take one card  (D)"
+		_split_b.tooltip_text = "Split a pair into two hands  (P)"
+		_hint_b.tooltip_text = "Show the best play"
+		_clear_b.tooltip_text = "Take the bet back  (C)"
+		_deal_b.tooltip_text = "Deal  (Space)"
 
 
 func in_jackpot() -> bool:
 	return false
+
+
+func go_word() -> String:
+	return "deal or stand"
+
+
+func desk_keys_text() -> String:
+	return "Space deal or stand  ·  H hit  ·  S stand  ·  D double  ·  P split  ·  C clear  ·  I rules"
+
+
+func desk_key(code: Key) -> bool:
+	## A computer: the moves on their first letters.
+	match code:
+		KEY_H:
+			return press_key(_hit_b)
+		KEY_S:
+			return press_key(_stand_b)
+		KEY_D:
+			return press_key(_double_b)
+		KEY_P:
+			return press_key(_split_b)
+		KEY_C:
+			return press_key(_clear_b)
+	return super(code)
 
 
 func game_id() -> String:

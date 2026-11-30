@@ -64,6 +64,7 @@ func build_game() -> void:
 	# so the big button sits at the thumb with its two helpers either side.
 	dock.add_child(_bet)
 	_auto_b = quiet("Auto", _on_auto)
+	_auto_b.set_meta("auto", true)   # A on a computer
 	_auto_b.custom_minimum_size = Vector2(72, PRIMARY_H)
 	_auto_b.size_flags_horizontal = Control.SIZE_FILL
 	_bonus_b = quiet("Bonus", _on_bonus)
@@ -104,6 +105,10 @@ func _build_ladder() -> void:
 	if _ladder.is_empty():
 		_ladder = [0.01]
 	_bet_i = clampi(_bet_i, 0, _ladder.size() - 1)
+
+
+func go_word() -> String:
+	return "spin"
 
 
 func game_id() -> String:
@@ -183,7 +188,7 @@ func _update_buttons() -> void:
 		_spin_b.text = "SPIN"
 	set_go(_spin_b, _busy or _free_left > 0 or auto_on or Game.chips() >= total_bet())
 	_auto_b.text = (str(auto_left) if auto_left > 0 else "On") if auto_on else "Auto"   # spins left while it runs
-	UI.paint(_auto_b, UI.RAISED, UI.GOLD if auto_on else UI.TEXT, 24)
+	UI.paint(_auto_b, UI.RAISED, UI.GOLD if auto_on else UI.TEXT, rad(24))
 	var idle := not _busy and _free_left <= 0
 	_bet.locked = not idle
 	_bonus_b.modulate.a = 1.0 if idle else 0.4
@@ -758,6 +763,8 @@ class SlotMachine extends Control:
 		return o
 
 	func _draw() -> void:
+		if size.x < 40.0 or size.y < 40.0:
+			return   # not laid out yet (a first frame)
 		var s := size
 		var tc := _theme_cols()
 		var body := Rect2(Vector2.ZERO, s)

@@ -81,6 +81,10 @@ func build_game() -> void:
 	tree_exiting.connect(_on_leave)
 
 
+func go_word() -> String:
+	return "bet, cash out"
+
+
 func game_id() -> String:
 	return "crash"
 

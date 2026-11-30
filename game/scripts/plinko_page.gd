@@ -53,6 +53,10 @@ func build_game() -> void:
 	dock.add_child(_go)
 
 
+func go_word() -> String:
+	return "drop"
+
+
 func game_id() -> String:
 	return "plinko"
 

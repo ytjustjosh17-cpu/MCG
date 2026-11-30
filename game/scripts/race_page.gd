@@ -69,6 +69,28 @@ func layout_changed_game(land: bool) -> void:
 		_list.columns = 3 if land else 2
 
 
+func go_word() -> String:
+	return "race"
+
+
+func desk_keys_text() -> String:
+	return "Space race  ·  Left/Right car  ·  Up/Down bet  ·  I rules  ·  Esc back"
+
+
+func desk_key(code: Key) -> bool:
+	## A computer: Left and Right pick the car.
+	if code == KEY_LEFT or code == KEY_RIGHT:
+		if _racing:
+			return true
+		var n := RaceMath.RUNNERS.size()
+		_pick = (_pick + (1 if code == KEY_RIGHT else -1) + n) % n
+		Kit.haptic("selection")
+		_paint_rows()
+		refresh()
+		return true
+	return super(code)
+
+
 func game_id() -> String:
 	return "races"
 
@@ -230,6 +252,8 @@ class RunnerRow extends Button:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
 
 	func _draw() -> void:
+		if size.x < 40.0 or size.y < 40.0:
+			return   # not laid out yet (a first frame)
 		if picked:
 			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(4, 4), size - Vector2(8, 8)), 12.0), UI.RAISED)
 		# Narrow rows (sideways, three across) tuck the number in to give the name room.
@@ -309,6 +333,8 @@ class Track extends Control:
 		return clampf(x + sin(x * PI) * 0.06 * sin(_t * 1.7 + float(_phase[i])), 0.0, 1.0)
 
 	func _draw() -> void:
+		if size.x < 40.0 or size.y < 40.0:
+			return   # not laid out yet (a first frame)
 		var face := CasinoGame.draw_frame(self, Rect2(Vector2.ZERO, size), 16.0, UI.SIDE)
 		var top := face.position.y + 6.0
 		var lane_h := (face.size.y - 12.0) / 6.0

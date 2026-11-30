@@ -38,6 +38,11 @@ func _ready() -> void:
 	_right.add_child(cap)
 	_btn = UI.pill("", UI.TEXT, UI.INK, 17, 24)
 	_btn.custom_minimum_size = Vector2(0, 52)
+	if Kit.desktop:
+		# A computer: a desktop-sized button; Space or Enter spins.
+		_btn.custom_minimum_size = Vector2(0, Kit.primary_h())
+		_btn.add_theme_font_size_override("font_size", Kit.fs_body())
+		_btn.tooltip_text = "Space or Enter"
 	_btn.pressed.connect(_spin)
 	Kit.press_fx(_btn)
 	_right.add_child(_btn)
@@ -63,9 +68,27 @@ func _show() -> void:
 	var ready := Game.wheel_ready()
 	_btn.text = "Spin · free" if ready else "Next spin tomorrow"
 	Page.set_enabled(_btn, ready)
+	if Kit.desktop and ready:
+		UI.paint(_btn, UI.TEXT, UI.INK, 8)
+	elif Kit.desktop:
+		UI.paint_off(_btn, 8)
 	if _prize.text == "":
 		_prize.text = "One free spin a day" if ready else "Come back tomorrow"
 		_prize.add_theme_font_size_override("font_size", 17)   # a quiet line, not a second title
+
+
+func _input(e: InputEvent) -> void:
+	## A computer: Space or Enter spins while this is the top pop-up (Enter
+	## would otherwise go to its Close).
+	if not Kit.desktop or not is_visible_in_tree():
+		return
+	var k := e as InputEventKey
+	if k == null or not k.pressed or k.echo or not k.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+		return
+	if not Game.wheel_ready() or _btn.text == "Spinning...":
+		return
+	get_viewport().set_input_as_handled()
+	_spin()
 
 
 func _spin() -> void:
@@ -76,6 +99,8 @@ func _spin() -> void:
 	Kit.haptic("medium")
 	Kit.sound("tap")
 	Page.set_enabled(_btn, false)
+	if Kit.desktop:
+		UI.paint_off(_btn, 8)
 	_btn.text = "Spinning..."
 	var seg := int(res["index"])
 	var n := Data.WHEEL.size()

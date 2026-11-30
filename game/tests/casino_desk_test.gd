@@ -1,0 +1,243 @@
+extends SceneTree
+## The casino on a computer (Kit.desktop): the lobby as a games library and
+## every game laid out as a PC table, played with the mouse and the keys.
+##   $G --headless --path . -s res://tests/casino_desk_test.gd -- --desktop
+## Checks, at 1440 x 900 and at the smallest window (1024 x 640):
+##   the lobby: a table of every game, Buy chips in the header, a row opens its game;
+##   every game opens over the lobby (not in the inspector), the board beside a
+##   rail, its name in the page header, Rules there, the rail inside the
+##   window and its main button at least 28 units high;
+##   keys: Space plays a round (stake saved), a held Space (echo) plays none,
+##   Space under a pop-up plays none, Up raises the bet, Esc goes back to the
+##   lobby; blackjack's H and S, roulette's Left and Right chips;
+##   and that the money is the same as with clicks (a round's stake is taken once).
+
+var fails := 0
+var main
+var g
+var kit
+
+
+func _initialize() -> void:
+	create_timer(300.0).timeout.connect(func():
+		print("FAIL  timed out")
+		print("Failures: ", fails + 1)
+		quit(1))
+	_run.call_deferred()
+
+
+func _ok(c: bool, what: String) -> void:
+	print(("PASS  " if c else "FAIL  ") + what)
+	if not c:
+		fails += 1
+
+
+func _settle(t := 0.05) -> void:
+	for i in 4:
+		await process_frame
+	await create_timer(t).timeout
+	await process_frame
+
+
+func _key(k: Key, echo := false) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = k
+		e.physical_keycode = k
+		e.pressed = down
+		e.echo = echo and down
+		root.push_input(e, true)
+		await process_frame
+	await _settle(0.1)
+
+
+func _click(c: Control) -> void:
+	var p := c.get_global_rect().get_center()
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		e.global_position = p
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		root.push_input(e, true)
+		await process_frame
+	await _settle(0.15)
+
+
+func _lobby() -> Control:
+	return main._pages[6] if main._pages.size() > 6 else null
+
+
+func _inside(c: Control) -> bool:
+	return Rect2(Vector2.ZERO, root.get_visible_rect().size).grow(1.0).encloses(c.get_global_rect())
+
+
+func _hover_ok(b: BaseButton) -> bool:
+	## A look of its own under the mouse: drawn by the control, a hover style
+	## that differs from the normal one, or a hover text colour.
+	if b.has_meta("own_hover"):
+		return true
+	var n := b.get_theme_stylebox("normal")
+	var h := b.get_theme_stylebox("hover")
+	if n is StyleBoxFlat and h is StyleBoxFlat:
+		if (n as StyleBoxFlat).bg_color != (h as StyleBoxFlat).bg_color or (n as StyleBoxFlat).border_color != (h as StyleBoxFlat).border_color:
+			return true
+	elif n != h and not h is StyleBoxEmpty:
+		return true
+	return b.get_theme_color("font_hover_color") != b.get_theme_color("font_color")
+
+
+func _no_hover(roots: Array) -> Array:
+	var bad: Array = []
+	for rc in roots:
+		if rc == null:
+			continue
+		for b in (rc as Node).find_children("*", "BaseButton", true, false):
+			var bb := b as BaseButton
+			if bb.is_visible_in_tree() and bb.mouse_filter != Control.MOUSE_FILTER_IGNORE and not _hover_ok(bb):
+				bad.append("%s '%s'" % [bb.get_class(), String(bb.get("text"))])
+	return bad
+
+
+func _run() -> void:
+	Engine.max_fps = 0
+	g = root.get_node("Game")
+	kit = root.get_node("Kit")
+	_ok(bool(kit.desktop), "Kit.desktop is on (run with -- --desktop)")
+	if not bool(kit.desktop):
+		print("Failures: ", fails)
+		quit(1)
+		return
+	root.size = Vector2i(1440, 900)
+	g.reset_game(true)
+	g.ui["guide_done"] = true
+	g.reduce_motion = true
+	g.streak_day = g._today()
+	g.streak_unseen = []
+	g.counters["rivals"] = float(Data.RIVALS.size())
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await _settle(0.6)
+	g.cash = 5.0e9
+	g.grant_node("u_casino")
+	g.grant_node("u_tables")
+	g.buy_chips(2.0e6)
+	while kit.close_top():
+		await _settle(0.2)
+	main.show_page(6)
+	await _settle(0.5)
+	var lobby = _lobby()
+	_ok(lobby != null and lobby.get("_desk") != null, "the Casino section is the desktop lobby")
+	if lobby == null or lobby.get("_desk") == null:
+		print("Failures: ", fails)
+		quit(1)
+		return
+	var desk = lobby._desk
+	_ok(desk._games.row_count() == lobby.GAMES.size(), "the games table lists every game (%d)" % desk._games.row_count())
+	var actions: Array = lobby.header_right.get_children().map(func(b): return String((b as Button).text))
+	_ok(actions.has("Buy chips") and actions.has("Cash out") and actions.has("Stats"), "Buy chips, Cash out and Stats are the header's actions %s" % [actions])
+	# A click on a row opens that game over the lobby.
+	lobby.scroll.ensure_control_visible(desk._games.row_button("plinko"))
+	await _settle(0.2)
+	await _click(desk._games.row_button("plinko"))
+	var pg: Control = lobby.hosted_game()
+	_ok(pg != null and pg.get_script().resource_path.ends_with("plinko_page.gd"), "a click on a game's row opens it in the casino page")
+	_ok(main._stack.is_empty(), "the game is not in the inspector")
+	if pg != null:
+		# Space drops a ball: one stake, saved.
+		var bet0 := float(g.counters.get("casino_bet", 0.0))
+		await _key(KEY_UP)
+		var bb = pg.find_bet_bar()
+		var v0: float = bb.value
+		await _key(KEY_DOWN)
+		_ok(bb.value < v0, "Up and Down step the bet (%s then %s)" % [v0, bb.value])
+		await _key(KEY_SPACE)
+		var bet1 := float(g.counters.get("casino_bet", 0.0))
+		_ok(absf(bet1 - bet0 - bb.value) < 0.01, "Space plays one round (stake %s)" % (bet1 - bet0))
+		await _settle(0.5)
+		await _key(KEY_SPACE, true)
+		_ok(absf(float(g.counters.get("casino_bet", 0.0)) - bet1) < 0.001, "a held Space (key repeat) plays nothing")
+		kit.alert("Test", "A pop-up", [{"text": "OK", "style": "plain"}])
+		await _settle(0.2)
+		await _key(KEY_SPACE)
+		_ok(absf(float(g.counters.get("casino_bet", 0.0)) - bet1) < 0.001, "Space under a pop-up plays nothing")
+		await _key(KEY_ESCAPE)
+		_ok(not kit.has_open() and lobby.hosted_game() == pg, "Esc closes the pop-up only")
+		await _settle(1.5)
+		await _key(KEY_ESCAPE)
+		_ok(lobby.hosted_game() == null and lobby.scroll.visible, "Esc goes back to the lobby")
+	# Hover on everything clickable in the lobby, and the lobby uses the width.
+	var no_hover := _no_hover([lobby])
+	_ok(no_hover.is_empty(), "every button in the lobby has a hover look %s" % [no_hover])
+	root.size = Vector2i(1920, 1080)
+	await _settle(0.4)
+	var lw: float = desk.get_global_rect().size.x
+	_ok(lw >= 0.6 * 1920.0, "the lobby spans %d of 1920 (at least 60%%)" % int(lw))
+	root.size = Vector2i(1440, 900)
+	await _settle(0.3)
+	# Every game at three sizes: beside, rail in the window, header title, Rules;
+	# hover on every button; at 1920 the table and its rail use the width.
+	for size in [Vector2i(1920, 1080), Vector2i(1440, 900), Vector2i(1024, 640)]:
+		root.size = size
+		await _settle(0.3)
+		for gm in lobby.GAMES:
+			var gid := String(gm[0])
+			lobby._on_game(gid)
+			await _settle(0.4)
+			var gp = lobby.hosted_game()
+			if gp == null:
+				_ok(false, "%s opens" % gid)
+				continue
+			var tag := "%s at %dx%d" % [gid, size.x, size.y]
+			var go = gp.go_button()
+			var ok: bool = gp.beside and gp._rail.is_visible_in_tree() and _inside(gp._rail) and go != null and _inside(go) \
+				and go.size.y >= 28.0 and gp.title_row == null and gp._title_label.text == gp.title \
+				and gp.rules_b != null and gp.rules_b.is_visible_in_tree() and _inside(gp.area)
+			_ok(ok, "%s: board beside a rail in the window, main button %s, title in the header" % [tag, go.size if go != null else Vector2.ZERO])
+			if size.x == 1920:
+				var span: float = gp._rail.get_global_rect().end.x - gp.area.get_global_rect().position.x
+				_ok(span >= 0.6 * 1920.0, "%s: the table and rail span %d (at least 60%%)" % [tag, int(span)])
+			elif size.x == 1440:
+				var nh := _no_hover([gp._rail, gp.header_right, gp.area])
+				_ok(nh.is_empty(), "%s: every button has a hover look %s" % [tag, nh])
+			lobby.close_game()
+			await _settle(0.2)
+	root.size = Vector2i(1440, 900)
+	await _settle(0.3)
+	# Blackjack on the keys: Space deals, S stands, the hand is paid once.
+	lobby._on_game("blackjack")
+	await _settle(0.5)
+	var bj = lobby.hosted_game()
+	if bj != null:
+		var before: float = g.chips()
+		await _key(KEY_SPACE)
+		await _settle(1.2)
+		var dealt: bool = bj._bj.phase != "idle" or bj._settled
+		_ok(dealt and g.chips() < before + bj._paid + 0.01, "blackjack: Space deals")
+		if bj._bj.phase == "player":
+			await _key(KEY_S)
+			await _settle(2.5)
+		_ok(bj._bj.phase != "player", "blackjack: S stands")
+		lobby.close_game()
+		await _settle(0.3)
+	# Roulette: Right picks the next chip.
+	lobby._on_game("roulette")
+	await _settle(0.5)
+	var rp = lobby.hosted_game()
+	if rp != null:
+		var c0: float = rp._chip
+		await _key(KEY_RIGHT)
+		_ok(rp._chip > c0, "roulette: Right picks a bigger chip (%s to %s)" % [c0, rp._chip])
+		await _key(KEY_LEFT)
+		_ok(is_equal_approx(rp._chip, c0), "roulette: Left goes back")
+		lobby.close_game()
+		await _settle(0.3)
+	# Another section ends the game, as leaving it does on a phone.
+	lobby._on_game("tower")
+	await _settle(0.4)
+	main.show_page(0)
+	await _settle(0.4)
+	_ok(lobby.hosted_game() == null, "leaving the Casino section closes the game")
+	print("Failures: ", fails)
+	quit(1 if fails > 0 else 0)

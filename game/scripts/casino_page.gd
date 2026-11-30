@@ -47,8 +47,19 @@ func _init() -> void:
 	super("Casino", true)
 
 
+var _desk: DeskCasino   # a computer with the casino open: the games library (desktop_casino.gd)
+var _game_pg: Control   # a computer: the game being played, over the lobby (see _host)
+
+
 func build() -> void:
 	wide = true   # wide screens: sign and wallet on the left, the games on the right
+	if Kit.desktop and Game.casino_open():
+		_desk = DeskCasino.new(self)
+		body.add_child(_desk)
+		visibility_changed.connect(func():
+			if not is_visible_in_tree():
+				close_game())   # another section: the game ends, as leaving it does on a phone
+		return
 	compact_title_land = true
 	var sign := CasinoArt.new("sign")
 	sign.custom_minimum_size = Vector2(0, 124)
@@ -480,7 +491,56 @@ func _open_game(gid: String, path: String, arg: String) -> void:
 	rec.push_front(gid)
 	Game.ui["casino_recent"] = rec.slice(0, 3)
 	var pg = load(path).new(arg) if arg != "" else load(path).new()
+	if _desk != null:
+		_host(pg)
+		return
 	push_page.emit(pg)
+
+
+# ---- a computer: the game takes the casino's whole page ---------------------------
+# The inspector (400 to 560 wide) is too small for a table, so on a computer
+# the game opens over the lobby inside the Casino section: its header reads
+# "Casino / Roulette" with Back; Esc and the mouse's back button close it.
+
+func _host(pg: Control) -> void:
+	close_game()
+	_game_pg = pg
+	scroll.visible = false
+	header.visible = false
+	pg.set_meta("desk_hosted", true)
+	add_child(pg)
+	Game.note_screen(String(pg.get_script().get_global_name()))
+	GameLog.info("ui", "Open %s" % String(pg.get("title")))
+	if pg.has_method("set_crumb"):
+		pg.set_crumb("Casino", "back")
+	pg.pop_page.connect(close_game)
+	pg.push_page.connect(func(q: Control): push_page.emit(q))
+
+
+func hosted_game() -> Control:
+	return _game_pg if _game_pg != null and is_instance_valid(_game_pg) else null
+
+
+func close_game() -> void:
+	## Back to the lobby (a hand in play settles as it does when you leave).
+	var g := hosted_game()
+	_game_pg = null
+	if g == null:
+		return
+	g.queue_free()
+	scroll.visible = true
+	header.visible = true
+	Game.note_screen("CasinoPage")
+	if is_visible_in_tree():
+		refresh()
+
+
+func _input(e: InputEvent) -> void:
+	## The mouse's back button closes a game (main has no page to pop).
+	var mb := e as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_XBUTTON1 and hosted_game() != null and is_visible_in_tree() and not Kit.has_open():
+		close_game()
+		get_viewport().set_input_as_handled()
 
 
 static func _game(gid: String) -> Array:
@@ -557,6 +617,14 @@ func _refresh_recent() -> void:
 
 
 func refresh() -> void:
+	if _desk != null:
+		if hosted_game() != null:
+			return   # the game in play pays its own jackpot (win_fx)
+		var won := Game.settle_jackpot()   # a jackpot won on a round walked away from
+		if won > 0.0:
+			Kit.celebrate("Jackpot", "Won on your last round", "+" + Game.money_short(won))
+		_desk.refresh()
+		return
 	if _chips == null:
 		return
 	_title_band()
@@ -603,6 +671,8 @@ class CasinoArt extends Control:
 	const BOARD_BOTTOM := 0.8
 	var kind := "sign"
 	var feature := false
+	var bg: Color = UI.BG    # what shows round the rounded corners (a desktop tile is lighter)
+	var corner := 16.0       # their radius (a desktop panel's is Kit.radius())
 	var _t := 0.0
 	var _acc := 0.0
 
@@ -709,9 +779,9 @@ class CasinoArt extends Control:
 		draw_rect(Rect2(Vector2(door.position.x - 8.0, door.position.y - 4.0), Vector2(door.size.x + 16.0, 4.0)), UI.TRACK)
 		draw_rect(Rect2(Vector2(door.position.x - 6.0, s.y - 3.0), Vector2(door.size.x + 12.0, 3.0)), UI.RAISED)
 		# Round the corners like every other picture card.
-		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, s)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, s), 16.0)):
+		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, s)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, s), corner)):
 			if not Geometry2D.is_polygon_clockwise(piece):
-				draw_colored_polygon(piece, UI.BG)
+				draw_colored_polygon(piece, bg)
 
 	func _draw_feature() -> void:
 		## A big card's picture: the game's own scene, full width, its top
@@ -753,13 +823,13 @@ class CasinoArt extends Control:
 				_thumb(Vector2(side, side))
 				draw_set_transform(Vector2.ZERO, 0.0)
 				draw_rect(Rect2(Vector2(0, s.y - 3.0), Vector2(s.x, 3.0)), UI.INK)
-		_round_top(s, 16.0)
+		_round_top(s, corner)
 
 	func _round_top(s: Vector2, r: float) -> void:
 		## Paints the page background into the two top corners.
 		for piece in Geometry2D.clip_polygons(UI.rect_poly(Rect2(Vector2.ZERO, s)), UI.rounded_rect_poly(Rect2(Vector2.ZERO, s + Vector2(0, r * 3.0)), r)):
 			if not Geometry2D.is_polygon_clockwise(piece):
-				draw_colored_polygon(piece, UI.BG)
+				draw_colored_polygon(piece, bg)
 
 	func _card(at: Vector2, h: float, rot: float, rank: String, red: bool) -> void:
 		## A playing card drawn small enough to read: a white face, a big rank

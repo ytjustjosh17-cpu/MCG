@@ -29,7 +29,14 @@ func _init() -> void:
 	super("Casino stats", true)
 
 
+var _table: DeskTable   # a computer: every game in a sortable table
+var _arts := {}
+
+
 func build() -> void:
+	if Kit.desktop:
+		_build_desk()
+		return
 	var hc := card()
 	var hp := padded(hc, 16, 14)
 	hp.add_child(UI.label("All-time result", 13, UI.SUB))
@@ -63,6 +70,76 @@ func build() -> void:
 	refresh()
 
 
+func _build_desk() -> void:
+	## A computer: the result and the totals in one panel (a grid of
+	## figures), then every game played in a sortable table.
+	var p := DeskPanel.new("All time")
+	body.add_child(p)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	p.body.add_child(top)
+	var nv := VBoxContainer.new()
+	nv.add_theme_constant_override("separation", 0)
+	top.add_child(nv)
+	nv.add_child(DeskUI.caption("Result"))
+	_net = UI.display("", 32, UI.TEXT)
+	nv.add_child(_net)
+	_net_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	_net_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_net_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_net_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(_net_sub)
+	p.body.add_child(DeskUI.hairline())
+	_grid = GridContainer.new()
+	_grid.columns = 3 if Kit.inspector_width() >= 480.0 or not Kit.pane_open else 2
+	_grid.add_theme_constant_override("h_separation", 16)
+	_grid.add_theme_constant_override("v_separation", 10)
+	p.body.add_child(_grid)
+	for st in TOTALS:
+		var c := DeskPanel.Stat.new(String(st[1]))
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_grid.add_child(c)
+		_cells[st[0]] = c.val
+	var gp := DeskPanel.new("By game", true)
+	body.add_child(gp)
+	_table = DeskTable.new([
+		{"key": "name", "title": "Game", "min": 96, "semibold": true},
+		{"key": "rounds", "title": "Rounds", "width": 60, "align": "right"},
+		{"key": "paid", "title": "Paid", "width": 48, "align": "right", "tip": "How often a round paid something back"},
+		{"key": "best", "title": "Best", "width": 64, "align": "right", "tip": "Biggest win"},
+		{"key": "net", "title": "Result", "width": 72, "align": "right", "tip": "Won less bet"},
+	], "rounds", false)
+	_table.selectable = false
+	_table.set_empty_text("Play a game and its stats show here.")
+	gp.body.add_child(_table)
+	refresh()
+
+
+func _desk_rows() -> void:
+	var rows: Array = []
+	for gm in CasinoPage.GAMES:
+		var gid := String(gm[0])
+		var st: Dictionary = Game.casino_game_stats(gid)
+		var rounds := float(st.get("rounds", 0.0))
+		if rounds <= 0.0:
+			continue
+		var g_net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0))
+		var paid := float(st.get("wins", 0.0)) / rounds
+		var jps := int(st.get("jackpots", 0.0))
+		if not _arts.has(gid):
+			_arts[gid] = CasinoPage.CasinoArt.new(gid, 24.0)
+		rows.append({"id": gid, "lead": _arts[gid],
+			"tip": "Bet %s, won %s%s.%s" % [Game.money_short(float(st.get("bet", 0.0))), Game.money_short(float(st.get("won", 0.0))),
+				(", %d jackpot%s" % [jps, "" if jps == 1 else "s"]) if jps > 0 else "",
+				(" Last played " + DeskCasino.last_text(float(st.get("last", 0.0))).to_lower() + ".") if float(st.get("last", 0.0)) > 0.0 else ""],
+			"cells": {"name": String(gm[1]), "rounds": Game.group(int(rounds)), "paid": "%d%%" % int(round(paid * 100.0)),
+				"best": Game.money_short(float(st.get("best", 0.0))) if float(st.get("best", 0.0)) > 0.0 else "-",
+				"net": ("+" if g_net >= 0.0 else "-") + Game.money_short(absf(g_net))},
+			"colors": {"net": UI.UP if g_net >= 0.0 else UI.DOWN},
+			"sort": {"rounds": rounds, "paid": paid, "best": float(st.get("best", 0.0)), "net": g_net}})
+	_table.set_rows(rows)
+
+
 func refresh() -> void:
 	if _net == null:
 		return
@@ -89,6 +166,9 @@ func refresh() -> void:
 	}
 	for k in vals.keys():
 		(_cells[k] as Label).text = String(vals[k])
+	if _table != null:
+		_desk_rows()
+		return
 	_games_list()
 
 
