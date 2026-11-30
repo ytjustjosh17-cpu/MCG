@@ -10,3 +10,6 @@ _agent*
 *.orig
 *.rej
 .DS_Store
+
+# Windows builds are made by CI and published as releases, never committed.
+*.exe

@@ -1,10 +1,12 @@
 name: Android APK
 
 # A push runs the rules, the five test lanes side by side (like
-# tools/check_all.sh) and builds a signed Sol.apk. Nothing is published.
+# tools/check_all.sh), builds a signed Sol.apk and the Windows Sol.exe, and
+# starts Sol.exe on a Windows runner. Nothing is published.
 # A release is started by hand (Actions > Android APK > Run workflow). If
 # this exact commit already passed and built on a push, the release just
-# publishes that app (about a minute). Otherwise it tests and builds first.
+# publishes those two files (about a minute). Otherwise it tests and builds
+# first. Every release carries both Sol.apk and Sol.exe.
 on:
   push:
     branches:
@@ -49,8 +51,9 @@ jobs:
             --jq '.workflow_runs[0] | "\(.id) \(.run_number)"' 2>/dev/null || true)
           [ -n "$row" ] && [ "$row" != "null null" ] || { echo "No tested push build of this commit: testing and building now."; exit 0; }
           id=${row%% *}; num=${row##* }
-          n=$(gh api "repos/${{ github.repository }}/actions/runs/$id/artifacts" --jq '[.artifacts[] | select(.name == "Sol-apk" and .expired == false)] | length' 2>/dev/null || echo 0)
-          [ "$n" -ge 1 ] || { echo "The push build's app has expired: building again."; exit 0; }
+          # Both files must still be there (the phone app and the PC app).
+          n=$(gh api "repos/${{ github.repository }}/actions/runs/$id/artifacts" --jq '[.artifacts[] | select((.name == "Sol-apk" or .name == "Sol-exe") and .expired == false) | .name] | unique | length' 2>/dev/null || echo 0)
+          [ "$n" -ge 2 ] || { echo "The push build's apps are missing or expired: building again."; exit 0; }
           echo "Reusing push run $num (id $id)."
           { echo "reuse=true"; echo "run_id=$id"; echo "number=$num"; } >> "$GITHUB_OUTPUT"
 
@@ -249,11 +252,215 @@ jobs:
             game/build/number.txt
           if-no-files-found: error
 
+  build_windows:
+    # The Windows app: one Sol.exe with the game packed inside, built on
+    # Linux from the same project. No signing key is needed or seen here.
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: barichello/godot-ci:4.4.1@sha256:274a9a1849ec64d0ce8577ccf698bd1b97f9994c150a8e9783e561533e568708
+    env:
+      GODOT_VERSION: 4.4.1
+      BUILD_NUMBER: ${{ github.run_number }}
+      # Wine refuses a prefix in /github/home (owned by the runner, not root).
+      WINEPREFIX: /tmp/wineprefix
+      WINEDEBUG: -all
+      WINEDLLOVERRIDES: "mscoree,mshtml="
+      # The official Godot 4.4.1 Windows template, and the official export
+      # templates it comes in (cross-checked with SHA512-SUMS.txt of
+      # godotengine/godot-builds 4.4.1-stable).
+      TEMPLATE_SHA256: b493c1d53fb915f7805f360cfe42d1c3126e720dfc234a4b0f2feb99200f9a4b
+      TPZ_SHA256: 7a8d14ade489fd4d22f178193021fe8a876a9e51068ed4dde26dac3ae4c59a88
+      # rcedit v2.0.0 (electron/rcedit): Godot 4.4 uses it to set the icon
+      # and the file details.
+      RCEDIT_SHA256: 3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Godot's Windows template (from the image, else the official download)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.local/share/godot ~/.config/godot
+          cp -r /root/.local/share/godot/export_templates ~/.local/share/godot/ || true
+          cp -r /root/.config/godot/. ~/.config/godot/ || true
+          T=~/.local/share/godot/export_templates/4.4.1.stable
+          if [ "$(sha256sum "$T/windows_release_x86_64.exe" 2>/dev/null | cut -d' ' -f1)" != "$TEMPLATE_SHA256" ]; then
+            echo "The image has no Windows template (or another one): downloading the official templates."
+            if ! command -v curl >/dev/null || ! command -v unzip >/dev/null; then
+              apt-get update -qq && apt-get install -y -qq curl unzip
+            fi
+            curl -fSL --retry 3 -o /tmp/t.tpz "https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz"
+            echo "$TPZ_SHA256  /tmp/t.tpz" | sha256sum -c -
+            mkdir -p "$T" /tmp/tpl
+            unzip -o -q /tmp/t.tpz templates/version.txt templates/windows_release_x86_64.exe -d /tmp/tpl
+            cp /tmp/tpl/templates/* "$T/"
+            rm -rf /tmp/t.tpz /tmp/tpl
+          fi
+          echo "$TEMPLATE_SHA256  $T/windows_release_x86_64.exe" | sha256sum -c -
+
+      - name: Wine and rcedit (the icon and file details)
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update -qq
+          # Ubuntu 24.04 splits Wine into wine64 (the program) and wine (the
+          # "wine" command); older images have the command in wine64.
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine64 wine curl ca-certificates >/dev/null \
+            || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends wine64 curl ca-certificates >/dev/null
+          W="$(command -v wine || command -v wine64)"
+          echo "Wine: $W"
+          mkdir -p /opt/rcedit
+          curl -fSL --retry 3 -o /opt/rcedit/rcedit-x64.exe "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe"
+          echo "$RCEDIT_SHA256  /opt/rcedit/rcedit-x64.exe" | sha256sum -c -
+          timeout 300 "$W" wineboot --init >/dev/null 2>&1 || true
+          # Prove rcedit works under Wine before the real export: stamp a copy
+          # of the template and look for the new name in it (UTF-16 inside).
+          cp ~/.local/share/godot/export_templates/4.4.1.stable/windows_release_x86_64.exe /tmp/probe.exe
+          timeout 300 "$W" /opt/rcedit/rcedit-x64.exe /tmp/probe.exe --set-version-string ProductName SolProbe
+          LC_ALL=C grep -q -a -P 'S\x00o\x00l\x00P\x00r\x00o\x00b\x00e\x00' /tmp/probe.exe || { echo "::error::rcedit under Wine did not change the file"; exit 1; }
+          rm -f /tmp/probe.exe
+          ES=~/.config/godot/editor_settings-4.4.tres
+          [ -s "$ES" ] || printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$ES"
+          sed -i '/^export\/windows\/rcedit\|^export\/windows\/wine/d' "$ES"
+          echo 'export/windows/rcedit = "/opt/rcedit/rcedit-x64.exe"' >> "$ES"
+          echo "export/windows/wine = \"$W\"" >> "$ES"
+          grep -n "export/windows" "$ES"
+
+      - name: Version number and the save folder
+        working-directory: game
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i "s|^config/version=.*|config/version=\"1.3.$BUILD_NUMBER\"|" project.godot
+          sed -i "s|^application/file_version=.*|application/file_version=\"1.3.$BUILD_NUMBER.0\"|" export_presets.cfg
+          sed -i "s|^application/product_version=.*|application/product_version=\"1.3.$BUILD_NUMBER.0\"|" export_presets.cfg
+          grep -E "^config/version" project.godot
+          grep -E "^application/(file|product)_version" export_presets.cfg
+          # Saves live in %APPDATA%\Sol from the first PC release on. Like the
+          # Android package name, that folder name never changes.
+          grep -qE '^config/custom_user_dir_name="Sol"$' project.godot || { echo "::error::project.godot must set config/custom_user_dir_name=\"Sol\""; exit 1; }
+          grep -qE '^config/use_custom_user_dir(\.desktop)?=true$' project.godot || { echo "::error::project.godot must turn on the custom user dir for the desktop build"; exit 1; }
+
+      - name: Get fonts from Fontshare (not stored in this public repo)
+        working-directory: game
+        shell: bash
+        run: |
+          # The same fonts as the phone build (ITF Free Font License: embedding
+          # in an app is allowed, sharing the files in a public repo is not).
+          mkdir -p assets/fonts/ext /tmp/fonts
+          if ! command -v curl >/dev/null || ! command -v unzip >/dev/null; then
+            apt-get update -qq && apt-get install -y -qq curl unzip
+          fi
+          for f in switzer tanker; do
+            for i in 1 2 3 4; do
+              curl -fSL --retry 2 -A "Mozilla/5.0" -o /tmp/fonts/$f.zip \
+                "https://api.fontshare.com/v2/fonts/download/$f" && unzip -tq /tmp/fonts/$f.zip && break
+              echo "Try $i for $f failed"; sleep $((i * 5))
+            done
+          done
+          unzip -j -o -q /tmp/fonts/switzer.zip '*/WEB/fonts/Switzer-Regular.ttf' '*/WEB/fonts/Switzer-Semibold.ttf' -d assets/fonts/ext
+          unzip -j -o -q /tmp/fonts/tanker.zip '*/WEB/fonts/Tanker-Regular.ttf' -d assets/fonts/ext
+          ls -la assets/fonts/ext
+          for n in Switzer-Regular Switzer-Semibold Tanker-Regular; do
+            test -s assets/fonts/ext/$n.ttf || { echo "::error::Font $n is missing"; exit 1; }
+            cp assets/fonts/ext/$n.ttf assets/fonts/ext/$n.bin   # raw copy, packed as-is
+          done
+
+      - name: Import project
+        working-directory: game
+        run: godot --headless --import || true
+
+      - name: Export Sol.exe
+        working-directory: game
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p build
+          godot --headless --export-release "Windows Desktop" build/Sol.exe 2>&1 | tee /tmp/export.log
+          test -s build/Sol.exe || { echo "::error::No Sol.exe"; exit 1; }
+          # Godot only warns when rcedit fails (or an icon size is missing); a
+          # PC app without its icon and name must not ship.
+          if grep -F "Resources Modification" /tmp/export.log; then
+            echo "::error::Godot could not set the icon and file details"; exit 1
+          fi
+          ls -la build
+
+      - name: Check Sol.exe (one file, fonts inside, details set)
+        working-directory: game
+        shell: bash
+        run: |
+          set -euo pipefail
+          # One file: the game is packed inside; no .pck, no console helper.
+          extra=$(find build -mindepth 1 ! -name Sol.exe -printf '%f ')
+          [ -z "$extra" ] || { echo "::error::Extra files next to Sol.exe: $extra"; exit 1; }
+          [ "$(head -c 2 build/Sol.exe)" = "MZ" ] || { echo "::error::Sol.exe is not a Windows program"; exit 1; }
+          for n in Switzer-Regular Switzer-Semibold Tanker-Regular; do
+            LC_ALL=C grep -q -a "assets/fonts/ext/$n.bin" build/Sol.exe || { echo "::error::$n is not in Sol.exe"; exit 1; }
+          done
+          # The file details are stored as UTF-16 inside the exe.
+          u16() { printf '%s' "$1" | sed 's/./&\\x00/g'; }
+          for t in "Red Sun Holdings" "1.3.$BUILD_NUMBER.0"; do
+            LC_ALL=C grep -q -a -P "$(u16 "$t")" build/Sol.exe || { echo "::error::\"$t\" is not in the file details"; exit 1; }
+          done
+          echo "Sol.exe: one file, fonts inside, details set"
+
+      - name: Fingerprint (SHA-256)
+        working-directory: game
+        shell: bash
+        run: |
+          sha256sum build/Sol.exe | cut -d' ' -f1 | sed 's/$/  Sol.exe/' > build/Sol.exe.sha256
+          cat build/Sol.exe.sha256
+
+      - name: Upload Sol.exe
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Sol-exe
+          path: |
+            game/build/Sol.exe
+            game/build/Sol.exe.sha256
+          if-no-files-found: error
+
+  smoke_windows:
+    # Starts the built Sol.exe on a real Windows runner: it loads the game,
+    # logs the screen, DPI and scale, saves to %APPDATA%\Sol and quits
+    # (tools/windows_smoke.ps1). The runner has no graphics card, so the
+    # check that counts runs headless; a windowed start is only logged.
+    needs: build_windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            game/assets/icon.ico
+            tools/windows_smoke.ps1
+          sparse-checkout-cone-mode: false
+
+      - name: Get the built Sol.exe
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Sol-exe
+          path: exe
+
+      - name: Start Sol.exe headless (must pass)
+        shell: pwsh
+        run: ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -Icon game/assets/icon.ico -Version "1.3.${{ github.run_number }}.0"
+
+      - name: Start Sol.exe in a window (logged only)
+        continue-on-error: true
+        shell: pwsh
+        run: ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -Windowed
+
   publish:
     # Releases only: the app from this run's build, or from the push build of
     # the same commit when that already passed.
-    needs: [find, build]
-    if: always() && github.event_name == 'workflow_dispatch' && (needs.find.outputs.reuse == 'true' || needs.build.result == 'success')
+    needs: [find, build, build_windows, smoke_windows]
+    if: always() && github.event_name == 'workflow_dispatch' && (needs.find.outputs.reuse == 'true' || (needs.build.result == 'success' && needs.build_windows.result == 'success' && needs.smoke_windows.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       contents: write      # make the release
@@ -273,31 +480,48 @@ jobs:
           run-id: ${{ needs.find.outputs.reuse == 'true' && needs.find.outputs.run_id || github.run_id }}
           github-token: ${{ github.token }}
 
+      - name: Get the tested PC app
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Sol-exe
+          path: out
+          run-id: ${{ needs.find.outputs.reuse == 'true' && needs.find.outputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
       - name: Version and notes
         id: v
         shell: bash
         run: |
           N=$(cat out/number.txt)
           SUM=$(cut -d' ' -f1 out/Sol.apk.sha256)
+          EXE=$(cut -d' ' -f1 out/Sol.exe.sha256)
           echo "n=$N" >> "$GITHUB_OUTPUT"
-          test "$(sha256sum out/Sol.apk | cut -d' ' -f1)" = "$SUM" || { echo "::error::Checksum mismatch"; exit 1; }
+          test "$(sha256sum out/Sol.apk | cut -d' ' -f1)" = "$SUM" || { echo "::error::Checksum mismatch (Sol.apk)"; exit 1; }
+          test "$(sha256sum out/Sol.exe | cut -d' ' -f1)" = "$EXE" || { echo "::error::Checksum mismatch (Sol.exe)"; exit 1; }
           cat .github/release-notes/1.3.md .github/release-notes/1.2.md .github/release-notes/1.1.md .github/release-notes/1.0.md > notes.md
           {
             echo "---"
             echo
-            echo "Build $N. Install: open this on your phone and tap Sol.apk."
+            echo "Build $N."
             echo
-            echo "**Check this file is genuine**"
+            echo "On a phone: open this page on your phone and tap Sol.apk."
+            echo
+            echo "On a PC (Windows 10 or 11, 64-bit): download Sol.exe and run it. There is nothing to install: the whole game is in that one file. Windows may say it doesn't recognise the app: choose More info, then Run anyway. Your game saves in %APPDATA%\\Sol, so a newer Sol.exe carries on where you left off."
+            echo
+            echo "**Check these files are genuine**"
             echo "- Built by GitHub Actions from commit ${{ github.sha }}."
-            echo "- SHA-256: \`$SUM\`"
-            echo "- Proof it came from this repo: \`gh attestation verify Sol.apk -R ${{ github.repository }}\`"
-            echo "- Virus scan: [VirusTotal](https://www.virustotal.com/gui/file/$SUM) (if it says \"not found\", upload the file there to scan it)."
+            echo "- Sol.apk SHA-256: \`$SUM\`"
+            echo "- Sol.exe SHA-256: \`$EXE\` (on a PC, compare it with \`Get-FileHash Sol.exe\` in PowerShell)"
+            echo "- Proof they came from this repo: \`gh attestation verify Sol.apk -R ${{ github.repository }}\` (the same for Sol.exe)"
+            echo "- Virus scan: [Sol.apk](https://www.virustotal.com/gui/file/$SUM) and [Sol.exe](https://www.virustotal.com/gui/file/$EXE) on VirusTotal (if it says \"not found\", upload the file there to scan it). Sol.exe is not code-signed and carries the game inside it, which a few antivirus tools flag by mistake."
           } >> notes.md
 
-      - name: Stamp where the APK came from (build provenance)
+      - name: Stamp where the apps came from (build provenance)
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
-          subject-path: out/Sol.apk
+          subject-path: |
+            out/Sol.apk
+            out/Sol.exe
 
       - name: Publish release
         id: publish
@@ -310,6 +534,8 @@ jobs:
           files: |
             out/Sol.apk
             out/Sol.apk.sha256
+            out/Sol.exe
+            out/Sol.exe.sha256
           make_latest: "true"
           body_path: notes.md
 
@@ -327,5 +553,7 @@ jobs:
           files: |
             out/Sol.apk
             out/Sol.apk.sha256
+            out/Sol.exe
+            out/Sol.exe.sha256
           make_latest: "true"
           body_path: notes.md

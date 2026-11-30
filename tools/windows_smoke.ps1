@@ -1,0 +1,96 @@
+# Starts the built Sol.exe on Windows and checks it (CI's smoke_windows job):
+#   ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -Icon game/assets/icon.ico -Version 1.3.N.0
+#   ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -Windowed     (logged only)
+# Checks the fingerprint, the file details and the icon, then runs
+# `Sol.exe [--headless] -- --smoke-exit`: the game loads, logs the screen,
+# DPI and scale, saves to %APPDATA%\Sol and quits (game/scripts/exe_smoke.gd).
+# Passes only on exit code 0 with "SMOKE OK" in %APPDATA%\Sol\smoke.txt and
+# no script errors in the log. Never run by players.
+param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [string]$Icon = "",
+    [string]$Version = "",
+    [switch]$Windowed,
+    [int]$TimeoutSec = 120
+)
+$ErrorActionPreference = "Stop"
+$Exe = (Resolve-Path $Exe).Path
+$dir = Join-Path $env:APPDATA "Sol"
+$fail = @()
+
+# Fingerprint from the build job.
+$sumFile = "$Exe.sha256"
+if (Test-Path $sumFile) {
+    $want = ((Get-Content $sumFile -Raw).Trim() -split '\s+')[0].ToLower()
+    $got = (Get-FileHash $Exe -Algorithm SHA256).Hash.ToLower()
+    Write-Host "SHA-256 $got"
+    if ($want -ne $got) { $fail += "SHA-256 does not match Sol.exe.sha256" }
+}
+
+# File details (set by rcedit at export).
+$vi = (Get-Item $Exe).VersionInfo
+Write-Host ("Details: product '{0}', company '{1}', description '{2}', file version '{3}', product version '{4}'" -f `
+    $vi.ProductName, $vi.CompanyName, $vi.FileDescription, $vi.FileVersion, $vi.ProductVersion)
+if (-not $Windowed) {
+    if ($vi.ProductName -ne "Sol") { $fail += "product name is '$($vi.ProductName)', not 'Sol'" }
+    if ($vi.CompanyName -ne "Red Sun Holdings") { $fail += "company is '$($vi.CompanyName)'" }
+    if ($Version -ne "" -and $vi.FileVersion -ne $Version) { $fail += "file version is '$($vi.FileVersion)', not '$Version'" }
+}
+
+# Icon: every picture in icon.ico must be inside the exe (rcedit copies them as they are).
+if ($Icon -ne "" -and -not $Windowed) {
+    $latin = [System.Text.Encoding]::GetEncoding(28591)
+    $exeText = $latin.GetString([System.IO.File]::ReadAllBytes($Exe))
+    $ico = [System.IO.File]::ReadAllBytes((Resolve-Path $Icon).Path)
+    $count = [BitConverter]::ToUInt16($ico, 4)
+    $missing = 0
+    for ($i = 0; $i -lt $count; $i++) {
+        $e = 6 + 16 * $i
+        $size = [BitConverter]::ToInt32($ico, $e + 8)
+        $offset = [BitConverter]::ToInt32($ico, $e + 12)
+        $img = $latin.GetString($ico, $offset, $size)
+        if ($exeText.IndexOf($img, [StringComparison]::Ordinal) -lt 0) { $missing++ }
+    }
+    Write-Host "Icon: $($count - $missing) of $count sizes inside Sol.exe"
+    if ($missing -gt 0) { $fail += "the app icon is not set ($missing of $count sizes missing)" }
+}
+
+# Start it.
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $dir "smoke.txt")
+$gameArgs = @("--", "--smoke-exit")
+if (-not $Windowed) { $gameArgs = @("--headless") + $gameArgs }
+Write-Host "Running: Sol.exe $($gameArgs -join ' ')"
+$p = Start-Process -FilePath $Exe -ArgumentList $gameArgs -PassThru `
+    -RedirectStandardOutput "$env:RUNNER_TEMP\sol-out.txt" -RedirectStandardError "$env:RUNNER_TEMP\sol-err.txt"
+$null = $p.Handle   # keeps the exit code readable after it ends
+if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+    $p.Kill()
+    $fail += "Sol.exe did not quit within $TimeoutSec s"
+}
+$code = $p.ExitCode
+Write-Host "Exit code: $code"
+
+foreach ($f in @("$env:RUNNER_TEMP\sol-out.txt", "$env:RUNNER_TEMP\sol-err.txt", (Join-Path $dir "smoke.txt"), (Join-Path $dir "logs\game.log"), (Join-Path $dir "logs\godot.log"))) {
+    if (Test-Path $f) {
+        Write-Host "---- $f"
+        Get-Content $f -Tail 80 | ForEach-Object { Write-Host $_ }
+    }
+}
+
+$smoke = Join-Path $dir "smoke.txt"
+if ($code -ne 0) { $fail += "exit code $code" }
+if (-not (Test-Path $smoke) -or -not (Select-String -Path $smoke -SimpleMatch "SMOKE OK" -Quiet)) {
+    $fail += "no 'SMOKE OK' in $smoke"
+}
+if (-not (Test-Path (Join-Path $dir "save.json"))) { $fail += "no save in $dir" }
+$godotLog = Join-Path $dir "logs\godot.log"
+if ((Test-Path $godotLog) -and (Select-String -Path $godotLog -Pattern "SCRIPT ERROR" -SimpleMatch -Quiet)) {
+    $fail += "script errors in godot.log"
+}
+
+if ($fail.Count -gt 0) {
+    $fail | ForEach-Object { Write-Host "::error::$_" }
+    exit 1
+}
+Write-Host "Sol.exe started, saved to $dir and quit cleanly."
+exit 0
