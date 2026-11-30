@@ -1094,6 +1094,7 @@ func _run() -> void:
 	var st_save: float = game.sim_time
 	game.sim_time = 1.7e9
 	game.last_tap_at = game.now()
+	game.note_input()   # with --desktop: here, on the sim clock (does nothing on a phone)
 	game._auto_acc = 0.0
 	tc = game.cash
 	var sn: int = game.auto_tick(1.0, true)
@@ -2456,7 +2457,10 @@ func _desktop(game) -> void:
 			break
 	_check(went == int(Data.DESK_BLUR_S), "desktop: %d min in the background goes away (went at %d s)" % [int(Data.DESK_BLUR_S / 60.0), went])
 	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
-	_check(not game.desk_away() and game._play_dt(1.0) == 1.0, "desktop: back in front comes back")
+	_check(game.desk_away(), "desktop: the window coming to the front by itself doesn't come back")
+	game.sim_time += 600.0
+	game._input(click)
+	_check(not game.desk_away() and game._play_dt(1.0) == 1.0 and absf(game.away_seconds - 900.0) < 1.0, "desktop: a click in front comes back; time in the background counts as away (%s)" % game.clock(game.away_seconds))
 
 	# 4. The PC slept with Sol open: the gap is time away from the last frame seen.
 	_desk_fresh(game, 3.3e9)
@@ -2495,6 +2499,46 @@ func _desktop(game) -> void:
 	await process_frame
 	_check(seen_away[0] == false and not game.desk_away(), "desktop: a click while away comes back before the screen handles it (seen %s)" % str(seen_away[0]))
 	probe.queue_free()
+
+	# 5b. The real frames (not the sim clock): away pays nothing live; idle
+	# but not yet away earns, while play timers stand still.
+	game.sim_time = -1.0
+	game.reset_game(true)
+	game.cash = 2.0e5
+	game.open_business("shop", "Shop")
+	game.buy_units("shop", 8)
+	game.recalc()
+	game.desktop = true
+	game._desk_away_at = 0.0
+	game._desk_seen_at = -1.0
+	game._desk_focus = true
+	game.deal = {}
+	game.deal_wait = 5000.0
+	game.sun_wait = 5000.0
+	var fps0: int = Engine.max_fps
+	var rt: float = game.now()
+	game._desk_input_at = rt - Data.DESK_ACTIVE_S - 5.0
+	game._desk_press_at = game._desk_input_at
+	var rc0: float = game.cash
+	var dw0: float = game.deal_wait
+	var sw0: float = game.sun_wait
+	for i in 3:
+		await process_frame
+	_check(not game.desk_away() and game.cash > rc0 and game.deal_wait == dw0 and game.sun_wait == sw0, "desktop frames: idle a minute, income still comes but deals and suns wait")
+	game.note_input()
+	for i in 3:
+		await process_frame
+	_check(game.deal_wait < dw0 and game.sun_wait < sw0, "desktop frames: active again, deals and suns come closer")
+	game._desk_input_at = game.now() - Data.DESK_IDLE_S - 1.0
+	game._desk_press_at = game._desk_input_at
+	await process_frame
+	var rc1: float = game.cash
+	var dw1: float = game.deal_wait
+	for i in 3:
+		await process_frame
+	_check(game.desk_away() and game.cash == rc1 and game.deal_wait == dw1, "desktop frames: five minutes without input goes away and nothing is paid live")
+	game.note_input()
+	_check(not game.desk_away() and Engine.max_fps == fps0, "desktop frames: coming back puts the frame rate back as it was (%d)" % Engine.max_fps)
 
 	# 6. Keyboard taps: only a fresh press taps, through tap() itself.
 	game.sim_time = -1.0

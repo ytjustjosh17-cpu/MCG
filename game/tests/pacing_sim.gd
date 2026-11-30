@@ -561,16 +561,16 @@ func _run() -> void:
 				_session(part)
 				g.sim_time += part
 				g.advance(part)
+				_milestones()   # after each stretch of a long sitting too
+				if not ten_b and g.net_worth() >= 1.0e10:
+					ten_b = true
+					print("TEN_B day %.2f (net worth £10B)" % ((g.sim_time - 1.7e9) / 86400.0))
+					if OS.get_environment("SIM_STOP10") == "1":
+						quit()
+						return
 			chunk_more = false
 			heat_carry = 0.0
 			t_prev = g.sim_time
-			_milestones()
-			if not ten_b and g.net_worth() >= 1.0e10:
-				ten_b = true
-				print("TEN_B day %.2f (net worth £10B)" % ((g.sim_time - 1.7e9) / 86400.0))
-				if OS.get_environment("SIM_STOP10") == "1":
-					quit()
-					return
 			_maybe_rebirth()
 		print("day %2d  worth %10s  income/h %10s  companies %2d  stages %3d  props %2d  items %2d  mergers %d  done %4.1f%%  rigs %2d mine %4.1f%%" % [
 			day + 1, g.money_short(g.net_worth()), g.money_short(g.income_per_hour), g.biz.size(),

@@ -198,7 +198,9 @@ func auto_interval() -> float:
 
 
 func auto_running() -> bool:
-	return auto_level > 0 and now() - last_tap_at <= Data.AUTO_IDLE_S
+	## While you play: up to AUTO_IDLE_S after the last tap (on a PC, also
+	## only while active, see desk_active).
+	return auto_level > 0 and now() - last_tap_at <= Data.AUTO_IDLE_S and (not desktop or desk_active())
 
 
 func buy_auto() -> bool:
@@ -3957,7 +3959,13 @@ func _process(delta: float) -> void:
 	if sim_time >= 0.0:
 		return
 	if desktop and _desk_tick():
-		return   # away from the PC: paid like a closed phone when you come back
+		# Away from the PC: nothing is paid live (coming back pays it like a
+		# closed phone). Changes and saves still go through (a casino autospin).
+		_change_timer += minf(delta, 1.0)
+		if _change_pending and _change_timer >= CHANGE_EVERY_S:
+			flush_changes()
+		_save_tick(minf(delta, 1.0))
+		return
 	# A long frame (a freeze, or the first frame back from the background,
 	# which apply_offline has already paid) counts as at most 1 s.
 	delta = minf(delta, 1.0)
@@ -3997,6 +4005,10 @@ func _process(delta: float) -> void:
 		_ensure_weekly()
 		_check_achievements()
 		_check_rivals()
+	_save_tick(delta)
+
+
+func _save_tick(delta: float) -> void:
 	# Full saves every 30 s (the save is ~100 KB, mostly price history), and
 	# within a second after a money action or a market move, so closing the
 	# app can never undo a trade or re-roll prices.
@@ -4035,8 +4047,10 @@ func _notification(what: int) -> void:
 				Engine.max_fps = 5
 		NOTIFICATION_APPLICATION_FOCUS_IN:
 			if desktop:
+				# In front again (a click or key that did it comes back from
+				# away; focus alone doesn't: a window closing elsewhere can
+				# hand it back with nobody there).
 				_desk_focus = true
-				note_input()   # back in front: you're here
 				return
 			Engine.max_fps = 60
 		NOTIFICATION_APPLICATION_RESUMED:
@@ -4165,6 +4179,8 @@ func desk_go_away(at := -1.0) -> void:
 	var since := _desk_away_at - _desk_input_at
 	if _desk_away_at - _desk_press_at >= Data.DESK_MOVE_ONLY_S:
 		since = _desk_away_at - _desk_press_at
+	if not _desk_focus and _desk_blur_at > 0.0:
+		since = maxf(since, _desk_away_at - _desk_blur_at)   # in the background: not playing
 	_desk_grace = clampf(since, 0.0, Data.DESK_MOVE_ONLY_S) if _desk_input_at > 0.0 else 0.0
 	_end_visit()
 	save_game()   # saved_at = the moment you left, so closing now loses nothing
@@ -4192,7 +4208,7 @@ func desk_come_back() -> void:
 	flush_changes()
 	_start_visit()
 	if sim_time < 0.0:
-		Engine.max_fps = maxi(_desk_fps, 30)
+		Engine.max_fps = _desk_fps
 	desk_away_changed.emit(false)
 
 
