@@ -99,6 +99,12 @@ func info_content() -> Control:
 	return how_to(["Wins burst, new gems drop in.", "4 sigils: %d free spins. 3 sigils in free spins: %d more." % [ForgeMath.FREE_SPINS, ForgeMath.RETRIGGER], "In free spins, orbs add up and multiply your wins."])
 
 
+func desk_board_max() -> Vector2:
+	## A computer: six columns by five rows, as tall as the other slots'
+	## frames (930) and wider than square, so the gems fill the height.
+	return Vector2(1120, board_max().y * DESK_BOARD_K)
+
+
 func auto_spin() -> bool:
 	return spin()
 
@@ -606,7 +612,7 @@ class ForgeGrid extends Control:
 		custom_minimum_size = Vector2(0, MIN_CELL * 5.0 + PAD * 2.0 + 4.0)
 		resized.connect(func():
 			# Cells shrink on a shorter screen so the buttons never sit under the nav.
-			cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), MIN_CELL, CELL if not Kit.desktop else 104.0)   # a computer: the grid grows with the window
+			cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), MIN_CELL, CELL if not Kit.desktop else 200.0)   # a computer: the grid fills the frame's height
 			queue_redraw())
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		syms.resize(30)
