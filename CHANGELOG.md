@@ -6,6 +6,9 @@
   opened them, trades, terms and claims happen once, and a second tap on a
   tab no longer cuts its fade short.
 - Pop-up cards are near solid, so text behind them no longer shows through.
+- Bank and Invest: the Buy sheet's "After" line counts your locked coins;
+  a tap just after paying off a loan no longer opens Borrow; Deposit and
+  Withdraw are full pills; the coin picker uses the plain tick.
 
 - Companies: a fast double tap on an upgrade buys that one only, not the
   next one too. Expand and Merge redraw at once, so a second tap can't land
