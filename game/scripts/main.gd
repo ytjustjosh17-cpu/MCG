@@ -888,6 +888,59 @@ func _build_desk_frame() -> void:
 	for p in _pages:
 		_crumb(p, "", "none")
 	sidebar.set_shown(6, Game.casino_open())
+	_build_away_cue()
+
+
+var _away_cue: Control
+
+
+func _build_away_cue() -> void:
+	## A PC left alone goes away (Game.desk_away(): no input for a while, or
+	## in the background) and the screen stands still. A quiet veil says how
+	## to come back; it lets the click through, and that click is the return.
+	_away_cue = Control.new()
+	_away_cue.name = "AwayCue"
+	_away_cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_away_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_away_cue.z_index = 40
+	var veil := ColorRect.new()
+	veil.color = Color(UI.BG, 0.55)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_away_cue.add_child(veil)
+	var card := PanelContainer.new()
+	var sb := UI.box(UI.PANEL, 10, 20, 12)
+	sb.set_border_width_all(1)
+	sb.border_color = UI.DESK_LINE
+	card.add_theme_stylebox_override("panel", sb)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_away_cue.add_child(card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(col)
+	var t := UI.label("Click to continue", 15, UI.TEXT, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(t)
+	var sub := UI.label("Time away is paid when you're back", 13, UI.SUB)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(sub)
+	add_child(_away_cue)
+	_away_cue.visible = Game.desk_away()
+	Game.desk_away_changed.connect(_on_desk_away)
+
+
+func _on_desk_away(away: bool) -> void:
+	_away_cue.visible = away
+	if not away:
+		# Back: the away card on Earn (Game.away_unseen) and the figures catch up now.
+		topbar.refresh()
+		var earn: Control = _pages[0]
+		if earn.is_visible_in_tree() and earn.has_method("refresh"):
+			earn.refresh()
 
 
 func _layout_desk() -> void:
@@ -1028,6 +1081,7 @@ func _input(e: InputEvent) -> void:
 		return
 	var mb := e as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_XBUTTON1:
+		Game.note_input(e)   # it never reaches Game's own _input once handled here
 		_desk_back()
 		get_viewport().set_input_as_handled()
 
@@ -1055,14 +1109,15 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			tab_request(7)
 	elif k.keycode == KEY_SPACE and not k.ctrl_pressed and not k.alt_pressed:
 		handled = false
-		if not k.echo and _current == 0 and _stack.is_empty() and not Kit.has_open():
+		if _current == 0 and _stack.is_empty() and not Kit.has_open():
+			# The tower. Earn counts its combo and calls Game.key_tap(); a held
+			# key (echo) is passed on too and pays nothing (Game.key_tap_ok).
+			handled = true
 			var earn: Control = _pages[0]
 			if earn.has_method("key_tap"):
-				earn.call("key_tap")
-				handled = true
-			elif Game.has_method("key_tap"):
-				Game.call("key_tap")
-				handled = true
+				earn.call("key_tap", k)
+			elif Game.key_tap_ok(k):
+				Game.key_tap(k)
 	elif k.keycode >= KEY_1 and k.keycode <= KEY_7 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed:
 		var i := int(k.keycode - KEY_1)
 		if not k.echo and not Kit.has_open() and (i < 5 or sidebar.is_shown(i)):

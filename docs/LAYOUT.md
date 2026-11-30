@@ -218,10 +218,22 @@ here runs, so phones and tablets look exactly as before.
 | Esc, mouse back | Close the dialog, else go back a page |
 | Enter | The dialog's focused or main button |
 | Tab | Move between a dialog's buttons |
-| Space | Taps the tower on Earn, through `EarnPage.key_tap()` or `Game.key_tap()` when they exist (no key repeat) |
+| Space | Taps the tower on Earn: `EarnPage.key_tap(event)` counts the combo when `Game.key_tap_ok(event)` and calls `Game.key_tap(event, Game.combo_mult(combo))`; without it main.gd calls `Game.key_tap(event)`. A held key pays nothing |
 | F11, Alt+Enter | Full screen |
 
 Keys are ignored while an amount box has focus, and 1 to 7 while a dialog is open.
+
+Any `_input()` that calls `set_input_as_handled()` must first call
+`Game.note_input(event)`, or the click never counts as the player being there.
+
+### Away on a computer
+
+A PC left open goes away (Game, see BALANCE.md): no input for a while, or the
+window in the background. The screen stands still and main.gd shows a quiet
+veil, "Click to continue" (`Game.desk_away()`, `Game.desk_away_changed`). The
+veil lets the click through; that click is the return, which pays the time
+away. On return main.gd refreshes the status bar and Earn, so the away card
+(`Game.away_unseen`) shows at once.
 
 ### Size tokens (Kit)
 
