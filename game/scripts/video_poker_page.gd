@@ -21,7 +21,7 @@ var _tip: Label
 var _bet: BetBar
 var _go: Button
 var _hint: Button
-var _hold_l: Label          # sideways (no room for the pay table): what you hold now
+var _hold_l: Label          # short screens (no room for the pay table): what you hold now
 
 
 func _init() -> void:
@@ -145,7 +145,7 @@ func refresh() -> void:
 	var now := PokerMath.evaluate(_pm.hand) if _phase == "hold" else ""
 	_pay.soft = _phase == "hold"
 	_pay.highlight = _last if _phase == "idle" else now
-	_hold_l.visible = Kit.landscape and _phase == "hold"
+	_hold_l.visible = _page_size().y < SHORT_H and _phase == "hold"   # a short table has no room for the pays
 	_hold_l.text = ("You hold: %s · ×%d" % [PokerMath.name_of(now), int(PokerMath.pays(now))]) if now != "" else "You hold: nothing yet"
 	_hold_l.add_theme_color_override("font_color", UI.GOLD if now != "" else UI.SUB)
 

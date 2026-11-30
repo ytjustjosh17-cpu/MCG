@@ -20,7 +20,7 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 12)
 	_view = WheelView.new()
 	add_child(_view)
-	# Prize and button together, so landscape can put them beside the wheel.
+	# Prize and button together, so a short screen can put them beside the wheel.
 	_right = VBoxContainer.new()
 	_right.add_theme_constant_override("separation", 12)
 	_right.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -43,16 +43,20 @@ func _ready() -> void:
 	_right.add_child(_btn)
 	_layout()
 	Kit.layout_changed.connect(func(_l: bool): _layout())
+	get_viewport().size_changed.connect(_layout)   # a window resize within one size class
 	_show()
 
 
 func _layout() -> void:
-	## Portrait: wheel, prize, button down the card. Landscape (only 390 high):
-	## the wheel on the left, prize and button beside it.
-	vertical = not Kit.landscape
-	_view.custom_minimum_size = Vector2(190, 190) if Kit.landscape else Vector2(0, 260)
-	# Sideways the caption takes the room beside the wheel (a fixed 240 ran off the card).
-	_cap.custom_minimum_size.x = 0.0 if Kit.landscape else 240.0
+	## Tall screens: wheel, prize, button down the card (about 560 high with
+	## the sheet's title and Close). Shorter ones (a phone or a small tablet on
+	## its side): the wheel on the left, prize and button beside it. Height
+	## decides, not width: a tablet held upright keeps the tall card.
+	var short := Kit.screen().y < 620.0
+	vertical = not short
+	_view.custom_minimum_size = Vector2(190, 190) if short else Vector2(0, 260)
+	# Beside the wheel the caption takes the room there (a fixed 240 ran off the card).
+	_cap.custom_minimum_size.x = 0.0 if short else 240.0
 
 
 func _show() -> void:

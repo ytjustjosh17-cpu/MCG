@@ -9,11 +9,16 @@ extends Page
 ##                ONE primary button, 56 px, its bottom just above the nav bar
 ## Subclasses write build_game() (not build()) and fill `area` and `dock`.
 ##
-## Landscape (1.2): two columns. The game area on the left takes all the
-## height; title, status and dock stack in a 300 px column on the right with
-## the main button at its foot. (Side column 340 px since the bet bar got ½ and ×2.) Turning the phone only moves these nodes
-## between the two layouts: nothing is rebuilt, so a round in play, its stake
-## and the chips are never touched by a rotation.
+## Two layouts, picked in ONE place (_wants_beside) from the live page size:
+##   under   (phones upright) title, status, game, dock down the page
+##   beside  (short or wide-and-sideways: a phone or tablet on its side)
+##           the game on the left takes all the height; title, status and dock
+##           stack in a 340 px column on the right, the main button at its foot
+## On big screens the game never stretches: board_max() caps the board (each
+## game can say its own shape) and the whole table is centred on the page.
+## Turning, folding or resizing only moves these nodes between the layouts:
+## nothing is rebuilt, so a round in play, its stake and the chips are never
+## touched.
 ##
 ## Colour rule (design pass): the primary is a TEXT fill; RED only for the one
 ## live action (Cash out while climbing) or the winning thing; GOLD for wins.
@@ -26,9 +31,14 @@ var area: VBoxContainer
 var dock: VBoxContainer
 var info_b: Button
 var title_row: HBoxContainer
-var split: HBoxContainer      # landscape: [area | side]
-var side: VBoxContainer       # landscape: title, status, dock
+var split: HBoxContainer      # beside: [area | side]
+var side: VBoxContainer       # beside: title, status, dock
 const SIDE_W := 340.0   # room for the bet bar's six buttons
+const BOARD_MIN_W := 300.0    # beside only when the game still gets this much
+const SHORT_H := 480.0        # a page lower than this puts the controls beside (phone sideways)
+const BOARD_MAX := Vector2(620, 620)   # default cap on the game area (see board_max())
+var beside := false           # the frame's layout right now; games read this, never Kit.landscape
+var _v_extra := 0.0           # spare height on a tall screen, split above and below the table
 var auto_on := false         # autoplay (slots), shared so leaving always stops it
 var _gap: Control             # the page's 48 px top gap (room for the cash pill)
 var _band := false            # portrait: title and "i" sit in that gap, left of the cash pill
@@ -127,15 +137,15 @@ func _title_row() -> void:
 
 
 func _fit_title() -> void:
-	## Tanker 36, smaller for a long name so it stays on one line (in landscape
-	## the title shares the 300 px side column).
+	## Tanker 36, smaller for a long name so it stays on one line (beside, the
+	## title shares the 340 px side column).
 	if _title_label == null:
 		return
 	if _band:
 		_title_label.add_theme_font_size_override("font_size", _band_font())
 		return
-	var avail := (SIDE_W if Kit.landscape else 358.0) - 56.0
-	var fs := 36 if not Kit.landscape else 30
+	var avail := (SIDE_W if beside else _frame_w()) - 56.0
+	var fs := 30 if beside else 36
 	while fs > 22 and UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > avail:
 		fs -= 2
 	_title_label.add_theme_font_size_override("font_size", fs)
@@ -149,10 +159,58 @@ func _pill_w() -> float:
 	return p.size.x if p != null and p.visible else 0.0
 
 
+# ---- the frame: one place decides the layout and the table's size ----------------
+
+func board_max() -> Vector2:
+	## The biggest the game area gets on a big screen. Games with another
+	## shape override this. Phones never reach it.
+	return BOARD_MAX
+
+
+func _page_size() -> Vector2:
+	## The page's own size (not the screen's: a rail or a split window take
+	## some), or a fair guess before the first layout.
+	if size.x > 1.0 and size.y > 1.0:
+		return size
+	var s := Kit.screen()
+	if Kit.rail:
+		s.x -= Kit.RAIL_W
+	return s
+
+
+func _side_m() -> float:
+	## Side margin: 16 on phones (also sideways, where height is short), the
+	## kit's margin on bigger screens.
+	return 16.0 if _page_size().y < SHORT_H else Kit.margin()
+
+
+func _wants_beside() -> bool:
+	## Beside when the page is short (a phone on its side), or wide and wider
+	## than tall (a tablet or window sideways), and the game still gets a fair
+	## width next to the 340 px column. A tall page (a tablet upright) keeps the
+	## controls under the game: the board gets more room that way.
+	var p := _page_size()
+	var fits := p.x - 2.0 * _side_m() >= BOARD_MIN_W + 16.0 + SIDE_W
+	return fits and (p.y < SHORT_H or (Kit.wide and p.x > p.y))
+
+
+func _frame_w() -> float:
+	## Width of the whole table (game plus side column when beside), capped so
+	## it never stretches across a tablet.
+	var bm := board_max()
+	var cap := bm.x + 16.0 + SIDE_W if beside else bm.x
+	return minf(_page_size().x - 2.0 * _side_m(), cap)
+
+
+func _right_m() -> float:
+	## Space between the table's right edge and the page's.
+	return (_page_size().x - _frame_w()) * 0.5
+
+
 func _band_room() -> float:
-	## Width left of the cash pill for the title and its "i": the page's
-	## width upright, the side column's sideways.
-	return (SIDE_W if Kit.landscape else Kit.screen().x - 32.0) - _pill_w() - 16.0
+	## Width left of the cash pill for the title and its "i": the table's
+	## width upright, the side column's beside.
+	return (SIDE_W if beside else _frame_w()) - maxf(0.0, _pill_w() + 32.0 - _right_m())
 
 
 func _band_font() -> int:
@@ -163,8 +221,9 @@ func _band_font() -> int:
 
 
 func _band_fits() -> bool:
-	## The title (at least 20 px) and the 48 px "i" fit beside the cash pill.
-	return title_row != null and UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 56.0 <= _band_room()
+	## The title (at least 20 px) and the 48 px "i" fit beside the cash pill,
+	## and the table starts at the top (on a tall screen it is centred).
+	return title_row != null and _v_extra < 1.0 and UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 56.0 <= _band_room()
 
 
 func _move(n: Control, to: Control) -> void:
@@ -176,12 +235,12 @@ func _move(n: Control, to: Control) -> void:
 
 
 func _apply_layout() -> void:
-	## Portrait: title, status, area, dock down the page. Landscape: area on the
+	## Under: title, status, area, dock down the page. Beside: area on the
 	## left, the rest in a column on the right. Only re-parents; never rebuilds.
 	if split == null or area == null:
 		return
-	var land := Kit.landscape
-	if land:
+	beside = _wants_beside()
+	if beside:
 		_move(area, split)
 		_move(side, split)
 		for n in [title_row, status, dock]:
@@ -196,61 +255,85 @@ func _apply_layout() -> void:
 			side.add_child(spacer)
 		side.move_child(spacer, side.get_child_count() - 1)
 		side.move_child(dock, side.get_child_count() - 1)
-		# The title and "i" sit beside the cash pill, at the top of the side
-		# column, when they fit: the game and the column gain a whole row.
-		_band = _band_fits()
-		if _gap != null:
-			_gap.visible = not _band
-		if _band_spacer != null:
-			_band_spacer.visible = _band
-			_band_spacer.custom_minimum_size.x = _pill_w() + 12.0
-		if _title_label != null:
-			_title_label.size_flags_horizontal = Control.SIZE_FILL if _band else Control.SIZE_EXPAND_FILL
 		area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		split.visible = true
 	else:
 		var order := [title_row, status, area, dock]
 		for n in order:
 			_move(n, body)
-		# The title and "i" sit in the top band, left of the cash pill, when
-		# they fit: the game gains the height of a whole row.
-		_band = _band_fits()
-		if _gap != null:
-			_gap.visible = not _band
-		if _band_spacer != null:
-			_band_spacer.visible = _band
-			_band_spacer.custom_minimum_size.x = _pill_w() + 12.0
-		if _title_label != null:
-			_title_label.size_flags_horizontal = Control.SIZE_FILL if _band else Control.SIZE_EXPAND_FILL
 		var i := 1   # after the gap that keeps clear of the cash pill
 		for n in order:
 			if n != null:
 				body.move_child(n, i)
 				i += 1
 		split.visible = false
+	layout_changed_game(beside)   # games move their own rows first: they count in the height
+	_measure_v()
+	# The title and "i" sit in the top band, left of the cash pill, when they
+	# fit: the game gains the height of a whole row.
+	_band = _band_fits()
+	if _gap != null:
+		_gap.visible = not _band
+	if _band_spacer != null:
+		_band_spacer.visible = _band
+		_band_spacer.custom_minimum_size.x = maxf(0.0, _pill_w() + 28.0 - _right_m())
+	if _title_label != null:
+		_title_label.size_flags_horizontal = Control.SIZE_FILL if _band else Control.SIZE_EXPAND_FILL
 	_fit_title()
 	_fit_column()
-	layout_changed_game(land)
 
 
-func layout_changed_game(_landscape: bool) -> void:
-	## Games that need more than the frame's move (e.g. a fixed board size) override this.
+func layout_changed_game(_beside: bool) -> void:
+	## Games that need more than the frame's move (e.g. rows that go to the
+	## side column) override this. `beside` is already set.
 	pass
 
 
+func _measure_v() -> void:
+	## Spare height on a tall screen: the game is at most board_max().y high
+	## (plus the rows above and below it when upright), centred in the rest.
+	## Counted with the top gap shown, so the band can't flip it back and forth.
+	_v_extra = 0.0
+	if body == null or area == null:
+		return
+	var gap_h := 0.0
+	if _gap != null and not _gap.visible:
+		gap_h = _gap.get_combined_minimum_size().y + float(body.get_theme_constant("separation"))
+	var rows := body.get_combined_minimum_size().y + gap_h
+	var game_h := board_max().y
+	if beside:
+		rows -= split.get_combined_minimum_size().y
+		game_h = maxf(game_h, side.get_combined_minimum_size().y)
+	else:
+		rows -= area.get_combined_minimum_size().y
+	var avail := _page_size().y - 4.0 - _bottom_m()
+	_v_extra = maxf(0.0, avail - (rows + game_h))
+
+
+func _bottom_m() -> float:
+	## Room for the tab bar when there is one; just a little off the edge when
+	## the tabs are a rail on the left.
+	return 12.0 if Kit.rail else 104.0
+
+
 func _fit_column() -> void:
-	## The table uses the whole width in landscape (no 600 px column), and the
-	## main button sits just above the bottom edge.
+	## The table takes the page's width up to its cap, centred; the main
+	## button sits just above the tab bar (or the bottom edge, with a rail).
 	if _margin == null:
 		return
-	if Kit.landscape:
-		_margin.add_theme_constant_override("margin_left", 16)
-		_margin.add_theme_constant_override("margin_right", 16)
-		_margin.add_theme_constant_override("margin_bottom", 12)
-		_margin.add_theme_constant_override("margin_top", 8 if _band else 4)   # the table clear of the top edge
-	else:
-		_margin.add_theme_constant_override("margin_top", 4)
-		super()
+	if area != null and beside != _wants_beside():   # a resize crossed the line: move the nodes
+		_apply_layout.call_deferred()
+		return
+	_measure_v()
+	if _band and _v_extra >= 1.0:   # the screen grew tall: drop the band
+		_apply_layout.call_deferred()
+		return
+	var side_px := int((_page_size().x - _frame_w()) * 0.5)
+	_margin.add_theme_constant_override("margin_left", side_px)
+	_margin.add_theme_constant_override("margin_right", side_px)
+	var half := int(_v_extra * 0.5)
+	_margin.add_theme_constant_override("margin_top", (8 if beside and _band else 4) + half)
+	_margin.add_theme_constant_override("margin_bottom", int(_bottom_m()) + half)
 
 
 # ---- the "i" sheet ---------------------------------------------------------------
@@ -612,7 +695,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		stop_auto()
 	elif what == NOTIFICATION_PREDELETE:
-		# The side column is only in the tree in landscape: free it with the
+		# The side column is only in the tree when beside: free it with the
 		# page when it isn't, or it stays behind as an orphan (+1 per game opened).
 		if side != null and is_instance_valid(side) and side.get_parent() == null:
 			side.free()

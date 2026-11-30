@@ -57,7 +57,7 @@ func build_game() -> void:
 	_idle_row.custom_minimum_size = Vector2(0, 52)
 	dock.add_child(_idle_row)
 	_chip_row = HBoxContainer.new()
-	_chip_row.add_theme_constant_override("separation", 4)   # 5 chips + Clear fit 358 px
+	_chip_row.add_theme_constant_override("separation", 4)   # 5 chips + Clear fit the narrowest phone column (358)
 	_chip_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_chip_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_idle_row.add_child(_chip_row)
@@ -328,7 +328,7 @@ func _sync() -> float:
 	## Moves cards to where the state says, dealing new ones from the shoe.
 	## Returns how long the moves take.
 	var want: Array = []   # [card, pos, face_up]
-	var w := _table.size.x if _table.size.x > 0.0 else 358.0
+	var w := _table.size.x if _table.size.x > 0.0 else minf(_frame_w(), board_max().x)   # before the first layout
 	var h := _table.size.y if _table.size.y > 0.0 else 420.0
 	fit_cards(h)
 	var over := _bj.is_over()

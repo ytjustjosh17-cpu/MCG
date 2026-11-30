@@ -46,7 +46,7 @@ func _init() -> void:
 
 
 func build() -> void:
-	wide = true   # landscape: wallet on the left, the games on the right
+	wide = true   # wide screens: sign and wallet on the left, the games on the right
 	compact_title_land = true
 	var sign := CasinoArt.new("sign")
 	sign.custom_minimum_size = Vector2(0, 124)
@@ -83,7 +83,7 @@ func build() -> void:
 	var teaser := _games_block(false)
 	teaser.modulate.a = 0.5
 	_locked.add_child(teaser)
-	# Open: wallet and wheel (left in landscape), the games (right).
+	# Open: wallet and wheel (left on wide screens), the games (right).
 	_open = VBoxContainer.new()
 	_open.add_theme_constant_override("separation", 12)
 	body.add_child(_open)
@@ -109,8 +109,8 @@ func build() -> void:
 		Kit.tick()
 		WheelSheet.open())
 	_wheel_card.add_child(_wheel_row)
-	# Stats under the wallet sideways, under the games upright (so the games
-	# are near the top of the page).
+	# Stats under the wallet when wide, under the games on a phone (so the
+	# games are near the top of the page).
 	_extra = VBoxContainer.new()
 	_extra.add_theme_constant_override("separation", 12)
 	_left.add_child(_extra)
@@ -130,11 +130,18 @@ func build() -> void:
 	_recent.add_theme_constant_override("separation", 10)
 	_right.add_child(_recent)
 	# The games, grouped the way they open. Each group's header names the
-	# column on the right: what the game pays back over time.
+	# column on the right: what the game pays back over time. The groups sit
+	# side by side when the right column has room for two.
+	_groups = AdaptiveCols.new(2)
+	_right.add_child(_groups)
 	for grp in GROUPS:
+		var gv := VBoxContainer.new()
+		gv.add_theme_constant_override("separation", 12)
+		gv.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		_groups.add_child(gv)
 		var hh := HBoxContainer.new()
 		hh.add_theme_constant_override("separation", 8)
-		_right.add_child(hh)
+		gv.add_child(hh)
 		var gl := UI.label(String(grp[0]), 17, UI.TEXT, true)
 		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hh.add_child(gl)
@@ -143,7 +150,7 @@ func build() -> void:
 		hh.add_child(cap)
 		if String(grp[0]) == "High tables":
 			_tables_lock = cap
-		_right.add_child(_games_block(true, grp[1]))
+		gv.add_child(_games_block(true, grp[1]))
 	var fine := UI.label("Pays back: what you win back from every £100 bet, on average.", 13, UI.SUB)
 	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(fine)
@@ -168,45 +175,74 @@ var _left: VBoxContainer
 var _right: VBoxContainer
 var _sign_card: Control
 var _extra: VBoxContainer
+var _groups: AdaptiveCols
+var _two := false        # two panes: sign and wallet left, games right
+const GROUP_MAX := 560.0   # a group of games never gets wider than this
+
+
+func _left_w() -> float:
+	## The left pane: 300 on a phone held sideways (short), a little more on
+	## big screens.
+	return 300.0 if Kit.screen().y < 480.0 else 340.0
 
 
 func _apply_cols() -> void:
-	## Portrait: one column. Landscape: sign and wallet left (fixed), games
-	## right, so the games are on the first screen.
+	## Phones: one column. Wide screens: sign and wallet left (fixed), games
+	## right, so the games are on the first screen; with room for three
+	## columns the game groups go two across.
 	if _cols == null:
 		return
-	_cols.vertical = not Kit.landscape
-	_left.custom_minimum_size.x = 300.0 if Kit.landscape else 0.0
-	_left.size_flags_horizontal = Control.SIZE_FILL if Kit.landscape else Control.SIZE_EXPAND_FILL
-	# The sign tops the left column sideways, so the games still start on the
-	# first screen; upright it heads the page.
+	_two = Kit.wide
+	_cols.vertical = not _two
+	_left.custom_minimum_size.x = _left_w() if _two else 0.0
+	_left.size_flags_horizontal = Control.SIZE_FILL if _two else Control.SIZE_EXPAND_FILL
+	# The sign tops the left column when wide, so the games still start on
+	# the first screen; on a phone it heads the page.
 	if _sign_card != null:
-		var at: Control = _left if Kit.landscape else body
+		var at: Control = _left if _two else body
 		if _sign_card.get_parent() != at:
 			_sign_card.get_parent().remove_child(_sign_card)
 			at.add_child(_sign_card)
-			at.move_child(_sign_card, 0 if Kit.landscape else _locked.get_index())
-		_sign.custom_minimum_size.y = 112.0 if Kit.landscape else 124.0
-	var to: Control = _left if Kit.landscape else _open
+			at.move_child(_sign_card, 0 if _two else _locked.get_index())
+		_sign.custom_minimum_size.y = 112.0 if _two else 124.0
+	var to: Control = _left if _two else _open
 	if _extra.get_parent() != to:
 		_extra.get_parent().remove_child(_extra)
 		to.add_child(_extra)
+	# The left pane takes one of the page's columns; the groups get the rest.
+	_groups.max_cols = clampi(Kit.cols - 1, 1, 2) if _two else 1
+	_groups._reflow(false)
 	_fit_column()
 
 
+func _fit_column() -> void:
+	## On a very wide screen the lobby stops growing and sits in the middle.
+	super()
+	if _margin == null or _groups == null:
+		return
+	var n := float(_groups.columns)
+	var cap := (_left_w() + 16.0 + n * GROUP_MAX + (n - 1.0) * Kit.gap()) if _two else Kit.COLUMN_MAX
+	var w := size.x if size.x > 1.0 else Kit.column_width()
+	var now := float(_margin.get_theme_constant("margin_left"))
+	if w - 2.0 * now > cap:
+		var m := int((w - cap) * 0.5)
+		_margin.add_theme_constant_override("margin_left", m)
+		_margin.add_theme_constant_override("margin_right", m)
+
+
 func _title_band() -> void:
-	## Upright, "CASINO" sits in the top band beside the cash pill when it
+	## On a phone, "CASINO" sits in the top band beside the cash pill when it
 	## fits (it always does unless cash runs very long), so the games start a
-	## row higher. Sideways the title is in the left column already.
+	## row higher. Two panes keep the gap: the title heads both.
 	var gap := body.get_child(0) as Control if body.get_child_count() > 0 else null
 	if gap == null or gap is Label or _title_label == null:
 		return
 	var on := false
-	if not Kit.landscape and is_inside_tree():
+	if not _two and is_inside_tree():
 		var pill := get_tree().root.find_child("CashPill", true, false) as Control
 		var pw := pill.size.x if pill != null and pill.visible else 200.0
 		var tw := UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, _title_label.get_theme_font_size("font_size")).x
-		on = tw + 16.0 <= Kit.screen().x - 32.0 - pw
+		on = tw + 16.0 <= (size.x if size.x > 1.0 else Kit.screen().x) - 32.0 - pw
 	if gap.visible == on:
 		gap.visible = not on
 

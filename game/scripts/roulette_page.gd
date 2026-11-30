@@ -262,7 +262,7 @@ func _layout_mat() -> void:
 	for k in _cells.keys():
 		(_cells[k] as Button).visible = (_tab_of(k) == 0) == nums
 	if nums:
-		var land := Kit.landscape
+		var land := beside
 		var x0 := 1 if land else 0
 		var y0 := 0 if land else 1
 		_set_grid(MAT_COLS + x0, 6 + y0)
