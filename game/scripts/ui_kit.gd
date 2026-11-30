@@ -21,6 +21,19 @@ const LANDSCAPE_SIZE := Vector2i(844, 390)
 const RAIL_W := 72.0         # the tab rail on the left in landscape
 const COLUMN_MAX := 600.0    # page content never gets wider than this
 var landscape := false
+# ---- screen size classes (1.3, all Android screens) ------------------------
+# Decided once here from the live window (in game units) and read by every
+# page; nothing else asks "is this a tablet". `layout_changed` fires when any
+# of these change. Pages: use `wide`/`cols` for columns, `rail` for the
+# navigation side, `detail_pane` for list-detail. `landscape` stays for the
+# old meaning (rail and phone held sideways) and will be retired.
+enum {COMPACT, MEDIUM, EXPANDED, LARGE}
+const CLASS_W := [600.0, 840.0, 1200.0]   # Android width classes (dp)
+var size_class := COMPACT
+var rail := false          # navigation rail on the left instead of the bottom bar
+var wide := false          # the page area fits two columns
+var cols := 1              # how many columns the page area fits (1 to 3)
+var detail_pane := false   # pushed pages open beside the tab page
 var _orient_busy := false
 var _stack: Array = []  # [{"root": Control, "close": Callable}]
 var _toast: Control
@@ -62,9 +75,31 @@ func _sync_orientation() -> void:
 	if root.content_scale_size != want:
 		root.content_scale_size = want
 	_orient_busy = false
-	if land != landscape:
-		landscape = land
+	var changed := land != landscape
+	landscape = land
+	changed = _update_classes(Vector2(want)) or changed
+	if changed:
 		layout_changed.emit(landscape)
+
+
+func _update_classes(units: Vector2) -> bool:
+	## Size class, rail, columns and detail pane from the window in units.
+	## Returns true when anything changed. (Base version: keeps today's
+	## behaviour; the multi-screen work refines the numbers.)
+	var cls := COMPACT
+	for i in CLASS_W.size():
+		if units.x >= CLASS_W[i]:
+			cls = i + 1
+	var r := landscape
+	var c := 2 if landscape else 1
+	var dp := false
+	var changed := cls != size_class or r != rail or c != cols or dp != detail_pane
+	size_class = cls
+	rail = r
+	cols = c
+	wide = c >= 2
+	detail_pane = dp
+	return changed
 
 
 func apply_rotation_setting() -> void:
@@ -83,6 +118,16 @@ func column_width() -> float:
 	if landscape:
 		w = minf(COLUMN_MAX, w - RAIL_W - 32.0 - left_inset - right_inset)
 	return w
+
+
+func margin() -> float:
+	## Side margin of page content: 16 on phones, 24 on bigger screens.
+	return 16.0 if size_class == COMPACT else 24.0
+
+
+func gap() -> float:
+	## Space between cards in a group (between groups use about twice this).
+	return 12.0 if size_class == COMPACT else 16.0
 
 
 func sheet_width(wide := false) -> float:
