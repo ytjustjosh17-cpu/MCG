@@ -1,6 +1,6 @@
 # Sol: rules for working on this project
 
-Sol is a small idle tycoon game for Android, built with Godot 4.4.1 and released by GitHub Actions.
+Sol is a small idle tycoon game for Android and Windows (one Godot 4.4.1 project, two builds: `Sol.apk` and `Sol.exe`), released by GitHub Actions. The PC version has its own desktop design behind `Kit.desktop` (docs/LAYOUT.md, Desktop); the phone version must never change because of it.
 Read this file first, then the doc for the area you touch:
 
 - [docs/DESIGN.md](docs/DESIGN.md): look, colours, type, motion, wording, patterns to avoid
@@ -32,7 +32,7 @@ Read this file first, then the doc for the area you touch:
 ## Commands
 
 - `tools/check_all.sh --quick`: rules, smoke and touch tests (about 1 min) while working.
-- `tools/check_all.sh`: rules and all 14 suites, 15 runs in 5 lanes (about 4 to 6 min). Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1. A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
+- `tools/check_all.sh`: rules and all 16 suites, 18 runs in 5 lanes (about 4 to 6 min). Must say ALL PASS before a commit. Finds or downloads Godot 4.4.1. A full pass is remembered by the tested files' tree id, so `release.sh` skips it for those exact files.
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
 - `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
 - `tools/release.sh`: checks (unless these exact files already passed), pushes, waits for the build, prints the version. Never releases.
@@ -50,12 +50,13 @@ Read this file first, then the doc for the area you touch:
 | R5 | Only the OFL Inter fonts in git |
 | R6 | Package name never changes |
 | R7 | Every saved field is loaded back; `SAVE_VERSION` has a migrate step |
-| R8 | No throwaway files or signing keys in git (`_agent*`, `_dbg*`, `override.cfg`, `*.keystore`) |
+| R8 | No throwaway files, signing keys or builds in git (`_agent*`, `_dbg*`, `override.cfg`, `*.keystore`, `*.exe`, `*.pck`) |
 | R9 | No `print()` in game code; use `GameLog.info()` |
 | R10 | Pushed pages use `super(title, true)`; the back button sits in the bottom bar |
 | R11 | Every suite CI runs exists |
 | R12 | No secrets in git: private keys, tokens, passwords, pasted keystores |
-| R14 | Pages lay out from `Kit.wide`, `Kit.cols`, `AdaptiveCols`, `Kit.rail` and `Kit.short`, never `Kit.landscape`; no content width over 400 and no `Kit.screen().x` as a page width (use `Kit.page_width()`, `column_width()`, `sheet_width()`; `# width-ok` for real exceptions). See docs/LAYOUT.md. |
+| R14 | Pages lay out from `Kit.wide`, `Kit.cols`, `AdaptiveCols`, `Kit.rail` and `Kit.short`, never `Kit.landscape`; no content width over 400 and no `Kit.screen().x` as a page width (use `Kit.page_width()`, `column_width()`, `sheet_width()`; `# width-ok` for real exceptions; desktop-only widths are fine in `desktop_*.gd`, `if Kit.desktop:` blocks or `# desktop-ok` lines). See docs/LAYOUT.md. |
+| R15 | The Windows save folder is `Sol` (`config/custom_user_dir_name`, with `use_custom_user_dir.desktop`) and never changes, like R6 for the phone |
 | R13 | No private details in git: emails (except no-reply), phone numbers, and any word in the untracked `.git/sol-private.txt` (owner's name, email; one per line, whole words) |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
