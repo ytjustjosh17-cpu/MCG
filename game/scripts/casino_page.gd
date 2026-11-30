@@ -538,7 +538,7 @@ func close_game() -> void:
 func _input(e: InputEvent) -> void:
 	## The mouse's back button closes a game (main has no page to pop).
 	var mb := e as InputEventMouseButton
-	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_XBUTTON1 and hosted_game() != null and is_visible_in_tree() and not Kit.has_open():
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_XBUTTON1 and hosted_game() != null and is_visible_in_tree() and not Kit.has_open() and not Kit.pane_open:
 		close_game()
 		get_viewport().set_input_as_handled()
 

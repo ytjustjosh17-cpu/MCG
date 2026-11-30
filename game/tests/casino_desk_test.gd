@@ -231,8 +231,34 @@ func _run() -> void:
 		_ok(rp._chip > c0, "roulette: Right picks a bigger chip (%s to %s)" % [c0, rp._chip])
 		await _key(KEY_LEFT)
 		_ok(is_equal_approx(rp._chip, c0), "roulette: Left goes back")
+		var t0: int = rp._tabs.index
+		await _key(KEY_TAB)
+		_ok(rp._tabs.index != t0, "roulette: Tab switches the mat's halves")
+		# A resize with a game open keeps the desktop sizes (no second shrink).
+		var go_h: float = rp.go_button().size.y
+		root.size = Vector2i(1024, 640)
+		await _settle(0.4)
+		root.size = Vector2i(1440, 900)
+		await _settle(0.4)
+		_ok(absf(rp.go_button().size.y - go_h) < 0.5 and rp.go_button().size.y >= 40.0, "a resize keeps the main button's size (%s then %s)" % [go_h, rp.go_button().size.y])
+		# With the inspector open beside the game, Esc closes the inspector first.
+		main.push(load("res://scripts/casino_stats_page.gd").new(), true)
+		await _settle(0.6)
+		await _key(KEY_ESCAPE)
+		await _settle(0.4)
+		_ok(lobby.hosted_game() == rp and main._stack.is_empty(), "Esc closes the inspector before the game")
 		lobby.close_game()
 		await _settle(0.3)
+	# A game pushed into the inspector (as a plain page) still works there,
+	# laid out down the page.
+	var ip = load("res://scripts/roulette_page.gd").new()
+	main.push(ip, true)
+	await _settle(0.8)
+	var ig = ip.go_button()
+	_ok(not ip.beside and ig != null and _inside(ig), "a game in the inspector lays out down the page, main button in the window")
+	while not main._stack.is_empty():
+		main.pop()
+		await _settle(0.4)
 	# Another section ends the game, as leaving it does on a phone.
 	lobby._on_game("tower")
 	await _settle(0.4)

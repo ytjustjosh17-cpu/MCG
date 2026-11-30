@@ -516,8 +516,9 @@ func _desk_sizes(root: Node) -> void:
 			continue
 		if n is Segmented and not n.has_meta("desk_hover"):
 			_desk_seg_hover(n)
-		if n is Button:
+		if n is Button and not n.has_meta("desk_sized"):
 			var b := n as Button
+			b.set_meta("desk_sized", true)   # once: a second pass would take 44 for a 34
 			var m := b.custom_minimum_size
 			if m.y >= PRIMARY_H - 0.5:
 				m.y = DESK_GO_H
@@ -574,7 +575,7 @@ func desk_key(code: Key) -> bool:
 	## for their own keys and call super for the rest.
 	match code:
 		KEY_ESCAPE:
-			if has_meta("desk_hosted"):   # opened over the lobby (CasinoPage._host)
+			if has_meta("desk_hosted") and not Kit.pane_open:   # opened over the lobby (CasinoPage._host); the inspector closes first
 				pop_page.emit()
 				return true
 			return false

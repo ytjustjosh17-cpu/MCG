@@ -252,7 +252,7 @@ class RunnerRow extends Button:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
 
 	func _draw() -> void:
-		if size.x < 40.0 or size.y < 40.0:
+		if size.x < 30.0 or size.y < 30.0:
 			return   # not laid out yet (a first frame)
 		if picked:
 			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(4, 4), size - Vector2(8, 8)), 12.0), UI.RAISED)

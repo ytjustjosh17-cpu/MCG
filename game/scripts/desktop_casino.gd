@@ -389,7 +389,7 @@ func refresh() -> void:
 				"last": last_text(float(st.get("last", 0.0)))},
 			"colors": {"net": (UI.UP if g_net >= 0.0 else UI.DOWN) if rounds > 0.0 else UI.SUB, "jp": UI.TEXT if jp else UI.SUB,
 				"last": UI.SUB, "kind": UI.SUB, "plays": UI.SUB},
-			"sort": {"ret": float(Data.CASINO_RETURN.get(gid, 0.0)), "rounds": rounds, "net": g_net if rounds > 0.0 else -INF,
+			"sort": {"name": String(gm[1]), "ret": float(Data.CASINO_RETURN.get(gid, 0.0)), "rounds": rounds, "net": g_net if rounds > 0.0 else -INF,
 				"last": float(st.get("last", 0.0))}})
 	_games.set_rows(rows)
 	if _games_short.visible:
