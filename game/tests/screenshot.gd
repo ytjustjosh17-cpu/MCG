@@ -558,7 +558,7 @@ func _run() -> void:
 	main.show_page(4)
 	await create_timer(0.6).timeout
 	await _view("rebirth", func(): return RebirthPage.new())
-	await create_timer(0.4).timeout
+	await create_timer(0.4 if _desk() else 1.0).timeout   # (phones: as before)
 	await _shot("33_rebirth_tree")
 	_view_page()._on_node("emp_t4")
 	await _shot("34_tree_node")

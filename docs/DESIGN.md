@@ -242,8 +242,9 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   one action worth taking is the primary, pale button), the daily gift in brief
   (`EarnDesk.GiftPanel`) and "Recent" (`EarnDesk.EventLog`), a quiet list of
   what just happened with amounts in Semibold.
-- **Status bar**: each figure has a fixed slot (the width of the figure with
-  every digit an 8), so nothing slides as cash ticks. Level shows its number,
+- **Status bar**: each figure has a fixed slot, as wide as the widest text it
+  can ever show, so nothing slides as cash grows or a purchase takes a digit
+  away. Level shows its number,
   a bar and how far your cash is toward the next level ("6, bar, 89%").
   Income's tooltip says it is companies + dividends + rent and splits it.
 - **Sidebar**: each section shows the key that opens it ("1" to "7",

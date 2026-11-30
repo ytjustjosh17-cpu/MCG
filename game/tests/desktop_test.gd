@@ -1434,6 +1434,16 @@ func _waking_click() -> void:
 func _shell_apis() -> void:
 	await _close_all()
 	await _set_size(_dev("desk-1440"))
+	# The names the page forks reach through has_method guards: a wrong name
+	# would fail quietly there, so they are pinned here.
+	_ok(UI.per_h(9000.0) == "£9K/h" and UI.per_h(2500.0, true) == "+£2.5K/h" and UI.per_h_unit() == "/h", "UI.per_h gives £9K/h and +£2.5K/h on a computer (%s, %s)" % [UI.per_h(9000.0), UI.per_h(2500.0, true)])
+	_ok(is_equal_approx(kit.content_max(), 1600.0) and is_equal_approx(kit.desk_content_max(), kit.content_max()) and is_equal_approx(kit.DESK_CONTENT_MAX, 1600.0), "Kit.content_max() and desk_content_max() are 1600")
+	_ok(kit.has_method("desk_sides") and kit.has_method("desk_content_width") and UI.sub() == UI.SUB_DESK and UI.faint() == UI.DIM_DESK and UI.WARN.a > 0.0, "Kit.desk_sides, UI.sub() (SUB_DESK), UI.faint() (DIM_DESK) and UI.WARN are there")
+	var probe_t := DeskTable.new([{"key": "a", "title": "A"}])
+	var probe_s := Segmented.new(["One", "Two"], "tabs")
+	_ok(probe_t.has_method("set_header_visible") and probe_s.has_method("set_label") and probe_s.has_method("button"), "DeskTable.set_header_visible and Segmented.set_label are there")
+	probe_t.free()
+	probe_s.free()
 	main.show_page(1)
 	await _settle(0.2)
 	# The status bar's Achievements and Rebirth open Profile's views.

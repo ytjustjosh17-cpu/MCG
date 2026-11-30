@@ -15,6 +15,10 @@
   darker. Tabs are bigger targets. Settings rows line up, each with its own
   icon.
 - Money per hour reads one way everywhere on PC: £9K/h.
+- Long pages fade softly at the bottom while there is more to scroll, and
+  every page's first panel sits at the same height under its title.
+- Settings on PC has an About panel: the version, where your save lives and
+  the space it uses.
 - The update card only ever offers a newer version than the one you have.
 - Short messages at the bottom of the screen now stay up for their full
   time; they used to vanish after under a second.
