@@ -2,6 +2,8 @@
 
 ## Smaller details
 
+Released as v1.3.126.
+
 - Double taps do things once everywhere: pop-up buttons ignore the tap that
   opened them, trades, terms and claims happen once, and a second tap on a
   tab no longer cuts its fade short.
@@ -25,6 +27,8 @@
   the greyed Rebirth button says why when tapped.
 
 ## A faster auto clicker
+
+Released as v1.3.126.
 
 - Auto clicker: 1 to 6 taps a second over six levels (was one every 2 s up
   to two a second). A long session tires it like your thumb, so it can't
