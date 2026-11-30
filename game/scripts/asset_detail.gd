@@ -36,7 +36,7 @@ func _init(k := "share", s := "") -> void:
 	sym = s
 	var a := _asset()
 	super(a[1] if not a.is_empty() else sym, true)
-	wide = true   # landscape: chart and buttons left, what you own right (TwoCol)
+	wide = true   # wide screens: the chart left; buttons and what you own right (TwoCol)
 
 
 func _asset() -> Array:
@@ -69,8 +69,8 @@ func build() -> void:
 	hv.add_child(_price)
 	_change = UI.label("", 15)
 	hv.add_child(_change)
-	# Portrait: one column. Landscape: the chart and buttons on the left, what
-	# you own, locking and news on the right.
+	# Narrow: one column. Wide (Kit.wide): the chart on the left; Buy and
+	# Sell, what you own, locking and news on the right.
 	var tc := TwoCol.new(0.55, 0.45)
 	body.add_child(tc)
 	var lcol := tc.left
@@ -91,10 +91,11 @@ func build() -> void:
 		_chart.set_range(RANGES[i])
 		refresh())
 	lcol.add_child(_seg)
-	# Buy (the main action) and Sell sit right under the chart, so the tab bar never hides them.
+	# Buy (the main action) and Sell sit right under the chart, so the tab bar
+	# never hides them; wide, they head the right column, beside the chart.
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 8)
-	lcol.add_child(bv)
+	rcol.add_child(bv)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	bv.add_child(h)

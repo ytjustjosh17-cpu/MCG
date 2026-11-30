@@ -25,7 +25,7 @@ var _ladder: Array = []
 
 func _init() -> void:
 	super("Items")
-	wide = true   # landscape: the summary on the left, the collections on the right
+	wide = true   # wide screens (Kit.wide): the summary on the left, the collections on the right
 
 
 static func gain_h(delta: float) -> float:
@@ -167,9 +167,9 @@ func build() -> void:
 			push_page.emit(CollectionPage.new(cid)))
 		list.add_child(r)
 		_rows[cid] = r
-	# Sideways: summary, home and casino on the left; the collections on the right.
+	# Wide: summary, home and casino on the left; the collections on the right.
 	_cols = TwoColMove.new(body, [sc.get_parent(), hc.get_parent(), cc.get_parent()], [_total.get_parent(), list.get_parent()])
-	_cols.apply.call_deferred(Kit.landscape)
+	_cols.apply.call_deferred(Kit.wide)
 
 
 func refresh() -> void:
@@ -255,7 +255,7 @@ class CollectionPage extends Page:
 	func _init(c := "") -> void:
 		cid = c
 		super(Game.collection(c)["name"], true)
-		wide = true   # landscape: the set card on the left, the items on the right
+		wide = true   # wide screens (Kit.wide): the set card on the left, the items on the right
 
 	func build() -> void:
 		var col := Game.collection(cid)
@@ -307,7 +307,7 @@ class CollectionPage extends Page:
 			list.add_child(r)
 			_rows.append(r)
 		_two = TwoColMove.new(body, [hc.get_parent()], [list.get_parent()])
-		_two.apply.call_deferred(Kit.landscape)
+		_two.apply.call_deferred(Kit.wide)
 
 	func _bonus_text() -> String:
 		return ItemsPage.pct(float(Game.collection(cid)["bonus"])) + " income"

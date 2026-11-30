@@ -26,9 +26,10 @@ var _typed := -1.0        # an amount typed in £ (-1 = use the slider)
 var _amount := 0.0        # what the button shows, in £
 var _panel: Control       # the sheet, lifted above the phone keyboard
 var _rest_y := NAN
-# Landscape (1.2): the same parts in two columns (what you get on the left,
-# how much on the right) so the button fits the short screen. Parts are
+# A wide card (1.2): the same parts in two columns (what you get on the left,
+# how much on the right) so the button fits a short screen. Parts are
 # moved, never rebuilt, so a turn of the phone keeps the amount.
+const TWO_COL_W := 560.0  # a card at least this wide (Kit.sheet_width(true)) uses two columns
 var _parts := {}          # name -> Control
 var _order: Array = []    # names in portrait order
 var _cols: HBoxContainer
@@ -46,7 +47,7 @@ static func open(k: String, s: String, m: String) -> void:
 	ts.sym = s
 	ts.mode = m
 	var title: String = {"buy": "Buy ", "sell": "Sell ", "convert": "Convert ", "lock": "Lock ", "chips_in": "Buy chips", "chips_out": "Cash out", "bank_in": "Deposit", "bank_out": "Withdraw", "loan": "Borrow"}[m] + s
-	ts.set_meta("wide_sheet", true)   # two columns need a wider card in landscape
+	ts.set_meta("wide_sheet", true)   # Kit sizes the card with sheet_width(true): room for two columns
 	Kit.sheet(title, "", [{"text": "Close", "style": "plain"}], true, ts)
 
 
@@ -174,8 +175,9 @@ func _ready() -> void:
 	_slider.set_value(frac)
 	_update()
 	Game.changed.connect(_update)   # cash and prices move while it is open
-	_arrange(Kit.landscape)
-	Kit.layout_changed.connect(_arrange)
+	_arrange(two_cols())
+	# The card's width decides, not how the phone is held (the signal's flag).
+	Kit.layout_changed.connect(func(_l: bool): _arrange(two_cols()))
 	_field.focus_exited.connect(func(): _field.text = _plain(_amount))
 
 
@@ -185,8 +187,13 @@ func _put(name: String, c: Control) -> void:
 	add_child(c)
 
 
+static func two_cols() -> bool:
+	## Two columns when the card Kit gives this sheet is wide enough for them.
+	return Kit.sheet_width(true) >= TWO_COL_W
+
+
 func _arrange(land: bool) -> void:
-	## Portrait: one column in the original order. Landscape: what you own on
+	## Narrow card: one column in the original order. Wide card: what you own on
 	## top (and, to convert, all coins in two rows of six), then two columns:
 	## the amount and what you get on the left; the slider, quick amounts, the
 	## amount box and the button on the right. The separate Close button hides
