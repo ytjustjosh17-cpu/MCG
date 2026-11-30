@@ -128,7 +128,7 @@ static func desk_line(cap: String, val := "", tip := "") -> Array:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	h.custom_minimum_size.y = 26
-	var c := UI.label(cap, Kit.fs_secondary(), UI.SUB)
+	var c := UI.label(cap, Kit.fs_secondary(), sub_col())
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(c)

@@ -412,7 +412,7 @@ func _build_desk() -> void:
 	_loan_title = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	_loan_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lp.body.add_child(_loan_title)
-	_loan_line = UI.label("", Kit.fs_caption(), UI.SUB)
+	_loan_line = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_loan_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lp.body.add_child(_loan_line)
 	_dots = HBoxContainer.new()
@@ -424,7 +424,7 @@ func _build_desk() -> void:
 		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_dots.add_child(d)
-	_paid_l = UI.label("", Kit.fs_caption(), UI.SUB)
+	_paid_l = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	lp.body.add_child(_paid_l)
 	var gap2 := Control.new()
 	gap2.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -446,7 +446,7 @@ func _build_desk() -> void:
 	# Fixed terms: what each pays, and when it comes back.
 	var tp := DeskPanel.new("Fixed terms", true)
 	lc.add_child(tp)
-	_room_l = UI.label("", Kit.fs_caption(), UI.SUB)
+	_room_l = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	tp.header_right.add_child(DeskUI.tip(_room_l, "All your running terms together can hold at most this much more"))
 	_dk_terms = DeskTable.new([
 		{"key": "term", "title": "Term", "min": 64, "semibold": true, "sortable": false},

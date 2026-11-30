@@ -578,7 +578,7 @@ var _field_edge: StyleBoxFlat
 func _ready_desk() -> void:
 	set_process(false)   # no phone keyboard to lift the card above
 	add_theme_constant_override("separation", 12)
-	_have = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_have = UI.label("", Kit.fs_secondary(), Plain.sub_col())
 	_have.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_have)
 	if mode == "convert":
@@ -617,7 +617,7 @@ func _ready_desk() -> void:
 	var fh := HBoxContainer.new()
 	fh.add_theme_constant_override("separation", 6)
 	fb.add_child(fh)
-	var cur := UI.label(Game.CUR, Kit.fs_body() + 2, UI.SUB)
+	var cur := UI.label(Game.CUR, Kit.fs_body() + 2, Plain.sub_col())
 	cur.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fh.add_child(cur)
 	_field = LineEdit.new()
@@ -629,7 +629,7 @@ func _ready_desk() -> void:
 	_field.add_theme_font_override("font", UI.SEMI)
 	_field.add_theme_font_size_override("font_size", Kit.fs_body() + 2)
 	_field.add_theme_color_override("font_color", UI.TEXT)
-	_field.add_theme_color_override("font_placeholder_color", UI.SUB)
+	_field.add_theme_color_override("font_placeholder_color", Plain.sub_col())
 	for st in ["normal", "focus", "read_only"]:
 		_field.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	_field.tooltip_text = "Type an amount in pounds, then Enter"
@@ -641,7 +641,7 @@ func _ready_desk() -> void:
 		if k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
 			_field.accept_event()
 			Kit.close_top())
-	_field.focus_entered.connect(func(): _field_edge.border_color = UI.SUB)
+	_field.focus_entered.connect(func(): _field_edge.border_color = Plain.sub_col())
 	_field.focus_exited.connect(func():
 		_field_edge.border_color = UI.DIM
 		_field.text = _plain(_amount))

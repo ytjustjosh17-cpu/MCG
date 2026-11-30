@@ -180,7 +180,7 @@ func _build_desk() -> void:
 			Kit.toast("You own " + String(Data.property(index)[0]), true)
 			Game.flush_changes())
 	bt.body.add_child(_dk_buy)
-	_dk_need = UI.label("", Kit.fs_caption(), UI.SUB)
+	_dk_need = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_dk_need.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bt.body.add_child(_dk_need)
 
@@ -248,7 +248,7 @@ func _refresh_desk() -> void:
 				b.text = t
 			Plain.desk_enabled(b, Game.cash >= cost)
 			b.tooltip_text = "Buy for %s: +%d%% rent on this home" % [Game.money(cost), int(float(imp[2]) * 100)]
-		rows.append({"id": str(k), "cells": {"name": imp[0], "eff": eff, "buy": cell}, "colors": {"buy": UI.SUB, "eff": UI.TEXT if not imps[k] else UI.SUB}})
+		rows.append({"id": str(k), "cells": {"name": imp[0], "eff": eff, "buy": cell}, "colors": {"buy": Plain.sub_col(), "eff": UI.TEXT if not imps[k] else Plain.sub_col()}})
 	_dk_ups.set_rows(rows)
 
 

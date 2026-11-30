@@ -936,7 +936,8 @@ func _refresh_mining() -> void:
 	_rack.visible = n > 0   # no row of empty boxes before the first miner
 	if n > 0:
 		# Two short lines rather than one that wraps and leaves a lone "/h".
-		_mine_sub.text = "%s /h\n%s %s /h" % [Game.money_short(Game.mining_value_per_hour()), qty_short(Game.mine_per_hour(tgt)), tgt]
+		var ph := "/h" if Kit.desktop else " /h"   # a computer: one rate form, "£9K/h"
+		_mine_sub.text = "%s%s\n%s %s%s" % [Game.money_short(Game.mining_value_per_hour()), ph, qty_short(Game.mine_per_hour(tgt)), tgt, ph]
 	else:
 		_mine_sub.text = "Buy a miner to start earning"
 	var note := ""
@@ -1021,7 +1022,7 @@ func _property(i: int) -> void:
 	var can := Game.cash >= price
 	var wait := ItemsPage.wait_text(price)
 	var need := "Need " + Game.money_short(price - Game.cash) + (" · " + wait if wait != "" else "")
-	Kit.sheet(p[0], "%s /h rent" % Game.money(rent), [
+	Kit.sheet(p[0], "%s%s rent" % [Game.money(rent), "/h" if Kit.desktop else " /h"], [
 		{"text": ("Buy · " + Game.money_short(price)) if can else need, "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_property(i):
 				Kit.toast("You own " + String(p[0]), true)},
@@ -1121,7 +1122,7 @@ func _build_desk() -> void:
 		Game.save_game()
 		Kit.toast("Dividends now buy more shares" if on else "Dividends now pay cash"))
 	_dk_reinvest.add_child(_reinvest_sw)
-	_dk_hint = UI.label("", Kit.fs_caption(), UI.SUB)
+	_dk_hint = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_dk_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sum.body.add_child(_dk_hint)
 	_hint = _dk_hint
@@ -1487,7 +1488,7 @@ func _dk_refresh_shares() -> void:
 	var today := _today(Game.shares, false)
 	var paid_out := float(Game.counters.get("dividends_earned", 0.0))
 	_dk_stat(0, "My shares", Game.money(v), "What all your shares are worth at today's prices")
-	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Game.money_short(absf(today))], UI.change_color(today) if v > 0.0 else UI.SUB)
+	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Game.money_short(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Game.money_short(v), Game.money_short(cost)], UI.change_color(v - cost) if v > 0.0 and absf(v - cost) >= 0.01 else UI.TEXT)
 	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %d min." % int(ceil(Game.next_dividend_in() / 60.0)))
 	_dk_stat(4, "Paid so far", "+" + Game.money_short(paid_out) if paid_out >= 0.01 else "-", "Every dividend your shares have paid")
@@ -1529,7 +1530,7 @@ func _dk_mine_row(sym: String, held: float, book: Dictionary, tip: String) -> Di
 	return {"id": sym, "lead": _dk_lead("y", sym), "tip": tip + ("\nPaid %s" % Game.money_short(paid) if paid > 0.0 else ""),
 		"cells": {"name": name, "val": Game.money_short(val), "pl": pl},
 		"sort": _dk_sort("y:" + sym, {"val": val, "pl": gain}),
-		"colors": {"pl": UI.change_color(gain) if paid > 0.0 and absf(gain) >= val * 0.0005 else UI.SUB}}
+		"colors": {"pl": UI.change_color(gain) if paid > 0.0 and absf(gain) >= val * 0.0005 else Plain.sub_col()}}
 
 
 func _dk_refresh_props() -> void:
@@ -1566,7 +1567,7 @@ func _dk_refresh_props() -> void:
 		rows.append({"id": "p%d" % i, "tip": tip,
 			"cells": {"name": p[0], "place": p[1], "price": Game.money_short(price), "rent": Game.money_short(rent), "back": Game.clock(back_h * 3600.0), "state": state},
 			"sort": _dk_sort("p%d" % i, {"name": String(p[0]), "place": String(p[1]), "price": price, "rent": rent, "back": back_h, "state": 0 if own else (1 if can else 2)}),
-			"colors": {"state": UI.TEXT if own or can else UI.SUB, "price": UI.TEXT if own or can else UI.SUB}})
+			"colors": {"state": UI.TEXT if own or can else Plain.sub_col(), "price": UI.TEXT if own or can else Plain.sub_col()}})
 	_dk_table.set_rows(rows)
 	_dk_table.set_empty_text("Nothing to show with this filter")
 	_dk_mine_t.set_rows(mine)
@@ -1622,7 +1623,7 @@ func _dk_refresh_coins() -> void:
 	var mph := Game.mining_value_per_hour()
 	_mood_value = Game.market_mood()
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
-	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Game.money_short(absf(today))], UI.change_color(today) if v > 0.0 else UI.SUB)
+	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Game.money_short(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Game.money_short(v), Game.money_short(cost)], UI.change_color(v - cost) if v > 0.0 and absf(v - cost) >= 0.01 else UI.TEXT)
 	_dk_stat(3, "Earns", Plain.per_h(sph + mph), "Locks %s · miners %s" % [Plain.per_h(sph), Plain.per_h(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
@@ -1692,7 +1693,7 @@ func _dk_mining_panel() -> DeskPanel:
 	## The miners on Crypto: the rack, the coin they dig, one button, and the
 	## two upgrades as a small table (click one to buy its next level).
 	var p := DeskPanel.new("Crypto miners")
-	_mine_count = UI.label("", Kit.fs_caption(), UI.SUB)
+	_mine_count = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	p.header_right.add_child(DeskUI.tip(_mine_count, "Miners bought, of the most you can run"))
 	_rack = MinerRack.new()
 	p.body.add_child(_rack)
@@ -1711,7 +1712,7 @@ func _dk_mining_panel() -> DeskPanel:
 	_mine_title.clip_text = true
 	_mine_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tv.add_child(_mine_title)
-	_mine_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	_mine_sub = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	tv.add_child(_mine_sub)
 	var chg := DeskUI.button("Change", "secondary", "Pick the coin every miner digs")
 	chg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1720,7 +1721,7 @@ func _dk_mining_panel() -> DeskPanel:
 	_rig_btn = DeskUI.button("Buy miner", "primary")
 	_rig_btn.pressed.connect(_on_buy_rig)
 	p.body.add_child(_rig_btn)
-	_mine_note = UI.label("", Kit.fs_caption(), UI.SUB)
+	_mine_note = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_mine_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	p.body.add_child(_mine_note)
 	_dk_ups = DeskTable.new([
@@ -1747,15 +1748,15 @@ func _dk_refresh_ups() -> void:
 		var tip := String(u["name"]) + ": " + what
 		if lvl >= mx:
 			cost = "Max"
-			col = UI.SUB
+			col = Plain.sub_col()
 		elif Game.rigs_total() < Game.miner_up_need(kind):
 			cost = "%d miners" % Game.miner_up_need(kind)
-			col = UI.SUB
+			col = Plain.sub_col()
 			tip += "\nOpens at %d miners" % Game.miner_up_need(kind)
 		else:
 			var c := Game.miner_up_cost(kind)
 			cost = Game.money_short(c)
-			col = UI.TEXT if Game.cash >= c else UI.SUB
+			col = UI.TEXT if Game.cash >= c else Plain.sub_col()
 			if Game.rigs_total() > 0:
 				var now := Game.mining_value_per_hour()
 				var after := _miner_up_after(kind)

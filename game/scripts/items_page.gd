@@ -462,9 +462,9 @@ class CollectionPage extends Page:
 		_bonus.text = _bonus_text()
 		var g := ItemsPage.gain_h(b)
 		if done:
-			_gain.text = "Until you rebirth" + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
+			_gain.text = "Until you rebirth" + ((" · " + Plain.per_h(g, true)) if g >= 1.0 else "")
 		else:
-			_gain.text = ("+" + Game.money_short(g) + " /h at your income now") if g >= 1.0 else "Adds to all your income"
+			_gain.text = (Plain.per_h(g, true) + " at your income now") if g >= 1.0 else "Adds to all your income"
 		_bar.value = have
 		_have.text = "%d of %d owned" % [have, total]
 		var cost_left := 0.0
@@ -483,7 +483,7 @@ class CollectionPage extends Page:
 			var tip := ""
 			if own:
 				bt.text = "Sell"
-				UI.paint(bt, Color(0, 0, 0, 0), UI.SUB, 8)
+				UI.paint(bt, Color(0, 0, 0, 0), Plain.sub_col(), 8)
 				bt.set_meta("blocked", false)
 				bt.tooltip_text = "Sell for %s (%d%%)" % [Game.money_short(price * Data.ITEM_RESALE), int(round(Data.ITEM_RESALE * 100.0))]
 				tip = "Owned"
@@ -498,7 +498,7 @@ class CollectionPage extends Page:
 				tip = "Completes the set" if have == total - 1 else ("Next to buy" if i == next else "")
 			rows.append({"id": str(i), "lead": _rows[i], "tip": (String(it[0]) + ("\n" + tip if tip != "" else "")),
 				"cells": {"name": it[0], "price": "Owned" if own else Game.money_short(price), "act": bt},
-				"colors": {"price": UI.SUB if own or Game.cash < price else UI.TEXT}})
+				"colors": {"price": Plain.sub_col() if own or Game.cash < price else UI.TEXT}})
 		_dk_t.set_rows(rows)
 
 	func _notification(what: int) -> void:
@@ -610,7 +610,7 @@ func _build_desk() -> void:
 	_dk_left.custom_minimum_size.x = DK_LEFT_W
 	# Collections: a grid of tiles.
 	_dk_sets = DeskPanel.new("Collections")
-	_total = UI.label("", Kit.fs_caption(), UI.SUB)
+	_total = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_dk_sets.header_right.add_child(_total)
 	_dk_grid = GridContainer.new()
 	_dk_grid.add_theme_constant_override("h_separation", 12)
@@ -651,7 +651,7 @@ func _build_desk() -> void:
 	var ring := UI.box(Color(0, 0, 0, 0), Kit.radius())
 	ring.draw_center = false
 	ring.set_border_width_all(1)
-	ring.border_color = UI.SUB
+	ring.border_color = Plain.sub_col()
 	hb.add_theme_stylebox_override("hover", ring)   # the picture is a way in: a thin edge on hover
 	hb.set_meta("own_hover", true)
 	hb.custom_minimum_size = Vector2(0, 112)
@@ -664,7 +664,7 @@ func _build_desk() -> void:
 	hb.add_child(_home_art)
 	_home_name = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	_dk_home.body.add_child(_home_name)
-	_home_sub = UI.label("", Kit.fs_caption(), UI.SUB)
+	_home_sub = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_dk_home.body.add_child(_home_sub)
 	var lad := Plain.desk_row(3)
 	_dk_home.body.add_child(lad)
@@ -676,7 +676,7 @@ func _build_desk() -> void:
 		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lad.add_child(sq)
 		_ladder.append(sq)
-	_steps = UI.label("", Kit.fs_caption(), UI.SUB)
+	_steps = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_steps.custom_minimum_size = Vector2(40, 0)
 	_steps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lad.add_child(_steps)
@@ -687,7 +687,7 @@ func _build_desk() -> void:
 			return
 		_on_move())
 	_dk_home.body.add_child(_move)
-	_next = UI.label("", Kit.fs_caption(), UI.SUB)
+	_next = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dk_home.body.add_child(_next)
 	# The casino: a line and a way in.
@@ -698,7 +698,7 @@ func _build_desk() -> void:
 	_dk_cas_art = CasinoPage.CasinoArt.new("roulette", 36.0)
 	_dk_cas_art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ch.add_child(_dk_cas_art)
-	_dk_cas_sub = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_dk_cas_sub = UI.label("", Kit.fs_secondary(), Plain.sub_col())
 	_dk_cas_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dk_cas_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_cas_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -755,10 +755,10 @@ func _dk_tile(col: Dictionary) -> Control:
 	v.add_child(bar)
 	var h := Plain.desk_row(6)
 	v.add_child(h)
-	var cnt := UI.label("", Kit.fs_caption(), UI.SUB)
+	var cnt := UI.label("", Kit.fs_caption(), Plain.sub_col())
 	cnt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(cnt)
-	var bon := UI.label("", Kit.fs_caption(), UI.SUB, true)
+	var bon := UI.label("", Kit.fs_caption(), Plain.sub_col(), true)
 	h.add_child(bon)
 	# The layout needs the tile's own height: the margin box sizes the button.
 	m.resized.connect(func(): b.custom_minimum_size.y = m.get_combined_minimum_size().y)
@@ -852,13 +852,13 @@ func _dk_refresh() -> void:
 		(t["bar"] as ProgressBar).value = n
 		(t["count"] as Label).text = "Done" if full else "%d / %d" % [n, total]
 		(t["bonus"] as Label).text = pct(b)
-		(t["bonus"] as Label).add_theme_color_override("font_color", UI.TEXT if full else UI.SUB)
+		(t["bonus"] as Label).add_theme_color_override("font_color", UI.TEXT if full else Plain.sub_col())
 		(t["art"] as ItemArt).set_owned(true)
 		(t["art"] as Control).modulate.a = 1.0 if full else 0.55
 		var tip := "%s: the full set adds %s income" % [String(col["name"]), pct(b)]
 		var g := gain_h(b)
 		if g >= 1.0:
-			tip += " (%s /h now)" % Game.money_short(g)
+			tip += " (%s now)" % Plain.per_h(g)
 		tip += "\n"
 		var left := 0.0
 		for i in total:

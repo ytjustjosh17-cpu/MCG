@@ -265,7 +265,7 @@ static func lock_earn_text(la: Dictionary, who := "Earns") -> String:
 	## the whole lock, so a preview names it (who: "All your locked XRP then earns").
 	var t := "%s %s a day" % [who, pct_text(float(la["day"]))]
 	if float(la["hour"]) >= 0.01:
-		t += " (%s /h)" % Game.money_short(float(la["hour"]))
+		t += " (%s)" % Plain.per_h(float(la["hour"]))
 	return t + "."
 
 
@@ -476,7 +476,7 @@ var _dk_pos: DeskPanel
 var _dk_news: DeskPanel
 var _dk_news_t: DeskTable
 var _dk_info: Label
-const DK_CHART_ROOM := 500.0   # the inspector's height less this is the chart's (the rest of the quote and the trade ticket)
+const DK_CHART_ROOM := 550.0   # the inspector's height less this is the chart's (the rest of the quote and the trade ticket)
 
 
 func _build_desk() -> void:
@@ -507,7 +507,7 @@ func _build_desk() -> void:
 		refresh())
 	head.add_child(_seg)
 	var info: String = ("%s · %s" % [sym, a[4]]) if kind == "share" else (sym + " · Crypto")
-	_dk_info = UI.label(info + " · %s risk" % InvestPage.risk_name(kind, sym), Kit.fs_caption(), UI.SUB)
+	_dk_info = UI.label(info + " · %s risk" % InvestPage.risk_name(kind, sym), Kit.fs_caption(), Plain.sub_col())
 	q.body.add_child(_dk_info)
 	_chart = PriceChart.new(sym, RANGES[r], true)
 	_chart.line_col = UI.TEXT
@@ -516,6 +516,8 @@ func _build_desk() -> void:
 	_chart.scrub.connect(_on_scrub)
 	q.body.add_child(_chart)
 	resized.connect(_dk_fit_chart)
+	Kit.layout_changed.connect(func(_l: bool): _dk_fit_chart())
+	_dk_fit_chart.call_deferred()
 	var hl := Plain.desk_row(16)
 	q.body.add_child(hl)
 	_dk_hi = _dk_fig(hl, "High", "The highest price in this range")
@@ -524,7 +526,7 @@ func _build_desk() -> void:
 	# The order ticket: what you have, what it pays, and the trades.
 	var t := DeskPanel.new("Trade")
 	body.add_child(t)
-	_dk_fee = UI.label("", Kit.fs_caption(), UI.SUB)
+	_dk_fee = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	t.header_right.add_child(DeskUI.tip(_dk_fee, "Selling (or converting) keeps this part of the value"))
 	_dk_cash = Plain.desk_line("Cash")[1]
 	_dk_own = Plain.desk_line("You own")[1]
@@ -559,7 +561,7 @@ func _build_desk() -> void:
 		_dk_conv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_dk_conv.pressed.connect(_on_convert)
 		ch.add_child(_dk_conv)
-	_why = UI.label("", Kit.fs_caption(), UI.SUB)
+	_why = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.body.add_child(_why)
 	# Your position: hidden until you own some.
@@ -597,9 +599,10 @@ func _dk_fit_chart() -> void:
 	## The chart gives up height on a short window (a 768 laptop), so the
 	## trade buttons stay on screen without scrolling: 240 when there is room,
 	## never under 132.
-	if _chart == null:
+	if _chart == null or not is_inside_tree():
 		return
-	var h := clampf(size.y - DK_CHART_ROOM, 132.0, 240.0)
+	var room := size.y if size.y > 0.0 else Kit.units.y - Kit.TOPBAR_H
+	var h := clampf(room - DK_CHART_ROOM, 132.0, 240.0)
 	if absf(_chart.custom_minimum_size.y - h) >= 1.0:
 		_chart.custom_minimum_size.y = h
 
@@ -722,5 +725,5 @@ func _refresh_desk() -> void:
 				mv = "Mining ×%s" % str(snappedf(1.0 + pc / 100.0, 0.1))
 			rows.append({"id": str(i), "tip": String(it.get("text", "")),
 				"cells": {"when": NewsPage.ago(float(it.get("t", 0.0))), "head": String(it.get("text", "")), "move": mv},
-				"colors": {"move": UI.change_color(pc), "when": UI.SUB}})
+				"colors": {"move": UI.change_color(pc), "when": Plain.sub_col()}})
 		_dk_news_t.set_rows(rows)
