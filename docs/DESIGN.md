@@ -189,12 +189,28 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   are split by 1 px `DESK_LINE` edges, not by shadows or gaps. Panels and
   cards stand off the page by tone (`PANEL` on `BG`) with an edge in their own
   colour (`DESK_EDGE`), felt more than seen; never a bright outline.
-- **Red**: the sun mark and the active section's icon. Pages keep their one
-  red call to action; nothing else in the frame is red (dots excepted).
+- **Red**: the one accent: the sun, the active section's icon, alerts and a
+  "ready" dot. It is never a button colour. Primary buttons are the pale
+  fill (`TEXT` with `INK` words, `UI.primary_btn()`, `DeskUI.button(t,
+  "primary")`), one per view.
 - **Type**: denser. Body 14, secondary 13, captions and table headers 12
   (only on a computer; phones keep 13 as the floor), panel titles 15, page
   titles 28 in Tanker, dashboard figures 24. Read them from Kit (`fs_body()`
-  ...), never type them.
+  ...), never type them. Nothing is under 12 px: `UI.label()` raises a
+  smaller size to 12 on a computer (`UI.DESK_TEXT_MIN`).
+- **Secondary text** is read from further away: captions, table headers,
+  helper lines and greyed values use `UI.sub()` (`SUB_DESK`, 8.2:1 on a
+  panel), the quietest hints (key hints, "Not played") `UI.faint()`
+  (`DIM_DESK`, at least 4.5:1). Phones get `SUB` and `DIM` from the same
+  calls, so one line of code serves both.
+- **Money per hour**: one format, `UI.per_h(v)`: "£9K/h" on a computer (no
+  space), with `plus` for a gain ("+£2.5K/h"); `UI.per_h_unit()` for a text
+  built around another number. Phones keep "£9K /h".
+- **One content edge**: every section page starts at the same left edge (the
+  sidebar plus 24) and fills to the right up to 1600, left-aligned. No page
+  centres itself or keeps a narrow column. Use the height too: panels end at
+  their content, and room below goes to something useful (a summary, a
+  chart, history), never a stretched empty box.
 - **Controls**: 32 high (primary 36), corners 8; rows 40 (44 with a second
   line); panels corners 10 with a 1 px edge. Every button and row has a hover
   look (a 6% `TEXT` wash, `UI.HOVER`; a filled shape lifts toward `TEXT`), a
@@ -209,7 +225,9 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   items are `DeskTable`s (sortable, hairlines, hover, a selected row), with the
   selection's page in the inspector. Summaries are `DeskPanel`s with
   `DeskPanel.Stat` figures.
-- **Dialogs**: centred, 440 wide (640 for trade sheets), solid with a 1 px edge
+- **Dialogs**: centred, 440 wide (640 for trade sheets) up to a 1440 window,
+  growing to 520 (760) at 1920 so they never sit tiny in a big dimmed screen;
+  the page behind dims to 74%. Solid with a 1 px edge
   and one short shadow from above (no halo); title 18, body 14, buttons in a row at the right. They
   rise 8 px and fade in; Esc, a click outside or the Close button closes them.
 - **Right-click menus**: a small `PANEL` card at the mouse, 1 px edge, a short
@@ -220,6 +238,17 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   one action worth taking is the red button), the daily gift in brief
   (`EarnDesk.GiftPanel`) and "Recent" (`EarnDesk.EventLog`), a quiet list of
   what just happened with amounts in Semibold.
+- **Status bar**: each figure has a fixed slot (the width of the figure with
+  every digit an 8), so nothing slides as cash ticks. Level shows its number,
+  a bar and how far your cash is toward the next level ("6, bar, 89%").
+  Income's tooltip splits it into companies, dividends and rent.
+- **Sidebar**: each section shows the key that opens it ("1" to "7",
+  "Ctrl+,") quietly at the right. A red dot sits just after the name, and
+  the tooltip says what it is for ("19 achievements to claim").
+- **Tabs** (`Segmented` "tabs" and "bare"): 14 px either side of each word,
+  so the hover wash frames it and the target is more than the word.
+- **Settings**: every row the same height (44), switch or chevron, and no
+  two rows share an icon.
 - **Coming back**: the "Click to continue" veil. That click only brings the
   player back; it never presses what is under the mouse.
 - **Toasts**: bottom-right, slide in 24 px from the right.

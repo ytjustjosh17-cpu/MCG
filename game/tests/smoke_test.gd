@@ -557,8 +557,12 @@ func _run() -> void:
 
 	# Update card on Profile, and old update files are cleaned up.
 	var up = root.get_node("Updater")
-	up.latest_version = "1.0.999"
+	up.latest_version = "9.9.999"   # newer than this build: older ones are never offered
 	up._set_state(up.State.AVAILABLE)
+	_check(up.has_update(), "a newer version is an update")
+	up.latest_version = "1.0.7"
+	_check(not up.has_update(), "an older version is never offered as an update")
+	up.latest_version = "9.9.999"
 	main.show_page(0)
 	await create_timer(0.4).timeout
 	main._update_badges()

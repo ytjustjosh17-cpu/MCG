@@ -168,7 +168,7 @@ static func paint_outline(b: Button, fg: Color = TEXT, radius := 24) -> void:
 static func paint_off(b: Button, radius := 24) -> void:
 	## Not available yet: the fill steps back, the label stays readable (SUB at
 	## full strength), so the button still says what it would do.
-	paint(b, Color(RAISED, 0.5), SUB, radius)
+	paint(b, Color(RAISED, 0.5), sub(), radius)
 
 
 static func text_btn(text: String, color: Color = SUB) -> Button:

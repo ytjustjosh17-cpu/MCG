@@ -2,6 +2,20 @@
 
 ## Sol on PC
 
+- Every page starts at the same left edge and fills the window up to a
+  comfortable width, instead of some pages sitting in a centred column.
+- Easier to read from a desk: no text under 12 px, and grey labels, table
+  headers and hints are lighter.
+- The status bar holds still: cash, income, net worth and level each keep
+  their place as the numbers change. Level shows how close your cash is to
+  the next one, and income's tooltip shows where it comes from.
+- The sidebar shows the key for each section (1 to 7, Ctrl+,), and a red
+  dot's tooltip says what it is for.
+- Pop-ups are a little bigger on large screens, with the page behind them
+  darker. Tabs are bigger targets. Settings rows line up, each with its own
+  icon.
+- Money per hour reads one way everywhere on PC: £9K/h.
+- The update card only ever offers a newer version than the one you have.
 - Short messages at the bottom of the screen now stay up for their full
   time; they used to vanish after under a second.
 

@@ -115,6 +115,11 @@ func _reset_row(rc: Control) -> void:
 
 func _row(parent: Control, icon: String, chevron: bool) -> Row:
 	var r := Row.new(icon, "", chevron)
+	if _desk:
+		# A computer: every row the same height, switch or chevron, so the
+		# panels keep one rhythm.
+		r.set_meta("fixed_h", true)
+		r.custom_minimum_size.y = Kit.row_h(true)
 	parent.add_child(r)
 	return r
 
@@ -128,6 +133,8 @@ func _switch_row(parent: Control, icon: String, title: String, start: bool, appl
 	var r := _row(parent, icon, false)
 	r.set_texts(title, "", _on_off(start))
 	var sw := Switch.new(start)   # built in its real state: no slide on open
+	if _desk:
+		sw.custom_minimum_size = Vector2(56, Kit.ctrl_h())   # the 31 px track, not a 48 px finger target
 	_sw_rows.append([sw, r, title])
 	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r._h.add_child(sw)
@@ -339,13 +346,14 @@ func _build_desk() -> void:
 	var cols := TwoCol.new(1.0, 1.0, 16)
 	body.add_child(cols)
 	var disp := DeskPanel.new("Display", true)
+	disp.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
 	cols.left.add_child(disp)
-	_full_sw = _switch_row(disp.body, "gauge", "Full screen  (F11)", _is_full(), func(on: bool):
+	_full_sw = _switch_row(disp.body, "corners-out", "Full screen  (F11)", _is_full(), func(on: bool):
 		if on != _is_full() and Kit.window != null:
 			Kit.window.toggle_fullscreen())
-	_scale_row = _row(disp.body, "hash", true)
+	_scale_row = _row(disp.body, "magnifying-glass-plus", true)
 	_scale_row.pressed.connect(_on_ui_scale)
-	_text_row = _row(disp.body, "list", true)
+	_text_row = _row(disp.body, "text-aa", true)
 	_text_row.pressed.connect(_on_text_size_desk)
 	_motion = _switch_row(disp.body, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
 		Game.reduce_motion = on)
@@ -357,6 +365,7 @@ func _build_desk() -> void:
 		Game.ui["news_quiet"] = not on)
 
 	var snd := DeskPanel.new("Sound", true)
+	snd.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
 	cols.left.add_child(snd)
 	_sound_row = _row(snd.body, "sound", true)
 	_sound_row.pressed.connect(_on_sound_desk)
@@ -375,12 +384,13 @@ func _build_desk() -> void:
 		var kl := UI.label(String(k[0]), Kit.fs_body(), UI.TEXT, true)
 		kl.custom_minimum_size.x = 96
 		grid.add_child(kl)
-		var al := UI.label(String(k[1]), Kit.fs_body(), UI.SUB)
+		var al := UI.label(String(k[1]), Kit.fs_body(), UI.sub())
 		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(al)
 
 	var data := DeskPanel.new("Game data", true)
+	data.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
 	cols.right.add_child(data)
 	_upd_row = _row(data.body, "update", true)
 	_upd_row.pressed.connect(_check_updates)

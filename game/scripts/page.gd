@@ -269,7 +269,7 @@ func _build_header() -> void:
 	_back_b.visible = false
 	_back_b.pressed.connect(func(): pop_page.emit())
 	header.add_child(_back_b)
-	_crumb_l = UI.label("", 14, UI.SUB)
+	_crumb_l = UI.label("", 14, UI.sub())
 	_crumb_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_crumb_l.visible = false
 	header.add_child(_crumb_l)
@@ -388,7 +388,7 @@ func section(text: String, right := "") -> Label:
 	var l := UI.label(text, Kit.fs_section(), UI.TEXT, true)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
-	var r := UI.label(right, Kit.fs_caption(), UI.SUB)
+	var r := UI.label(right, Kit.fs_caption(), UI.sub())
 	h.add_child(r)
 	return r
 

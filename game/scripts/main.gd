@@ -867,15 +867,37 @@ func _update_badges() -> void:
 			seen[key] = n
 		_nav.set_badge(i, n > int(seen.get(key, 0)) and i != _current)
 		if sidebar != null and i != 0:
-			sidebar.set_badge(i, n > int(seen.get(key, 0)) and i != _current)
+			sidebar.set_badge(i, n > int(seen.get(key, 0)) and i != _current, _dot_why(i))
 	if sidebar != null:
 		# A computer: rewards to claim mark Goals, where they are claimed.
 		var g := int(counts.get(0, 0))
 		if _current == 5 or g < int(seen.get("5", 0)):
 			seen["5"] = g
-		sidebar.set_badge(5, g > int(seen.get("5", 0)) and _current != 5)
+		sidebar.set_badge(5, g > int(seen.get("5", 0)) and _current != 5, _dot_why(5))
 		sidebar.set_shown(6, Game.casino_open())
 	Game.ui["dots_seen"] = seen
+
+
+static func _dot_why(i: int) -> String:
+	## Desktop: what a section's red dot is for, for its tooltip.
+	var parts: Array = []
+	match i:
+		4:
+			var a := Game.unclaimed("ach")
+			if a > 0:
+				parts.append("%d %s to claim" % [a, "achievement" if a == 1 else "achievements"])
+			if Updater.has_update():
+				parts.append("a new version")
+			if whats_new_unseen():
+				parts.append("what's new")
+		5:
+			var n := Game.unclaimed("goal") + Game.unclaimed("streak")
+			if n > 0:
+				parts.append("%d %s to claim" % [n, "reward" if n == 1 else "rewards"])
+	if parts.is_empty():
+		return ""
+	var t := ", ".join(parts)
+	return t.substr(0, 1).to_upper() + t.substr(1)
 
 
 # ---- desktop frame (Kit.desktop) ---------------------------------------------

@@ -2,8 +2,8 @@ class_name DeskSidebar
 extends Control
 ## The desktop navigation (Kit.desktop): the sun and the name at the top,
 ## the five sections, then Goals and Casino (once open), and Settings at the
-## foot. Labels show from Kit.SIDEBAR_AT units wide; below that it is a
-## strip of icons with tooltips. Keys 1 to 7 pick the same sections
+## foot. Labels show from Kit.SIDEBAR_AT units wide, each with the key that
+## opens it at the right; below that it is a strip of icons with tooltips. Keys 1 to 7 pick the same sections
 ## (main.gd), Ctrl+, opens Settings.
 
 signal section_selected(index: int)
@@ -21,6 +21,8 @@ var _btns := {}      # index -> Button
 var _icons := {}     # index -> Icon
 var _labels := {}    # index -> Label
 var _dots := {}      # index -> Panel
+var _keys := {}      # index -> Label (the key that opens it)
+var _tips := {}      # index -> the tooltip without a dot's reason
 var _want_dot := {}
 var _active := 0
 var _full := true
@@ -82,15 +84,29 @@ func _item(it: Array) -> Button:
 	b.custom_minimum_size = Vector2(0, ITEM_H)
 	b.set_meta("own_hover", true)
 	b.tooltip_text = "%s  (%s)" % [String(it[2]), "Ctrl+," if i == 7 else str(i + 1)]
+	_tips[i] = b.tooltip_text
 	b.pressed.connect(func(): section_selected.emit(i))
-	var ic := Icon.new(String(it[1]), UI.SUB, 18.0)
+	var ic := Icon.new(String(it[1]), UI.sub(), 18.0)
 	ic.position = Vector2(12, (ITEM_H - 18.0) * 0.5)
 	b.add_child(ic)
-	var l := UI.label(String(it[2]), 14, UI.SUB, true)
+	var l := UI.label(String(it[2]), 14, UI.sub(), true)
 	l.position = Vector2(42, 0)
 	l.size = Vector2(140, ITEM_H)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	b.add_child(l)
+	# The key that opens it, quiet at the right ("1" to "7", "Ctrl+,"):
+	# shown, not only in the tooltip.
+	var key := UI.label("Ctrl+," if i == 7 else str(i + 1), Kit.fs_caption(), UI.faint())
+	key.name = "Key"
+	key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	key.anchor_left = 1.0
+	key.anchor_right = 1.0
+	key.anchor_bottom = 1.0
+	key.offset_left = -64.0
+	key.offset_right = -12.0
+	b.add_child(key)
+	_keys[i] = key
 	var dot := Panel.new()
 	dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 3))
 	dot.size = Vector2(6, 6)
@@ -112,7 +128,10 @@ func _place_dot(i: int) -> void:
 	var b: Button = _btns[i]
 	var d: Panel = _dots[i]
 	if _full:
-		d.position = Vector2(b.size.x - 18.0, (ITEM_H - 6.0) * 0.5)
+		# Just after the name, so it never sits on the key hint.
+		var l: Label = _labels[i]
+		var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+		d.position = Vector2(l.position.x + w + 8.0, (ITEM_H - 6.0) * 0.5)
 	else:
 		d.position = Vector2(12.0 + 15.0, (ITEM_H - 18.0) * 0.5 - 2.0)
 
@@ -130,8 +149,8 @@ func _paint(i: int, hover := false) -> void:
 	var bg := UI.box(fill, 8)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, bg)
-	(_icons[i] as Icon).set_style(UI.RED if on else (UI.TEXT if hover else UI.SUB), on)
-	(_labels[i] as Label).add_theme_color_override("font_color", UI.TEXT if on or hover else UI.SUB)
+	(_icons[i] as Icon).set_style(UI.RED if on else (UI.TEXT if hover else UI.sub()), on)
+	(_labels[i] as Label).add_theme_color_override("font_color", UI.TEXT if on or hover else UI.sub())
 	(_dots[i] as Panel).visible = bool(_want_dot[i]) and not on
 
 
@@ -141,10 +160,13 @@ func set_active(i: int) -> void:
 		_paint(k, (_btns[k] as Button).is_hovered())
 
 
-func set_badge(i: int, on: bool) -> void:
+func set_badge(i: int, on: bool, why := "") -> void:
+	## The red dot; `why` ("22 achievements to claim") joins the tooltip, so
+	## the dot is never a riddle.
 	if _btns.has(i):
 		_want_dot[i] = on
 		(_dots[i] as Panel).visible = on and i != _active
+		(_btns[i] as Button).tooltip_text = String(_tips[i]) + ("\n" + why if on and why != "" else "")
 
 
 func set_shown(i: int, on: bool) -> void:
@@ -168,6 +190,7 @@ func set_full(on: bool) -> void:
 	_sun.position.x = 22.0 if on else (Kit.SIDEBAR_SLIM - 20.0) * 0.5
 	for i in _btns.keys():
 		(_labels[i] as Label).visible = on
+		(_keys[i] as Label).visible = on
 		(_icons[i] as Icon).position.x = 12.0 if on else (Kit.SIDEBAR_SLIM - 21.0 - 18.0) * 0.5
 		_place_dot(i)
 

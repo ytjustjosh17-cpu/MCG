@@ -9,6 +9,7 @@ extends PanelContainer
 ##   Segmented.new(labels, "bare")  a quiet range picker (chart 1D / 1W / All):
 ##                                  small words, a short bar under the chosen.
 ## Every look keeps 48 px tap targets, `index`, `select()` and `changed`.
+## On a computer tabs and range words get 14 px either side of the word.
 
 signal changed(index: int)
 
@@ -30,7 +31,7 @@ func _init(labels: Array, style := "fill") -> void:
 	else:
 		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		custom_minimum_size = Vector2(0, 48)
-		h.add_theme_constant_override("separation", 24 if look == "tabs" else 8)
+		h.add_theme_constant_override("separation", (24 if look == "tabs" else 8) if not Kit.desktop else 4)
 		if look == "bare":
 			h.alignment = BoxContainer.ALIGNMENT_CENTER
 	for i in range(labels.size()):
@@ -64,13 +65,15 @@ func select(i: int, emit := false) -> void:
 		var bg: StyleBox
 		if look == "fill":
 			bg = UI.box(UI.RAISED, 8) if on else StyleBoxEmpty.new()
+		elif Kit.desktop:
+			bg = _pad(StyleBoxEmpty.new())   # a computer: the target reaches past the word
 		else:
 			bg = StyleBoxEmpty.new()
 		for st in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(st, bg)
 		b.add_theme_font_override("font", UI.SEMI if on else UI.REG)
 		for k2 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			b.add_theme_color_override(k2, UI.TEXT if on else UI.SUB)
+			b.add_theme_color_override(k2, UI.TEXT if on else UI.sub())
 		if Kit.desktop:
 			_desk_look(b, on)
 	queue_redraw()
@@ -84,12 +87,21 @@ func _desk_look(b: Button, on: bool) -> void:
 	## the word in TEXT (the chosen filled one a step lighter); pressed, the
 	## selected wash. Phones never see this.
 	b.set_meta("own_hover", true)
-	var hov := UI.box(UI.RAISED.lerp(UI.TEXT, 0.08) if on and look == "fill" else UI.HOVER, 8)
+	var hov := _pad(UI.box(UI.RAISED.lerp(UI.TEXT, 0.08) if on and look == "fill" else UI.HOVER, 8))
 	b.add_theme_stylebox_override("hover", hov)
-	b.add_theme_stylebox_override("pressed", UI.box(UI.RAISED if on and look == "fill" else UI.SELECTED, 8))
+	b.add_theme_stylebox_override("pressed", _pad(UI.box(UI.RAISED if on and look == "fill" else UI.SELECTED, 8)))
 	b.add_theme_stylebox_override("hover_pressed", hov)
 	for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, UI.TEXT)
+
+
+func _pad(sb: StyleBox) -> StyleBox:
+	## Desktop tabs and range pickers: 14 either side of the word, so the
+	## mouse has a real target and the hover wash frames the word.
+	if look != "fill":
+		sb.content_margin_left = 14
+		sb.content_margin_right = 14
+	return sb
 
 
 func _draw() -> void:

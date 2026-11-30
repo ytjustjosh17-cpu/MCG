@@ -16,7 +16,7 @@ static func button(text: String, style := "secondary", tip := "") -> Button:
 			b = UI.pill(text, UI.TEXT, UI.INK, Kit.fs_body(), 8)
 			b.custom_minimum_size = Vector2(0, Kit.primary_h())
 		"plain":
-			b = UI.pill(text, Color(0, 0, 0, 0), UI.SUB, Kit.fs_body(), 8)
+			b = UI.pill(text, Color(0, 0, 0, 0), UI.sub(), Kit.fs_body(), 8)
 			b.custom_minimum_size = Vector2(0, Kit.ctrl_h())
 		_:
 			b = UI.pill(text, Color(0, 0, 0, 0), UI.TEXT, Kit.fs_body(), 8)
@@ -51,7 +51,7 @@ static func icon_button(icon: String, tip := "", side := 32.0, color: Color = UI
 
 static func caption(text: String) -> Label:
 	## A quiet label over a value or a table column (12, SUB).
-	return UI.label(text, Kit.fs_caption(), UI.SUB)
+	return UI.label(text, Kit.fs_caption(), UI.sub())
 
 
 static func value(text: String, size := -1, semibold := true) -> Label:
@@ -95,8 +95,9 @@ static func theme_into(th: Theme) -> void:
 		track.content_margin_bottom = 3
 		th.set_stylebox("scroll", bar, track)
 		th.set_stylebox("scroll_focus", bar, track)
-		var grab := UI.box(UI.RAISED, 3)
-		var grab_hi := UI.box(UI.DIM, 3)
+		# DIM, not RAISED: a slim bar still has to be seen on a laptop.
+		var grab := UI.box(UI.DIM, 3)
+		var grab_hi := UI.box(UI.SUB, 3)
 		for sb in [grab, grab_hi]:
 			(sb as StyleBoxFlat).content_margin_left = 3
 			(sb as StyleBoxFlat).content_margin_right = 3

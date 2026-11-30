@@ -29,6 +29,12 @@ extends SceneTree
 ## game's own desktop layout fail the suite too; false makes them warn.
 
 const DESK_STRICT := true
+## Review 1's content rule (every section starts at the same left edge and
+## stops at Kit.DESK_CONTENT_MAX) and the 12 px text floor. They warn until
+## every page has dropped its own centring and small sizes; then turn on.
+const ONE_EDGE_STRICT := false
+const TEXT_FLOOR_STRICT := true
+const TEXT_MIN := 12
 const MIN_CLICK := 28.0        # desktop: a mouse, not a thumb (phones keep 48)
 const MIN_WINDOW := Vector2(1024, 640)
 const PORT_SPAN := 0.60        # the bulk of the page spans at least this share of the window width
@@ -77,6 +83,17 @@ func _soft(c: bool, what: String) -> void:
 	if c:
 		print("PASS  " + what)
 	elif DESK_STRICT:
+		_ok(false, what)
+	else:
+		warns += 1
+		print("WARN  " + what)
+
+
+func _rule(strict: bool, c: bool, what: String) -> void:
+	## A review-1 rule: fails when `strict`, else warns.
+	if c:
+		print("PASS  " + what)
+	elif strict:
 		_ok(false, what)
 	else:
 		warns += 1
@@ -871,6 +888,92 @@ func _not_a_port() -> void:
 	_soft(bad.is_empty(), "1920x1080 is not a mobile port: every section uses the width (%d of %d look like a phone column)" % [bad.size(), NavBar.TABS.size()])
 
 
+func _small_text(roots: Array) -> Array:
+	## Labels and buttons on screen with text under TEXT_MIN px.
+	var out: Array = []
+	var v := Rect2(Vector2.ZERO, _view())
+	for rc in roots:
+		for n in (rc as Node).find_children("*", "Control", true, false):
+			var c := n as Control
+			var t := ""
+			if c is Label:
+				t = (c as Label).text
+			elif c is Button:
+				t = (c as Button).text
+			if t.strip_edges() == "" or not c.is_visible_in_tree():
+				continue
+			if not v.intersects(c.get_global_rect()):
+				continue
+			var fs := c.get_theme_font_size("font_size")
+			if fs < TEXT_MIN:
+				out.append("%s %d px '%s'" % [_name(c), fs, t.left(24)])
+	return out
+
+
+func _page_edges(where: String) -> Array:
+	## Every section page's header and content start at the sidebar plus
+	## Kit.DESK_GUTTER and its content is at most Kit.DESK_CONTENT_MAX wide.
+	var bad: Array = []
+	var small: Array = []
+	var want: float = kit.nav_space() + kit.DESK_GUTTER
+	for i in range(8):
+		if i == 6 and not g.casino_open():
+			continue
+		await _close_all()
+		main.tab_request(i)
+		await _settle(0.3)
+		var p = main._pages[main._current] if main._current < main._pages.size() else null
+		if not (p is Control) or not (p as Control).is_visible_in_tree():
+			continue
+		var pg := p as Control
+		var label := "%s section %d (%s)" % [where, i + 1, str(pg.get("title")) if pg.get("title") != null else String(pg.name)]
+		if pg is Page:
+			var pp := pg as Page
+			var body_r := pp.body.get_global_rect()
+			var hx := pp._title_label.get_global_rect().position.x if pp._title_label != null else want
+			if pp.header != null and pp._back_b != null and pp._back_b.visible:
+				hx = pp.header.get_global_rect().position.x
+			if absf(body_r.position.x - want) > 1.0 or absf(hx - want) > 1.0:
+				bad.append("%s starts at %d (title %d), not %d" % [label, int(body_r.position.x), int(hx), int(want)])
+			if body_r.size.x > kit.DESK_CONTENT_MAX + 1.0:
+				bad.append("%s is %d wide (most %d)" % [label, int(body_r.size.x), int(kit.DESK_CONTENT_MAX)])
+		var right := 0.0
+		for n in pg.find_children("*", "Control", true, false):
+			var c := n as Control
+			if (c is BaseButton or (c is Label and (c as Label).text.strip_edges() != "")) and c.is_visible_in_tree():
+				right = maxf(right, c.get_global_rect().end.x)
+		if right > want + kit.DESK_CONTENT_MAX + 1.0:
+			bad.append("%s reaches x %d (most %d)" % [label, int(right), int(want + kit.DESK_CONTENT_MAX)])
+		for x in _small_text([pg]):
+			small.append("%s: %s" % [label, x])
+	return [bad, small]
+
+
+func _one_edge() -> void:
+	## Review 1: one left edge and one content width for every section, at
+	## 1920 and 2560, and no text under 12 px on any section.
+	var bad: Array = []
+	var small: Array = []
+	for dn in ["desk-1920", "desk-2560"]:
+		var d := _dev(dn)
+		if d.is_empty():
+			continue
+		await _set_size(d)
+		var r: Array = await _page_edges(dn)
+		bad.append_array(r[0])
+		small.append_array(r[1])
+	var sh: Array = _small_text([_sidebar(), _status_bar()].filter(func(x): return x != null))
+	small.append_array(sh)
+	for x in bad:
+		print("  ", x)
+	_rule(ONE_EDGE_STRICT, bad.is_empty(), "every section starts at the same left edge and is at most %d wide (%d off)" % [int(kit.DESK_CONTENT_MAX), bad.size()])
+	for x in small.slice(0, 30):
+		print("  ", x)
+	_rule(TEXT_FLOOR_STRICT, small.is_empty(), "no text under %d px on the sections, the sidebar or the status bar (%d found)" % [TEXT_MIN, small.size()])
+	_ok(sh.is_empty(), "the sidebar and status bar have no text under %d px" % TEXT_MIN)
+	await _set_size(_dev("desk-1440"))
+
+
 func _min_window() -> void:
 	if DisplayServer.get_name() == "headless":
 		print("NOTE  the smallest window size can't be read without a display (DisplayServer.window_set_min_size)")
@@ -887,6 +990,17 @@ func _self_checks() -> void:
 	await _settle()
 	var v := _view()
 	var page: Control = main._pages[0]
+	var tiny := Label.new()
+	tiny.text = "Tiny words"
+	tiny.add_theme_font_size_override("font_size", 10)
+	tiny.position = Vector2(300, 300)
+	page.add_child(tiny)
+	await _settle()
+	_ok(_small_text([page]).any(func(x): return String(x).contains("Tiny words")), "the text floor check catches 10 px text")
+	tiny.queue_free()
+	var floor_l := UI.label("Floored", 9)
+	_ok(floor_l.get_theme_font_size("font_size") >= TEXT_MIN, "UI.label never makes text under %d px on a computer" % TEXT_MIN)
+	floor_l.free()
 	var small := UI.flat_button()
 	small.position = Vector2(100, 200)
 	small.size = Vector2(20, 20)
@@ -1438,6 +1552,7 @@ func _run() -> void:
 	await _wheel_check()
 	await _resize()
 	await _not_a_port()
+	await _one_edge()
 	await _shrinks()
 	await _shell_apis()
 	await _next_buy_paid()

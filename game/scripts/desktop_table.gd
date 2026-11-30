@@ -71,7 +71,7 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 		b.add_theme_font_override("font", UI.SEMI)
 		b.add_theme_font_size_override("font_size", Kit.fs_caption())
 		for k in ["font_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
-			b.add_theme_color_override(k, UI.SUB)
+			b.add_theme_color_override(k, UI.sub())
 		b.add_theme_color_override("font_hover_color", UI.TEXT)
 		b.add_theme_color_override("font_hover_pressed_color", UI.TEXT)
 		# Not flat, so Godot draws the hover: a quiet wash that reaches a
@@ -98,7 +98,7 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 	_rows_box = VBoxContainer.new()
 	_rows_box.add_theme_constant_override("separation", 0)
 	add_child(_rows_box)
-	_empty_l = UI.label("", Kit.fs_secondary(), UI.SUB)
+	_empty_l = UI.label("", Kit.fs_secondary(), UI.sub())
 	_empty_l.visible = false
 	_empty_l.custom_minimum_size.y = 40
 	_empty_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -160,7 +160,7 @@ func _paint_head() -> void:
 				b.add_theme_color_override(k, UI.TEXT)
 		else:
 			for k in ["font_color", "font_pressed_color", "font_focus_color"]:
-				b.add_theme_color_override(k, UI.SUB)
+				b.add_theme_color_override(k, UI.sub())
 		b.text = t
 
 
@@ -345,7 +345,7 @@ func _put(b: Button, r: Dictionary) -> void:
 			var t := str(cell)
 			if l.text != t:
 				l.text = t
-			var col: Color = UI.SUB if dim else (r.get("colors", {}) as Dictionary).get(str(columns[i].get("key", "")), UI.TEXT)
+			var col: Color = UI.sub() if dim else (r.get("colors", {}) as Dictionary).get(str(columns[i].get("key", "")), UI.TEXT)
 			l.add_theme_color_override("font_color", col)
 
 

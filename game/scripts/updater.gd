@@ -131,7 +131,10 @@ static func is_newer(a: String, b: String) -> bool:
 
 
 func has_update() -> bool:
-	return state in [State.AVAILABLE, State.DOWNLOADING, State.READY, State.INSTALLING, State.FAILED] and latest_version != ""
+	## Only ever a newer version than this one: an older or equal one (a
+	## stale check, a rolled-back release) is never offered.
+	return state in [State.AVAILABLE, State.DOWNLOADING, State.READY, State.INSTALLING, State.FAILED] \
+		and latest_version != "" and is_newer(latest_version, current_version())
 
 
 func _set_state(s: State) -> void:

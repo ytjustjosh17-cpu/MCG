@@ -188,8 +188,8 @@ here runs, so phones and tablets look exactly as before.
 
 | Part | Size | What it holds |
 |---|---|---|
-| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, Earn, Business, Invest, Items, Profile, then Goals and Casino (once open), Settings at the foot. Dots as on the tab bar; Goals carries the "reward to claim" dot |
-| Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | Cash (big), income per hour, net worth, level with its bar, and the next step on the right (click to go there). Each figure has a tooltip |
+| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, Earn, Business, Invest, Items, Profile, then Goals and Casino (once open), Settings at the foot, each with its key at the right. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot |
+| Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | Cash (big), income per hour, net worth, level with its bar and how far cash is toward the next (89%), and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
 | Section page | the rest | The page for the chosen section, with a fixed header (`Page.header`) |
 | Inspector | 400 to 560 wide (40% of the page area) | Pushed pages, on `DESK_INSPECTOR`, when the page area is at least 760 (`Kit.detail_pane`). Else they cover the section page |
 
@@ -208,7 +208,9 @@ here runs, so phones and tablets look exactly as before.
   arrow in the page header (an X for the first page in the inspector), Esc,
   or the mouse's back button.
 - Dialogs (`Kit.sheet`, `Kit.alert`, `Kit.pick`) are centred windows over a
-  dimmed page: 440 wide (640 for `wide_sheet`), a 1 px edge and a short shadow from above, no
+  dimmed page (`Kit.dim_alpha()`, 0.74): 440 wide (640 for `wide_sheet`) up
+  to a 1440 unit window, growing to 520 (760) at 1920 (`Kit.sheet_width()`;
+  alerts 380 to 440), a 1 px edge and a short shadow from above, no
   drag. Buttons sit in one row at the right in the order given (they stack
   if they don't fit). Esc or a click outside closes one that can be closed;
   Enter presses the focused button (Tab moves focus), else the first primary.
@@ -289,6 +291,25 @@ already follow these on a computer.
 | `Kit.inspector_width()` | the inspector's width (0 when it can't open) |
 | `Kit.page_width()`, `cols`, `wide` | as on phones: with the inspector open, the narrower side. A section page that wants its real width reads `Kit.main_width()` or its own `size` |
 | `Kit.pane_widths()` | `x` the section page, `y` the inspector |
+| `Kit.DESK_GUTTER`, `Kit.DESK_CONTENT_MAX` | 24 and 1600: the content rule below |
+| `Kit.desk_sides(room, in_inspector)` | the left and right margins for content in `room` |
+| `Kit.desk_content_width(room, in_inspector)`, `Page.desk_content_width()` | how wide the content is |
+| `Kit.column_max()` | `DESK_CONTENT_MAX` |
+| `Page.in_inspector()` | the page sits in the inspector now |
+
+### One content rule
+
+Every section page starts at the same left edge, the sidebar plus
+`Kit.DESK_GUTTER` (24), with its title, and fills the room to its right up
+to `Kit.DESK_CONTENT_MAX` (1600), left-aligned. Nothing is centred and no
+page keeps a narrow column; `wide` changes nothing on a computer. Page
+(`_fit_desk()`) sets the margins and the header from the page's own width,
+so a page never sets them itself: lay panels out from
+`desk_content_width()`. Pages in the inspector use 16 on both sides. Use the
+height: end panels at their content and put something useful below
+(a summary, a chart, history) rather than stretching an empty box.
+`desktop_test` checks the edge and the width on every section at 1920 and
+2560 (`ONE_EDGE_STRICT`).
 
 ### Building a desktop page
 
@@ -317,7 +338,12 @@ a real exception):
 - **`DeskUI`**: `button(text, style, tip)`, `icon_button(icon, tip)`,
   `caption()`, `value()`, `hairline()`, `tip(control, text)`.
 - **`Segmented`** on a computer: each choice has a hover wash and a pressed
-  look (the chosen filled one lightens a step); phones keep theirs.
+  look (the chosen filled one lightens a step); "tabs" and "bare" words get
+  14 either side, so the target is more than the word. Phones keep theirs.
+- **Text**: secondary text `UI.sub()`, the faintest `UI.faint()`; money per
+  hour `UI.per_h(v, plus)` ("£9K/h"), `UI.per_h_unit()`. No text under 12
+  (`UI.label()` raises it; `desktop_test` checks).
+- **`DeskSidebar.set_badge(i, on, why)`**: `why` joins the tooltip.
 - **`Row`** on a computer is 40 high (44 with a second line) and not flat,
   so its hover and pressed boxes draw. A page that gives a Row its own
   `normal` box will see it there (phones keep Row flat).
@@ -330,10 +356,10 @@ a real exception):
 - **Inspector**: push the detail page (`push_page.emit(p)`) as on phones; on a
   computer it opens in the inspector beside the section page, and a new pick
   replaces it.
-- Use `TwoCol`, `AdaptiveCols` and `GridContainer` for dashboards; a reading
-  column still stops at about 600.
-- A `wide` page is centred from the page's own width (`Page._scroll_room()`),
-  so it shrinks with the window; it never needs its margins reset by hand.
+- Use `TwoCol`, `AdaptiveCols` and `GridContainer` for dashboards; a single
+  paragraph of reading still stops at about 600 inside its panel.
+- The content rule works from the page's own width (`Page._scroll_room()`),
+  so a page shrinks with the window; it never needs its margins reset by hand.
 
 ### Rendering
 

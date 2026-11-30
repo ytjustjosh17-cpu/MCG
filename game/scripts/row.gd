@@ -74,7 +74,7 @@ func _init(icon := "", art := "", chevron := true) -> void:
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mark.visible = false
 	th.add_child(mark)
-	sub_l = UI.label("", Kit.fs_caption(), UI.SUB)
+	sub_l = UI.label("", Kit.fs_caption(), UI.sub())
 	sub_l.clip_text = true
 	sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	left.add_child(sub_l)
@@ -89,18 +89,18 @@ func _init(icon := "", art := "", chevron := true) -> void:
 	vh.add_theme_constant_override("separation", 6)
 	vh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(vh)
-	lock_i = Icon.new("lock", UI.SUB, 15.0)
+	lock_i = Icon.new("lock", UI.sub(), 15.0)
 	lock_i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	lock_i.visible = false
 	vh.add_child(lock_i)
 	value_l = UI.label("", Kit.fs_body())
 	value_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	vh.add_child(value_l)
-	note_l = UI.label("", Kit.fs_caption(), UI.SUB)
+	note_l = UI.label("", Kit.fs_caption(), UI.sub())
 	note_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.add_child(note_l)
 	if chevron:
-		var c := Icon.new("chevron", UI.DIM, 14.0 if desk else 16.0)
+		var c := Icon.new("chevron", UI.faint(), 14.0 if desk else 16.0)
 		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(c)
 

@@ -82,7 +82,7 @@ class Stat:
 		alignment = BoxContainer.ALIGNMENT_CENTER
 		mouse_filter = Control.MOUSE_FILTER_PASS   # so a tooltip set now or later shows
 		tooltip_text = tip_text
-		cap = UI.label(caption_text, Kit.fs_caption(), UI.SUB)
+		cap = UI.label(caption_text, Kit.fs_caption(), UI.sub())
 		add_child(cap)
 		val = UI.label("", _size, UI.TEXT, true)
 		add_child(val)

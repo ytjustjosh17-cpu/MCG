@@ -13,6 +13,7 @@ var worth: DeskPanel.Stat
 var level: DeskPanel.Stat
 var _lv_bar: ColorRect
 var _lv_fill: ColorRect
+var _lv_pct: Label
 var _next: Button
 var _next_l: Label
 var _next_target := ""
@@ -53,16 +54,28 @@ func _ready() -> void:
 	row.add_child(worth)
 	level = DeskPanel.Stat.new("Level", "")
 	row.add_child(level)
+	# The level, then how far your cash is toward the next one: a bar and
+	# its share in words ("6", bar, "89%"), all on the value's line.
+	var lv_row := HBoxContainer.new()
+	lv_row.add_theme_constant_override("separation", 8)
+	lv_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level.add_child(lv_row)
+	level.val.reparent(lv_row)
 	_lv_bar = ColorRect.new()
 	_lv_bar.color = UI.TRACK
-	_lv_bar.custom_minimum_size = Vector2(56, 3)
+	_lv_bar.custom_minimum_size = Vector2(64, 4)
+	_lv_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_lv_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	level.add_child(_lv_bar)
+	lv_row.add_child(_lv_bar)
 	_lv_fill = ColorRect.new()
 	_lv_fill.color = UI.TEXT
-	_lv_fill.size = Vector2(0, 3)
+	_lv_fill.size = Vector2(0, 4)
 	_lv_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lv_bar.add_child(_lv_fill)
+	_lv_pct = UI.label("", Kit.fs_caption(), UI.sub())
+	_lv_pct.custom_minimum_size.x = UI.REG.get_string_size("100%", HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x + 2.0
+	lv_row.add_child(_lv_pct)
+	_fix_slots()
 	var spring := Control.new()
 	spring.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spring.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -91,7 +104,7 @@ func _ready() -> void:
 	nh.add_theme_constant_override("separation", 6)
 	nh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_next.add_child(nh)
-	var cap := UI.label("Next", 12, UI.SUB)
+	var cap := UI.label("Next", 12, UI.sub())
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cap.size_flags_vertical = Control.SIZE_FILL
 	nh.add_child(cap)
@@ -102,7 +115,7 @@ func _ready() -> void:
 	_next_l.clip_text = true
 	_next_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nh.add_child(_next_l)
-	_chev = Icon.new("chevron", UI.SUB, 14.0)
+	_chev = Icon.new("chevron", UI.sub(), 14.0)
 	_chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nh.add_child(_chev)
 	Game.changed.connect(_on_changed)
@@ -115,6 +128,30 @@ func _ready() -> void:
 	t.timeout.connect(refresh)
 	add_child(t)
 	refresh()
+
+
+func _fix_slots() -> void:
+	## Each figure keeps a fixed slot, so Income, Net worth and Level never
+	## slide sideways as cash ticks: the slot is the width of the figure
+	## with every digit an 8 (the widest), so it changes only when the
+	## figure gains a digit or a new suffix. Level is wide enough for 88.
+	for st in [cash, income, worth]:
+		var s: DeskPanel.Stat = st
+		var tpl := _eights(s.val.text)
+		if s.get_meta("slot_tpl", "") == tpl:
+			continue
+		s.set_meta("slot_tpl", tpl)
+		var f: Font = s.val.get_theme_font("font")
+		s.custom_minimum_size.x = ceilf(f.get_string_size(tpl, HORIZONTAL_ALIGNMENT_LEFT, -1, s.val.get_theme_font_size("font_size")).x) + 2.0
+	if level.val.custom_minimum_size.x <= 0.0:
+		level.val.custom_minimum_size.x = ceilf(UI.SEMI.get_string_size("88", HORIZONTAL_ALIGNMENT_LEFT, -1, level.val.get_theme_font_size("font_size")).x) + 2.0
+
+
+static func _eights(t: String) -> String:
+	var out := ""
+	for ch in t:
+		out += "8" if ch >= "0" and ch <= "9" else ch
+	return out
 
 
 func _on_changed() -> void:
@@ -136,16 +173,19 @@ func cash_center() -> Vector2:
 
 func refresh() -> void:
 	cash.set_value(Game.cash_text(Game.cash))
-	income.set_value(Game.money_short(Game.income_per_hour) + "/h")
-	income.tooltip_text = "Income per hour now: %s" % Game.money_short(Game.income_per_hour)
+	income.set_value(UI.per_h(Game.income_per_hour))
+	income.tooltip_text = _income_tip()
 	worth.set_value(Game.money_short(Game.net_worth()))
 	level.set_value(str(Game.level))
+	_fix_slots()
 	var p := Game.level_progress()
-	_lv_fill.size = Vector2(_lv_bar.size.x * p, 3)
+	_lv_fill.size = Vector2(_lv_bar.size.x * p, 4)
 	if Game.level >= Data.MAX_LEVEL:
 		level.tooltip_text = "Top level"
+		_lv_pct.text = "Top"
 	else:
-		level.tooltip_text = "Level %d. Level up for %s on Earn" % [Game.level + 1, Game.money_short(Game.level_cost())]
+		_lv_pct.text = "%d%%" % int(floor(p * 100.0))
+		level.tooltip_text = "Level %d. Level up for %s on Earn\nYour cash is %d%% of it" % [Game.level + 1, Game.money_short(Game.level_cost()), int(floor(p * 100.0))]
 	var st: Dictionary = Game.next_step()
 	var kind := String(st.get("kind", ""))
 	var txt := String(st.get("text", ""))
@@ -161,9 +201,25 @@ func refresh() -> void:
 	_next_l.text = txt
 	_next.tooltip_text = txt + ("" if tg == "" else "\nClick to go there")
 	_next.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if tg != "" else Control.CURSOR_ARROW
-	_next_l.add_theme_color_override("font_color", UI.TEXT if kind != "hint" and kind != "" else UI.SUB)
+	_next_l.add_theme_color_override("font_color", UI.TEXT if kind != "hint" and kind != "" else UI.sub())
 	_chev.visible = tg != ""
 	_fit()
+
+
+func _income_tip() -> String:
+	## All your income an hour, and where it comes from (the Business page's
+	## Income is the companies' part only).
+	var t := "Income per hour now: %s" % Game.money_short(Game.income_per_hour)
+	var parts = Game.get("_income_parts")
+	if parts is Dictionary and not (parts as Dictionary).is_empty():
+		var lines: Array = []
+		for k in [["biz", "Companies"], ["div", "Share dividends"], ["rent", "Property rent"]]:
+			var v := float((parts as Dictionary).get(k[0], 0.0))
+			if v > 0.0:
+				lines.append("%s %s" % [k[1], UI.per_h(v)])
+		if lines.size() > 1:
+			t += "\n" + "\n".join(lines)
+	return t
 
 
 func _fit() -> void:

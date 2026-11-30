@@ -229,7 +229,10 @@ func _run() -> void:
 	main.push(ItemsPage.CollectionPage.new("watches"))
 	await _shot("12_collection")
 	var up = root.get_node("Updater")
-	up.latest_version = "1.0.7"
+	# One patch past this build, so the card offers a newer version.
+	var cur: PackedStringArray = String(up.current_version()).split(".")
+	cur[cur.size() - 1] = str(int(cur[cur.size() - 1]) + 1)
+	up.latest_version = ".".join(cur)
 	up._set_state(up.State.AVAILABLE)
 	g.set_showcase(["watches:0", "watches:1"])
 	main.show_page(4)
