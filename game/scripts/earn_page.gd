@@ -1029,6 +1029,15 @@ var _dk_keys := {}          # rewards waiting: key -> [title, amount]
 var _dk_frenzy := false
 var _dk_rush := false
 const DESK_INCOME_S := 60.0
+var _dk_back_ms := -100000   # when the player came back to the PC (the waking click)
+const DESK_WAKE_MS := 600
+
+
+func _dk_waking() -> bool:
+	## The click that brings the player back lands on what is under the
+	## mouse: it must not buy a level, the auto clicker or a service, or
+	## start the hourly Boost. (A tower tap may pass.)
+	return Time.get_ticks_msec() - _dk_back_ms < DESK_WAKE_MS
 
 
 func _build_desk() -> void:
@@ -1342,6 +1351,8 @@ static func _span(s: float) -> String:
 # ---- desktop actions ------------------------------------------------------------
 
 func _on_level_desk() -> void:
+	if _dk_waking():
+		return
 	var lv := Game.level
 	var cost := Game.level_cost()
 	_on_level_up()
@@ -1351,6 +1362,8 @@ func _on_level_desk() -> void:
 
 
 func _on_boost_desk() -> void:
+	if _dk_waking():
+		return
 	if Game.boost_active():
 		Kit.toast("Boost is on: %s left" % Game.clock(Game.boost_left()))
 		return
@@ -1366,6 +1379,8 @@ func _on_boost_desk() -> void:
 
 func _on_auto_desk() -> void:
 	## Buys or upgrades in place (no sheet on a computer: the tooltip says it all).
+	if _dk_waking():
+		return
 	var cost := Game.auto_cost()
 	if cost <= 0.0:
 		Kit.toast("The auto clicker is fully upgraded")
@@ -1383,6 +1398,8 @@ func _on_auto_desk() -> void:
 
 
 func _on_service_desk() -> void:
+	if _dk_waking():
+		return
 	var cost := Game.service_all_cost()
 	var n := Game.service_all()
 	if n > 0:
@@ -1427,6 +1444,7 @@ func _on_desk_away(away: bool) -> void:
 		_dk_log.add("away", "Away from the PC")
 		return
 	# Back: what the time away paid, once; then the income line starts afresh.
+	_dk_back_ms = Time.get_ticks_msec()
 	if Game.away_unseen:
 		_dk_log.add("back", "Back after %s" % Game.clock(Game.away_seconds), Game.away_earned)
 	_dk_earned = Game.total_earned
