@@ -991,19 +991,19 @@ func _on_boost() -> void:
 
 # ---- desktop (Kit.desktop) -------------------------------------------------------
 # A dashboard instead of the phone's stack: the page header (Earn, Service,
-# Spend smart), the tower in the middle, a column of panels on the right
-# (the away card, Tapping with Level up, Boost and the Auto clicker, rewards
-# to claim, the daily gift) and the Recent log under the tower (or in a
-# left column on a very wide window). The status bar above already shows
-# cash, income, net worth, level and the next step, so none of that repeats.
-# Space taps the tower (key_tap). Phones never build any of this.
+# Spend smart); on the left the tower with a strip of figures under it
+# (income an hour, a meter toward the next step, this session); on the
+# right one column of panels that ends where the tower does (the away card,
+# Tapping with Level up, Boost and the Auto clicker, the daily gift, rewards
+# to claim, today's goals, then Recent in the room left). One arrangement
+# at every size, from the left edge up to DESK_MAX_W. Space taps the tower
+# (key_tap). Phones never build any of this.
 
 const DESK_RCOL_MIN := 320.0
 const DESK_RCOL_MAX := 400.0
-const DESK_THREE_W := 1600.0   # page width from which the log gets its own column
-const DESK_LOG_W := 340.0
-const DESK_TOWER_MIN_H := 380.0   # under this the log steps aside, the tower keeps its room
+const DESK_MAX_W := 1600.0   # the content's widest (the shell's shared rule; left-aligned)
 const DESK_HEAD_H := 56.0
+const DESK_LOG_ROWS := 4     # the week's and month's goals show only while Recent keeps this many lines
 
 var _dk_head: HBoxContainer
 var _dk_spend: Button
@@ -1020,7 +1020,8 @@ var _dk_auto: EarnDesk.ActionRow
 var _dk_gift: EarnDesk.GiftPanel
 var _dk_claims: ClaimList
 var _dk_log: EarnDesk.EventLog
-var _dk_lbox: VBoxContainer   # the log (and, on a very wide window, the daily gift above it)
+var _dk_goals: EarnDesk.GoalsBrief
+var _dk_pulse: EarnDesk.Pulse
 # The log's bookkeeping (this session only, nothing saved).
 var _dk_earned := -1.0      # total_earned when the last income line was written
 var _dk_known := 0.0        # earned since then on lines of their own (taps, auto, dividends, claims)
@@ -1098,12 +1099,13 @@ func _build_desk() -> void:
 	_dk_tap = DeskPanel.new("Tapping")
 	_dk_tap.name = "TappingPanel"
 	_dk_rbox.add_child(_dk_tap)
+	_dk_tap.header_right.add_child(_key_hint("Space", "to tap"))
 	var stats := HBoxContainer.new()
 	stats.add_theme_constant_override("separation", 16)
 	_dk_tap.body.add_child(stats)
-	_dk_pertap = DeskPanel.Stat.new("Per tap", "", false, Kit.fs_figure())
-	_dk_crit = DeskPanel.Stat.new("Big taps", "")
-	_dk_combo = DeskPanel.Stat.new("Combo", "")
+	_dk_pertap = DeskPanel.Stat.new("Per tap", "", true, 32)
+	_dk_crit = DeskPanel.Stat.new("Big taps", "", false, 18)
+	_dk_combo = DeskPanel.Stat.new("Combo", "", false, 18)
 	_dk_pertap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for st in [_dk_pertap, _dk_crit, _dk_combo]:
 		stats.add_child(st)
@@ -1126,23 +1128,38 @@ func _build_desk() -> void:
 	_level_btn.pressed.connect(_on_level_desk)
 	_boost_btn.pressed.connect(_on_boost_desk)
 	_auto_btn.pressed.connect(_on_auto_desk)
-	# The daily gift, then rewards to claim (the gift claims in its own panel).
+	# The daily gift, rewards to claim (the gift claims in its own panel),
+	# today's goals, then Recent in the room the column has left.
 	_dk_gift = EarnDesk.GiftPanel.new()
 	_dk_rbox.add_child(_dk_gift)
 	_dk_claims = EarnClaims.new()
 	_dk_rbox.add_child(_dk_claims)
-	# Recent events, under the tower (or a left column with the gift).
-	_dk_lbox = VBoxContainer.new()
-	_dk_lbox.add_theme_constant_override("separation", 12)
-	add_child(_dk_lbox)
+	_dk_goals = EarnDesk.GoalsBrief.new()
+	_dk_rbox.add_child(_dk_goals)
 	_dk_log = EarnDesk.EventLog.new()
 	_dk_log.name = "RecentLog"
-	_dk_lbox.add_child(_dk_log)
+	_dk_rbox.add_child(_dk_log)
+	# Under the tower: income, the next step's meter, this session.
+	_dk_pulse = EarnDesk.Pulse.new()
+	add_child(_dk_pulse)
 	_dk_hooks()
 
 
+func _key_hint(key: String, words: String) -> Control:
+	## A quiet key cap and its words ("Space to tap"), so the key is never a secret.
+	var h := HBoxContainer.new()
+	h.name = "KeyHint"
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(EarnDesk.key_cap(key))
+	var l := UI.label(words, Kit.fs_caption(), UI.SUB)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(l)
+	return h
+
+
 func _layout_desk() -> void:
-	var w := size.x
+	var w := minf(size.x, DESK_MAX_W + Kit.margin() * 2.0)   # desktop-ok: the shared widest, left-aligned
 	var h := size.y
 	if w < 10.0 or h < 10.0:
 		return
@@ -1152,36 +1169,58 @@ func _layout_desk() -> void:
 	var top := DESK_HEAD_H + 4.0
 	var bot := h - 24.0
 	var rw := clampf(w * 0.3, DESK_RCOL_MIN, DESK_RCOL_MAX)
-	var three := w >= DESK_THREE_W
-	var x := m
+	var gap := 16.0
 	var ch := bot - top
-	# A very wide window: the daily gift tops the log's column, so neither
-	# column runs long while the other stands empty.
-	var gift_to: Control = _dk_lbox if three else _dk_rbox
-	if _dk_gift.get_parent() != gift_to:
-		_dk_gift.get_parent().remove_child(_dk_gift)
-		gift_to.add_child(_dk_gift)
-		if three:
-			gift_to.move_child(_dk_gift, 0)
-		else:
-			gift_to.move_child(_dk_gift, _dk_tap.get_index() + 1)
-	if three:
-		_dk_lbox.visible = true
-		_dk_lbox.position = Vector2(m, top)
-		_dk_lbox.size = Vector2(DESK_LOG_W, ch)
-		x += DESK_LOG_W + 16.0
-	var cw := maxf(160.0, w - m - rw - 16.0 - x)
-	_dk_rcol.position = Vector2(w - m - rw, top)
+	var cw := maxf(160.0, w - m * 2.0 - rw - gap)
+	# The right column runs the tower's full height; Recent takes what is left.
+	_dk_rcol.position = Vector2(m + cw + gap, top)
 	_dk_rcol.size = Vector2(rw, ch)
-	if not three:
-		var lh := clampf(ch * 0.3, 180.0, 280.0)
-		_dk_lbox.visible = ch - lh - 16.0 >= DESK_TOWER_MIN_H
-		if _dk_lbox.visible:
-			ch -= lh + 16.0
-			_dk_lbox.position = Vector2(x, top + ch + 16.0)
-			_dk_lbox.size = Vector2(cw, lh)
-	_card.position = Vector2(x, top)
-	_card.size = Vector2(cw, ch)
+	var ph := float(EarnDesk.Pulse.H)
+	_card.position = Vector2(m, top)
+	_card.size = Vector2(cw, ch - ph - 12.0)
+	_dk_pulse.position = Vector2(m, bot - ph)
+	_dk_pulse.size = Vector2(cw, ph)
+	_fit_rcol()
+
+
+func _fit_rcol() -> void:
+	## Share the right column's height: the panels above Recent at their own
+	## height, this week's goals only if Recent still gets DESK_LOG_ROWS
+	## lines, and Recent the rest, so the column ends where the tower does.
+	## A short window scrolls the column instead.
+	if _dk_log == null or _dk_rcol.size.y < 10.0:
+		return
+	var sep := float(_dk_rbox.get_theme_constant("separation"))
+	var used := 0.0
+	var n := 0
+	for c in _dk_rbox.get_children():
+		var cc := c as Control
+		if cc == null or not cc.visible or cc == _dk_log:
+			continue
+		used += cc.get_combined_minimum_size().y
+		n += 1
+	used += sep * float(n)   # the gaps, Recent's included
+	var avail := _dk_rcol.size.y
+	var log_min := _dk_log.height_for(DESK_LOG_ROWS)
+	# The goals panel's week and month parts: as many as leave Recent its lines.
+	for i in range(_dk_goals.shown - 1, 0, -1):
+		used -= _dk_goals.part_h(i)
+	var parts := 1
+	for i in [1, 2]:
+		var ph := _dk_goals.part_h(i)
+		if used + ph + log_min > avail:
+			break
+		used += ph
+		parts += 1
+	_dk_goals.set_shown(parts)
+	# Recent fills what is left; with room for less than a line it steps
+	# aside (a short window), so the column never needs a scroll for it.
+	var room := floorf(avail - used)
+	var fits := room >= _dk_log.height_for(1)
+	if _dk_log.visible != fits:
+		_dk_log.visible = fits
+	if fits and absf(_dk_log.custom_minimum_size.y - room) >= 1.0:
+		_dk_log.custom_minimum_size.y = room
 
 
 func key_tap(event: InputEvent = null) -> float:
@@ -1209,6 +1248,7 @@ func _refresh_desk() -> void:
 	_dk_spend.visible = not Game.biz.is_empty()
 	_refresh_away()
 	_dk_gift.refresh()
+	_dk_goals.refresh()
 	_tick_desk()
 
 
@@ -1241,7 +1281,10 @@ func _tick_desk() -> void:
 	_tick_level(tv, best)
 	_tick_boost(tv, best)
 	_tick_auto(tv, best)
+	_dk_pulse.refresh()
+	_dk_goals.refresh()
 	_dk_log.render()
+	_fit_rcol()
 
 
 func _pertap_tip(tv: float, tired: bool) -> String:
@@ -1285,7 +1328,9 @@ func _tick_level(tv: float, best: String) -> void:
 	else:
 		var wait := afford(cost)
 		tip += "\nYou have %s: %s to go%s." % [Game.money_short(Game.cash), Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
-	_dk_level.set_state("Level %d · %s a tap" % [lv + 1, Game.money_short(nv)],
+	# Not yet: the line says how much is still to go, so the grey button reads as a goal, not a dead end.
+	var sub := ("Level %d · %s a tap" % [lv + 1, Game.money_short(nv)]) if can else ("Level %d · %s to go" % [lv + 1, Game.money_short(maxf(0.0, cost - Game.cash))])
+	_dk_level.set_state(sub,
 		Game.level_progress(), Game.money_short(cost), "main" if best == "level" else ("line" if can else "off"), tip)
 
 
@@ -1463,12 +1508,12 @@ func _desk_upkeep(dt: float) -> void:
 		var k := String(r.get("key", ""))
 		now_keys[k] = [String(r.get("title", "")), float(r.get("amount", 0.0))]
 		if not _dk_keys.has(k):
-			_dk_log.add("new", "To claim: " + String(r.get("title", "")), 0.0, 3000, 1, "%d new rewards to claim")
+			_dk_log.add("new", "To claim: " + String(r.get("title", "")), 0.0, -1, 1, "%d new rewards to claim")
 	for k in _dk_keys.keys():
 		if not now_keys.has(k):
 			var it: Array = _dk_keys[k]
 			_dk_known += float(it[1])
-			_dk_log.add("claim", "Claimed: " + String(it[0]), float(it[1]), 3000, 1, "Claimed %d rewards")
+			_dk_log.add("claim", "Claimed: " + String(it[0]), float(it[1]), -1, 1, "Claimed %d rewards")
 	_dk_keys = now_keys
 	if Game.frenzy_active() and not _dk_frenzy:
 		_dk_log.add("frenzy", "Frenzy: taps ×%d for %s" % [int(Data.FRENZY_MULT), _dur(Data.FRENZY_S)])
@@ -1487,7 +1532,7 @@ func _desk_upkeep(dt: float) -> void:
 		_dk_earned = Game.total_earned
 		_dk_known = 0.0
 		if inc >= 0.01:
-			_dk_log.add("inc", "Income", inc)
+			_dk_log.add("inc", "Income, last minute", inc, -1, 1, "Income, last %d min")
 	if not is_visible_in_tree():
 		return
 	_dk_log.render()

@@ -195,6 +195,17 @@ func _cal_waiting() -> Array:
 	return [amt, rush]
 
 
+const GOAL_ICONS := {"taps": "earn", "earn": "coins", "boost": "bolt", "sun": "sparkle", "suns": "sparkle",
+	"level": "level", "units": "plus", "expand": "stats", "deal": "pie", "service": "gear", "job": "business",
+	"invest": "invest", "item": "items", "wheel": "diamond", "days": "clock", "goals": "list", "weeklies": "list"}
+
+
+static func goal_icon(id: String) -> String:
+	## A glyph for the kind of goal (desktop lists), so rows tell apart at a
+	## glance; the flag for a kind not listed.
+	return String(GOAL_ICONS.get(id, "goal"))
+
+
 static func rush_text() -> String:
 	return "×2 income for %d min" % int(Data.RUSH_S / 60.0)
 
@@ -385,9 +396,13 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 
 # ---- desktop (Kit.desktop) -------------------------------------------------------
 # One dashboard: the season across the top; the rewards calendar and this
-# month on the left; what waits to claim, today and this week on the right.
-# Goals are table rows (a bar, the count, the reward in the tooltip); a click
-# goes where you can work on one. Phones never build any of this.
+# month on the left; what waits to claim, today and this week on the right;
+# your record across the foot. Goals are table rows with no header (a glyph for the
+# kind, a bar, the count, the reward in the tooltip); a click goes where you
+# can work on one. The two columns end level. The page starts at the shared
+# left edge and stops at DESK_MAX_W. Phones never build any of this.
+
+const DESK_MAX_W := 1600.0   # the content's widest (the shell's shared rule; left-aligned)
 
 var _desk := false
 var _dk_left: VBoxContainer
@@ -401,6 +416,8 @@ var _dk_month: DeskPanel
 var _dk_tables := {}   # "day", "week", "month" -> DeskTable
 var _dk_cells := {}    # "<list>:<id>:<part>" -> Control kept for the table's cells
 var _dk_claims: ClaimList
+var _dk_record: DeskPanel
+var _dk_rec := {}   # stat key -> DeskPanel.Stat
 
 
 func _build_desk() -> void:
@@ -446,6 +463,7 @@ func _build_desk() -> void:
 	_dk_month = _desk_list_panel("This month", "month")
 	_dk_left.add_child(_dk_month)
 	_month_note = _dk_month.header_right.get_child(0)
+	_build_desk_record()
 	_dk_claims = GoalsClaims.new(["goal", "streak", "season", "days", "term"])
 	_dk_right.add_child(_dk_claims)
 	_dk_today = _desk_list_panel("Today", "day")
@@ -455,6 +473,97 @@ func _build_desk() -> void:
 	_dk_right.add_child(_dk_week)
 	_week_note = _dk_week.header_right.get_child(0)
 	_month_box = _dk_month.body   # where tests and the shots look for this month
+
+
+func _build_desk_record() -> void:
+	## What you have done over time, from counters the game already keeps.
+	_dk_record = DeskPanel.new("Your record")
+	_dk_record.name = "RecordPanel"
+	body.add_child(_dk_record)   # the whole width, under both columns
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	_dk_record.body.add_child(row)
+	for it in [["days", "Days played"], ["badge", "Next badge"], ["goals", "Goals finished"],
+			["weeks", "Gift weeks"], ["suns", "Golden suns"]]:
+		var st := DeskPanel.Stat.new(String(it[1]), "", false, 18)
+		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(st)
+		_dk_rec[it[0]] = st
+
+
+func _refresh_desk_record() -> void:
+	var c: Dictionary = Game.counters
+	var days := int(float(c.get("days_played", 0.0)))
+	(_dk_rec["days"] as DeskPanel.Stat).set_value(str(days))
+	_dk_rec["days"].tooltip_text = "Days you opened Sol. It never resets."
+	var next := -1
+	for d in Data.DAYS_MILESTONES:
+		if int(d) > days:
+			next = int(d)
+			break
+	(_dk_rec["badge"] as DeskPanel.Stat).set_value("Day %d" % next if next > 0 else "All", UI.TEXT if next > 0 else UI.SUB)
+	_dk_rec["badge"].tooltip_text = ("At %d days played: a gift of about %s h of income waits in To claim." % [next, str(snappedf(Data.DAYS_REWARD_H, 0.1)).trim_suffix(".0")]) if next > 0 else "Every days-played badge is yours."
+	(_dk_rec["goals"] as DeskPanel.Stat).set_value(str(int(float(c.get("goals_done", 0.0)))))
+	_dk_rec["goals"].tooltip_text = "Daily and weekly goals finished, all time."
+	(_dk_rec["weeks"] as DeskPanel.Stat).set_value(str(int(float(c.get("cal_weeks", 0.0)))))
+	_dk_rec["weeks"].tooltip_text = "Full weeks of the rewards calendar: all seven boxes."
+	(_dk_rec["suns"] as DeskPanel.Stat).set_value(str(int(float(c.get("suns", 0.0)))))
+	_dk_rec["suns"].tooltip_text = "Golden suns caught, all time."
+
+
+const DESK_EVEN_MAX := 140.0   # columns closer than this end level (the shorter one's last panel grows)
+
+
+func _balance_cols() -> void:
+	## When the two columns are near in height, the shorter one's last panel
+	## grows a little so both end level above Your record. A big difference
+	## (a long To claim list) stays as it is: no tall empty panel.
+	if _dk_record == null:
+		return
+	var lh := _col_h(_dk_left, null)
+	var rh := _col_h(_dk_right, null)
+	var short := _dk_left if lh < rh else _dk_right
+	var even := absf(lh - rh) <= DESK_EVEN_MAX
+	for c in [_dk_left, _dk_right]:
+		var col := c as VBoxContainer
+		var want := maxf(lh, rh) if (even and col == short) else 0.0
+		if absf(col.custom_minimum_size.y - want) >= 1.0:
+			col.custom_minimum_size.y = want
+		var last: Control = null
+		for k in col.get_children():
+			if (k as Control).visible:
+				last = k
+		for k in col.get_children():
+			(k as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL if (even and col == short and k == last) else Control.SIZE_FILL
+
+
+func _col_h(col: VBoxContainer, skip: Control) -> float:
+	## A column's height from its panels' own heights (not its stretched size).
+	var h := 0.0
+	var n := 0
+	for k in col.get_children():
+		var c := k as Control
+		if c == null or c == skip or not c.visible:
+			continue
+		h += c.get_combined_minimum_size().y
+		n += 1
+	return h + 16.0 * float(maxi(0, n - 1))
+
+
+func _fit_column() -> void:
+	## Desktop: the shared content rule. The page starts at the sidebar plus
+	## Kit's margin and runs to DESK_MAX_W, left-aligned (Page centres wide
+	## pages; the title moves with the panels).
+	super()
+	if not _desk or _margin == null or scroll == null:
+		return
+	var m := Kit.margin()
+	var right := maxf(m, _scroll_room() - m - DESK_MAX_W)   # desktop-ok
+	_margin.add_theme_constant_override("margin_left", int(m))
+	_margin.add_theme_constant_override("margin_right", int(right))
+	if header != null:
+		header.offset_left = m
+		header.offset_right = -right
 
 
 func _desk_unstick() -> void:
@@ -524,6 +633,13 @@ func _desk_list_panel(title: String, list: String) -> DeskPanel:
 	])
 	t.selectable = false
 	t.row_clicked.connect(func(id): _desk_go(list, String(id)))
+	# The same Goal / Progress header over all three lists says nothing new:
+	# none at all (a glyph, the goal, its bar and count read without one).
+	if t.has_method("set_header_visible"):
+		t.call("set_header_visible", false)
+	else:
+		for i in 2:
+			(t.get_child(i) as Control).visible = false   # DeskTable's header row and its hairline
 	p.body.add_child(t)
 	_dk_tables[list] = t
 	return p
@@ -555,7 +671,7 @@ func _desk_rows(list: String, tasks: Array, reward: float) -> Array:
 		bar.set_value(frac, UI.TEXT)
 		bar.visible = not done or waiting >= 0.0   # a finished goal has no bar (as on a phone)
 		var lead := _desk_cell("%s:%s:lead:%s" % [list, id, done], func():
-			var ic := Icon.new("check" if done else "goal", UI.TEXT if done else UI.SUB, 18.0)
+			var ic := Icon.new("check" if done else goal_icon(id), UI.TEXT if done else UI.SUB, 18.0)
 			ic.set_style(UI.TEXT if done else UI.SUB, done)
 			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			return ic)
@@ -601,8 +717,10 @@ func _refresh_desk() -> void:
 	_season_bar.refresh()
 	_refresh_calendar()
 	if _cal_claim.visible:
-		_cal_next.text = "Today's box is full"
+		_cal_next.text = "Your gift is ready"
 		_cal_next.visible = true
+	_refresh_desk_record()
+	_balance_cols.call_deferred()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
 	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), Game.clock(left)]
 	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), Game.clock(Game.week_left())]
