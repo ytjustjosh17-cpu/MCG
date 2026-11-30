@@ -195,7 +195,13 @@ here runs, so phones and tablets look exactly as before.
 
 - Goals, Casino and Settings are sections (5, 6, 7), made the first time they
   open. A page that pushes `GoalsPage`, `CasinoPage` or `SettingsPage` opens
-  the section instead.
+  the section instead. The status bar's next step to Achievements or Rebirth
+  opens Profile with that view (`ProfilePage.open_view()`), not a second copy
+  in the inspector.
+- A page with the meta `desk_full` (set before the push:
+  `p.set_meta("desk_full", true)`) opens over the whole section area, with
+  Back in its header, instead of in the inspector; pages it pushes stay there
+  too. Bank does this: its savings, loan and terms want the width.
 - No bottom bar, no cash pill, no floating back button, no fades. Back is the
   arrow in the page header (an X for the first page in the inspector), Esc,
   or the mouse's back button.
@@ -204,6 +210,13 @@ here runs, so phones and tablets look exactly as before.
   drag. Buttons sit in one row at the right in the order given (they stack
   if they don't fit). Esc or a click outside closes one that can be closed;
   Enter presses the focused button (Tab moves focus), else the first primary.
+  A dialog whose main button lives in its own content (a trade, Lock) names
+  it with `Kit.set_default(root, button)` (`root` is what `sheet()` or
+  `alert()` returned); `Kit.default_button(root)` reads it back.
+- Right click: `Kit.context_menu(at, [[label, Callable], ...])` opens a small
+  menu at the mouse (an empty label is a divider). It sits on the pop-up
+  stack, so Esc and a click outside close it and `Kit.has_open()` is true
+  while it shows. Never touch `Kit._stack` from a page.
 - Toasts are small notes in the bottom-right corner.
 - No haptics, and no drag-to-scroll: Kit's drag-versus-tap handling is off,
   so a click that moves a few pixels is still a click. The mouse wheel and a
@@ -230,10 +243,12 @@ Any `_input()` that calls `set_input_as_handled()` must first call
 
 A PC left open goes away (Game, see BALANCE.md): no input for a while, or the
 window in the background. The screen stands still and main.gd shows a quiet
-veil, "Click to continue" (`Game.desk_away()`, `Game.desk_away_changed`). The
-veil lets the click through; that click is the return, which pays the time
-away. On return main.gd refreshes the status bar and Earn, so the away card
-(`Game.away_unseen`) shows at once.
+veil, "Click to continue" (`Game.desk_away()`, `Game.desk_away_changed`). That
+click is the return, which pays the time away, and it does nothing else:
+main.gd's `_input` tells Game and swallows the press and its release, so it
+never buys, claims or opens what is under the mouse (the wheel still
+scrolls). On return main.gd refreshes the status bar and Earn, so the away
+card (`Game.away_unseen`) shows at once.
 
 ### Size tokens (Kit)
 
@@ -285,15 +300,29 @@ a real exception):
 - **`DeskTable.new(columns, sort_key, ascending)`**: a sortable table. Columns
   `{key, title, width (0 = share the rest), align, sortable, tip, semibold}`;
   `set_rows([{id, cells, sort, tip, lead, dim, colors}])` reuses rows, so call
-  it on every refresh. Signals `row_clicked`, `row_double_clicked`,
-  `row_context` (right click), `sort_changed`. `select(id)`, `row_button(id)`.
+  it on every refresh. Ids may be text or numbers. Signals `row_clicked`,
+  `row_double_clicked`, `row_context` (right click, pair it with
+  `Kit.context_menu`), `sort_changed`. `select(id)`, `row_button(id)`,
+  `set_column_visible(key, on)` (hide a column for a narrow slot, no
+  rebuild). Header names and rows, the selected one too, have a hover wash.
 - **`DeskUI`**: `button(text, style, tip)`, `icon_button(icon, tip)`,
   `caption()`, `value()`, `hairline()`, `tip(control, text)`.
+- **`Row`** on a computer is 40 high (44 with a second line) and not flat,
+  so its hover and pressed boxes draw. A page that gives a Row its own
+  `normal` box will see it there (phones keep Row flat).
+- **Earn's dashboard parts** (`earn_desk.gd`, Earn only): `EarnDesk.ActionRow`
+  (an action with a glyph, a line of state, a button and a thin bar;
+  `set_state(sub, progress, button_text, look, tip)`, the tooltip carries the
+  working), `EarnDesk.GiftPanel` (the daily gift in brief: seven boxes and
+  Claim) and `EarnDesk.EventLog` ("Recent": this session's events, newest
+  first, repeats merged; `add(kind, fmt, amount, merge_ms)`).
 - **Inspector**: push the detail page (`push_page.emit(p)`) as on phones; on a
   computer it opens in the inspector beside the section page, and a new pick
   replaces it.
 - Use `TwoCol`, `AdaptiveCols` and `GridContainer` for dashboards; a reading
   column still stops at about 600.
+- A `wide` page is centred from the page's own width (`Page._scroll_room()`),
+  so it shrinks with the window; it never needs its margins reset by hand.
 
 ### Rendering
 

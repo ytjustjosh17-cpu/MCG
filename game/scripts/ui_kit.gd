@@ -1004,6 +1004,99 @@ func confirm_top() -> bool:
 	return false
 
 
+func set_default(root: Control, b: BaseButton, focus := false) -> void:
+	## Desktop: Enter presses `b` in the open sheet or alert `root` (what
+	## sheet() or alert() returned), for a dialog whose main button is in its
+	## own content (a trade, Lock). The keyboard focus stays where it is (an
+	## amount box keeps it) unless `focus` asks to move it to `b`.
+	for it in _stack:
+		if it["root"] == root:
+			it["default"] = b
+			if desktop and focus and b != null:
+				_focus_later(b)
+			return
+
+
+func default_button(root: Control) -> BaseButton:
+	## The button Enter presses in this open dialog (null: none).
+	for it in _stack:
+		if it["root"] == root:
+			var b = it.get("default", null)
+			return b if b is BaseButton and is_instance_valid(b) else null
+	return null
+
+
+func context_menu(at: Vector2, items: Array) -> Control:
+	## Desktop right click: a small menu at the mouse. items: [[label,
+	## Callable], ...]; an empty label is a divider. A click outside or Esc
+	## closes it (it is on the pop-up stack, so has_open() is true while it
+	## shows). Returns its root.
+	var root := Control.new()
+	root.name = "ContextMenu"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(root)
+	var closing := [false]
+	var close := func():
+		if closing[0]:
+			return
+		closing[0] = true
+		for i in range(_stack.size()):
+			if _stack[i]["root"] == root:
+				_stack.remove_at(i)
+				break
+		root.queue_free()
+	root.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			close.call())
+	var pc := PanelContainer.new()
+	var sb := UI.box(UI.PANEL, 8, 4, 4)
+	sb.set_border_width_all(1)
+	sb.border_color = UI.DESK_LINE
+	sb.shadow_color = UI.SHADOW
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 4)
+	pc.add_theme_stylebox_override("panel", sb)
+	root.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.custom_minimum_size.x = 180
+	pc.add_child(v)
+	for it in items:
+		if String(it[0]) == "":
+			var m := MarginContainer.new()
+			m.add_theme_constant_override("margin_top", 4)
+			m.add_theme_constant_override("margin_bottom", 4)
+			m.add_child(DeskUI.hairline())
+			v.add_child(m)
+			continue
+		var b := Button.new()
+		b.text = String(it[0])
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size.y = 30
+		b.add_theme_font_override("font", UI.REG)
+		b.add_theme_font_size_override("font_size", fs_secondary())
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(k, UI.TEXT)
+		for st in ["normal", "focus", "disabled"]:
+			b.add_theme_stylebox_override(st, UI.box(Color(0, 0, 0, 0), 6, 12, 0))
+		b.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 6, 12, 0))
+		b.add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 6, 12, 0))
+		b.set_meta("own_hover", true)
+		var cb: Callable = it[1]
+		b.pressed.connect(func():
+			close.call()
+			tick()
+			cb.call())
+		v.add_child(b)
+	_stack.append({"root": root, "title": "", "close": close, "menu": pc})
+	# Kept on screen: it opens to the left or upwards near an edge.
+	var scr := screen()
+	var sz := pc.get_combined_minimum_size()
+	pc.position = Vector2(minf(at.x, scr.x - sz.x - 8.0), minf(at.y, scr.y - sz.y - 8.0))
+	return root
+
+
 func _present_sheet(root: Control, panel: Control, col: Control, dim: ColorRect, geo: Dictionary) -> void:
 	await get_tree().process_frame
 	if not is_instance_valid(root):

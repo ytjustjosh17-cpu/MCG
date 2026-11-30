@@ -17,11 +17,18 @@ extends SceneTree
 ## and back keeps the open page and its scroll; and "not a mobile port": the
 ## bulk of the page spans at least 60% of the window's width, so no single
 ## narrow column holds the whole page.
+## Every size also opens each of Profile's views (Achievements, Rivals ...).
+## Once more: Space taps the tower once per press (never a held key or the
+## button last clicked); tooltip numbers are the numbers paid (Level up, the
+## status bar); the click that wakes the PC from away presses nothing; the
+## status bar's Achievements and Rebirth open Profile's views; Bank opens
+## full width; the context menu and Enter's default button work; a page
+## shrinks with the window (no margins left from a wider one).
 ## The test proves each detector first on planted problems (these always fail
-## the suite). The desktop shell is being built: until DESK_STRICT is true,
-## the checks on the game's own desktop layout only warn.
+## the suite). With DESK_STRICT true (the shell is done) the checks on the
+## game's own desktop layout fail the suite too; false makes them warn.
 
-const DESK_STRICT := false
+const DESK_STRICT := true
 const MIN_CLICK := 28.0        # desktop: a mouse, not a thumb (phones keep 48)
 const MIN_WINDOW := Vector2(1024, 640)
 const PORT_SPAN := 0.60        # the bulk of the page spans at least this share of the window width
@@ -553,6 +560,32 @@ func _close_all() -> void:
 	await _settle(0.04)
 
 
+func _profile(open: bool) -> Control:
+	## Profile's page (section 4), shown when asked.
+	if open:
+		main.show_page(4)
+		await _settle(0.1)
+	var p = main._pages[4]
+	return p if p is Control and (p as Control).has_method("open_view") else null
+
+
+func _profile_views(where: String) -> Array:
+	## Each view Profile hosts on a computer, audited like a section.
+	var probs: Array = []
+	await _close_all()
+	var prof: Control = await _profile(true)
+	if prof == null:
+		_soft(false, "%s: Profile hosts its views (open_view)" % where)
+		return probs
+	for it in ProfilePage.VIEWS:
+		prof.call("open_view", String(it[0]))
+		await _settle(0.1)
+		probs.append_array(await _audit("%s profile %s" % [where, String(it[0])]))
+	prof.call("open_view", "overview")
+	await _settle(0.05)
+	return probs
+
+
 func _push(p: Control) -> void:
 	main.set("_last_push_ms", -100000)   # pushes in a test come faster than a hand
 	main.push(p)
@@ -641,6 +674,7 @@ func _device(d: Dictionary) -> void:
 			pill_seen = true
 		await _close_all()
 	_soft(not pill_seen, "%s: no floating back pill on pushed pages" % where)
+	probs.append_array(await _profile_views(where))
 	TradeSheet.open("coin", "SHIB", "buy")
 	probs.append_array(await _audit("%s trade sheet" % where))
 	await _check_dialog("%s trade sheet" % where)
@@ -679,6 +713,17 @@ func _hover_all() -> void:
 	await _push(BusinessDetail.new("shop"))
 	for x in await _hover_sweep("company", _roots()):
 		bad.append("company '%s'" % x)
+	await _close_all()
+	var prof: Control = await _profile(true)
+	if prof != null:
+		for it in ProfilePage.VIEWS:
+			if String(it[0]) == "overview":
+				continue   # tab 4 above
+			prof.call("open_view", String(it[0]))
+			await _settle(0.1)
+			for x in await _hover_sweep("profile " + String(it[0]), _roots()):
+				bad.append("profile %s '%s'" % [String(it[0]), x])
+		prof.call("open_view", "overview")
 	await _close_all()
 	for x in bad.slice(0, 12):
 		print("  no hover: ", x)
@@ -910,6 +955,276 @@ func _self_checks() -> void:
 	_ok(not _port_problems(lone, v).is_empty(), "one wide line over a phone column is still a phone column")
 
 
+# ---- once: Earn's keys and tooltips, the waking click, the shell's APIs ---------------
+func _key_ev(k: Key, down: bool, echo := false) -> void:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.physical_keycode = k
+	e.pressed = down
+	e.echo = echo
+	root.push_input(e, true)
+
+
+func _earn_keys() -> void:
+	## Space taps the tower once per press: a held key (echo) and a release
+	## pay nothing, and after a click on a panel button Space still taps the
+	## tower, not that button (DP1's key check).
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	main.show_page(0)
+	await _settle(0.4)
+	g.set("_tap_heat", 0.0)
+	await create_timer(1.2).timeout   # the tap allowance fills again
+	var t0: int = g.taps
+	var c0: float = g.cash
+	_key_ev(KEY_SPACE, true)
+	await process_frame
+	_key_ev(KEY_SPACE, false)
+	await process_frame
+	_ok(g.taps == t0 + 1 and g.cash > c0, "one Space press is one paid tap (%d)" % (g.taps - t0))
+	var t1: int = g.taps
+	_key_ev(KEY_SPACE, true)
+	await process_frame
+	for i in 5:
+		_key_ev(KEY_SPACE, true, true)
+		await process_frame
+	_key_ev(KEY_SPACE, false)
+	await process_frame
+	_ok(g.taps == t1 + 1, "a held Space (key repeat) and its release pay nothing more (%d taps for one hold)" % (g.taps - t1))
+	var earn: Control = main._pages[0]
+	var ab = earn.get("_auto_btn")
+	if not (ab is Button and (ab as Button).is_visible_in_tree()):
+		_soft(false, "Earn has its Auto clicker button on a computer")
+		return
+	await create_timer(0.7).timeout   # past Earn's own guard after the last wake
+	var lv: int = g.auto_level
+	await _click((ab as Button).get_global_rect().get_center())
+	_ok(g.auto_level == lv + 1, "a click on Auto clicker buys it in place (%d to %d)" % [lv, g.auto_level])
+	var t2: int = g.taps
+	var lv2: int = g.auto_level
+	await create_timer(0.3).timeout
+	_key_ev(KEY_SPACE, true)
+	await process_frame
+	_key_ev(KEY_SPACE, false)
+	await _settle(0.1)
+	_ok(g.taps == t2 + 1 and g.auto_level == lv2, "after that click, Space taps the tower, not the button (%d taps, auto %d to %d)" % [g.taps - t2, lv2, g.auto_level])
+
+
+static func _between(text: String, before: String, after: String) -> String:
+	var i := text.find(before)
+	if i < 0:
+		return ""
+	i += before.length()
+	var j := text.find(after, i)
+	return text.substr(i, j - i) if j >= 0 else ""
+
+
+func _tip_numbers() -> void:
+	## A number in a tooltip is the number paid (CLAUDE.md lessons): Level up's
+	## price and the per tap it gives, the status bar's level price and income.
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	main.show_page(0)
+	await _settle(0.5)
+	g.cash = 4.56789e15
+	g.recalc()
+	await _settle(0.4)
+	var earn: Control = main._pages[0]
+	var lb = earn.get("_level_btn")
+	if not (lb is Button and (lb as Button).is_visible_in_tree()) or g.level >= Data.MAX_LEVEL:
+		_soft(false, "Earn has its Level up button on a computer, below the top level")
+		return
+	var tip: String = (lb as Button).tooltip_text
+	var cost: float = g.level_cost()
+	var next_lv: int = g.level + 1
+	_ok(tip.contains("Level %d costs %s." % [next_lv, g.money_short(cost)]), "Level up's tooltip gives the price (%s): %s" % [g.money_short(cost), tip.get_slice("\n", 0)])
+	var shown_next := _between(tip, "now, ", " at level %d" % next_lv)
+	var bar = main.get("topbar")
+	if bar != null and bar.get("level") is Control:
+		var lvl_tip: String = (bar.get("level") as Control).tooltip_text
+		_ok(lvl_tip.contains(g.money_short(cost)), "the status bar's level tooltip gives the same price (%s)" % lvl_tip)
+		var inc_tip: String = (bar.get("income") as Control).tooltip_text
+		_ok(inc_tip.contains(g.money_short(g.income_per_hour)), "the status bar's income tooltip is Game.income_per_hour (%s)" % inc_tip)
+	await create_timer(0.7).timeout
+	var lv0: int = g.level
+	# Income would land during the click: Game stands still for it, so the
+	# cash moves by exactly what the level cost.
+	var pm: Node.ProcessMode = g.process_mode
+	g.process_mode = Node.PROCESS_MODE_DISABLED
+	g.cash = cost * 3.0   # a small sum, so the difference is exact
+	var c_before: float = g.cash
+	await _click((lb as Button).get_global_rect().get_center())
+	var paid: float = c_before - g.cash
+	g.process_mode = pm
+	_ok(g.level == lv0 + 1, "a click on Level up buys the level (%d to %d)" % [lv0, g.level])
+	_ok(is_equal_approx(paid, cost), "Level up paid the price its tooltip showed (%s, paid %s)" % [g.money_short(cost), g.money_short(paid)])
+	_ok(shown_next != "" and shown_next == g.money_short(g.tap_value()), "the per tap it promised is the per tap now (%s, now %s)" % [shown_next, g.money_short(g.tap_value())])
+
+
+func _waking_click() -> void:
+	## The click that brings the player back from away presses nothing: not a
+	## section in the sidebar, not Level up on Earn, not the mouse's back.
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	main.show_page(0)
+	await _settle(0.3)
+	if not g.has_method("desk_go_away"):
+		_soft(false, "Game.desk_go_away exists")
+		return
+	var btns := _sidebar_buttons(_sidebar())
+	g.desk_go_away()
+	await _settle(0.1)
+	_ok(g.desk_away(), "the PC can be left (away)")
+	if btns.size() > 2:
+		await _click((btns[2] as Control).get_global_rect().get_center())
+		_ok(not g.desk_away(), "a click brings the player back")
+		_ok(_current() == 0, "the waking click on a sidebar item opened nothing (section %d)" % _current())
+	var lb = main._pages[0].get("_level_btn")
+	if lb is Button:
+		g.desk_go_away()
+		await _settle(0.1)
+		var lv0: int = g.level
+		await _click((lb as Button).get_global_rect().get_center())
+		_ok(not g.desk_away() and g.level == lv0, "the waking click on Level up bought nothing (%d to %d)" % [lv0, g.level])
+		await create_timer(0.8).timeout
+		await _click((lb as Button).get_global_rect().get_center())
+		_ok(g.level == lv0 + 1, "a later click levels up (%d to %d)" % [lv0, g.level])
+	main.show_page(1)
+	await _settle(0.2)
+	await _push(BusinessDetail.new("shop"))
+	var had := _stack_size()
+	g.desk_go_away()
+	await _settle(0.1)
+	var p := _view() * 0.5
+	_mouse_button(p, MOUSE_BUTTON_XBUTTON1, true)
+	await process_frame
+	_mouse_button(p, MOUSE_BUTTON_XBUTTON1, false)
+	await _settle(0.2)
+	_ok(not g.desk_away() and had == 1 and _stack_size() == had, "the mouse's back button only wakes the PC (%d pages, then %d)" % [had, _stack_size()])
+	await _close_all()
+
+
+func _shell_apis() -> void:
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	main.show_page(1)
+	await _settle(0.2)
+	# The status bar's Achievements and Rebirth open Profile's views.
+	for v in ["achievements", "rebirth"]:
+		main.set("_last_tab_ms", -100000)
+		main._open_target(v)
+		await _settle(0.3)
+		_ok(_current() == 4 and _stack_size() == 0 and String(ProfilePage.desk_view) == v, "the next step '%s' opens Profile's view (section %d, %d pages, view %s)" % [v, _current(), _stack_size(), ProfilePage.desk_view])
+		var prof: Control = await _profile(false)
+		if prof != null:
+			prof.call("open_view", "overview")
+		main.show_page(1)
+		await _settle(0.2)
+	# Bank opens over the whole section area, with Back.
+	await _push(BusinessDetail.new("shop"))
+	main.set("_last_push_ms", -100000)
+	main.push(BankPage.new(), true)
+	await _settle(0.4)
+	var top: Control = main._stack.back() if _stack_size() > 0 else null
+	var pane: Control = main.get("_pane")
+	_ok(top is BankPage and _stack_size() == 1 and top.get_parent() == _content() and not pane.visible, "Bank opens full width in place of the inspector (%d pages, pane %s)" % [_stack_size(), pane.visible])
+	if top is BankPage:
+		_ok(absf(top.size.x - _content().size.x) < 2.0, "Bank is as wide as the section area (%d of %d)" % [int(top.size.x), int(_content().size.x)])
+		# A page opened from it stays over the section area too.
+		main.set("_last_push_ms", -100000)
+		(top as Page).push_page.emit(BusinessDetail.new("shop"))
+		await _settle(0.5)
+		var up: Control = main._stack.back()
+		_ok(up is BusinessDetail and up.get_parent() == _content() and up.is_visible_in_tree() and not pane.visible, "a page opened from Bank shows over the section area (%d pages, pane %s)" % [_stack_size(), pane.visible])
+		await _key(KEY_ESCAPE)
+		await _settle(0.4)
+		_ok(_stack_size() == 1 and top.is_visible_in_tree(), "Esc goes back to Bank (%d pages)" % _stack_size())
+	await _key(KEY_ESCAPE)
+	await _settle(0.4)
+	_ok(_stack_size() == 0 and (main._pages[1] as Control).is_visible_in_tree(), "Esc closes Bank, the section shows again")
+	# A pick on the section page while Bank covers it: the inspector again.
+	main.set("_last_push_ms", -100000)
+	main.push(BankPage.new(), true)
+	await _settle(0.3)
+	main.set("_last_push_ms", -100000)
+	main.push(BusinessDetail.new("shop"), true)
+	await _settle(0.4)
+	_ok(_stack_size() == 1 and main._stack[0] is BusinessDetail and pane.visible and (main._pages[1] as Control).is_visible_in_tree(), "a pick while Bank is open goes to the inspector beside the section (%d pages)" % _stack_size())
+	await _close_all()
+	# A table with number ids: sorts, selects, hides and shows a column.
+	var t := DeskTable.new([{"key": "name", "title": "Name"}, {"key": "n", "title": "N", "width": 60, "align": "right"}], "n", false)
+	(main._pages[1] as Page).body.add_child(t)
+	t.set_rows([{"id": 2, "cells": {"name": "b", "n": "2"}, "sort": {"n": 2}}, {"id": 1, "cells": {"name": "a", "n": "1"}, "sort": {"n": 1}},
+		{"id": 3, "cells": {"name": "c", "n": "1"}, "sort": {"n": 1}}])
+	await _settle(0.1)
+	t.select(3)
+	_ok(t.row_count() == 3 and t.row_button(3) != null and t.row_button(2).get_index() < t.row_button(1).get_index(), "a table takes number ids and sorts them")
+	t.set_column_visible("n", false)
+	await _settle(0.05)
+	var cell: Control = (t.row_button(1).get_child(0) as Control).get_child(0).get_child(2)
+	_ok(not t.is_column_visible("n") and not cell.visible, "a table hides a column")
+	t.set_rows([{"id": 4, "cells": {"name": "d", "n": "9"}, "sort": {"n": 9}}, {"id": 1, "cells": {"name": "a", "n": "1"}, "sort": {"n": 1}},
+		{"id": 2, "cells": {"name": "b", "n": "2"}}, {"id": 3, "cells": {"name": "c", "n": "1"}}])
+	await _settle(0.05)
+	var cell4: Control = (t.row_button(4).get_child(0) as Control).get_child(0).get_child(2)
+	_ok(not cell4.visible, "a new row keeps the column hidden")
+	t.set_column_visible("n", true)
+	await _settle(0.05)
+	_ok(cell.visible and cell4.visible, "and shows it again")
+	t.queue_free()
+	await _close_all()
+	# A context menu: on the pop-up stack, Esc closes it, a pick runs once.
+	var hit := [0]
+	kit.context_menu(Vector2(400, 300), [["Open", func(): hit[0] += 1], ["", Callable()], ["Other", func(): pass]])
+	await _settle(0.1)
+	_ok(kit.has_open(), "a context menu is open (Kit.context_menu)")
+	await _key(KEY_ESCAPE)
+	_ok(not kit.has_open() and hit[0] == 0, "Esc closes the context menu, picking nothing")
+	var root_m: Control = kit.context_menu(_view() - Vector2(20, 20), [["Open", func(): hit[0] += 1]])
+	await _settle(0.1)
+	var item: Button = null
+	for b in root_m.find_children("*", "Button", true, false):
+		item = b
+	_ok(item != null and Rect2(Vector2.ZERO, _view()).encloses(item.get_global_rect()), "a menu opened at the corner stays on screen")
+	if item != null:
+		await _click(item.get_global_rect().get_center())
+	_ok(hit[0] == 1 and not kit.has_open(), "a pick runs once and closes the menu (%d)" % hit[0])
+	# The default button: Enter presses the one a dialog's content names.
+	var pressed := [0]
+	var mine := DeskUI.button("Lock", "primary")
+	mine.pressed.connect(func(): pressed[0] += 1)
+	var box := VBoxContainer.new()
+	box.add_child(mine)
+	var r: Control = kit.sheet("A test dialog", "", [{"text": "Close", "style": "plain"}], true, box)
+	kit.set_default(r, mine)
+	await _settle(0.45)
+	_ok(kit.default_button(r) == mine, "Kit.default_button gives the button set with Kit.set_default")
+	await _key(KEY_ENTER)
+	_ok(pressed[0] == 1, "Enter presses the dialog's default button (%d)" % pressed[0])
+	await _close_all()
+
+
+func _shrinks() -> void:
+	## 1920 to 1024: each section page (and Goals) is no wider than its slot,
+	## so no margins kept from the wider window hold it open.
+	await _close_all()
+	var bad: Array = []
+	for ti in [0, 1, 2, 3, 4, 5]:
+		await _set_size(_dev("desk-1920"))
+		main.show_page(ti)
+		await _settle(0.2)
+		await _set_size(_dev("desk-1024"))
+		await _settle(0.3)
+		var pg = main._pages[ti]
+		var sc = pg.get("scroll") if pg != null else null
+		if sc is ScrollContainer and (sc as Control).is_visible_in_tree():
+			var over := maxf((sc as Control).get_global_rect().end.x, (pg as Control).get_global_rect().end.x) - _content().get_global_rect().end.x
+			if over > 1.0:
+				bad.append("%s %d too wide" % [String(main._tab_name(ti)), int(over)])
+	_soft(bad.is_empty(), "1920 to 1024: every page shrinks with the window %s" % ", ".join(bad))
+	await _close_all()
+
+
 func _load_devices() -> void:
 	var f := FileAccess.open("res://tests/devices.json", FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text()) if f != null else null
@@ -982,6 +1297,11 @@ func _run() -> void:
 	await _wheel_check()
 	await _resize()
 	await _not_a_port()
+	await _shrinks()
+	await _shell_apis()
+	await _waking_click()
+	await _earn_keys()
+	await _tip_numbers()
 	_ok(checked > 150 * maxi(1, ran), "the audit looked at enough text and buttons (%d on %d sizes)" % [checked, ran])
 	if kit.get("ui_scale") != null:
 		kit.set("ui_scale", 1.0)

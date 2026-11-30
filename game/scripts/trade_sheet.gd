@@ -52,9 +52,8 @@ static func open(k: String, s: String, m: String) -> void:
 		# A computer: the dialog carries its own buttons (the trade, Cancel);
 		# Enter presses the trade even when the amount box hasn't the keyboard.
 		var root := Kit.sheet(title, "", [], true, ts)
-		for it in Kit._stack:
-			if it["root"] == root and is_instance_valid(ts) and ts._go != null:
-				it["default"] = ts._go
+		if is_instance_valid(ts) and ts._go != null:
+			Kit.set_default(root, ts._go)
 		return
 	Kit.sheet(title, "", [{"text": "Close", "style": "plain"}], true, ts)
 

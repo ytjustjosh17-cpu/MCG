@@ -18,6 +18,9 @@ extends VBoxContainer
 ## when both are numbers, else as text without case; missing ones use the
 ## cell's text. "lead" in a row puts a Control (a 24 px logo) before the
 ## first cell. "dim": true greys the row's text (locked, not owned).
+## Ids may be text or numbers. set_column_visible("units", false) hides a
+## column (its header and cells) without rebuilding; a hidden column's spare
+## room goes to the others.
 
 signal row_clicked(id)
 signal row_double_clicked(id)
@@ -38,6 +41,7 @@ var _rows_box: VBoxContainer
 var _pool: Array = []         # row Buttons, reused
 var _data: Array = []         # the rows as last given, sorted
 var _empty_l: Label
+var _hidden := {}             # column key -> true while hidden (set_column_visible)
 
 
 func _init(cols: Array, sort_by := "", ascending := true) -> void:
@@ -57,7 +61,6 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 	for c in columns:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.flat = true
 		b.clip_text = true
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.add_theme_font_override("font", UI.SEMI)
@@ -66,13 +69,20 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 			b.add_theme_color_override(k, UI.SUB)
 		b.add_theme_color_override("font_hover_color", UI.TEXT)
 		b.add_theme_color_override("font_hover_pressed_color", UI.TEXT)
-		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		# Not flat, so Godot draws the hover: a quiet wash that reaches a
+		# little past the words (the text itself stays put over the cells).
+		for st in ["normal", "focus", "disabled"]:
 			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var wash := UI.box(UI.HOVER, 6)
+		wash.expand_margin_left = 6
+		wash.expand_margin_right = 6
+		for st in ["hover", "pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(st, wash)
 		b.set_meta("own_hover", true)
 		b.alignment = _align(c)
-		b.tooltip_text = String(c.get("tip", ""))
+		b.tooltip_text = str(c.get("tip", ""))
 		_size_cell(b, c)
-		var key := String(c.get("key", ""))
+		var key := str(c.get("key", ""))
 		if bool(c.get("sortable", true)):
 			b.pressed.connect(func(): sort_by(key, not sort_asc if sort_key == key else _default_asc(c)))
 		else:
@@ -96,11 +106,11 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 
 static func _default_asc(c: Dictionary) -> bool:
 	## Numbers sort biggest first on the first click; words A to Z.
-	return String(c.get("align", "left")) != "right"
+	return str(c.get("align", "left")) != "right"
 
 
 static func _align(c: Dictionary) -> HorizontalAlignment:
-	match String(c.get("align", "left")):
+	match str(c.get("align", "left")):
 		"right":
 			return HORIZONTAL_ALIGNMENT_RIGHT
 		"center":
@@ -138,9 +148,9 @@ func _paint_head() -> void:
 	for i in columns.size():
 		var c: Dictionary = columns[i]
 		var b: Button = _head_btns[i]
-		var t := String(c.get("title", ""))
-		if String(c.get("key", "")) == sort_key and sort_key != "":
-			t = (t + "  " + ("▲" if sort_asc else "▼")) if String(c.get("align", "left")) != "right" else (("▲" if sort_asc else "▼") + "  " + t)
+		var t := str(c.get("title", ""))
+		if str(c.get("key", "")) == sort_key and sort_key != "":
+			t = (t + "  " + ("▲" if sort_asc else "▼")) if str(c.get("align", "left")) != "right" else (("▲" if sort_asc else "▼") + "  " + t)
 			for k in ["font_color", "font_pressed_color", "font_focus_color"]:
 				b.add_theme_color_override(k, UI.TEXT)
 		else:
@@ -161,7 +171,7 @@ func _sort_value(r: Dictionary, key: String):
 	if s.has(key):
 		return s[key]
 	var cell = (r.get("cells", {}) as Dictionary).get(key, "")
-	return String(cell) if not cell is Control else ""
+	return str(cell) if not cell is Control else ""
 
 
 func _sorted(rows: Array) -> Array:
@@ -177,12 +187,12 @@ func _sorted(rows: Array) -> Array:
 		var nb := typeof(vb) == TYPE_INT or typeof(vb) == TYPE_FLOAT
 		if na and nb:
 			if float(va) == float(vb):
-				return String(a.get("id", "")) < String(b.get("id", ""))
+				return str(a.get("id", "")) < str(b.get("id", ""))
 			return float(va) < float(vb) if asc else float(va) > float(vb)
-		var sa := String(va).to_lower()
-		var sb := String(vb).to_lower()
+		var sa := str(va).to_lower()
+		var sb := str(vb).to_lower()
 		if sa == sb:
-			return String(a.get("id", "")) < String(b.get("id", ""))
+			return str(a.get("id", "")) < str(b.get("id", ""))
 		return sa < sb if asc else sa > sb)
 	return out
 
@@ -213,7 +223,9 @@ func _new_row() -> Button:
 	hov.bg_color = UI.HOVER
 	var sel := line.duplicate() as StyleBoxFlat
 	sel.bg_color = UI.SELECTED
-	b.set_meta("sb", [line, hov, sel])
+	var sel_hov := line.duplicate() as StyleBoxFlat   # the chosen row under the mouse: half a hover step deeper
+	sel_hov.bg_color = Color(UI.SELECTED, UI.SELECTED.a + UI.HOVER.a * 0.5)
+	b.set_meta("sb", [line, hov, sel, sel_hov])
 	_style_row(b, false)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -233,7 +245,7 @@ func _new_row() -> Button:
 	for c in columns:
 		var slot := HBoxContainer.new()
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.alignment = BoxContainer.ALIGNMENT_END if String(c.get("align", "")) == "right" else (BoxContainer.ALIGNMENT_CENTER if String(c.get("align", "")) == "center" else BoxContainer.ALIGNMENT_BEGIN)
+		slot.alignment = BoxContainer.ALIGNMENT_END if str(c.get("align", "")) == "right" else (BoxContainer.ALIGNMENT_CENTER if str(c.get("align", "")) == "center" else BoxContainer.ALIGNMENT_BEGIN)
 		_size_cell(slot, c)
 		var l := UI.label("", Kit.fs_body(), UI.TEXT)
 		l.horizontal_alignment = _align(c)
@@ -245,6 +257,7 @@ func _new_row() -> Button:
 		if bool(c.get("semibold", false)):
 			l.add_theme_font_override("font", UI.SEMI)
 		slot.add_child(l)
+		slot.visible = not _hidden.has(str(c.get("key", "")))
 		h.add_child(slot)
 	b.pressed.connect(func():
 		var id = b.get_meta("id", null)
@@ -268,14 +281,14 @@ func _style_row(b: Button, on: bool) -> void:
 	var base: StyleBox = sb[2] if on else sb[0]
 	for st in ["normal", "disabled", "focus"]:
 		b.add_theme_stylebox_override(st, base)
-	b.add_theme_stylebox_override("hover", sb[2] if on else sb[1])
+	b.add_theme_stylebox_override("hover", sb[3] if on else sb[1])
 	b.add_theme_stylebox_override("pressed", sb[2])
 
 
 func _put(b: Button, r: Dictionary) -> void:
 	var id = r.get("id", null)
 	b.set_meta("id", id)
-	b.tooltip_text = String(r.get("tip", ""))
+	b.tooltip_text = str(r.get("tip", ""))
 	_style_row(b, selectable and selected != null and id == selected)
 	var h: HBoxContainer = (b.get_child(0) as Control).get_child(0)
 	var lead: HBoxContainer = h.get_child(0)
@@ -296,7 +309,7 @@ func _put(b: Button, r: Dictionary) -> void:
 	for i in columns.size():
 		var slot: HBoxContainer = h.get_child(i + 1)
 		var l: Label = slot.get_child(0)
-		var cell = cells.get(String(columns[i].get("key", "")), "")
+		var cell = cells.get(str(columns[i].get("key", "")), "")
 		if cell is Control:
 			l.visible = false
 			if slot.get_child_count() < 2 or slot.get_child(1) != cell:
@@ -309,10 +322,10 @@ func _put(b: Button, r: Dictionary) -> void:
 			while slot.get_child_count() > 1:
 				slot.remove_child(slot.get_child(1))
 			l.visible = true
-			var t := String(cell)
+			var t := str(cell)
 			if l.text != t:
 				l.text = t
-			var col: Color = UI.SUB if dim else (r.get("colors", {}) as Dictionary).get(String(columns[i].get("key", "")), UI.TEXT)
+			var col: Color = UI.SUB if dim else (r.get("colors", {}) as Dictionary).get(str(columns[i].get("key", "")), UI.TEXT)
 			l.add_theme_color_override("font_color", col)
 
 
@@ -322,6 +335,28 @@ func select(id) -> void:
 	for b in _pool:
 		if (b as Button).visible:
 			_style_row(b, selectable and id != null and b.get_meta("id", null) == id)
+
+
+func set_column_visible(key: String, on: bool) -> void:
+	## Shows or hides one column (its header and every row's cell), with no
+	## rebuild: a narrow inspector can drop a column and get it back.
+	if on == not _hidden.has(key):
+		return
+	if on:
+		_hidden.erase(key)
+	else:
+		_hidden[key] = true
+	for i in columns.size():
+		if str(columns[i].get("key", "")) != key:
+			continue
+		(_head_btns[i] as Control).visible = on
+		for b in _pool:
+			var h: HBoxContainer = ((b as Control).get_child(0) as Control).get_child(0)
+			(h.get_child(i + 1) as Control).visible = on
+
+
+func is_column_visible(key: String) -> bool:
+	return not _hidden.has(key)
 
 
 func row_count() -> int:

@@ -240,14 +240,23 @@ func push(p: Control, from_tab := false) -> void:
 			p.queue_free()
 			tab_request(sec)
 			return
-	var in_pane := Kit.detail_pane
+	# Desktop: a "desk_full" page (Bank) covers the section area, and pages
+	# opened from it stay there too. A pick on the section page swaps between
+	# the two (a full page for what the inspector shows, or back).
+	var full := _desk_full(p)
+	var under_full := not _stack.is_empty() and _desk_full(_stack[0])
+	var swap := from_tab and not _stack.is_empty() and (full or under_full)
+	var cover := (full and (_stack.is_empty() or swap)) or (under_full and not swap)
+	var in_pane := Kit.detail_pane and not cover
 	var replace := in_pane and from_tab and not _stack.is_empty()
 	var same: bool = not _stack.is_empty() and _stack.back().get_script() == p.get_script()
-	if now_ms - _last_push_ms < 450 or (same and p.get_script() != AssetDetail and not replace):
+	if now_ms - _last_push_ms < 450 or (same and p.get_script() != AssetDetail and not replace and not (swap and not full)):
 		p.queue_free()
 		return
 	_last_push_ms = now_ms
-	if replace:
+	if swap:
+		_clear_stack()   # the section page shows again, the inspector closes
+	elif replace:
 		for q in _stack:
 			_stop_push(q)
 			q.queue_free()
@@ -540,9 +549,9 @@ func _apply_safe_area() -> void:
 	Kit.bottom_inset = ins.y
 	Kit.left_inset = ins.z
 	Kit.right_inset = ins.w
-	Kit.pane_open = Kit.detail_pane and not _stack.is_empty()
+	Kit.pane_open = Kit.detail_pane and not _stack.is_empty() and not _desk_full(_stack[0])
 	Kit.relayout()   # classes with these insets (layout_changed fires if anything changed)
-	var want := Kit.detail_pane and not _stack.is_empty()
+	var want := Kit.detail_pane and not _stack.is_empty() and not _desk_full(_stack[0])
 	if want != Kit.pane_open:
 		Kit.pane_open = want
 		Kit.relayout()
@@ -897,7 +906,8 @@ var _away_cue: Control
 func _build_away_cue() -> void:
 	## A PC left alone goes away (Game.desk_away(): no input for a while, or
 	## in the background) and the screen stands still. A quiet veil says how
-	## to come back; it lets the click through, and that click is the return.
+	## to come back. That click only brings you back (main.gd _input swallows
+	## it), so it never buys or opens what happens to be under the mouse.
 	_away_cue = Control.new()
 	_away_cue.name = "AwayCue"
 	_away_cue.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1009,6 +1019,13 @@ func nav_button(i: int) -> Control:
 	return null
 
 
+static func _desk_full(p: Control) -> bool:
+	## Desktop: a page with the meta "desk_full" opens over the whole section
+	## area (Back in its header) instead of in the inspector, and so do the
+	## pages opened from it. Set it before the push: p.set_meta("desk_full", true).
+	return Kit.desktop and p != null and p.has_meta("desk_full") and bool(p.get_meta("desk_full"))
+
+
 static func _desk_section_of(p: Control) -> int:
 	if p is GoalsPage:
 		return 5
@@ -1051,21 +1068,28 @@ func _open_target(tg: String) -> void:
 	match tg:
 		"goals":
 			tab_request(5)
-		"achievements":
-			push(AchievementsPage.new(), true)
+		"achievements", "rebirth":
+			_open_profile_view(tg)
 		"business":
 			tab_request(1)
 		"office":
 			push(HeadOfficePage.new(), true)
 		"bank":
 			push(BankPage.new(), true)
-		"rebirth":
-			push(RebirthPage.new(), true)
 		_:
 			if Game.biz.has(tg):
 				push(BusinessDetail.new(tg), true)
 			else:
 				tab_request(1)
+
+
+func _open_profile_view(v: String) -> void:
+	## Profile hosts Achievements and Rebirth on a computer: open Profile
+	## with that view, not a second copy in the inspector.
+	tab_request(4)
+	var prof: Control = _pages[4]
+	if prof != null and prof.has_method("open_view"):
+		prof.call("open_view", v)
 
 
 func _desk_back() -> void:
@@ -1076,10 +1100,27 @@ func _desk_back() -> void:
 		_pop_from(_stack.back())
 
 
+var _wake_button := MOUSE_BUTTON_NONE   # the mouse button whose press woke the PC (its release is swallowed too)
+
+
 func _input(e: InputEvent) -> void:
 	if not Kit.desktop:
 		return
 	var mb := e as InputEventMouseButton
+	# The click that brings the player back from away only does that: it never
+	# presses what is under the mouse (a buy, a claim, a section). The wheel
+	# passes (scrolling buys nothing). Main sees input before Game, so Game
+	# is told here.
+	if mb != null and mb.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+		if mb.pressed and Game.desk_away():
+			_wake_button = mb.button_index
+			Game.note_input(e)
+			get_viewport().set_input_as_handled()
+			return
+		if not mb.pressed and mb.button_index == _wake_button:
+			_wake_button = MOUSE_BUTTON_NONE
+			get_viewport().set_input_as_handled()
+			return
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_XBUTTON1:
 		Game.note_input(e)   # it never reaches Game's own _input once handled here
 		_desk_back()

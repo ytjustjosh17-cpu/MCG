@@ -51,6 +51,12 @@ func _ready() -> void:
 	scroll.resized.connect(func():
 		_window_changed()
 		_fit_column())
+	if Kit.desktop:
+		# The page's own width sets the margins (see _scroll_room()): when the window
+		# shrinks, the page shrinks first and the margins follow it.
+		resized.connect(func():
+			_window_changed()
+			_fit_column())
 	Kit.layout_changed.connect(func(_l: bool):
 		_window_changed()
 		_fit_column()
@@ -137,7 +143,7 @@ func _fit_column() -> void:
 		var most := Kit.column_max()
 		if wide:
 			most = INF if Kit.short else float(Kit.COLS_MAX[clampi(Kit.cols, 1, 3) - 1])
-		side = maxf(side, (scroll.size.x - most) * 0.5)
+		side = maxf(side, (_scroll_room() - most) * 0.5)
 	_margin.add_theme_constant_override("margin_left", int(side))
 	_margin.add_theme_constant_override("margin_right", int(side))
 	_margin.add_theme_constant_override("margin_bottom", 32 if Kit.desktop else (24 if Kit.rail else 104))
@@ -148,6 +154,17 @@ func _fit_column() -> void:
 		_title_label.add_theme_font_size_override("font_size", 28 if Kit.short else 40)
 	if _left_box != null and _left_box.visible:
 		_left_box.size = Vector2(left_width(), maxf(0.0, size.y - 16.0))
+
+
+func _scroll_room() -> float:
+	## The width the scroll gets from the page. Phones read the scroll's own
+	## size. A computer works it out from the page's size and the scroll's
+	## offsets: the scroll can't shrink below its content's minimum, and that
+	## minimum holds the margins worked out from the last, wider size, so
+	## reading the scroll would keep a shrinking window's page too wide.
+	if not Kit.desktop or size.x <= 0.0:
+		return scroll.size.x
+	return maxf(0.0, size.x - scroll.offset_left + scroll.offset_right)
 
 
 func _split_on() -> bool:

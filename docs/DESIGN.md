@@ -199,7 +199,9 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   line); panels corners 10 with a 1 px edge. Every button and row has a hover
   look (a 6% `TEXT` wash, `UI.HOVER`; a filled shape lifts toward `TEXT`), a
   pressed look, a pointer cursor and, where it can take focus, a 1 px focus
-  ring (`UI.focus_ring()`). Buttons never move or grow on hover.
+  ring (`UI.focus_ring()`). Buttons never move or grow on hover. The chosen
+  row or tab answers too: its fill deepens by half a hover step. Sortable
+  table headers get the same wash, a little wider than the words.
 - **Tooltips**: on icons with no words, on every status figure, and on table
   headers and rows where a number needs its working (cost, rate, payback).
   A solid `PANEL` card, 1 px edge, 13 px text.
@@ -210,6 +212,16 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
 - **Dialogs**: centred, 440 wide (640 for trade sheets), solid with a 1 px edge
   and one short shadow from above (no halo); title 18, body 14, buttons in a row at the right. They
   rise 8 px and fade in; Esc, a click outside or the Close button closes them.
+- **Right-click menus**: a small `PANEL` card at the mouse, 1 px edge, a short
+  shadow, lines 30 high with the hover wash (`Kit.context_menu`). They offer
+  what a click already can, faster; nothing lives only there.
+- **Earn's dashboard**: the tower beside a Tapping panel of action rows
+  (`EarnDesk.ActionRow`: glyph, one line of state, a button, a 3 px bar; the
+  one action worth taking is the red button), the daily gift in brief
+  (`EarnDesk.GiftPanel`) and "Recent" (`EarnDesk.EventLog`), a quiet list of
+  what just happened with amounts in Semibold.
+- **Coming back**: the "Click to continue" veil. That click only brings the
+  player back; it never presses what is under the mouse.
 - **Toasts**: bottom-right, slide in 24 px from the right.
 - **Motion**: the same curves, shorter moves (8 to 24 px). No hover animation
   beyond the colour change.

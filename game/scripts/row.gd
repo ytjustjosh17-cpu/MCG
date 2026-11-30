@@ -18,8 +18,10 @@ var _right: VBoxContainer
 
 func _init(icon := "", art := "", chevron := true) -> void:
 	focus_mode = Control.FOCUS_NONE
-	flat = true
 	var desk := Kit.desktop
+	# Phones: flat (no fill at all). A computer: not flat, so Godot draws the
+	# hover and pressed boxes below (a flat button never draws its boxes).
+	flat = not desk
 	add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	add_theme_stylebox_override("hover", UI.box(UI.HOVER, 6) if desk else StyleBoxEmpty.new())
 	add_theme_stylebox_override("pressed", UI.box(Color(1, 1, 1, 0.05), 6 if desk else 0))

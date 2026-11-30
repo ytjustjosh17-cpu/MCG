@@ -1387,7 +1387,7 @@ func _dk_context(id, at: Vector2) -> void:
 		else:
 			items.append(["Buy · " + Game.money_short(Game.prop_price(i)), func(): _property(i)])
 			items.append(["Details", func(): _dk_open_row(id)])
-		Plain.context_menu(at, items)
+		Kit.context_menu(at, items)
 		return
 	var sym := String(id)
 	var k := "share" if not Game._stock(sym).is_empty() else "coin"
@@ -1403,7 +1403,7 @@ func _dk_context(id, at: Vector2) -> void:
 			items.append(["Lock to earn", func(): TradeSheet.open(k, sym, "lock")])
 	items.append(["", Callable()])
 	items.append(["Open " + String((Game._stock(sym) if k == "share" else Game._coin(sym))[1]), func(): _dk_open_row(sym)])
-	Plain.context_menu(at, items)
+	Kit.context_menu(at, items)
 
 
 func _refresh_desk() -> void:

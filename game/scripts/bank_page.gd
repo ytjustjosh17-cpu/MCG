@@ -26,6 +26,8 @@ var _cols: TwoColMove
 func _init() -> void:
 	super("Bank", true)
 	wide = true   # wide screens: savings and the loan on the left, fixed terms on the right
+	if Kit.desktop:
+		set_meta("desk_full", true)   # a computer: the whole section area, not the inspector (main.gd)
 
 
 func build() -> void:
@@ -301,9 +303,7 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	show.call()
 	var root := Kit.sheet("%d-day term · +%s%%" % [days, _pct(rate)], "Locked until the end. Break early: get %s%% back, no interest." % back_pct(), [{"text": "Close", "style": "plain"}], true, box)
 	if Kit.desktop:
-		for it in Kit._stack:
-			if it["root"] == root:
-				it["default"] = go   # Enter locks
+		Kit.set_default(root, go)   # Enter locks
 	var done := [false]   # a fast second tap while the sheet slides away opens nothing more
 	go.pressed.connect(func():
 		if done[0]:
