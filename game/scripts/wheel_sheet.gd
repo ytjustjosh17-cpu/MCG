@@ -13,6 +13,7 @@ static func open() -> void:
 
 
 var _right: VBoxContainer
+var _cap: Label
 
 
 func _ready() -> void:
@@ -30,10 +31,10 @@ func _ready() -> void:
 	_prize.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(_prize)
 	# What the slices mean, in plain words (5 m and 3 h read as jargon).
-	var cap := UI.label("Each slice pays your income for that time.\n5 m = 5 minutes. Gold dot = chips.", 13, UI.SUB)
+	var cap := UI.label("Each slice pays your income for that time.\n5m = 5 minutes. Gold dot = chips.", 13, UI.SUB)
 	cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cap.custom_minimum_size.x = 240
+	_cap = cap
 	_right.add_child(cap)
 	_btn = UI.pill("", UI.TEXT, UI.INK, 17, 24)
 	_btn.custom_minimum_size = Vector2(0, 52)
@@ -50,6 +51,8 @@ func _layout() -> void:
 	## the wheel on the left, prize and button beside it.
 	vertical = not Kit.landscape
 	_view.custom_minimum_size = Vector2(190, 190) if Kit.landscape else Vector2(0, 260)
+	# Sideways the caption takes the room beside the wheel (a fixed 240 ran off the card).
+	_cap.custom_minimum_size.x = 0.0 if Kit.landscape else 240.0
 
 
 func _show() -> void:
@@ -136,9 +139,11 @@ class WheelView extends Control:
 			draw_line(c, c + Vector2(cos(a0), sin(a0)) * rad, UI.SIDE, 2.0, true)
 			# Label: minutes of income, and a chip mark for chip prizes.
 			var mid := (a0 + a1) * 0.5
-			var lp := c + Vector2(cos(mid), sin(mid)) * rad * (0.66 if rad >= 110.0 else 0.62)
+			var small := rad < 110.0
+			var lp := c + Vector2(cos(mid), sin(mid)) * rad * (0.7 if small else 0.66)
 			var mins := int(seg[1])
-			var txt := ("%d h" % (mins / 60)) if mins >= 60 else ("%d m" % mins)
+			# "20m", no space: two side by side touched on the small sideways wheel.
+			var txt := ("%dh" % (mins / 60)) if mins >= 60 else ("%dm" % mins)
 			# A chip prize gets a small chip just after its label (out on the
 			# rim it ran into the labels of the sideways segments).
 			var fs := 15 if rad >= 110.0 else 13   # the small sideways wheel: labels mustn't touch

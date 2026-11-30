@@ -80,7 +80,7 @@ func refresh() -> void:
 		"return": ("%.1f%%" % (won / bet * 100.0)) if bet > 0.0 else "-",
 		"bet": Game.money_short(bet),
 		"won": Game.money_short(won),
-		"best": Game.money_short(float(c.get("casino_best", 0.0))) + (("  " + RecordsPage.when_text(best_at, "").trim_prefix("Set ")) if best_at > 0.0 else ""),
+		"best": (Game.money_short(float(c.get("casino_best", 0.0))) + (("  " + RecordsPage.when_text(best_at, "").trim_prefix("Set ")) if best_at > 0.0 else "")) if float(c.get("casino_best", 0.0)) > 0.0 else "-",
 		"jackpots": Game.group(int(c.get("jackpots", 0.0))),
 		"best_jp": Game.money_short(float(c.get("best_jackpot", 0.0))) if float(c.get("best_jackpot", 0.0)) > 0.0 else "-",
 		"wheel": Game.group(int(c.get("wheel_spins", 0.0))),
@@ -127,6 +127,6 @@ func _games_list() -> void:
 		var sub := "%s rounds · %d%% paid" % [Game.group(int(rounds)), int(round(float(st.get("wins", 0.0)) / rounds * 100.0))]
 		if float(st.get("jackpots", 0.0)) > 0.0:
 			sub += " · %d jackpot%s" % [int(st["jackpots"]), "" if int(st["jackpots"]) == 1 else "s"]
-		var best := ("Best win " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""
+		var best := ("Biggest win " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""
 		r.set_texts(String(gm[1]), sub, ("+" if g_net >= 0.0 else "-") + Game.money_short(absf(g_net)), best)
 		_games.add_child(r)

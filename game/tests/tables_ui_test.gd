@@ -230,6 +230,7 @@ func _play_by_strategy(bp) -> void:
 		var h: Dictionary = bp._bj.current_hand()
 		var mv := BlackjackMath.basic_strategy(h["cards"], bp._bj.dealer_up(), bp._bj.can_double(), bp._bj.can_split())
 		var b: Button = {"hit": bp._hit_b, "stand": bp._stand_b, "double": bp._double_b, "split": bp._split_b}[mv]
+		bp._hold_until = 0   # deliberate moves, not a double tap
 		b.pressed.emit()
 		await process_frame
 
@@ -280,6 +281,8 @@ func _blackjack(kit) -> void:
 	for i in 400:
 		if doubles > 0 and splits > 0 and i > 60:
 			break
+		while bp._revealing:   # Deal waits for the last hand's cards
+			await process_frame
 		var b0: float = g.chips()
 		bp._on_deal()
 		var s0: float = g.chips()
@@ -291,6 +294,7 @@ func _blackjack(kit) -> void:
 			var c_before: float = g.chips()
 			var hand_bet := float(hh["bet"])
 			var was_last: bool = bp._bj.hands.size() == 1 or bp._bj.active == bp._bj.hands.size() - 1
+			bp._hold_until = 0   # these are deliberate moves, not a double tap
 			match m:
 				"double":
 					bp._double_b.pressed.emit()
@@ -318,6 +322,8 @@ func _blackjack(kit) -> void:
 	# Leaving mid-hand stands on what's left and pays it out.
 	var left := false
 	for i in 40:
+		while bp._revealing:
+			await process_frame
 		var bl: float = g.chips()
 		bp._on_deal()
 		if bp._bj.phase != "player":
@@ -333,3 +339,70 @@ func _blackjack(kit) -> void:
 		break
 	_ok(left, "found a hand to leave in the middle of")
 	g.reduce_motion = false
+	await _double_taps_bj()
+	await _double_taps_roulette()
+
+
+func _double_tap(c: Control) -> void:
+	## Two quick taps on the same spot (about 50 ms apart), as a thumb does.
+	var p := c.get_global_rect().get_center()
+	_ev_button(p, true)
+	await process_frame
+	_ev_button(p, false)
+	await process_frame
+	await process_frame
+	_ev_button(p + Vector2(2, 1), true)
+	await process_frame
+	_ev_button(p + Vector2(2, 1), false)
+	await process_frame
+
+
+func _bets() -> float:
+	return float(g.counters.get("casino_bet", 0.0))
+
+
+func _double_taps_bj() -> void:
+	## Deal twice deals one hand (no Hit or Stand on it); Stand twice ends the
+	## hand without dealing the next one (Deal sits under the same thumb).
+	main.push(load("res://scripts/blackjack_page.gd").new())
+	await create_timer(1.0).timeout
+	var bp = main._stack.back()
+	var dealt := false
+	var stood := false
+	for i in 30:
+		while bp._revealing:
+			await process_frame
+		await create_timer(0.4).timeout
+		var b0 := _bets()
+		await _double_tap(bp._deal_b)
+		if bp._bj.phase != "player":
+			continue
+		var n0: int = (bp._bj.hands[0]["cards"] as Array).size()
+		dealt = n0 == 2 and absf(_bets() - b0 - bp._bet) < 0.01
+		await create_timer(0.5).timeout
+		var b1 := _bets()
+		await _double_tap(bp._stand_b)
+		await create_timer(0.2).timeout
+		stood = bp._bj.phase != "player" and absf(_bets() - b1) < 0.01
+		break
+	_ok(dealt, "blackjack: Deal tapped twice deals one hand and plays no move on it")
+	_ok(stood, "blackjack: Stand tapped twice ends the hand and deals no new one")
+	main.pop()
+	await create_timer(0.8).timeout
+
+
+func _double_taps_roulette() -> void:
+	## Rebet becomes ×2 under the finger: a double tap only rebets.
+	var rp = load("res://scripts/roulette_page.gd").new()
+	main.push(rp)
+	await create_timer(1.0).timeout
+	rp._place("red", "red", null)
+	var total: float = rp._table_total()
+	g.reduce_motion = true
+	rp._on_spin()
+	g.reduce_motion = false
+	await create_timer(0.5).timeout
+	await _double_tap(rp._again_b)
+	_ok(absf(rp._table_total() - total) < 0.01, "roulette: Rebet tapped twice puts the bets back once (%s, not %s)" % [g.money(rp._table_total()), g.money(total * 2.0)])
+	main.pop()
+	await create_timer(0.6).timeout

@@ -12,6 +12,7 @@ extends CasinoGame
 
 const AUTO_STOP_X := 50.0       # autospin stops on a win this many times the bet
 const BIG_WIN_X := 20.0
+const SLAM_HOLD_MS := 250      # after a spin starts, taps this soon are the same tap (not a slam)
 
 var theme_id := "classic"
 var math: SlotMath
@@ -186,18 +187,21 @@ func _update_buttons() -> void:
 	var idle := not _busy and _free_left <= 0
 	_bet.locked = not idle
 	_bonus_b.modulate.a = 1.0 if idle else 0.4
+	_auto_b.modulate.a = 1.0 if (_free_left <= 0 or auto_on) else 0.4
 
 
 # ---- spinning -----------------------------------------------------------------
 
 func _on_spin_pressed() -> void:
+	if auto_on:
+		stop_auto()         # STOP while autospin runs ends autospin (the reels finish)
+		hold_taps()         # STOP becomes SPIN: a double tap doesn't spin again
+		return
 	if _busy:
 		_machine.slam()     # tap again to stop the reels at once
 		return
-	if auto_on:
-		stop_auto()
-		return
-	spin()
+	if spin():
+		hold_taps(SLAM_HOLD_MS)   # a double tap starts one spin, it doesn't slam it too
 
 
 func spin() -> bool:
@@ -359,10 +363,14 @@ func _resume_free() -> void:
 # ---- autospin, bonus buy, paytable ---------------------------------------------
 
 func _on_auto() -> void:
+	if taps_held():
+		return   # the second tap of a double tap on STOP or Auto
 	if auto_on:
 		stop_auto()
+		hold_taps()   # "On" becomes Auto: a double tap doesn't open the sheet again
 		return
 	if _free_left > 0:
+		Motion.shake(_auto_b)   # free spins play by themselves
 		return
 	Kit.tick()
 	var acts: Array = []
@@ -376,6 +384,7 @@ func _on_auto() -> void:
 
 func _on_bonus() -> void:
 	if _busy or _free_left > 0:
+		Motion.shake(_bonus_b)   # faded while a spin or free spins run, like the bet
 		return
 	Kit.tick()
 	var cost := math.bonus_buy_cost(line_bet())

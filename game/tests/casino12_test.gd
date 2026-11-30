@@ -165,6 +165,106 @@ func _tap(c: Control) -> void:
 	await create_timer(0.3).timeout
 
 
+func _double_tap(c: Control) -> void:
+	## Two quick taps on the same spot (about 50 ms apart), as a thumb does.
+	var p := c.get_global_rect().get_center()
+	_ev_button(p, true)
+	await process_frame
+	_ev_button(p, false)
+	await process_frame
+	await process_frame
+	_ev_button(p + Vector2(2, 1), true)
+	await process_frame
+	_ev_button(p + Vector2(2, 1), false)
+	await process_frame
+
+
+func _bets(g) -> float:
+	return float(g.counters.get("casino_bet", 0.0))
+
+
+func _double_taps(main, g) -> void:
+	## One-shot buttons: a fast double tap does one thing and charges once.
+	g.reduce_motion = false
+	# Video poker: Deal twice deals (no instant draw); Draw twice draws (no new hand).
+	var vp = load("res://scripts/video_poker_page.gd").new()
+	main.push(vp)
+	await create_timer(0.8).timeout
+	var b0 := _bets(g)
+	await _double_tap(vp._go)
+	_ok(vp._phase == "hold" and absf(_bets(g) - b0 - vp._bet_now) < 0.01, "poker: Deal tapped twice deals one hand and waits for holds (%s)" % vp._phase)
+	await create_timer(0.6).timeout
+	await _double_tap(vp._go)
+	await create_timer(1.2).timeout
+	_ok(vp._phase == "idle" and absf(_bets(g) - b0 - vp._bet_now) < 0.01, "poker: Draw tapped twice draws once, no new hand is bet (%s)" % vp._phase)
+	main.pop()
+	await create_timer(0.6).timeout
+	# Crash: Bet twice bets (no instant cash out); Cash out twice doesn't skip;
+	# a tap just after the crash is not a new bet.
+	var cp = load("res://scripts/crash_page.gd").new()
+	main.push(cp)
+	await create_timer(0.8).timeout
+	cp._target_i = 0   # auto cash out off
+	cp.refresh()
+	b0 = _bets(g)
+	await _double_tap(cp._go)
+	var stake: float = float(cp._round.get("stake", 0.0))
+	_ok(cp._running and not bool(cp._round.get("paid", false)) and absf(_bets(g) - b0 - stake) < 0.01, "crash: Bet tapped twice bets once and keeps climbing")
+	cp._round["crash"] = 1000.0   # (test only) a long climb, so Cash out comes before the crash
+	await create_timer(0.6).timeout
+	await _double_tap(cp._go)
+	_ok(bool(cp._round.get("paid", false)) and cp._running, "crash: Cash out tapped twice cashes out and doesn't skip the rest")
+	cp._skip()
+	await _tap(cp._go)
+	_ok(not cp._running and absf(_bets(g) - b0 - stake) < 0.01, "crash: a tap just after the round ends is not a new bet")
+	main.pop()
+	await create_timer(0.6).timeout
+	# Tower: Cash out twice cashes out, it doesn't start a new climb.
+	g.ui.erase("tower_round")
+	var tp = load("res://scripts/tower_page.gd").new()
+	main.push(tp)
+	await create_timer(0.8).timeout
+	b0 = _bets(g)
+	await _double_tap(tp._go)
+	_ok(tp._live() and absf(_bets(g) - b0 - tp._bet.value) < 0.01, "tower: Start tapped twice starts one climb")
+	var r: Dictionary = g.ui["tower_round"]
+	var bad: Array = r["layout"][0]
+	for bx in int(TowerMath.mode(String(r["mode"]))["boxes"]):
+		if not bad.has(bx):
+			tp._on_pick(bx)
+			break
+	await create_timer(0.5).timeout
+	await _double_tap(tp._go)
+	await create_timer(0.3).timeout
+	_ok(not tp._live() and absf(_bets(g) - b0 - tp._bet.value) < 0.01, "tower: Cash out tapped twice doesn't start a new climb")
+	main.pop()
+	await create_timer(0.6).timeout
+	# Races with Less motion (the race ends at once): Race twice is one race.
+	g.reduce_motion = true
+	var ra = load("res://scripts/race_page.gd").new()
+	main.push(ra)
+	await create_timer(0.8).timeout
+	b0 = _bets(g)
+	await _double_tap(ra._go)
+	await create_timer(0.3).timeout
+	_ok(absf(_bets(g) - b0 - ra._bet.value) < 0.01, "races: Race tapped twice runs one race, even with Less motion")
+	main.pop()
+	await create_timer(0.6).timeout
+	g.reduce_motion = false
+	# Plinko: Drop is meant to repeat: two fast taps drop two balls.
+	var pp = load("res://scripts/plinko_page.gd").new()
+	main.push(pp)
+	await create_timer(0.8).timeout
+	b0 = _bets(g)
+	await _double_tap(pp._go)
+	_ok(absf(_bets(g) - b0 - 2.0 * pp._bet.value) < 0.01, "plinko: two fast taps drop two balls (drops repeat)")
+	var risk0: int = pp._seg.index
+	pp._seg.select((risk0 + 1) % 3, true)
+	_ok(pp._seg.index == risk0 and pp._board.risk == ["low", "medium", "high"][risk0], "plinko: the risk can't change under balls still falling")
+	main.pop()
+	await create_timer(0.6).timeout
+
+
 func _small(page: Control) -> Array:
 	var out: Array = []
 	for b in page.find_children("*", "BaseButton", true, false):
@@ -535,3 +635,4 @@ func _pages() -> void:
 	root.size = Vector2i(390, 844)
 	await create_timer(0.5).timeout
 	_ok(not lkit.landscape, "portrait again after turning back")
+	await _double_taps(main, g)

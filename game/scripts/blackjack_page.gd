@@ -118,6 +118,8 @@ func info_content() -> Control:
 func _btn(b: Button, call: Callable) -> Button:
 	## A dock button that shakes when its move isn't allowed now.
 	b.pressed.connect(func():
+		if taps_held():
+			return   # the second tap of a double tap (the hand just moved on)
 		if b.get_meta("blocked", false):
 			Motion.shake(b)
 			return
@@ -153,6 +155,11 @@ func _add_bet(v: float, cb: Control) -> void:
 	if _bj.phase == "player":
 		Kit.toast("Bets are in for this hand")
 		return
+	if taps_held():
+		return   # the second tap of a Double or Stand lands on a chip
+	if _revealing:
+		Motion.shake(cb)   # faded until the last hand's cards are shown
+		return
 	var mx := Game.casino_max_bet()
 	if _bet + v > mx + 0.001:
 		Kit.toast("Table limit %s" % Game.money_short(mx))
@@ -179,6 +186,9 @@ func _on_clear() -> void:
 
 func _on_deal() -> void:
 	if _bj.phase == "player":
+		return
+	if _revealing:
+		Motion.shake(_deal_b)   # the last hand is still turning over
 		return
 	if _bet <= 0.0:
 		Kit.toast("Tap a chip to bet")
@@ -264,6 +274,7 @@ func _on_hint() -> void:
 
 func _after_move() -> void:
 	## Pays at once when the hand is over, then lets the cards catch up.
+	hold_taps()   # Stand becomes Deal (and Deal becomes Hit/Stand) under the finger
 	var t := _sync()
 	if _bj.is_over() and not _settled:
 		_settle()

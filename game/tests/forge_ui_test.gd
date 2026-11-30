@@ -100,6 +100,19 @@ func _settle(sp) -> void:
 		guard += 1
 
 
+func _double_tap(p: Vector2) -> void:
+	## Two quick taps on the same spot (about 50 ms apart), as a thumb does.
+	_ev_button(p, true)
+	await process_frame
+	_ev_button(p, false)
+	await process_frame
+	await process_frame
+	_ev_button(p + Vector2(2, 1), true)
+	await process_frame
+	_ev_button(p + Vector2(2, 1), false)
+	await process_frame
+
+
 func _run() -> void:
 	if OS.get_cmdline_user_args().size() > 0:
 		out = OS.get_cmdline_user_args()[0]
@@ -166,6 +179,23 @@ func _run() -> void:
 	_ok(bool(res.get("ante", false)) and absf(float(res["stake"]) - st) < 1e-6, "the round was played with the ante")
 	await _settle(sp)
 	sp.set_ante(false)
+	# A fast double tap on SPIN: one spin, one charge, and the tumbles aren't skipped.
+	await create_timer(0.3).timeout
+	var dt0: float = g.chips()
+	var dt_st: float = sp.stake()
+	await _double_tap(sp._spin_b.get_global_rect().get_center())
+	var dt_paid := float(sp._last.get("paid", 0.0))
+	_ok(absf(g.chips() - (dt0 - dt_st + dt_paid)) < 0.01 and sp._busy and not sp._fast, "SPIN tapped twice spins once and doesn't skip the tumbles")
+	await _settle(sp)
+	# STOP AUTO tapped twice in the gap between autospins: autoplay ends, no extra spin.
+	await create_timer(0.3).timeout
+	sp.auto_on = true   # (as between two autospins)
+	sp.auto_left = 5
+	sp._update_buttons()
+	var st0: float = g.chips()
+	var st_last: Dictionary = sp._last
+	await _double_tap(sp._spin_b.get_global_rect().get_center())
+	_ok(not sp.auto_on and not sp._busy and sp._last == st_last and absf(g.chips() - st0) < 0.01, "STOP AUTO tapped twice ends autoplay and spins nothing")
 	# Saved before the grid moves: spin, then read the disk in the same frame.
 	var started: bool = sp.spin()
 	var busy: bool = sp._busy

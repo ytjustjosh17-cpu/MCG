@@ -121,6 +121,7 @@ func _on_go() -> void:
 	var won: bool = int(order[0]) == _pick
 	var paid := Game.casino_pay(bet * odds) if won else 0.0   # paid and saved before the race runs
 	Kit.sound("tap")
+	hold_taps()
 	_racing = true
 	_hidden_win = paid
 	_stake = bet
@@ -135,6 +136,7 @@ func _on_go() -> void:
 func _on_finished() -> void:
 	var res: Array = _track.get_meta("res", [false, 0.0, []])
 	_racing = false
+	hold_taps()   # with Less motion the race ends at once: a double tap is one race
 	_hidden_win = 0.0
 	var order: Array = res[2]
 	var winner: String = RaceMath.RUNNERS[int(order[0])][0]
@@ -238,8 +240,12 @@ class RunnerRow extends Button:
 		# A long name that still can't fit ends in "...".
 		var nm := String(RaceMath.RUNNERS[index][0])
 		var room := size.x - tx - 4.0
-		# A narrow row first tries the name a size smaller (never under 13).
-		var fs := 15 if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= room else 13
+		# A narrow row tries the names a size smaller (never under 13): all six
+		# rows use one size, so no name looks smaller than the rest.
+		var fs := 15
+		for rn in RaceMath.RUNNERS:
+			if f.get_string_size(String(rn[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x > room:
+				fs = 13
 		if f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 				nm = nm.substr(0, nm.length() - 1)

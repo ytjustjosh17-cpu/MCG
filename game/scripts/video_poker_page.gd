@@ -135,6 +135,7 @@ func refresh() -> void:
 	_bet.refresh()
 	status.set_chips(Game.chips() - _hidden_win)
 	_go.text = "Draw" if _phase == "hold" else "Deal · " + Game.money_short(_bet.value)
+	set_go(_go, _phase != "show")
 	_hint.visible = _phase == "hold"
 	_tip.visible = _phase != "hold"
 	for c in _cards:
@@ -171,7 +172,11 @@ func _on_hint() -> void:
 
 
 func _on_go() -> void:
+	if _phase == "show":
+		Motion.shake(_go)   # the drawn cards are still turning: no new hand yet
+		return
 	if _phase == "hold":
+		hold_taps()
 		_draw_now(true)
 		return
 	_bet.refresh()
@@ -186,6 +191,7 @@ func _on_go() -> void:
 		Motion.shake(_go)
 		return
 	Kit.sound("tap")
+	hold_taps()   # Deal becomes Draw under the finger: a double tap only deals
 	_bet_now = bet
 	_last = ""
 	_pm.deal()

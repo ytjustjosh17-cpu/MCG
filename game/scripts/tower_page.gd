@@ -147,6 +147,7 @@ func _on_go() -> void:
 		Motion.shake(_go)
 		return
 	Kit.sound("tap")
+	hold_taps()   # a double tap on Start doesn't also say "pick a box"
 	status.clear_win()
 	_board.show_round(r, false)
 	refresh()
@@ -154,6 +155,8 @@ func _on_go() -> void:
 
 func _on_pick(box: int) -> void:
 	if not _live() or box < 0:
+		if taps_held():
+			return   # a second tap on the board right after a bust or the top row
 		if _go != null:
 			Motion.shake(_go)
 			Kit.toast("Bet first, then pick a box")
@@ -174,6 +177,7 @@ func _on_pick(box: int) -> void:
 		_board.show_round(r, false)
 	else:
 		r["over"] = true
+		hold_taps()
 		Game.save_game()
 		_board.show_round(r, true)
 		win_fx(0.0, float(r["stake"]))
@@ -189,6 +193,7 @@ func _cash_out() -> void:
 	var stake := float(r["stake"])
 	var got := Game.casino_pay(stake * TowerMath.mult(String(r["mode"]), int(r["step"])))
 	r["over"] = true
+	hold_taps()   # Cash out becomes Start under the finger: no new climb on a double tap
 	Game.ui.erase("tower_round")
 	Game.save_game()
 	_board.show_round(r, true)

@@ -361,9 +361,28 @@ func primary(text: String, call: Callable) -> Button:
 	b.custom_minimum_size = Vector2(0, PRIMARY_H)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# A "not yet" button still calls the page, which says why (and may offer chips).
-	b.pressed.connect(call)
+	# A second tap right after the button changed its job (Deal to Draw, Bet to
+	# Cash out, Stand to Deal) is the same finger: it is dropped (hold_taps).
+	b.pressed.connect(func():
+		if taps_held():
+			return
+		call.call())
 	Kit.press_fx(b)
 	return b
+
+
+const TAP_HOLD_MS := 350   # a fast double tap lands within this (one round, one charge)
+var _hold_until := 0
+
+
+func hold_taps(ms := TAP_HOLD_MS) -> void:
+	## Called when a round starts or ends, so a double tap can't do the next thing too.
+	## Real time (not Motion.d): Less motion needs the guard as much.
+	_hold_until = Time.get_ticks_msec() + ms
+
+
+func taps_held() -> bool:
+	return Time.get_ticks_msec() < _hold_until
 
 
 static func set_go(b: Button, on: bool, live := false) -> void:

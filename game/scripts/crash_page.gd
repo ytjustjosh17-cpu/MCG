@@ -9,6 +9,7 @@ extends CasinoGame
 ## settled as lost when you come back (unless the auto target already paid it).
 
 const TARGETS := [0.0, 1.2, 1.5, 2.0, 3.0, 5.0, 10.0, 25.0, 100.0]   # 0 = off
+const CRASH_HOLD_MS := 600   # after a crash, taps this soon were meant for Cash out
 
 var _cm := CrashMath.new()
 var _graph: Graph
@@ -190,6 +191,7 @@ func _on_go() -> void:
 		Game.save_game()
 	_t = 0.0
 	_running = true
+	hold_taps()   # Bet becomes Cash out under the finger: a double tap only bets
 	_graph.start(crash)
 	refresh()
 
@@ -205,6 +207,7 @@ func _cash_out() -> void:
 	_round["paid"] = true
 	_round["paid_at"] = m
 	Game.save_game()
+	hold_taps()   # Cash out becomes Skip: a double tap doesn't skip the rest
 	_graph.cashed = m
 	if is_inside_tree():
 		win_fx(got, float(_round["stake"]))
@@ -250,6 +253,7 @@ func _process(delta: float) -> void:
 func _finish() -> void:
 	var crash := float(_round["crash"])
 	_running = false
+	hold_taps(CRASH_HOLD_MS)   # a Cash out tap that came just too late is not a new bet
 	_hidden_win = 0.0
 	_graph.now = crash
 	_graph.crashed = true

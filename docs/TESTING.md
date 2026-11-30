@@ -32,7 +32,7 @@ Run them yourself first. A release with a failing test is never pushed.
 | Fit | `fit_test.gd` (and `-- land`) | Every screen and pop-up at 390 px (and 844 x 390): nothing cut off or under 13 px | 40 s |
 | Landscape | `landscape_test.gd` | Every screen sideways, live rotation | 20 s |
 | Casino | `casino_test.gd`, `forge_test.gd` | Game maths: payback over many rounds, jackpot, caps | 30 s |
-| Casino UI (touch) | `tables_ui_test.gd`, `slots_ui_test.gd`, `forge_ui_test.gd`, `casino12_test.gd` | Every game's buttons by touch, the shared layout | 60 s |
+| Casino UI (touch) | `tables_ui_test.gd`, `slots_ui_test.gd`, `forge_ui_test.gd`, `casino12_test.gd` | Every game's buttons by touch, the shared layout, fast double taps on every one-shot button (one round, one charge) | 60 s |
 | Bank UI (touch) | `bank_ui_test.gd` | Savings, loans and fixed terms by touch | 15 s |
 | Pacing | see BALANCE.md (`SIM_REBIRTH=rate` for rebirths) | Days to each milestone | 5 min |
 | Screenshots | see below | How every page looks | 1 min |

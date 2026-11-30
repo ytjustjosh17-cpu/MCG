@@ -38,6 +38,12 @@ func build_game() -> void:
 	_seg.index = clampi(int(Game.ui.get("plinko_risk", 1)), 0, 2)
 	_seg.select(_seg.index)
 	_seg.changed.connect(func(i: int):
+		if not _board.balls.is_empty():
+			# The buckets would change under balls already paid: wait for them.
+			_seg.select(RISKS.find(_board.risk))
+			Motion.shake(_seg)
+			Kit.toast("Change the risk when the balls have landed")
+			return
 		Game.ui["plinko_risk"] = i
 		_board.risk = RISKS[i]
 		_board.queue_redraw())
@@ -71,6 +77,7 @@ func refresh() -> void:
 	_bet.refresh()
 	status.set_chips(Game.chips() - _hidden_win)
 	_go.text = "Drop · " + Game.money_short(_bet.value)
+	_seg.modulate.a = 0.4 if not _board.balls.is_empty() else 1.0
 
 
 func _on_drop() -> void:

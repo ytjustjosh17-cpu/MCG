@@ -47,6 +47,7 @@ var _last_bets := {}      # for Rebet
 var _chip := 0.0          # chosen chip value
 var _denoms: Array = []
 var _spinning := false
+var _again_until := 0   # Rebet's own double-tap hold (it turns into ×2)
 var _shown_chips := -1.0  # what the screen shows while the ball is moving
 var _winners: Array = []  # keys that won last spin (gold edge until the next bet)
 var _history: Array = []
@@ -413,7 +414,8 @@ func _on_clear() -> void:
 
 func _on_again() -> void:
 	## Rebet the last spin's bets on an empty table, or double what's there.
-	if _spinning:
+	## Rebet turns into ×2 under the finger: a double tap only rebets.
+	if _spinning or Time.get_ticks_msec() < _again_until:
 		return
 	var next := {}
 	if _bets.is_empty():
@@ -437,6 +439,7 @@ func _on_again() -> void:
 		Motion.shake(_again_b)
 		return
 	Kit.tick()
+	_again_until = Time.get_ticks_msec() + TAP_HOLD_MS   # its own hold: Spin right after stays quick
 	_clear_winners()
 	_undo.append(_bets.duplicate(true))
 	_bets = next
@@ -468,6 +471,7 @@ func _on_spin() -> void:
 	_last_bets = _bets.duplicate(true)
 	_shown_chips = before - total
 	_spinning = true
+	hold_taps()
 	Kit.haptic("medium")
 	status.clear_win()
 	_win_l.text = "No more bets"
@@ -501,6 +505,7 @@ func _finish(n: int, paid: float, total: float) -> void:
 	if not is_instance_valid(self):
 		return
 	_spinning = false
+	hold_taps()   # a late tap on Spin mustn't land on Rebet's twin or a new spin
 	_shown_chips = -1.0
 	_history.push_front(n)
 	if _history.size() > HISTORY:
@@ -608,7 +613,10 @@ func refresh() -> void:
 	status.set_chips(shown)
 	_again_b.text = "Rebet" if _bets.is_empty() else "×2"
 	var total := _table_total()
-	_spin_b.text = "Spin · " + Game.money_short(total) if total > 0.0 else "Place a bet to spin"
+	if _spinning:
+		_spin_b.text = "Spinning"
+	else:
+		_spin_b.text = "Spin · " + Game.money_short(total) if total > 0.0 else "Place a bet to spin"
 	set_go(_spin_b, not _spinning and total > 0.0)
 	for b in [_undo_b, _clear_b, _again_b]:
 		(b as Control).modulate.a = 0.4 if _spinning else 1.0

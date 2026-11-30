@@ -488,14 +488,8 @@ func _refresh_recent() -> void:
 			wl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.add_child(wl)
-		var path: String = gm[3]
-		var arg: String = gm[4]
-		var table: bool = gm[5] == "tables"
-		t.pressed.connect(func():
-			Kit.tick()
-			if table and not Game.tables_open():
-				return
-			_open_game(gid, path, arg))
+		# Same as the game's own row: a locked table says how to open it.
+		t.pressed.connect(_on_game.bind(gid))
 		Kit.press_fx(t)
 		_recent.add_child(t)
 
@@ -531,7 +525,7 @@ func refresh() -> void:
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var won := float(Game.counters.get("casino_won", 0.0))
 	var net := won - bet
-	_stats.set_texts("Your stats", "Max bet %s · best win %s" % [Game.money_short(Game.casino_max_bet()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 else "Max bet %s" % Game.money_short(Game.casino_max_bet()), (("+" if net >= 0.0 else "-") + Game.money_short(absf(net))) if bet > 0.0 else "")
+	_stats.set_texts("Your stats", "Max bet %s · biggest win %s" % [Game.money_short(Game.casino_max_bet()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 and float(Game.counters.get("casino_best", 0.0)) > 0.0 else "Max bet %s" % Game.money_short(Game.casino_max_bet()), (("+" if net >= 0.0 else "-") + Game.money_short(absf(net))) if bet > 0.0 else "")
 
 
 func _on_unlock() -> void:

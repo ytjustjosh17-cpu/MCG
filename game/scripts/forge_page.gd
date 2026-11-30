@@ -10,6 +10,7 @@ const BIG_X := 15.0
 const MEGA_X := 30.0
 const EPIC_X := 60.0
 const AUTO_STOP_X := 15.0
+const SKIP_HOLD_MS := 250   # after a spin starts, taps this soon are the same tap (not a skip)
 
 var math: ForgeMath
 var _grid: ForgeGrid
@@ -219,6 +220,7 @@ func _update_buttons() -> void:
 	var idle := not _busy
 	_bet.locked = not idle
 	_ante_b.modulate.a = 1.0 if idle else 0.4
+	_auto_b.modulate.a = 1.0 if (idle or auto_on) else 0.4
 	_buy_b.modulate.a = 1.0 if (idle and not ante) else 0.4
 	var inf := _grid.in_feature()
 	_fs_box.visible = inf
@@ -234,8 +236,10 @@ func _on_spin_pressed() -> void:
 		return
 	if auto_on:
 		stop_auto()
+		hold_taps()   # STOP AUTO becomes SPIN: a double tap doesn't spin again
 		return
-	spin()
+	if spin():
+		hold_taps(SKIP_HOLD_MS)   # a double tap starts one spin, it doesn't skip it too
 
 
 func spin() -> bool:
@@ -361,7 +365,8 @@ func _play_spin(g: Dictionary, b: float, tm_before: int, free: bool, added := 0)
 	## Plays one spin's tumbles. Returns the money that spin paid (after orbs).
 	var steps: Array = g["steps"]
 	var tumble := 0.0
-	_head.text = "TUMBLE WIN " + Game.money_short(0.0) if not free else _head.text
+	if not free:
+		_head.text = "PAYS ANYWHERE · 8 OR MORE"   # "TUMBLE WIN" only once something wins
 	for si in range(steps.size()):
 		var stp: Dictionary = steps[si]
 		if si == 0:
@@ -462,10 +467,14 @@ func _wait(t: float) -> void:
 # ---- autoplay, buy, info --------------------------------------------------------
 
 func _on_auto() -> void:
+	if taps_held():
+		return   # the second tap of a double tap on STOP AUTO or Stop
 	if auto_on:
 		stop_auto()
+		hold_taps()   # Stop becomes Auto: a double tap doesn't open the sheet
 		return
 	if _busy:
+		Motion.shake(_auto_b)   # faded while a spin plays
 		return
 	Kit.tick()
 	var acts: Array = []
@@ -478,6 +487,7 @@ func _on_auto() -> void:
 
 func _on_buy() -> void:
 	if _busy:
+		Motion.shake(_buy_b)
 		return
 	Kit.tick()
 	if ante:
