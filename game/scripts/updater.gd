@@ -7,11 +7,11 @@ signal update_available(version: String)
 signal check_finished(found: bool)
 signal state_changed
 
-const API := "https://api.github.com/repos/ytjustjosh17-cpu/MCG/releases/latest"
-const DOWNLOAD := "https://github.com/ytjustjosh17-cpu/MCG/releases/latest/download/Sol.apk"   # browser fallback
+const API := "https://api.github.com/repos/ytjustjosh17-cpu/Sol-Mobile-Game/releases/latest"
+const DOWNLOAD := "https://github.com/ytjustjosh17-cpu/Sol-Mobile-Game/releases/latest/download/Sol.apk"   # browser fallback
 # The in-app download takes the exact release it checked (not "latest", which
 # could change in between) and checks the file against that release's SHA-256.
-const TAG_FILE := "https://github.com/ytjustjosh17-cpu/MCG/releases/download/%s/%s"
+const TAG_FILE := "https://github.com/ytjustjosh17-cpu/Sol-Mobile-Game/releases/download/%s/%s"
 const APK_PATH := "user://update.apk"
 const APK_META := "user://update.txt"
 const AUTHORITY := "com.redsunholdings.game.fileprovider"

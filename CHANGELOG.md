@@ -1,5 +1,10 @@
 # Changelog
 
+## New home for the game
+
+- The repo is now called Sol-Mobile-Game. Update checks use the new
+  address (the old one still forwards, so older versions keep updating).
+
 ## Every screen size
 
 Released as v1.3.132.

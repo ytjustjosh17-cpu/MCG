@@ -9,7 +9,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-REPO="ytjustjosh17-cpu/MCG"
+REPO="ytjustjosh17-cpu/Sol-Mobile-Game"
 
 if [ -n "$(git status --porcelain)" ]; then
 	echo "Uncommitted changes: commit them first."; git status --short | head; exit 1
