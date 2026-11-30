@@ -455,13 +455,15 @@ class MoneyBar extends Control:
 	## One bar split by where your money is.
 	const COLS := [UI.TEXT, UI.SUB, UI.GOLD, UI.FLASH, UI.DIM, UI.TRACK]   # six that stand apart on a card (shares were near-invisible teal)
 	var parts: Array = []
+	var cols: Array = []   # desktop: a colour per part (ProfilePage.ramp_cols), drawn biggest first
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 12)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func set_parts(p: Array) -> void:
+	func set_parts(p: Array, c: Array = []) -> void:
 		parts = p
+		cols = c
 		queue_redraw()
 
 	func _draw() -> void:
@@ -471,12 +473,32 @@ class MoneyBar extends Control:
 		draw_rect(Rect2(Vector2.ZERO, size), UI.WINDOW)
 		if total <= 0.0:
 			return
+		var order: Array = range(parts.size())
+		if not cols.is_empty():
+			order.sort_custom(func(a, b): return float(parts[a]) > float(parts[b]))
 		var x := 0.0
-		for i in range(parts.size()):
+		for i in order:
 			var w := size.x * float(parts[i]) / total
 			if w > 0.5:
-				draw_rect(Rect2(x, 0, maxf(1.0, w - 1.0), size.y), COLS[i % COLS.size()])
+				var c: Color = cols[i] if i < cols.size() else COLS[i % COLS.size()]
+				draw_rect(Rect2(x, 0, maxf(1.0, w - (2.0 if not cols.is_empty() else 1.0)), size.y), c)
 			x += w
+
+
+const DESK_RAMP := [1.0, 0.68, 0.47, 0.32, 0.21, 0.13]
+
+
+static func ramp_cols(vals: Array) -> Array:
+	## Desktop data colours: one ramp of the text colour, brightest for the
+	## biggest share and dimmer down the list, so a money or income mix never
+	## brings in hues from outside the palette (the red stays the sun's).
+	var order: Array = range(vals.size())
+	order.sort_custom(func(a, b): return float(vals[a]) > float(vals[b]))
+	var out: Array = []
+	out.resize(vals.size())
+	for k in range(order.size()):
+		out[order[k]] = Color(UI.TEXT, DESK_RAMP[mini(k, DESK_RAMP.size() - 1)])
+	return out
 
 
 # ---- showcase ----------------------------------------------------------------
@@ -655,6 +677,8 @@ var _d_upd_sub: Label
 var _d_upd_btn: Button
 var _d_upd_bar: Meter
 var _d_bests: Array = []   # [name label, value label] for three records
+var _d_inc: DeskTable      # income by source
+var _inc_dots := {}
 
 
 func _build_desk() -> void:
@@ -705,12 +729,7 @@ func _build_desk() -> void:
 		refresh())
 	side.add_child(news)
 	_side_rows["new"] = news
-	var st := SideRow.new("gear", "Settings")
-	st.set_tip("Ctrl+,")
-	st.pressed.connect(func():
-		Kit.tick()
-		push_page.emit(SettingsPage.new()))
-	side.add_child(st)
+	# (No Settings row: the sidebar keeps it, one click away on every page.)
 	root.add_child(DeskUI.hairline(true))
 	_host = Control.new()
 	_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -726,16 +745,25 @@ func _build_desk() -> void:
 var _side_m: MarginContainer
 
 
+const SIDE_TIGHT_W := 176.0
+
+
 func _fit_side() -> void:
-	## A small window (or the inspector open beside Profile): the list of
-	## views folds to its icons, with the names in tooltips.
+	## The list of views keeps its names. With the inspector open beside
+	## Profile (or a small window) it narrows and its values move into the
+	## tooltips; only when even that leaves no room for the view does it fold
+	## to icons, the names then in tooltips.
 	if _side_m == null:
 		return
-	var slim := size.x > 0.0 and size.x < 900.0
-	_side_m.custom_minimum_size.x = 64.0 if slim else SIDE_W
+	var mode := 0
+	if size.x > 0.0 and size.x < 560.0:
+		mode = 2
+	elif size.x > 0.0 and size.x < 900.0:
+		mode = 1
+	_side_m.custom_minimum_size.x = [SIDE_W, SIDE_TIGHT_W, 64.0][mode]
 	for r in _side_m.get_child(0).get_children():
 		if r is SideRow:
-			(r as SideRow).set_compact(slim)
+			(r as SideRow).set_mode(mode)
 
 
 func _fit_column() -> void:
@@ -1006,6 +1034,24 @@ func _build_dash() -> void:
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		bg.add_child(vl)
 		_d_bests.append([nl, vl])
+
+	# Where income comes from: the top bar's Income split by source.
+	var ip := DeskPanel.new("Income", true)
+	_dcol_b.add_child(ip)
+	var st := DeskUI.button("Stats", "plain", "Charts and every total")
+	st.pressed.connect(func():
+		Kit.tick()
+		_show_view("stats"))
+	ip.header_right.add_child(st)
+	_d_inc = DeskTable.new([
+		{"key": "src", "title": "Source", "min": 90},
+		{"key": "rate", "title": "Per hour", "width": 96, "align": "right", "semibold": true},
+		{"key": "share", "title": "Share", "width": 56, "align": "right"},
+	], "rate", false)
+	_d_inc.selectable = false
+	_d_inc.row_height = 36
+	ip.body.add_child(_d_inc)
+	DeskUI.tip(ip, "Companies, rent and dividends add up to the Income in the top bar; mining pays in coins on top")
 	_fit_dash()
 
 
@@ -1016,6 +1062,9 @@ func _fit_dash() -> void:
 	var one := _host.size.x > 0.0 and _host.size.x < 820.0
 	if _dcols.vertical != one:
 		_dcols.vertical = one
+	# A tall window: the chart takes some of the height, not an empty bottom.
+	if _d_chart != null and _host.size.y > 0.0:
+		_d_chart.custom_minimum_size.y = roundf(clampf(_host.size.y * 0.3, 200.0, 420.0))
 
 
 func _refresh_desk() -> void:
@@ -1029,7 +1078,7 @@ func _refresh_desk() -> void:
 	_d_worth.add_theme_font_override("font", caps_font(_d_worth.text))
 	_d_chart.span = StatsPage.RANGES[desk_range]
 	_d_chart.queue_redraw()
-	_d_from.text = ["24 hours ago", "7 days ago", "Start"][desk_range]
+	_d_from.text = _d_chart.start_text()
 	var first := _d_chart.first_value()
 	var d := nw - first
 	if _d_chart.has_span() and absf(d) >= 0.005 * maxf(first, 1.0):
@@ -1068,13 +1117,14 @@ func _refresh_desk() -> void:
 		var v := maxf(0.0, float(vals[p[0]]))
 		parts.append(v)
 		total += v
-	_mbar.set_parts(parts)
+	var dcols := ramp_cols(parts)
+	_mbar.set_parts(parts, dcols)
 	var rows: Array = []
 	for i in range(PARTS.size()):
 		var key := String(PARTS[i][0])
 		var v := float(vals[key])
 		var share := maxf(0.0, v) / total if total > 0.0 else 0.0
-		rows.append({"id": key, "lead": _money_dot(i),
+		rows.append({"id": key, "lead": _money_dot(i, dcols[i]),
 			"cells": {"kind": String(PARTS[i][1]), "value": Game.money_short(v), "share": "%d%%" % roundi(share * 100.0)},
 			"sort": {"kind": i, "value": v, "share": share}, "tip": String(tips[key])})
 	_d_money.set_rows(rows)
@@ -1084,23 +1134,56 @@ func _refresh_desk() -> void:
 		var v := float(rec[1])
 		(_d_bests[i][0] as Label).text = String(rec[0])
 		(_d_bests[i][1] as Label).text = RecordsPage.value_text(v, String(rec[3])) if v > 0.0 else "Not yet"
+	_refresh_income()
 	_fill_showcase()
 	_refresh_update()
+
+
+func _refresh_income() -> void:
+	var parts: Array = StatsPage.IncomeMix.parts()
+	var vals: Array = []
+	var total := 0.0
+	for pt in parts:
+		vals.append(maxf(0.0, float(pt[1])))
+		total += maxf(0.0, float(pt[1]))
+	var dcols := ramp_cols(vals)
+	var rows: Array = []
+	for i in range(parts.size()):
+		var v: float = vals[i]
+		if not _inc_dots.has(i):
+			var holder := CenterContainer.new()
+			holder.custom_minimum_size = Vector2(10, 0)
+			var dot := Panel.new()
+			dot.custom_minimum_size = Vector2(10, 10)
+			holder.add_child(dot)
+			_inc_dots[i] = holder
+		var d := (_inc_dots[i] as Control).get_child(0) as Panel
+		if d.get_meta("c", Color.TRANSPARENT) != dcols[i]:
+			d.set_meta("c", dcols[i])
+			d.add_theme_stylebox_override("panel", UI.box(dcols[i], 5))
+		rows.append({"id": "i%d" % i, "lead": _inc_dots[i], "dim": v <= 0.0,
+			"cells": {"src": String(parts[i][0]), "rate": StatsPage.per_h(v), "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
+			"sort": {"src": i, "rate": v, "share": v}})
+	_d_inc.set_rows(rows)
 
 
 var _dots := {}
 
 
-func _money_dot(i: int) -> Control:
-	## The colour key before each kind (made once, reused by the table).
+func _money_dot(i: int, c: Color) -> Control:
+	## The colour key before each kind (made once, reused by the table; its
+	## shade follows the part's place in the ramp).
 	if not _dots.has(i):
 		var holder := CenterContainer.new()
 		holder.custom_minimum_size = Vector2(10, 0)
 		var dot := Panel.new()
 		dot.custom_minimum_size = Vector2(10, 10)
-		dot.add_theme_stylebox_override("panel", UI.box(MoneyBar.COLS[i], 5))
 		holder.add_child(dot)
 		_dots[i] = holder
+	var d := (_dots[i] as Control).get_child(0) as Panel
+	if d.get_meta("c", Color.TRANSPARENT) != c:
+		d.set_meta("c", c)
+		d.add_theme_stylebox_override("panel", UI.box(c, 5))
 	return _dots[i]
 
 
@@ -1156,6 +1239,9 @@ class SideRow extends Button:
 	var _on := false
 	var _tip := ""
 	var _compact := false
+	var _mode := 0
+	var _bright := false
+	var _new := false
 
 	func _init(icon: String, text_: String) -> void:
 		focus_mode = Control.FOCUS_NONE
@@ -1211,11 +1297,19 @@ class SideRow extends Button:
 
 	func set_value(t: String, bright := false) -> void:
 		_val.text = t
+		_bright = bright
 		_paint_tip()
 		_val.add_theme_color_override("font_color", UI.TEXT if bright else UI.SUB)
+		_paint_dot()
 
 	func set_dot(on: bool) -> void:
-		_dot.visible = on
+		_new = on
+		_paint_dot()
+
+	func _paint_dot() -> void:
+		## The red "ready" dot: something new, or (value hidden) something to
+		## claim or spend.
+		_dot.visible = _new or (_bright and _mode > 0)
 
 	func set_tip(t: String) -> void:
 		_tip = t
@@ -1223,15 +1317,24 @@ class SideRow extends Button:
 
 	func set_compact(on: bool) -> void:
 		## Icons only (the name and value move into the tooltip).
-		_compact = on
-		_name.visible = not on
-		_val.visible = not on
+		set_mode(2 if on else 0)
+
+	func set_mode(m: int) -> void:
+		## 0 name and value, 1 the name (the value in the tooltip), 2 the icon
+		## alone (name and value in the tooltip).
+		_mode = m
+		_compact = m == 2
+		_name.visible = m < 2
+		_val.visible = m == 0
 		_paint_tip()
+		_paint_dot()
 
 	func _paint_tip() -> void:
-		if _compact:
-			var v := _val.text
+		var v := _val.text
+		if _mode == 2:
 			tooltip_text = _name.text + ((" · " + v) if v != "" else "") + (("\n" + _tip) if _tip != "" else "")
+		elif _mode == 1 and v != "":
+			tooltip_text = v + (("\n" + _tip) if _tip != "" else "")
 		else:
 			tooltip_text = _tip
 
@@ -1298,7 +1401,7 @@ class Meter extends Control:
 	var value := 0.0
 	var text := ""
 	var fill: Color = UI.TEXT
-	const H := 4.0
+	var thick := 4.0   # the bar's height (Achievements uses 6)
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 8)
@@ -1322,7 +1425,7 @@ class Meter extends Control:
 			var tw := UI.REG.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(UI.REG, Vector2(w - tw, size.y * 0.5 + fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
 			w = maxf(0.0, w - tw - 12.0)
-		var y := floorf(size.y * 0.5 - H * 0.5)
-		draw_rect(Rect2(0, y, w, H), UI.TRACK)
+		var y := floorf(size.y * 0.5 - thick * 0.5)
+		draw_rect(Rect2(0, y, w, thick), UI.TRACK)
 		if value > 0.0:
-			draw_rect(Rect2(0, y, maxf(2.0, w * value), H), fill)
+			draw_rect(Rect2(0, y, maxf(2.0, w * value), thick), fill)

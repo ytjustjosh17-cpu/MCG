@@ -180,7 +180,7 @@ static func span_text(s: float) -> String:
 static func value_text(v: float, kind: String) -> String:
 	match kind:
 		"rate":
-			return Game.money_short(v) + " /h"
+			return StatsPage.per_h(v)
 		"days":
 			return "%d day%s" % [int(v), "" if int(v) == 1 else "s"]
 		"count":
@@ -227,7 +227,7 @@ func _build_desk() -> void:
 	_dt = DeskTable.new([
 		{"key": "name", "title": "Record", "min": 160, "semibold": true},
 		{"key": "value", "title": "Best", "width": 150, "align": "right", "sortable": false},
-		{"key": "when", "title": "Set", "width": 120, "align": "right", "tip": "The day it was set (blank: today, or not kept)"},
+		{"key": "when", "title": "Set", "width": 120, "align": "right", "tip": "The day it was set (blank: not kept)"},
 	], "", true)
 	_dt.selectable = false
 	tp.body.add_child(_dt)
@@ -292,7 +292,7 @@ func _refresh_desk() -> void:
 		var v := float(rec[1])
 		var at := float(rec[2])
 		rows.append({"id": "r%d" % i, "dim": v <= 0.0,
-			"cells": {"name": String(rec[0]), "value": value_text(v, String(rec[3])) if v > 0.0 else "Not yet", "when": when_text(at, "").trim_prefix("Set ") if v > 0.0 else ""},
+			"cells": {"name": String(rec[0]), "value": value_text(v, String(rec[3])) if v > 0.0 else "Not yet", "when": ("" if at <= 0.0 else when_text(at, "Today").trim_prefix("Set ")) if v > 0.0 else ""},
 			"sort": {"when": at if v > 0.0 else -1.0}})
 	rows.append({"id": "days", "tip": "Counts every day you open the game",
 		"cells": {"name": "Days played", "value": value_text(float(Game.days_played()), "days"), "when": ""}, "sort": {"when": -1.0}})

@@ -603,8 +603,11 @@ class TreeView extends Control:
 				draw_string_outline(cf, cp, ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(UI.WINDOW, 0.95))
 				draw_string(cf, cp, ct, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UI.TEXT)
 		_edge_fade()
-		_draw_labels(ns)
-		_draw_legend()
+		if desk:
+			_draw_labels_desk(ns)   # the key sits in the panel beside the map
+		else:
+			_draw_labels(ns)
+			_draw_legend()
 		if not desk:
 			_round_corners(16.0)   # a card on phones; on a computer the map fills the page
 
@@ -691,7 +694,91 @@ class TreeView extends Control:
 			draw_string_outline(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(UI.WINDOW, 0.95))
 			draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
 
-	func _shape(kind: String, p: Vector2, r: float) -> PackedVector2Array:
+	const LABEL_INSET := 10.0   # desktop: names keep this far inside the map's edges
+	const LABEL_CLEAR := 6.0    # and at least this far from any node
+
+	var label_rects: Array = []   # desktop: where the branch names went (for the tests)
+
+	func _reach(n: Dictionary) -> float:
+		## How far a node's drawing reaches: its shape plus any outer ring.
+		var r := _radius(n)
+		match String(n["kind"]):
+			"unlock":
+				return r + 6.0
+			"key":
+				return r + 5.0
+			"notable":
+				return r * 1.25 + 1.0
+		return r + 1.0
+
+	func label_clearance(box: Rect2) -> float:
+		## The gap between a name's box and the nearest node on show.
+		var best := 1.0e6
+		for n in RebirthTree.nodes():
+			var q := to_screen(n)
+			var cx := clampf(q.x, box.position.x, box.end.x)
+			var cy := clampf(q.y, box.position.y, box.end.y)
+			best = minf(best, Vector2(cx, cy).distance_to(q) - _reach(n))
+		return best
+
+	func _draw_labels_desk(ns: Array) -> void:
+		## Desktop: each branch name beside its own trunk, at the first place
+		## (a step out from the centre, then further) that is clear of every node, the map's edges
+		## and the other names. With no clear place in view, it is left out
+		## (the branch's nodes say their branch in their tooltips).
+		var f: Font = UI.SEMI
+		var fs := 12
+		var th := 14.0
+		var inner := Rect2(Vector2(LABEL_INSET, LABEL_INSET), size - Vector2(LABEL_INSET, LABEL_INSET) * 2.0)
+		label_rects = []
+		for br in RebirthTree.BRANCHES:
+			var txt := String(br[1]).to_upper()
+			var tw := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var chain: Array = [RebirthTree.node("%s_g" % br[0])]
+			for k in range(1, 6):
+				chain.append(RebirthTree.node("%s_t%d" % [br[0], k]))
+			var out := Vector2(float(chain[5]["x"]), float(chain[5]["y"])).normalized()
+			var perp := Vector2(-out.y, out.x)
+			var reach := absf(perp.x) * tw * 0.5 + absf(perp.y) * th * 0.5
+			var found := Rect2()
+			var ok := false
+			for k in [1, 2, 3, 0, 4]:   # a step out from the centre first, where the names have room
+				var at: Vector2 = (to_screen(chain[k]) + to_screen(chain[k + 1])) * 0.5
+				for off in [10.0, 20.0, 34.0]:
+					for sd in [1.0, -1.0]:
+						var mid: Vector2 = at + perp * sd * (reach + off)
+						var box := Rect2(mid - Vector2(tw, th) * 0.5, Vector2(tw, th))
+						if not inner.encloses(box):
+							continue
+						var hit := false
+						for o in label_rects:
+							if (o as Rect2).grow(4.0).intersects(box):
+								hit = true
+						if hit or label_clearance(box) < LABEL_CLEAR:
+							continue
+						found = box
+						ok = true
+						break
+					if ok:
+						break
+				if ok:
+					break
+			if not ok:
+				continue
+			label_rects.append(found)
+			var tp := Vector2(found.position.x, found.end.y - 2.0)
+			draw_string_outline(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(UI.WINDOW, 0.95))
+			draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+
+	func centre_on(id: String) -> void:
+		## Desktop: glide so a node sits in the middle of the map.
+		var n := RebirthTree.node(id)
+		if n.is_empty():
+			return
+		var z := maxf(zoom, home_zoom)
+		_glide_to(-Vector2(float(n["x"]), float(n["y"])) * z, z)
+
+	static func _shape(kind: String, p: Vector2, r: float) -> PackedVector2Array:
 		## Circle for small, diamond for notable, hexagon for keystones,
 		## an eight-point star for unlocks.
 		var pts := PackedVector2Array()
@@ -740,6 +827,54 @@ class Legend:
 			cx += 13.0 + f.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + GAP
 
 
+class KeyStrip extends Control:
+	## Desktop: the map's key, drawn as on the map, in a grid that fits the
+	## panel: the three states (Owned, Can buy, Locked), then the four shapes.
+	const ITEMS := [["Owned", "s", 2], ["Can buy", "s", 1], ["Locked", "s", -1],
+		["Node", "small", 0], ["Notable", "notable", 0], ["Keystone", "key", 0], ["Unlock", "unlock", 0]]
+	const ROW := 26.0
+	const COL_W := 80.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(0, ROW * 4.0)
+		resized.connect(_fit)
+
+	func _cols() -> int:
+		return clampi(int(size.x / COL_W), 1, 4)
+
+	func _fit() -> void:
+		## The states fill the first row(s), the shapes start a new one.
+		var c := _cols()
+		var rows := int(ceil(3.0 / float(c))) + int(ceil(4.0 / float(c)))
+		custom_minimum_size.y = ROW * float(rows)
+		queue_redraw()
+
+	func _draw() -> void:
+		var f: Font = UI.REG
+		var c := _cols()
+		var cw := size.x / float(c)
+		for i in range(ITEMS.size()):
+			var it: Array = ITEMS[i]
+			var k := i if i < 3 else i - 3
+			var row := k / c + (0 if i < 3 else int(ceil(3.0 / float(c))))
+			var x := float(k % c) * cw + 7.0
+			var cy := float(row) * ROW + ROW * 0.5
+			var mark := Vector2(x, cy)
+			if String(it[1]) == "s":
+				var st: int = it[2]
+				if st == 1:
+					draw_circle(mark, 9.0, Color(UI.TEXT, 0.14))
+				draw_circle(mark, 6.0, UI.TEXT if st == 2 else (UI.RAISED if st == 1 else UI.WINDOW))
+				draw_arc(mark, 6.0, 0.0, TAU, 24, UI.TEXT if st >= 1 else Color(UI.TRACK, 0.9), 1.5, true)
+			else:
+				var pts := TreeView._shape(String(it[1]), mark, 5.0 if String(it[1]) == "notable" else 6.5)
+				var closed := pts.duplicate()
+				closed.append(pts[0])
+				draw_polyline(closed, UI.SUB, 1.5, true)
+			draw_string(f, Vector2(x + 13.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, cw - 22.0, Legend.FS, UI.SUB)
+
+
 # ---- desktop (Kit.desktop) ----------------------------------------------------
 # The tree fills the page: the wheel zooms at the pointer, a drag moves it,
 # +, - and Fit sit in the header with the points. A click picks a node and
@@ -765,6 +900,7 @@ var _d_node: VBoxContainer
 var _d_pend: DeskPanel.Stat
 var _d_owned: DeskPanel.Stat
 var _d_count: DeskPanel.Stat
+var _d_branches: DeskTable
 
 
 func _build_desk() -> void:
@@ -848,6 +984,23 @@ func _build_desk() -> void:
 	var how := UI.label("Rebirth starts a new run from %s net worth and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag to move, the wheel zooms." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.SUB)
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_help.add_child(how)
+	# What the looks mean (on a computer the key sits here, not on the map).
+	var kp := DeskPanel.new("Key")
+	_d_side.add_child(kp)
+	kp.body.add_child(KeyStrip.new())
+	# The eight branches: how far along each is; a click shows it on the map.
+	var bp := DeskPanel.new("Branches", true)
+	_d_side.add_child(bp)
+	_d_branches = DeskTable.new([
+		{"key": "name", "title": "Branch", "min": 90, "semibold": true},
+		{"key": "own", "title": "Owned", "width": 76, "align": "right", "tip": "Nodes owned of the branch's nodes"},
+	], "", true)
+	_d_branches.row_height = 30
+	_d_branches.selectable = false
+	_d_branches.row_clicked.connect(func(id):
+		Kit.tick()
+		_view.centre_on("%s_t3" % String(id)))
+	bp.body.add_child(_d_branches)
 	# The picked node.
 	var np := DeskPanel.new("")
 	_d_side.add_child(np)
@@ -922,6 +1075,18 @@ func _refresh_desk() -> void:
 	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
 	_wait.visible = first or pend <= 0
 	_wait.text = _later_line() if first else ("%s of free points to spend." % Game.group(free) if pend <= 0 and free > 0 else ("Rebirth opens at %s net worth." % Game.money_short(Data.REBIRTH_MIN) if pend <= 0 else ""))
+	var rows: Array = []
+	for br in RebirthTree.BRANCHES:
+		var have := 0
+		var all := 0
+		for n in RebirthTree.nodes():
+			if String(n["branch"]) == String(br[0]):
+				all += 1
+				if Game.node_owned(String(n["id"])):
+					have += 1
+		rows.append({"id": String(br[0]), "dim": have == 0, "tip": "Show %s on the map" % String(br[1]),
+			"cells": {"name": String(br[1]), "own": "%d / %d" % [have, all]}})
+	_d_branches.set_rows(rows)
 	_desk_node_panel()
 	_view.queue_redraw()
 

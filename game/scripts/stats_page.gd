@@ -142,15 +142,17 @@ func refresh() -> void:
 		return
 	var ri: int = desk_range if Kit.desktop else _seg.index
 	var start: String = ["24 hours ago", "7 days ago", "Start"][ri]
-	for a in _starts:
-		(a as Label).text = start
 	var span: float = RANGES[ri]
 	_worth_chart.span = span
 	_income_chart.span = span
+	for i in range(_starts.size()):
+		# A computer: where each line really starts (the history may be shorter).
+		var ch: HistoryChart = _worth_chart if i == 0 else _income_chart
+		(_starts[i] as Label).text = ch.start_text() if Kit.desktop else start
 	_worth_chart.queue_redraw()
 	_income_chart.queue_redraw()
 	_worth_l.text = Game.money_short(Game.net_worth())
-	_income_l.text = Game.money_short(Game.income_per_hour) + " /h"
+	_income_l.text = per_h(Game.income_per_hour)
 	_income_box.visible = HistoryChart.has_income()
 	if _mix != null:
 		_mix.queue_redraw()
@@ -161,7 +163,7 @@ func refresh() -> void:
 		"taps": Game.group(Game.taps),
 		"earned": Game.money_short(Game.total_earned),
 		"played": _played(float(c.get("play_s", 0.0))),
-		"best": Game.money_short(float(c.get("best_income", Game.income_per_hour))) + " /h",
+		"best": per_h(float(c.get("best_income", Game.income_per_hour))),
 		"crits": Game.group(int(c.get("crits", 0))),
 		"suns": Game.group(int(c.get("suns", 0))),
 		"units": Game.group(int(c.get("units_bought", 0))),
@@ -181,6 +183,12 @@ func refresh() -> void:
 		(_cells[k] as Label).text = String(vals[k])
 	if Kit.desktop:
 		_refresh_desk()
+
+
+static func per_h(v: float) -> String:
+	## A rate: "£9K/h" on a computer (the one desktop format, as UI.per_h),
+	## the phone's "£9K /h" as before.
+	return Game.money_short(v) + ("/h" if Kit.desktop else " /h")
 
 
 static func _label(k: String) -> String:
@@ -271,6 +279,9 @@ class HistoryChart extends Control:
 		var h := size.y
 		if w < 20.0 or h < 20.0:
 			return
+		if Kit.desktop:
+			_draw_desk()
+			return
 		var series := _series()
 		var vals: Array = []
 		for p in series:
@@ -302,15 +313,139 @@ class HistoryChart extends Control:
 		if _hover >= 0.0:
 			_draw_hover(line, series)
 
+	# ---- desktop: a readable chart -------------------------------------
+	# Points sit at their real time (not evenly spaced), with value lines and
+	# their figures on the right. When the values span a hundred times or
+	# more, the scale is in steps of ten so the early part is not a flat line.
+	var _log := false
+	var _x0 := 0.0   # the time at the left edge
+	var _x1 := 0.0   # now, at the right edge
+
+	func start_text() -> String:
+		## Where the line starts, in plain words, for the axis under the chart.
+		var series := _series()
+		if series.size() < 2:
+			return "Now"
+		var t0 := float(series[0][0])
+		var s := Game.now() - t0
+		if span > 0.0 and s >= span * 0.97:
+			return "24 hours ago" if span <= 86400.0 else "7 days ago"
+		var a := NewsPage.ago(t0)
+		return "A moment ago" if a == "now" else a + " ago"
+
+	func _ticks(lo: float, hi: float) -> Array:
+		## The value lines: steps of ten on a log scale, else three or four
+		## round figures.
+		var out: Array = []
+		if _log:
+			var k0 := int(ceil(log(lo) / log(10.0) - 1e-9))
+			var k1 := int(floor(log(hi) / log(10.0) + 1e-9))
+			var every := maxi(1, int(ceil(float(k1 - k0 + 1) / 5.0)))
+			var k := k0
+			while k <= k1:
+				out.append(pow(10.0, float(k)))
+				k += every
+			return out
+		var raw := (hi - lo) / 3.0
+		var mag := pow(10.0, floor(log(maxf(raw, 1e-9)) / log(10.0)))
+		var step := mag
+		for m in [1.0, 2.0, 2.5, 5.0, 10.0]:
+			step = mag * m
+			if step >= raw:
+				break
+		var v: float = ceil(lo / step) * step
+		while v <= hi + step * 0.001:
+			out.append(v)
+			v += step
+		return out
+
+	func _yv(v: float, lo: float, hi: float, top: float, bot: float) -> float:
+		var f := 0.0
+		if _log:
+			f = (log(maxf(v, lo)) - log(lo)) / maxf(1e-9, log(hi) - log(lo))
+		else:
+			f = (v - lo) / maxf(1e-9, hi - lo)
+		return bot - clampf(f, 0.0, 1.0) * (bot - top)
+
+	func _draw_desk() -> void:
+		var w := size.x
+		var h := size.y
+		var series := _series()
+		var fs := Kit.fs_caption()
+		var f: Font = UI.REG
+		if series.size() < 2:
+			draw_dashed_line(Vector2(0, h * 0.6), Vector2(w, h * 0.6), UI.TRACK, 1.0, 4.0)
+			draw_string(f, Vector2(0, h * 0.6 - 10.0), "Not enough history yet", HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1, UI.SUB)
+			return
+		var lo := INF
+		var hi := -INF
+		var pmin := INF   # the smallest value above zero
+		for p in series:
+			var v := float(p[1])
+			lo = minf(lo, v)
+			hi = maxf(hi, v)
+			if v > 0.0:
+				pmin = minf(pmin, v)
+		_log = lo >= 0.0 and pmin < INF and hi / pmin >= 100.0
+		if _log:
+			lo = pmin   # a zero (the very start) sits on the bottom line
+		else:
+			# A little room above and below; a flat line sits in the middle.
+			var pad := maxf((hi - lo) * 0.08, maxf(absf(hi) * 0.02, 1.0))
+			lo = maxf(0.0, lo - pad) if lo >= 0.0 else lo - pad
+			hi += pad
+		var ticks := _ticks(lo, hi)
+		var lab_w := 0.0
+		for t in ticks:
+			lab_w = maxf(lab_w, f.get_string_size(_fmt(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		var right := w - lab_w - 12.0
+		var top := 8.0
+		var bot := h - 6.0
+		for t in ticks:
+			var y := _yv(t, lo, hi, top, bot)
+			draw_line(Vector2(0, y), Vector2(right, y), Color(UI.TEXT, 0.07), 1.0)
+			draw_string(f, Vector2(right + 12.0, y + fs * 0.36), _fmt(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+		tooltip_text = "Each line is ten times the one below" if _log else ""
+		# Time across: the oldest point on the left, now on the right.
+		_x0 = float(series[0][0])
+		_x1 = float(series[series.size() - 1][0])
+		var by_time := _x1 - _x0 >= 60.0
+		var line := PackedVector2Array()
+		for i in range(series.size()):
+			var fx := (float(series[i][0]) - _x0) / (_x1 - _x0) if by_time else float(i) / float(series.size() - 1)
+			line.append(Vector2(fx * right, _yv(float(series[i][1]), lo, hi, top, bot)))
+		var area := PackedVector2Array(line)
+		area.append(Vector2(line[line.size() - 1].x, bot))
+		area.append(Vector2(line[0].x, bot))
+		var cols := PackedColorArray()
+		for p in area:
+			cols.append(Color(UI.TEXT, 0.10 * (1.0 - clampf(p.y / h, 0.0, 1.0))))
+		draw_polygon(area, cols)
+		draw_polyline(line, UI.TEXT, 2.0, true)
+		draw_circle(line[line.size() - 1], 4.0, UI.RED)
+		if _hover >= 0.0:
+			_draw_hover(line, series)
+
+	func _fmt(v: float) -> String:
+		var t := Game.money_short(v).trim_suffix(".00")   # an axis line at nothing reads "£0"
+		return t + ("/h" if field == 2 else "")
+
 	func _draw_hover(line: PackedVector2Array, series: Array) -> void:
 		## Desktop: a guide at the mouse, the point on the line, and its value
 		## with how long ago it was, on a small card.
 		var i := clampi(int(round(_hover / maxf(1.0, line[line.size() - 1].x) * float(line.size() - 1))), 0, line.size() - 1)
+		# The point nearest the mouse (points sit at their own time).
+		var best := INF
+		for k in range(line.size()):
+			var d := absf(line[k].x - _hover)
+			if d < best:
+				best = d
+				i = k
 		var p := line[i]
 		draw_line(Vector2(p.x, 0), Vector2(p.x, size.y), Color(UI.TEXT, 0.18), 1.0)
 		draw_circle(p, 4.0, UI.TEXT)
 		var v := float(series[i][1])
-		var t := Game.money_short(v) + (" /h" if field == 2 else "")
+		var t := _fmt(v)
 		var ago := NewsPage.ago(float(series[i][0]))
 		var sub := "Now" if ago == "now" else ago + " ago"
 		var f: Font = UI.SEMI
@@ -492,6 +627,10 @@ func _desk_fit() -> void:
 	var mp := _d_lower.get_child(0) as Control
 	mp.custom_minimum_size.x = 0.0 if w < 1100.0 else 340.0
 	_d_groups.columns = 1 if w < 640.0 else (2 if w < 1500.0 else 4)
+	# A tall window: the charts take some of the height, not an empty bottom.
+	var ch := roundf(clampf(size.y * 0.32, 220.0, 440.0)) if size.y > 0.0 else 220.0
+	_worth_chart.custom_minimum_size.y = ch
+	_income_chart.custom_minimum_size.y = ch
 
 
 func _refresh_desk() -> void:
@@ -499,11 +638,15 @@ func _refresh_desk() -> void:
 	var total := 0.0
 	for pt in parts:
 		total += maxf(0.0, float(pt[1]))
+	var vals: Array = []
+	for pt in parts:
+		vals.append(maxf(0.0, float(pt[1])))
+	var dcols := ProfilePage.ramp_cols(vals)
 	var rows: Array = []
 	for i in range(parts.size()):
 		var pt: Array = parts[i]
 		var v := maxf(0.0, float(pt[1]))
-		rows.append({"id": "m%d" % i, "lead": _mix_dot(i, pt[2]), "dim": v <= 0.0,
+		rows.append({"id": "m%d" % i, "lead": _mix_dot(i, dcols[i]), "dim": v <= 0.0,
 			"cells": {"src": String(pt[0]), "rate": Game.money_short(v), "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
 			"sort": {"src": i, "rate": v, "share": v}})
 	_d_mix.set_rows(rows)
@@ -517,7 +660,10 @@ func _mix_dot(i: int, c: Color) -> Control:
 		var holder := CenterContainer.new()
 		var dot := Panel.new()
 		dot.custom_minimum_size = Vector2(10, 10)
-		dot.add_theme_stylebox_override("panel", UI.box(c, 5))
 		holder.add_child(dot)
 		_dots[i] = holder
+	var d := (_dots[i] as Control).get_child(0) as Panel
+	if d.get_meta("c", Color.TRANSPARENT) != c:
+		d.set_meta("c", c)
+		d.add_theme_stylebox_override("panel", UI.box(c, 5))
 	return _dots[i]

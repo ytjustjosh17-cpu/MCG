@@ -345,15 +345,20 @@ func _desk_row(grp: Dictionary) -> Dictionary:
 		_badges[m] = MedalRow.Badge.new(String(KIND_ICON.get(m, "trophy")))
 		var mt := ProfilePage.Meter.new()
 		mt.custom_minimum_size = Vector2(0, 20)
+		mt.thick = 6.0   # a bar you can read at a glance, not a hairline
 		_meters[m] = mt
+		# The claim looks like the button it is (the whole row claims): 32 tall.
 		var pill := PanelContainer.new()
-		var pb := UI.box(Color(0, 0, 0, 0), 6, 10, 4)
+		pill.custom_minimum_size = Vector2(0, 32)
+		var pb := UI.box(Color(0, 0, 0, 0), 6, 12, 4)
 		pb.set_border_width_all(1)
 		pb.border_color = UI.TEXT
 		pill.add_theme_stylebox_override("panel", pb)
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var pl := UI.label("", Kit.fs_secondary(), UI.TEXT, true)
+		pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pill.add_child(pl)
 		_acts[m] = [pill, pl]
 	var badge: MedalRow.Badge = _badges[m]
