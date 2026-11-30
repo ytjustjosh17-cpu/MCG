@@ -187,7 +187,7 @@ static func desk_bar(h := 6.0) -> ProgressBar:
 	b.show_percentage = false
 	b.custom_minimum_size = Vector2(0, h)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_theme_stylebox_override("background", UI.box(UI.TRACK, int(h * 0.5)))
+	b.add_theme_stylebox_override("background", UI.box(UI.track(), int(h * 0.5)))
 	b.add_theme_stylebox_override("fill", UI.box(UI.TEXT, int(h * 0.5)))
 	return b
 
