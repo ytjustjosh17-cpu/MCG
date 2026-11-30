@@ -18,6 +18,9 @@ extends SceneTree
 ## big-screen audits only warn: flip STRICT_ALL to true once every page is
 ## migrated, so a problem on any device fails the suite.
 
+## Still off (Nov 2026): only the fold cover (320 units on a phone, 328 here)
+## has problems left, all page-side: Business card names, the Invest list
+## and the Items list are wider than 320. Flip once they fit.
 const STRICT_ALL := false
 ## Device groups whose layout problems fail the suite even while STRICT_ALL is off.
 const STRICT_GROUPS := ["phone", "land"]
