@@ -35,7 +35,7 @@ For every size it opens each tab, five pushed pages and a trade sheet in a rich 
 
 Problems on `phone` and `land` sizes fail the suite; on other sizes they print `WARN` until the all-screens work is in. Then set `STRICT_ALL = true` at the top of the test. Checks that need screens laid out in dp say `SKIP` or `WARN` until then. Safe-area checks only bite when insets are set (they are zero off a phone).
 
-Rule R14 (`tools/check_rules.py`): page code must not read `Kit.landscape` for layout (use `Kit.wide`, `Kit.cols`, `AdaptiveCols` or `Kit.rail`) or set a content width over 400 as a number (use `Kit.column_width()` or `Kit.sheet_width()`; mark a real exception `# width-ok`). It only warns until the pages are moved over; then set `R14_FAIL = True`.
+Rule R14 (`tools/check_rules.py`): page code must not read `Kit.landscape` for layout (use `Kit.wide`, `Kit.cols`, `AdaptiveCols` or `Kit.rail`) or set a content width over 400 as a number (use `Kit.column_width()` or `Kit.sheet_width()`; mark a real exception `# width-ok`). It only warns (a count; `python3 tools/check_rules.py -v` lists the places) until the pages are moved over; then set `R14_FAIL = True`.
 
 ## One command
 

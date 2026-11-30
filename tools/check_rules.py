@@ -218,7 +218,8 @@ for f in tracked_files():
 #     Kit.rail for the navigation side), and must not set a width over 400
 #     units as a number (custom_minimum_size.x = 600, Vector2(560, ...)): read
 #     Kit.column_width() or Kit.sheet_width() instead. Add "# width-ok" to a
-#     line that truly needs a fixed width. R14_FAIL = False only warns, while
+#     line that truly needs a fixed width. R14_FAIL = False only warns (-v
+#     lists the places), while
 #     pages are being moved over; set it to True once they all pass.
 R14_FAIL = False
 R14_ALLOW = ("ui_kit.gd", "main.gd")
@@ -244,7 +245,7 @@ for p in SCRIPTS + sorted(glob.glob(os.path.join(GAME, "scripts", "*", "*.gd")))
 if R14_FAIL:
     for x in r14:
         fail(*x)
-elif r14:
+elif r14 and "-v" in sys.argv:
     print("R14 warnings (not failing yet, see R14_FAIL):")
     for rule, path, line, msg in r14:
         print(f"  {rule}  {os.path.relpath(path, ROOT)}:{line}  {msg}")
@@ -255,4 +256,4 @@ if problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R14)" + (f"; R14 warns {len(r14)} times (run tools/check_rules.py to see them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R14)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
