@@ -216,8 +216,12 @@ func _run() -> void:
 		var lobby_end: float = desk.get_global_rect().end.x
 		var head_end: float = lobby.header_right.get_global_rect().end.x
 		var sp = main._stack.back() if not main._stack.is_empty() else null
-		var st_ok: bool = sp != null and sp._table.get_global_rect().end.x <= sp.get_global_rect().end.x + 0.5
-		_ok(lobby_end <= head_end + 0.5 and st_ok, "at %dx%d with Stats open the lobby ends by its header (%d, %d) and the stats table in its pane" % [wsize.x, wsize.y, int(lobby_end), int(head_end)])
+		# The pane's own 16 inset on the right, measured from the window (the
+		# page itself once grew past the window, taking the table with it).
+		var st_end: float = sp._table.get_global_rect().end.x if sp != null else INF
+		var all_end: float = sp.body.get_global_rect().end.x if sp != null else INF
+		var st_ok: bool = sp != null and sp.get_global_rect().end.x <= wsize.x + 0.5 and st_end <= wsize.x - 16.0 + 0.5 and all_end <= wsize.x - 16.0 + 0.5
+		_ok(lobby_end <= head_end + 0.5 and st_ok, "at %dx%d with Stats open the lobby ends by its header (%d, %d) and the stats panels end 16 inside the window (%d, %d)" % [wsize.x, wsize.y, int(lobby_end), int(head_end), int(all_end), int(st_end)])
 	while not main._stack.is_empty():
 		main.pop()
 		await _settle(0.4)

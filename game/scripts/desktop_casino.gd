@@ -444,8 +444,8 @@ func _point_rows() -> void:
 static func last_text(at: float) -> String:
 	if at <= 0.0:
 		return "Not played"
-	var a := NewsPage.ago(at)
-	return "Just now" if a == "now" else a + " ago"
+	var s := Game.now() - at
+	return "Just now" if s < 60.0 else UI.dur(s) + " ago"
 
 
 func _art(store: Dictionary, gid: String) -> Control:

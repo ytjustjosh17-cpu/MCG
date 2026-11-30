@@ -113,16 +113,28 @@ func _build_desk() -> void:
 	_table.set_empty_text("Play a game and its stats show here.")
 	gp.body.add_child(_table)
 	resized.connect(_fit_table, CONNECT_DEFERRED)
+	Kit.layout_changed.connect(func(_l: bool): _fit_table.call_deferred())
+	tree_entered.connect(_fit_table.call_deferred)
 	refresh()
 
 
 func _fit_table() -> void:
 	## A narrow inspector: drop How often it paid, then Best, so the table
 	## never runs past the pane's edge.
-	if _table == null or size.x < 1.0:
+	## The room is the pane's, not the page's own size: a page laid out wider
+	## once (all columns showing) can't shrink below its content, so reading
+	## size.x kept the table running off the window (36b at 1366).
+	if _table == null or not is_inside_tree():
 		return
-	var side := float(_margin.get_theme_constant("margin_left") + _margin.get_theme_constant("margin_right")) if _margin != null else 2.0 * Kit.margin()
-	var room := size.x - side - 2.0 - 2.0 * float(_table.pad)
+	var w := Kit.inspector_width() if in_inspector() else size.x
+	if w < 1.0:
+		return
+	var sd: Vector2 = Kit.desk_sides(w, in_inspector())
+	var side := sd.x + sd.y
+	var room := w - side - 2.0 - 2.0 * float(_table.pad)
+	var cols := 3 if room >= 360.0 else 2
+	if _grid.columns != cols:
+		_grid.columns = cols
 	var need := 24.0 + 12.0 + 96.0 + 60.0 + 72.0 + 3.0 * 12.0   # picture, name, Rounds, Result
 	_table.set_column_visible("best", room >= need + 64.0 + 12.0)
 	_table.set_column_visible("paid", room >= need + 64.0 + 48.0 + 24.0)

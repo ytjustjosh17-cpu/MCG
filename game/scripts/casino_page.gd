@@ -29,8 +29,10 @@ const FEATURE_ART := 104.0   # height of a big card's picture
 
 
 static func return_text(gid: String) -> String:
+	## "96.2%". A computer shows every game at one precision ("97.0%" beside
+	## "96.2%" in a column); phones keep "97%".
 	var r := float(Data.CASINO_RETURN.get(gid, 0.0))
-	return ("%d%%" % int(r)) if is_equal_approx(r, roundf(r)) else ("%.1f%%" % r)
+	return ("%d%%" % int(r)) if is_equal_approx(r, roundf(r)) and not Kit.desktop else ("%.1f%%" % r)
 
 
 var _locked: VBoxContainer

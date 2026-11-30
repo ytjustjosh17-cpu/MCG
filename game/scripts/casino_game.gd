@@ -918,8 +918,8 @@ func details_text(extra := "") -> String:
 
 
 static func return_pct(gid: String) -> String:
-	var r := float(Data.CASINO_RETURN.get(gid, 0.0))
-	return ("%d%%" % int(r)) if is_equal_approx(r, roundf(r)) else ("%.1f%%" % r)
+	## One precision on a computer (CasinoPage.return_text), "97%" on phones.
+	return CasinoPage.return_text(gid)
 
 
 func in_jackpot() -> bool:

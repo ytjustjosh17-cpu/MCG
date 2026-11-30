@@ -1019,6 +1019,13 @@ class SlotMachine extends Control:
 		var c := r.get_center()
 		var u := minf(r.size.x, r.size.y)
 		var col: Color = UI.SLOT_COL.get(sym, UI.TEXT)
+		if Kit.desktop:
+			# A computer: the 7 in the sun's own red, the lemon toward the gold,
+			# so the reels read as Sol's palette, not stock clip art.
+			if sym == "seven":
+				col = UI.RED.lerp(UI.SLOT_COL["seven"], 0.25)
+			elif sym == "lemon":
+				col = UI.SLOT_COL["lemon"].lerp(UI.GOLD, 0.65)
 		col.a *= alpha
 		var ink := Color(UI.INK, alpha)
 		var shade := Color(col.darkened(0.28), alpha)
