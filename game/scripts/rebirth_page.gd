@@ -827,6 +827,16 @@ class Legend:
 			cx += 13.0 + f.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + GAP
 
 
+class KeyBar extends Control:
+	## Desktop, narrow: the three node states in one line.
+	func _init() -> void:
+		custom_minimum_size = Vector2(Legend.width() + 12.0, 22)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		Legend.paint(self, Vector2(0.0, size.y * 0.5))
+
+
 class KeyStrip extends Control:
 	## Desktop: the map's key, drawn as on the map, in a grid that fits the
 	## panel: the three states (Owned, Can buy, Locked), then the four shapes.
@@ -901,6 +911,8 @@ var _d_pend: DeskPanel.Stat
 var _d_owned: DeskPanel.Stat
 var _d_count: DeskPanel.Stat
 var _d_branches: DeskTable
+var _d_key: Control      # the key panel (wide)
+var _d_keybar: Control   # the key in one line (narrow)
 
 
 func _build_desk() -> void:
@@ -986,6 +998,7 @@ func _build_desk() -> void:
 	_d_help.add_child(how)
 	# What the looks mean (on a computer the key sits here, not on the map).
 	var kp := DeskPanel.new("Key")
+	_d_key = kp
 	_d_side.add_child(kp)
 	kp.body.add_child(KeyStrip.new())
 	# The eight branches: how far along each is; a click shows it on the map.
@@ -995,7 +1008,7 @@ func _build_desk() -> void:
 		{"key": "name", "title": "Branch", "min": 90, "semibold": true},
 		{"key": "own", "title": "Owned", "width": 76, "align": "right", "tip": "Nodes owned of the branch's nodes"},
 	], "", true)
-	_d_branches.row_height = 30
+	_d_branches.row_height = 36
 	_d_branches.selectable = false
 	_d_branches.row_clicked.connect(func(id):
 		Kit.tick()
@@ -1023,6 +1036,14 @@ func _build_desk() -> void:
 	_d_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_d_buy.pressed.connect(_desk_buy)
 	_d_node.add_child(_d_buy)
+	# The picked node comes first (right under the map when narrow), then
+	# the points, the key and the branches.
+	_d_side.move_child(np, 0)
+	# Narrow (the inspector): the panel sits under the map, so the three
+	# states go in one line at its top, where the map ends.
+	_d_keybar = KeyBar.new()
+	_d_side.add_child(_d_keybar)
+	_d_side.move_child(_d_keybar, 0)
 	resized.connect(_desk_fit)
 	_desk_fit()
 
@@ -1039,6 +1060,9 @@ func _desk_fit() -> void:
 	if _d_root == null:
 		return
 	var narrow := size.x > 0.0 and size.x < 820.0
+	if _d_keybar != null:
+		_d_keybar.visible = narrow
+		_d_key.visible = not narrow
 	_d_root.vertical = narrow
 	var sm := _d_side.get_parent().get_parent() as Control
 	sm.custom_minimum_size = Vector2(0.0, minf(300.0, size.y * 0.42)) if narrow else Vector2(DESK_SIDE_W, 0.0)

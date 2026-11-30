@@ -347,9 +347,9 @@ func _desk_row(grp: Dictionary) -> Dictionary:
 		mt.custom_minimum_size = Vector2(0, 20)
 		mt.thick = 6.0   # a bar you can read at a glance, not a hairline
 		_meters[m] = mt
-		# The claim looks like the button it is (the whole row claims): 32 tall.
+		# The claim looks like the button it is (the whole row claims): 36 tall.
 		var pill := PanelContainer.new()
-		pill.custom_minimum_size = Vector2(0, 32)
+		pill.custom_minimum_size = Vector2(0, 36)
 		var pb := UI.box(Color(0, 0, 0, 0), 6, 12, 4)
 		pb.set_border_width_all(1)
 		pb.border_color = UI.TEXT

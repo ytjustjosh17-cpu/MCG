@@ -405,7 +405,9 @@ class HistoryChart extends Control:
 			var y := _yv(t, lo, hi, top, bot)
 			draw_line(Vector2(0, y), Vector2(right, y), Color(UI.TEXT, 0.07), 1.0)
 			draw_string(f, Vector2(right + 12.0, y + fs * 0.36), _fmt(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
-		tooltip_text = "Each line is ten times the one below" if _log else ""
+		if _log:
+			# Steps of ten, said in a quiet caption (a tooltip would cover the hover card).
+			draw_string(f, Vector2(0, fs + 2.0), "Each line is ten times the one below", HORIZONTAL_ALIGNMENT_LEFT, right - 8.0, fs, UI.SUB)
 		# Time across: the oldest point on the left, now on the right.
 		_x0 = float(series[0][0])
 		_x1 = float(series[series.size() - 1][0])

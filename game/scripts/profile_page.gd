@@ -485,7 +485,7 @@ class MoneyBar extends Control:
 			x += w
 
 
-const DESK_RAMP := [1.0, 0.68, 0.47, 0.32, 0.21, 0.13]
+const DESK_RAMP := [1.0, 0.76, 0.6, 0.48, 0.38, 0.3]
 
 
 static func ramp_cols(vals: Array) -> Array:
