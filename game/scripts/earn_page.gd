@@ -3,17 +3,21 @@ extends Control
 ## Earn tab, tower first: cash, the big tower to tap, and an action strip
 ## under it (Level up, Boost, Auto). The tower card is pure art: only small
 ## chips sit on it, never buttons or captions.
-## Landscape (1.2): side by side. Cash, level and the three actions (as a
-## column of rows) on the left; the tower fills the height on the right.
+## Wide screens (Kit.wide: phone sideways, tablets): side by side. Cash,
+## level, the next step, the away card (when it fits) and the three actions
+## (as a column of rows) on the left; the tower art on the right, never wider
+## than CARD_MAX_W, and the pair centred on very wide screens.
 ## The same nodes are moved, never rebuilt, so a combo survives a turn.
 
 signal push_page(page: Control)
 signal open_tab(i: int)   # the next step line can send you to a tab (main.gd)
 
-const NAV_SPACE := 92.0
+const NAV_SPACE := 92.0     # room for the bottom tab bar (a rail needs none)
 const STRIP_H := 72.0
-const LAND_COL := 340.0     # landscape: width of the cash and actions column
-const LAND_ROW_H := 56.0    # landscape: each action is one row of the strip
+const LAND_COL := 340.0     # wide: width of the cash and actions column...
+const LAND_COL_MAX := 400.0 # ...growing a little on big screens
+const LAND_ROW_H := 56.0    # wide: each action is one row of the strip
+const CARD_MAX_W := 600.0   # wide: the tower art never stretches wider than this
 const NEXT_H := 48.0        # the next step line: one quiet line, a 48 px tap area
 const GAP_LONG_S := 4.0 * 3600.0   # visits usually this far apart: a "long gap" player
 
@@ -63,6 +67,7 @@ var _boost_btn: IconButton
 var _auto_btn: IconButton
 var _gaps_n := -1
 var _gaps_long := false
+var side := false   # wide layout: the tower beside the column (the guide reads it)
 
 
 func _ready() -> void:
@@ -303,13 +308,19 @@ func _refit_cash(w: float) -> void:
 	_worth.set_value(Game.cash, true)
 
 
+func _bottom() -> float:
+	## Room kept free at the foot: the tab bar, or a small gap beside a rail.
+	return 16.0 if Kit.rail else NAV_SPACE
+
+
 func _layout() -> void:
-	if Kit.landscape:
+	side = Kit.wide
+	if side:
 		_layout_land()
 		return
 	var w := size.x
 	var h := size.y
-	_refit_cash(358.0)
+	_refit_cash(w - 32.0)
 	_tasks.position = Vector2(12, 2)
 	_tasks.size = Vector2(52, 52)
 	_pill.size = Vector2(112, 48)
@@ -328,7 +339,7 @@ func _layout() -> void:
 		_away.position = Vector2(16, top)
 		_place_away(w - 32)
 		top += _away.size.y + 10.0
-	var strip_y := maxf(top + 260.0 + 12.0, h - NAV_SPACE - STRIP_H)
+	var strip_y := maxf(top + 260.0 + 12.0, h - _bottom() - STRIP_H)
 	_strip.position = Vector2(16, strip_y)
 	_strip.size = Vector2(w - 32, STRIP_H)
 	_card.position = Vector2(16, top)
@@ -343,54 +354,68 @@ func _layout() -> void:
 
 
 func _layout_land() -> void:
-	## 844 x 390 minus the rail: the column on the left, the tower on the right.
+	## The column on the left, the tower on the right (844 x 390 minus the
+	## rail on a phone held sideways; more room on tablets).
 	var w := size.x
 	var h := size.y
-	var col := minf(LAND_COL, w * 0.45)
+	var bottom := _bottom()
+	# Beside a rail the rail is the left gap; with a bottom bar, side margins.
+	var lpad := 0.0 if Kit.rail else Kit.margin()
+	var rpad := 16.0 if Kit.rail else Kit.margin()
+	var room := w - lpad - rpad
+	var col := minf(room * 0.45, clampf(room * 0.36, LAND_COL, LAND_COL_MAX))
+	var cw := clampf(room - col - 16.0, 160.0, CARD_MAX_W)
+	var x0 := lpad + maxf(0.0, (room - (col + 16.0 + cw)) * 0.5)   # centred when very wide
 	_refit_cash(col - 8.0)
-	_tasks.position = Vector2(0, 6)
+	_tasks.position = Vector2(x0, 6)
 	_tasks.size = Vector2(52, 52)
 	_pill.size = Vector2(112, 48)
-	_pill.position = Vector2(col - 112.0, 8)
+	_pill.position = Vector2(x0 + col - 112.0, 8)
 	_lv_track.position = Vector2(16, 34)
-	_worth.position = Vector2(8, 62)
-	_rate.position = Vector2(10, 116)
-	_spend.position = Vector2(54, 6)
+	_worth.position = Vector2(x0 + 8, 62)
+	_rate.position = Vector2(x0 + 10, 116)
+	_spend.position = Vector2(x0 + 54, 6)
 	_spend.size = Vector2(52, 52)
-	_place_service(Vector2(114, 8), _pill.position.x - 8.0 - 114.0)
-	# The three actions stacked as rows at the foot of the column.
+	_place_service(Vector2(x0 + 114, 8), col - 112.0 - 8.0 - 114.0)
 	var ytop := 148.0
 	if _next.visible:
-		_place_next(Vector2(4, 134), col - 4.0)
+		_place_next(Vector2(x0 + 4, 134), col - 4.0)
 		ytop = 134.0 + NEXT_H + 2.0
-	var row_h := clampf((h - 16.0 - ytop - 16.0) / 3.0, 44.0, LAND_ROW_H)
+	# The away card goes in the column when it fits above the actions (tall
+	# screens); otherwise at the top of the tower column, the tower shrinking
+	# under it until it is claimed.
+	var strip_min := 44.0 * 3.0 + 16.0
+	var cx := x0 + col + 16.0
+	var ctop := 8.0
+	if _away.visible:
+		_place_away(col)
+		if ytop + _away.size.y + 12.0 + strip_min <= h - bottom:
+			_away.position = Vector2(x0, ytop)
+			ytop += _away.size.y + 12.0
+		else:
+			_away.position = Vector2(cx, ctop)
+			_place_away(cw)
+			ctop += _away.size.y + 8.0
+	# The three actions stacked as rows at the foot of the column.
+	var row_h := clampf((h - bottom - ytop - 16.0) / 3.0, 44.0, LAND_ROW_H)
 	var strip_h := row_h * 3.0 + 16.0
-	_strip.position = Vector2(0, maxf(ytop, h - 16.0 - strip_h))
+	_strip.position = Vector2(x0, maxf(ytop, h - bottom - strip_h))
 	_strip.size = Vector2(col, strip_h)
 	for i in 3:
 		var b: IconButton = [_level_btn, _boost_btn, _auto_btn][i]
 		b.position = Vector2(8.0, 8.0 + row_h * i)
 		b.size = Vector2(col - 16.0, row_h)
-	# The away card sits at the top of the tower column (the left column has
-	# no room); the tower shrinks under it until it is claimed.
-	var cx := col + 16.0
-	var cw := maxf(160.0, w - cx - 16.0)
-	var ctop := 8.0
-	if _away.visible:
-		_away.position = Vector2(cx, ctop)
-		_place_away(cw)
-		ctop += _away.size.y + 8.0
 	_card.position = Vector2(cx, ctop)
-	_card.size = Vector2(cw, maxf(120.0, h - ctop - 16.0))
+	_card.size = Vector2(cw, maxf(120.0, h - ctop - bottom))
 	_set_titles()
 	_refresh()
 
 
 func _set_titles() -> void:
 	## Each tile says what it does. Portrait tiles are narrow (about 68 px of
-	## text), so they get the short form; the wide landscape rows the long one.
+	## text), so they get the short form; the wide layout's rows the long one.
 	var bx := int(Game.BOOST_MULT)
-	if Kit.landscape:
+	if side:
 		_level_btn.set_title("Level up · bigger taps")
 		_boost_btn.set_title("Boost · taps ×%d for %s" % [bx, _dur(Game.BOOST_LEN_S)])
 		_auto_btn.set_title("Auto · taps for you")
@@ -817,16 +842,16 @@ func _tick() -> void:
 	var maxed := Game.level >= Data.MAX_LEVEL
 	var can := Game.can_level_up()
 	var lv_val := "Max" if maxed else Game.money_short(Game.level_cost())
-	if Kit.landscape and not maxed and not can:
+	if side and not maxed and not can:
 		var wait := afford(Game.level_cost())
 		if wait != "":
-			lv_val += " · " + wait   # the wide landscape rows have room for when
+			lv_val += " · " + wait   # the wide layout's rows have room for when
 	_level_btn.set_state(UI.TEXT if can or maxed else UI.SUB, 1.0 if maxed else Game.level_progress(), false,
 		lv_val, UI.RED if best == "level" else UI.TEXT)
 	if Game.boost_active():
 		_boost_btn.set_state(UI.TEXT, Game.boost_left() / Game.BOOST_LEN_S, false, Game.clock(Game.boost_left()))
 	elif Game.boost_ready():
-		_boost_btn.set_state(UI.TEXT, 1.0, false, "Ready" if Kit.landscape else _dur(Game.BOOST_LEN_S), UI.RED if best == "boost" else UI.TEXT)
+		_boost_btn.set_state(UI.TEXT, 1.0, false, "Ready" if side else _dur(Game.BOOST_LEN_S), UI.RED if best == "boost" else UI.TEXT)
 	else:
 		_boost_btn.set_state(UI.SUB, Game.boost_wait_progress(), false, Game.clock(Game.boost_cooldown_left()))
 	# Auto clicker: the ring fills towards the next auto tap.
@@ -834,7 +859,7 @@ func _tick() -> void:
 		_auto_btn.set_state(UI.TEXT if Game.cash >= Game.auto_cost() else UI.SUB, 1.0 if best == "auto" else -1.0, false,
 			Game.money_short(Game.auto_cost()), UI.RED)
 	elif Game.auto_running():
-		_auto_btn.set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, auto_rate_text(Game.auto_rate(), Kit.landscape))
+		_auto_btn.set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, auto_rate_text(Game.auto_rate(), side))
 	else:
 		_auto_btn.set_state(UI.SUB, 0.0, false, "Paused")
 

@@ -1,7 +1,8 @@
 class_name GoalsPage
 extends Page
-## The rewards calendar, then today's, this week's and this month's goals.
-## The reward shows once, in each header.
+## The season, the rewards calendar, then today's, this week's and this
+## month's goals. The reward shows once, in each header. Wide screens: two
+## columns (see _relayout).
 
 var _day_title: Label
 var _day_note: Label
@@ -33,9 +34,26 @@ func _init() -> void:
 	super("Goals", true)
 
 
+# Wide screens (Kit.cols >= 2): two columns, the season, calendar and this
+# month on the left, what to claim, today and this week on the right. On a
+# phone the same nodes stack in today's order (this month last); turning the
+# screen only moves them, never rebuilds them.
+const COL_MAX := 600.0   # each column reads no wider than this
+var _cols: AdaptiveCols
+var _left: VBoxContainer
+var _right: VBoxContainer
+var _month_grp: VBoxContainer
+
+
 func build() -> void:
+	wide = true   # the page column is ours: _fit_wrap caps and centres it
+	compact_title_land = true
+	_cols = AdaptiveCols.new(2)
+	body.add_child(_cols)
+	_left = _col_box(_cols)
+	_right = _col_box(_cols)
 	# The weekly season bar first: goals, golden suns and the day's first tap fill it.
-	var sc := card()
+	var sc := card(_left)
 	var sp := padded(sc, 16, 6)
 	var sh := HBoxContainer.new()
 	sp.add_child(sh)
@@ -47,36 +65,81 @@ func build() -> void:
 	sh.add_child(_season_note)
 	_season_bar = SeasonBar.new()
 	sp.add_child(_season_bar)
-	# Landscape: the title and the season card stand on the left, the goals
-	# scroll on the right.
-	pin_left(sc.get_parent())
 	_season_hint = UI.label("", 13, UI.SUB)
 	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.add_child(_season_hint)
 	_build_calendar()
 	# Finished goals, season rewards, day milestones and old gifts wait here
 	# for a tap. Calendar gifts and monthly goals claim in their own cards.
-	body.add_child(GoalsClaims.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
-	var d := _header()
+	_right.add_child(GoalsClaims.new(["goal", "streak", "season", "days", "term"]))   # ended bank terms too, so none are missed
+	var d := _header(_right)
 	_day_title = d[0]
 	_day_note = d[1]
-	_day_box = card()
-	var w := _header()
+	_day_box = card(_right)
+	var w := _header(_right)
 	_week_title = w[0]
 	_week_note = w[1]
-	_week_box = card()
-	var mo := _header()
+	_week_box = card(_right)
+	_month_grp = _col_box(null)
+	var mo := _header(_month_grp)
 	(mo[0] as Label).text = "This month"
 	_month_note = mo[1]
-	_month_box = card()
+	_month_box = card(_month_grp)
+	_relayout()
+	Kit.layout_changed.connect(func(_l: bool): _relayout.call_deferred())
+	scroll.resized.connect(_fit_wrap)
 
 
-func _header() -> Array:
+func _col_box(into: Control) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	if into != null:
+		into.add_child(v)
+	return v
+
+
+func _relayout() -> void:
+	## This month sits under the calendar when there are two columns, and
+	## last of all (as on a phone) when there is one.
+	var to := _left if Kit.cols >= 2 else _right
+	if _month_grp.get_parent() != to:
+		if _month_grp.get_parent() != null:
+			_month_grp.get_parent().remove_child(_month_grp)
+		to.add_child(_month_grp)
+	_fit_wrap()
+
+
+func _fit_wrap() -> void:
+	## Two columns never read wider than COL_MAX each: past that the pair
+	## (and the title over it) is centred.
+	if _cols == null or _margin == null:
+		return
+	var avail := scroll.size.x - float(_margin.get_theme_constant("margin_left") + _margin.get_theme_constant("margin_right"))
+	var cap := COL_MAX * float(_cols.columns) + float(_cols.get_theme_constant("h_separation")) * float(_cols.columns - 1)
+	var centre := Kit.cols >= 2 and avail > cap
+	for c in [_title_label, _cols]:
+		if c == null:
+			continue
+		(c as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER if centre else Control.SIZE_EXPAND_FILL
+		(c as Control).custom_minimum_size.x = cap if centre else 0.0
+
+
+func entered() -> void:
+	## Content arrives in order, card by card, as on any page.
+	var items: Array = [_title_label]
+	items.append_array(_left.get_children())
+	items.append_array(_right.get_children())
+	Motion.enter_stagger(items)
+
+
+func _header(parent: Control) -> Array:
 	## Section title with a small line under it (reward once, then when it
 	## resets), and a quiet right-hand note (hidden until it has text).
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
-	body.add_child(v)
+	parent.add_child(v)
 	var top := HBoxContainer.new()
 	v.add_child(top)
 	var t := UI.label("", 17, UI.TEXT, true)
@@ -94,11 +157,11 @@ func _header() -> Array:
 # ---- rewards calendar --------------------------------------------------------
 
 func _build_calendar() -> void:
-	var hd := _header()
+	var hd := _header(_left)
 	(hd[0] as Label).text = "Rewards calendar"
 	(hd[1] as Label).text = "A missed day just waits."
 	_cal_best = hd[2]
-	var c := card()
+	var c := card(_left)
 	var p := padded(c, 12, 12)
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 4)

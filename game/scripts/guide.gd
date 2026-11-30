@@ -5,8 +5,8 @@ extends Control
 ## touches through (only Skip takes them). Each step moves on when the
 ## player does the thing. Progress lives in Game.ui.
 ## On Earn it is a card above the action strip, with Skip; on any other tab
-## it shrinks to one slim line (portrait: in the fade above the tab bar;
-## landscape: on the top row), so it never covers rows.
+## it shrinks to one slim line (with a bottom tab bar: in the fade above it;
+## with the side rail: on the top row), so it never covers rows.
 
 const STEPS := [
 	# key, text (some steps say the amount to tap for: see _step_text), target
@@ -215,15 +215,16 @@ func _set_slim(on: bool) -> void:
 
 
 func _place_slim() -> void:
-	## Portrait: in the fade just above the tab bar (pages keep that space
-	## free). Landscape: on the top row, left of the cash pill, above the
-	## page title (the short screen has no spare room at the foot).
-	var x := 16.0
-	var w := size.x - 32.0
+	## Bottom tab bar: in the fade just above it (pages keep that space
+	## free), as wide as the page column and centred. Side rail (Kit.rail):
+	## on the top row, left of the cash pill, above the page title (a short
+	## screen has no spare room at the foot).
+	var w := minf(size.x - 32.0, Kit.column_width() - 32.0)
+	var x := (size.x - w) * 0.5
 	var foot := size.y - 92.0
 	if main != null and main._nav != null:
 		var nr: Rect2 = main._nav.get_global_rect()
-		if Kit.landscape:
+		if Kit.rail:
 			x = nr.end.x - global_position.x + 16.0
 			var right := size.x - 16.0
 			if main.cash_pill != null and main.cash_pill.visible:
@@ -253,16 +254,18 @@ func _place_card() -> void:
 	var art: Control = null
 	if main != null and main._pages[0].get("_card") != null:
 		art = main._pages[0]._card
-	if Kit.landscape and art != null:
-		# Landscape: the card floats at the foot of the tower art (as in
-		# portrait), clear of the cash, the actions column and the rail.
+	# Earn's wide layout puts the actions beside the art, not under it.
+	var beside: bool = art != null and main._pages[0].get("side") == true
+	if beside:
+		# The card floats at the foot of the tower art (as in portrait),
+		# clear of the cash, the actions column and the rail.
 		var ar := art.get_global_rect()
 		x = ar.position.x - global_position.x + 12.0
 		w = ar.size.x - 24.0
 	_card.size = Vector2(w, 0)
 	_card.size = Vector2(w, _card.get_combined_minimum_size().y)
-	var foot := size.y - 92.0 - 72.0 - 12.0   # EarnPage NAV_SPACE, STRIP_H, gap
-	if Kit.landscape and art != null:
+	var foot := size.y - (16.0 if Kit.rail else 92.0) - 72.0 - 12.0   # EarnPage _bottom(), STRIP_H, gap
+	if beside:
 		foot = art.get_global_rect().end.y - global_position.y
 	elif strip != null:
 		foot = strip.get_global_rect().position.y - global_position.y - 12.0

@@ -72,7 +72,9 @@ func _reshape() -> void:
 func _geo() -> Dictionary:
 	var w := size.x
 	var h := size.y
-	var tw := clampf(w * 0.34, 96.0, 170.0)
+	# 170 wide at most on a phone; a tall card (tablets) lets it grow a little,
+	# so the tower never looks lost in a big sky.
+	var tw := clampf(w * 0.34, 96.0, clampf(h * 0.26, 170.0, 220.0))
 	var tx := w * 0.6 - tw / 2.0
 	var top := h * (0.27 - 0.025 * float(tier))   # the tower gets taller with each wealth tier
 	var win_w := tw * 0.125
