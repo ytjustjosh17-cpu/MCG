@@ -32,6 +32,9 @@ const SHADOW := Color(0.0, 0.02, 0.02, 0.55)
 # UI.faint(): phones keep SUB and DIM.
 const SUB_DESK := Color("#A3BCB8")
 const DIM_DESK := Color("#7A9794")
+# A warning that is not a loss: wear getting low, a deadline near. A muted
+# amber that sits with the teal; red stays the sun's, DOWN a falling price.
+const WARN := Color("#E3A857")
 # Accents: used sparingly for markets so each company and coin has its own look.
 const UP := Color("#7FCFA6")
 const DOWN := Color("#EE7A6B")

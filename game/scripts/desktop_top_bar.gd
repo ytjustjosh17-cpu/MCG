@@ -131,27 +131,42 @@ func _ready() -> void:
 
 
 func _fix_slots() -> void:
-	## Each figure keeps a fixed slot, so Income, Net worth and Level never
-	## slide sideways as cash ticks: the slot is the width of the figure
-	## with every digit an 8 (the widest), so it changes only when the
-	## figure gains a digit or a new suffix. Level is wide enough for 88.
-	for st in [cash, income, worth]:
-		var s: DeskPanel.Stat = st
-		var tpl := _eights(s.val.text)
-		if s.get_meta("slot_tpl", "") == tpl:
-			continue
-		s.set_meta("slot_tpl", tpl)
-		var f: Font = s.val.get_theme_font("font")
-		s.custom_minimum_size.x = ceilf(f.get_string_size(tpl, HORIZONTAL_ALIGNMENT_LEFT, -1, s.val.get_theme_font_size("font_size")).x) + 2.0
-	if level.val.custom_minimum_size.x <= 0.0:
-		level.val.custom_minimum_size.x = ceilf(UI.SEMI.get_string_size("88", HORIZONTAL_ALIGNMENT_LEFT, -1, level.val.get_theme_font_size("font_size")).x) + 2.0
+	## Each figure has a fixed slot, as wide as the widest text it can ever
+	## show (each form measured in the font it draws in), so Income, Net
+	## worth and Level never slide sideways as cash grows or a purchase
+	## takes a digit away. Worked out once.
+	if level.val.custom_minimum_size.x > 0.0:
+		return
+	var c := Game.CUR
+	var shorts: Array = []   # every short form: "£888.8Qa", "£888.8M" ... and scientific "£8.88e88"
+	for u in Game.BIG_UNITS:
+		shorts.append(c + "888.8" + String(u[1]))
+	shorts.append(c + "8.88e88")
+	var penny := c + "8,888,888.88"   # cash to the penny, under ten million
+	var cs := cash.val.get_theme_font_size("font_size")
+	var w := _widest([penny], cs, true)
+	w = maxf(w, _widest(shorts, cs, true))
+	cash.custom_minimum_size.x = w
+	var vs := income.val.get_theme_font_size("font_size")
+	var per: Array = []
+	for t in shorts:
+		per.append(String(t) + UI.per_h_unit())
+	income.custom_minimum_size.x = _widest(per, vs, false)
+	var neg: Array = []
+	for t in shorts:
+		neg.append("-" + String(t))
+	worth.custom_minimum_size.x = _widest(neg, vs, false)
+	level.val.custom_minimum_size.x = _widest(["88"], vs, false)
 
 
-static func _eights(t: String) -> String:
-	var out := ""
-	for ch in t:
-		out += "8" if ch >= "0" and ch <= "9" else ch
-	return out
+static func _widest(texts: Array, sz: int, display: bool) -> float:
+	## The widest of these texts: `display` ones draw as Tanker unless they
+	## have small letters (UI.caps_font), the rest in Switzer Semibold.
+	var w := 0.0
+	for t in texts:
+		var f: Font = UI.caps_font(String(t)) if display else UI.SEMI
+		w = maxf(w, f.get_string_size(String(t), HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x)
+	return ceilf(w) + 2.0
 
 
 func _on_changed() -> void:
@@ -209,7 +224,7 @@ func refresh() -> void:
 func _income_tip() -> String:
 	## All your income an hour, and where it comes from (the Business page's
 	## Income is the companies' part only).
-	var t := "Income per hour now: %s" % Game.money_short(Game.income_per_hour)
+	var t := "Income per hour now: %s (companies + dividends + rent)" % Game.money_short(Game.income_per_hour)
 	var parts = Game.get("_income_parts")
 	if parts is Dictionary and not (parts as Dictionary).is_empty():
 		var lines: Array = []

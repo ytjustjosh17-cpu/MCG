@@ -42,6 +42,8 @@ func _ready() -> void:
 	var bar := scroll.get_v_scroll_bar()
 	bar.value_changed.connect(_on_scrolled)
 	bar.changed.connect(_on_scroll_range)
+	if Kit.desktop:
+		_build_fade(bar)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.add_theme_constant_override("margin_top", 4)
@@ -72,6 +74,10 @@ func _ready() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 4 if Kit.desktop else 48)   # room for the cash pill at the top right
 	body.add_child(gap)
+	if Kit.desktop:
+		# A computer: the first panel sits 4 under the header on every page
+		# (Earn's too), not 4 + the 12 between children further down.
+		gap.visible = false
 	if title != "" and not Kit.desktop:
 		_title_label = UI.display(title, 40)
 		_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -283,6 +289,60 @@ func _build_header() -> void:
 	header_right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header_right.add_theme_constant_override("separation", 8)
 	header.add_child(header_right)
+
+
+var _fade: TextureRect
+const FADE_H := 28.0
+
+
+func _build_fade(bar: VScrollBar) -> void:
+	## Desktop: a soft fade over the last 28 units of the page while more
+	## lies below, so a list cut by the window's edge reads as "scroll for
+	## more" (it clears at the end). It never takes the mouse.
+	_fade = TextureRect.new()
+	_fade.name = "PageFade"
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.stretch_mode = TextureRect.STRETCH_SCALE
+	_fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_fade.anchor_left = 0.0
+	_fade.anchor_right = 1.0
+	_fade.anchor_top = 1.0
+	_fade.anchor_bottom = 1.0
+	_fade.offset_top = -FADE_H
+	_fade.offset_right = -12.0   # clear of the scroll bar
+	_fade.visible = false
+	add_child(_fade)
+	bar.value_changed.connect(func(_v: float): _sync_fade())
+	bar.changed.connect(_sync_fade)
+	_paint_fade()
+
+
+func _paint_fade() -> void:
+	var bg: Color = UI.DESK_INSPECTOR if in_inspector() else UI.BG
+	if _fade.get_meta("bg", Color(0, 0, 0, 0)) == bg:
+		return
+	_fade.set_meta("bg", bg)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(bg, 0.0))
+	gr.set_color(1, Color(bg, 0.92))
+	var tex := GradientTexture2D.new()
+	tex.gradient = gr
+	tex.fill_from = Vector2(0, 0)
+	tex.fill_to = Vector2(0, 1)
+	tex.width = 4
+	tex.height = 32
+	_fade.texture = tex
+
+
+func _sync_fade() -> void:
+	if _fade == null:
+		return
+	var bar := scroll.get_v_scroll_bar()
+	var more := bar.max_value - bar.page - bar.value > 2.0
+	if more:
+		_paint_fade()
+	if _fade.visible != more:
+		_fade.visible = more
 
 
 func set_crumb(from: String, back := "none") -> void:

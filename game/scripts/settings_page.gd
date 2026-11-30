@@ -18,6 +18,7 @@ var _upd_row: Row
 var _report_row: Row
 var _checking := false
 var _storage := ""
+var _about_l := {}           # desktop: the About panel's values
 var _desk := false          # the desktop layout (Kit.desktop)
 var _full_sw: Switch
 var _scale_row: Row
@@ -370,6 +371,28 @@ func _build_desk() -> void:
 	_sound_row = _row(snd.body, "sound", true)
 	_sound_row.pressed.connect(_on_sound_desk)
 
+	# About this copy: the version, where the save lives and how much room
+	# the game takes, so the left column ends level with the right.
+	var about := DeskPanel.new("About")
+	cols.left.add_child(about)
+	var ag := GridContainer.new()
+	ag.columns = 2
+	ag.add_theme_constant_override("h_separation", 24)
+	ag.add_theme_constant_override("v_separation", 10)
+	about.body.add_child(ag)
+	_about_l = {}
+	for k in [["ver", "Version"], ["save", "Your save"], ["room", "Space used"]]:
+		var kl := UI.label(String(k[1]), Kit.fs_body(), UI.TEXT, true)
+		kl.custom_minimum_size.x = 96
+		ag.add_child(kl)
+		var vl := UI.label("", Kit.fs_body(), UI.sub())
+		vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ag.add_child(vl)
+		_about_l[k[0]] = vl
+	_about_l["ver"].text = "v" + Updater.current_version()
+	_about_l["save"].text = "On this computer, in the Sol folder. Backup gives a code that moves it to another device."
+
 	var keys := DeskPanel.new("Keys")
 	cols.right.add_child(keys)
 	var list: Array = KEYS.duplicate()
@@ -441,6 +464,8 @@ func _refresh_desk() -> void:
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
 	_upd_row.set_texts("Updates", "", "Update ready" if Updater.has_update() else "Up to date")
 	_report_row.set_texts("Report a problem")
+	if _about_l.has("room"):
+		(_about_l["room"] as Label).text = _storage
 	for e in _sw_rows:
 		var v := _on_off((e[0] as Switch).on)
 		if (e[1] as Row).value_l.text != v:

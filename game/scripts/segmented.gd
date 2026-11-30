@@ -95,6 +95,19 @@ func _desk_look(b: Button, on: bool) -> void:
 		b.add_theme_color_override(k, UI.TEXT)
 
 
+func set_label(i: int, text: String) -> void:
+	## Changes one choice's words ("Mergers 2/6") without rebuilding; the bar
+	## under the chosen one follows.
+	if i >= 0 and i < _buttons.size() and (_buttons[i] as Button).text != text:
+		(_buttons[i] as Button).text = text
+		queue_redraw()
+
+
+func button(i: int) -> Button:
+	## One choice's button (a tooltip, a test).
+	return _buttons[i] if i >= 0 and i < _buttons.size() else null
+
+
 func _pad(sb: StyleBox) -> StyleBox:
 	## Desktop tabs and range pickers: 14 either side of the word, so the
 	## mouse has a real target and the hover wash frames the word.

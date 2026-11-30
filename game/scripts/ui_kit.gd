@@ -406,6 +406,18 @@ func margin() -> float:
 	return 16.0 if _phone_room() else 24.0
 
 
+func content_max() -> float:
+	## The widest page content may get: on a computer the one shared
+	## DESK_CONTENT_MAX (1600) every section and casino game reads; on
+	## phones and tablets column_max().
+	return DESK_CONTENT_MAX if desktop else column_max()
+
+
+func desk_content_max() -> float:
+	## Another name for content_max() (pages written before it was named).
+	return content_max()
+
+
 func desk_content_width(room: float, in_inspector := false) -> float:
 	## Desktop: how wide a page's content is in `room` (its own width): the
 	## room less the gutters, at most DESK_CONTENT_MAX.

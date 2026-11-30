@@ -971,7 +971,94 @@ func _one_edge() -> void:
 		print("  ", x)
 	_rule(TEXT_FLOOR_STRICT, small.is_empty(), "no text under %d px on the sections, the sidebar or the status bar (%d found)" % [TEXT_MIN, small.size()])
 	_ok(sh.is_empty(), "the sidebar and status bar have no text under %d px" % TEXT_MIN)
+	# With the inspector open the section page keeps its edge, and the
+	# inspector page starts 16 in (Settings has no centring of its own).
+	await _set_size(_dev("desk-1920"))
+	await _close_all()
+	main.tab_request(7)
+	await _settle(0.2)
+	var sp = main._pages[7] if main._pages.size() > 7 else null
+	await _push(BusinessDetail.new("shop"))
+	await _settle(0.3)
+	var insp = main._stack[-1] if main.get("_stack") is Array and not (main._stack as Array).is_empty() else null
+	if sp is Page and insp is Page and bool(kit.pane_open):
+		var sx: float = (sp as Page).body.get_global_rect().position.x
+		var ix: float = (insp as Page).body.get_global_rect().position.x - (insp as Control).get_global_rect().position.x
+		_ok(absf(sx - want_edge()) <= 1.0, "with the inspector open a section keeps its left edge (%d, want %d)" % [int(sx), int(want_edge())])
+		_ok(absf(ix - kit.DESK_GUTTER_INSPECTOR) <= 1.0, "an inspector page starts %d in (%d)" % [int(kit.DESK_GUTTER_INSPECTOR), int(ix)])
+	else:
+		_soft(false, "Settings with a company in the inspector beside it")
+	await _close_all()
 	await _set_size(_dev("desk-1440"))
+
+
+func want_edge() -> float:
+	return kit.nav_space() + kit.DESK_GUTTER
+
+
+func _steady_bar() -> void:
+	## The status bar's figures keep their place whatever the cash: Income
+	## starts at the same x for pennies, thousands and quadrillions.
+	var bar = main.get("topbar")
+	if bar == null:
+		_soft(false, "a status bar to check")
+		return
+	var keep: float = g.cash
+	var xs: Array = []
+	for c in [12.34, 256078.07, 4.56789e15]:
+		g.cash = c
+		bar.refresh()
+		await _settle(0.05)
+		xs.append(int(round((bar.get("income") as Control).get_global_rect().position.x)))
+	g.cash = keep
+	bar.refresh()
+	_ok(xs[0] == xs[1] and xs[1] == xs[2], "the status bar holds still as cash grows (Income at x %s)" % str(xs))
+
+
+func _tree_labels() -> void:
+	## The rebirth map's branch names never touch a node or the map's edge,
+	## at every size, zoom and pan a player can reach. Needs the map's label
+	## API (label_rects, label_clearance, LABEL_INSET, LABEL_CLEAR); skipped
+	## without it.
+	var probe = RebirthPage.TreeView.new(true)
+	var has_api: bool = probe.has_method("label_clearance") and probe.get("label_rects") != null
+	probe.free()
+	if not has_api:
+		print("NOTE  the rebirth map has no label API yet: its label check is skipped")
+		return
+	var keep_rb: Dictionary = g.rebirth.duplicate(true)
+	g.rebirth = {"count": 2, "earned": 260, "nodes": {}}
+	for id in ["emp_g", "emp_t1", "emp_t2", "emp_t3", "hand_g", "soul_g", "est_g", "est_t1", "bridge_1", "hand_t1"]:
+		g.rebirth["nodes"][id] = true
+	g._rb_cache = {}
+	var bad: Array = []
+	var cases := 0
+	for sz in [Vector2(486, 355), Vector2(486, 490), Vector2(660, 790), Vector2(900, 790), Vector2(1600, 1300), Vector2(400, 300)]:
+		var tv = RebirthPage.TreeView.new(true)
+		root.add_child(tv)
+		tv.custom_minimum_size = Vector2(0, 100)
+		tv.size = sz
+		await process_frame
+		for z in [tv.home_zoom, tv.fit_zoom(), 0.35, 0.62, 1.0, 1.6]:
+			for pan in [Vector2.ZERO, Vector2(120, -80), Vector2(-200, 150)]:
+				tv.zoom = z
+				tv.pan = pan
+				tv.queue_redraw()
+				await process_frame
+				await process_frame
+				cases += 1
+				var inset: float = tv.LABEL_INSET
+				var inner := Rect2(Vector2(inset, inset), tv.size - Vector2(inset, inset) * 2.0)
+				for r in tv.label_rects:
+					var clr: float = tv.label_clearance(r)
+					if not inner.encloses(r) or clr < tv.LABEL_CLEAR - 0.01:
+						bad.append("size %s zoom %.2f pan %s: %s (clear %.1f)" % [sz, z, pan, r, clr])
+		tv.queue_free()
+	g.rebirth = keep_rb
+	g._rb_cache = {}
+	for x in bad.slice(0, 12):
+		print("  ", x)
+	_ok(bad.is_empty(), "the rebirth map's names keep clear of nodes and the edge (%d cases, %d bad)" % [cases, bad.size()])
 
 
 func _min_window() -> void:
@@ -1553,6 +1640,8 @@ func _run() -> void:
 	await _resize()
 	await _not_a_port()
 	await _one_edge()
+	await _steady_bar()
+	await _tree_labels()
 	await _shrinks()
 	await _shell_apis()
 	await _next_buy_paid()

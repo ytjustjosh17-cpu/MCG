@@ -36,6 +36,10 @@ func _game_close() -> void:
 
 
 func _shot(name: String) -> void:
+	if _desk():
+		# A long render on a slow machine counts as away on a PC: say the
+		# player is here, so no "Click to continue" veil covers the shot.
+		root.get_node("Game").note_input()
 	if _desk() and name != "16_confetti":
 		# A goal finished by the set-up's cash shows its card; let it go, so
 		# the page is not under it (the computer layout only; phones as before).
@@ -85,6 +89,12 @@ func _run() -> void:
 	g.buy_item("watches", 1)
 	g.home = 3
 	g.counters["rivals"] = float(Data.RIVALS.size())  # no pop-ups during the shots
+	if _desk():
+		# A believable record beside "Best run 12 days" (Goals, Profile).
+		g.counters["days_played"] = 16.0
+		g.counters["goals_done"] = 41.0
+		g.counters["cal_weeks"] = 1.0
+		g.counters["suns"] = 23.0
 	g.streak_day = g._today()  # no daily-gift pop-up either
 	g.streak_unseen = []
 	g.cash = 2.4e5
@@ -104,9 +114,19 @@ func _run() -> void:
 	if OS.get_environment("SHOT_SCI") == "1":
 		g.sci = true
 	g.recalc()
-	for i in 8:
-		g._record_history()
-		g.cash += 2000.0
+	if _desk():
+		# A believable week behind the net worth chart: a computer shows it
+		# big on Profile, where a flat line and one jump looked broken.
+		g.history.clear()
+		var t0: float = g.now() - 6.5 * 86400.0
+		var nw: float = g.net_worth()   # ending where the game is now
+		var inc: float = g.income_per_hour
+		for i in 160:
+			g.history.append([t0 + float(i) * 6.5 * 86400.0 / 160.0, nw * pow(1.0102, float(i - 159)) * (1.0 + 0.03 * sin(float(i) * 0.7)), inc * pow(1.006, float(i - 159))])   # about 5x over the week, with some wobble
+	else:
+		for i in 8:
+			g._record_history()
+			g.cash += 2000.0
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	SkyTime.force_hour = 15.0   # again: loading the scene can reset static vars
@@ -242,11 +262,11 @@ func _run() -> void:
 	main._pages[4].scroll.scroll_vertical = 0
 	for ak in ["Studio flat", "Net worth £1M", "3 companies"]:
 		g.add_reward("shot:" + ak, "ach", ak, 5970.0)
-	main.push(AchievementsPage.new())
+	await _view("achievements", func(): return AchievementsPage.new())
 	await _shot("14_achievements")
 	for ak in ["Studio flat", "Net worth £1M", "3 companies"]:
 		g.rewards.erase(g.reward_for("shot:" + ak))
-	main.pop()
+	_view_done()
 	await create_timer(0.4).timeout
 	g.daily_tasks()[0]["progress"] = 150
 	g.weekly_tasks()[1]["progress"] = float(g.weekly_tasks()[1]["goal"]) * 0.6
@@ -287,13 +307,13 @@ func _run() -> void:
 		if rk.begins_with("cal:") or rk.begins_with("goal:monthly:"):
 			g.rewards.erase(r)
 	await create_timer(0.4).timeout
-	main.push(RivalsPage.new())
+	await _view("rivals", func(): return RivalsPage.new())
 	await _shot("17_rivals")
-	main.pop()
+	_view_done()
 	await create_timer(0.4).timeout
-	main.push(RecordsPage.new())
+	await _view("records", func(): return RecordsPage.new())
 	await _shot("17b_records")
-	main.pop()
+	_view_done()
 	await create_timer(0.4).timeout
 	main.show_page(1)
 	g.deal = {"kind": "supplier", "id": "taxi", "value": 1.0, "title": "Supplier discount", "text": "Halden Taxis · next expansion 25% off", "yes": "Take it"}
@@ -332,12 +352,13 @@ func _run() -> void:
 	g.streak_unseen = []
 	while root.get_node("Kit").close_top():
 		await create_timer(0.3).timeout
-	for k in 60:
-		g.history.append([g.now() - (60 - k) * 1800.0, 2.0e6 * pow(1.06, k), 3.0e4 * pow(1.05, k)])
-	main.push(load("res://scripts/stats_page.gd").new())
+	if not _desk():   # a computer already has its week (set up at the start)
+		for k in 60:
+			g.history.append([g.now() - (60 - k) * 1800.0, 2.0e6 * pow(1.06, k), 3.0e4 * pow(1.05, k)])
+	await _view("stats", func(): return load("res://scripts/stats_page.gd").new())
 	await _shot("23c_stats")
 	await create_timer(0.4).timeout
-	main.pop()
+	_view_done()
 	await create_timer(0.4).timeout
 	main.show_page(2)
 	g.ui["sort"] = "up"
@@ -432,6 +453,15 @@ func _run() -> void:
 			if k % 3 == 0:
 				g.casino_pay(1400.0)
 	g.casino_game = ""
+	if _desk():
+		# The lobby once games have been played: rounds, results and the last
+		# played fill its table (a computer shows them as columns).
+		g.flush_changes()
+		var lobby = _top()
+		if lobby != null and lobby.has_method("refresh"):
+			lobby.refresh()
+		await create_timer(0.6).timeout
+		await _shot("36c_casino_played")
 	main.push(CasinoStatsPage.new())
 	await create_timer(0.4).timeout
 	await _shot("36b_casino_stats")
@@ -527,14 +557,14 @@ func _run() -> void:
 	g.cash = 3.0e10
 	main.show_page(4)
 	await create_timer(0.6).timeout
-	main.push(RebirthPage.new())
-	await create_timer(1.0).timeout
+	await _view("rebirth", func(): return RebirthPage.new())
+	await create_timer(0.4).timeout
 	await _shot("33_rebirth_tree")
-	_top()._on_node("emp_t4")
+	_view_page()._on_node("emp_t4")
 	await _shot("34_tree_node")
 	root.get_node("Kit").close_top()
 	await create_timer(0.4).timeout
-	main.pop()
+	_view_done()
 	await create_timer(0.4).timeout
 	# First rebirth: the "waiting pays more" line on the page, then the sheet.
 	var keep_rb: Dictionary = g.rebirth.duplicate(true)
@@ -741,6 +771,32 @@ func _aim(page, node) -> void:
 
 func _desk() -> bool:
 	return bool(root.get_node("Kit").desktop)
+
+
+func _view(v: String, make: Callable) -> void:
+	## One of Profile's views as a player sees it: on a computer Profile hosts
+	## it full width (main._open_profile_view); a phone pushes the page.
+	if _desk():
+		main._open_profile_view(v)
+		await create_timer(0.6).timeout
+	else:
+		main.push(make.call())
+
+
+func _view_page():
+	## The view opened by _view().
+	if _desk():
+		var h = main._pages[4].get("_hosted")
+		if h != null:
+			return h
+	return _top()
+
+
+func _view_done() -> void:
+	if _desk():
+		main._pages[4].open_view("overview")
+	else:
+		main.pop()
 
 
 func _top():

@@ -294,11 +294,13 @@ already follow these on a computer.
 | `Kit.DESK_GUTTER`, `Kit.DESK_CONTENT_MAX` | 24 and 1600: the content rule below |
 | `Kit.desk_sides(room, in_inspector)` | the left and right margins for content in `room` |
 | `Kit.desk_content_width(room, in_inspector)`, `Page.desk_content_width()` | how wide the content is |
-| `Kit.column_max()` | `DESK_CONTENT_MAX` |
+| `Kit.column_max()`, `Kit.content_max()` | `DESK_CONTENT_MAX` (`content_max()` is the name to read, `desk_content_max()` the same; phones get `column_max()`) |
 | `Page.in_inspector()` | the page sits in the inspector now |
 
 ### One content rule
 
+Every page's first panel sits 4 under its header (Page drops the phone's
+top gap on a computer), so Earn, Goals and the rest line up at the top too.
 Every section page starts at the same left edge, the sidebar plus
 `Kit.DESK_GUTTER` (24), with its title, and fills the room to its right up
 to `Kit.DESK_CONTENT_MAX` (1600), left-aligned. Nothing is centred and no
@@ -332,7 +334,8 @@ a real exception):
   `row_double_clicked`, `row_context` (right click, pair it with
   `ContextMenu.open`), `sort_changed`. `select(id)`, `row_button(id)`,
   `set_column_visible(key, on)` (hide a column for a narrow slot, no
-  rebuild). Header names and rows, the selected one too, have a hover wash.
+  rebuild), `set_header_visible(on)` (no column names, for a short table
+  under a panel title). Header names and rows, the selected one too, have a hover wash.
   When rows carry a `lead` picture, the header leaves the same room, so
   each title sits over its column.
 - **`DeskUI`**: `button(text, style, tip)`, `icon_button(icon, tip)`,
@@ -344,6 +347,11 @@ a real exception):
   hour `UI.per_h(v, plus)` ("£9K/h"), `UI.per_h_unit()`. No text under 12
   (`UI.label()` raises it; `desktop_test` checks).
 - **`DeskSidebar.set_badge(i, on, why)`**: `why` joins the tooltip.
+- **`Segmented.set_label(i, text)`** changes one choice's words without a
+  rebuild ("Mergers 2/6"); `button(i)` returns its button.
+- **`UI.WARN`**: a warning that is not a loss (low condition).
+- **Bottom fade**: every Page on a computer fades its last 28 units into the
+  background while it can scroll further (`PageFade`, never takes the mouse).
 - **`Row`** on a computer is 40 high (44 with a second line) and not flat,
   so its hover and pressed boxes draw. A page that gives a Row its own
   `normal` box will see it there (phones keep Row flat).

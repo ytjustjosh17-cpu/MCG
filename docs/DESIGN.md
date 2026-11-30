@@ -203,6 +203,10 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   panel), the quietest hints (key hints, "Not played") `UI.faint()`
   (`DIM_DESK`, at least 4.5:1). Phones get `SUB` and `DIM` from the same
   calls, so one line of code serves both.
+- **Warnings** that are not a loss (wear getting low, a deadline near) use
+  `UI.WARN`, a muted amber; `DOWN` stays for a falling price or a loss.
+- **Long pages**: while more lies below, a soft 28 px fade sits over the
+  page's bottom edge (`Page`), so a cut-off list reads as "scroll for more".
 - **Money per hour**: one format, `UI.per_h(v)`: "£9K/h" on a computer (no
   space), with `plus` for a gain ("+£2.5K/h"); `UI.per_h_unit()` for a text
   built around another number. Phones keep "£9K /h".
@@ -235,20 +239,21 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   what a click already can, faster; nothing lives only there.
 - **Earn's dashboard**: the tower beside a Tapping panel of action rows
   (`EarnDesk.ActionRow`: glyph, one line of state, a button, a 3 px bar; the
-  one action worth taking is the red button), the daily gift in brief
+  one action worth taking is the primary, pale button), the daily gift in brief
   (`EarnDesk.GiftPanel`) and "Recent" (`EarnDesk.EventLog`), a quiet list of
   what just happened with amounts in Semibold.
 - **Status bar**: each figure has a fixed slot (the width of the figure with
   every digit an 8), so nothing slides as cash ticks. Level shows its number,
   a bar and how far your cash is toward the next level ("6, bar, 89%").
-  Income's tooltip splits it into companies, dividends and rent.
+  Income's tooltip says it is companies + dividends + rent and splits it.
 - **Sidebar**: each section shows the key that opens it ("1" to "7",
   "Ctrl+,") quietly at the right. A red dot sits just after the name, and
   the tooltip says what it is for ("19 achievements to claim").
 - **Tabs** (`Segmented` "tabs" and "bare"): 14 px either side of each word,
   so the hover wash frames it and the target is more than the word.
 - **Settings**: every row the same height (44), switch or chevron, and no
-  two rows share an icon.
+  two rows share an icon. An About panel (version, where the save lives,
+  space used) closes the left column.
 - **Coming back**: the "Click to continue" veil. That click only brings the
   player back; it never presses what is under the mouse.
 - **Toasts**: bottom-right, slide in 24 px from the right.

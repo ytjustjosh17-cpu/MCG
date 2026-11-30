@@ -41,6 +41,7 @@ var _rows_box: VBoxContainer
 var _pool: Array = []         # row Buttons, reused
 var _data: Array = []         # the rows as last given, sorted
 var _empty_l: Label
+var _head_line: ColorRect   # the hairline under the header
 var _head_lead: Control       # room in the header over the rows' "lead" pictures, so names line up
 var _hidden := {}             # column key -> true while hidden (set_column_visible)
 
@@ -94,7 +95,8 @@ func _init(cols: Array, sort_by := "", ascending := true) -> void:
 			b.disabled = true
 		_head.add_child(b)
 		_head_btns.append(b)
-	add_child(DeskUI.hairline())
+	_head_line = DeskUI.hairline()
+	add_child(_head_line)
 	_rows_box = VBoxContainer.new()
 	_rows_box.add_theme_constant_override("separation", 0)
 	add_child(_rows_box)
@@ -132,6 +134,13 @@ static func _size_cell(n: Control, c: Dictionary) -> void:
 		n.custom_minimum_size.x = float(c.get("min", 80))
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		n.size_flags_stretch_ratio = float(c.get("ratio", 1.0))
+
+
+func set_header_visible(on: bool) -> void:
+	## Shows or hides the column names and the hairline under them (a short
+	## table under a panel title that already says what it lists).
+	(_head.get_parent() as Control).visible = on
+	_head_line.visible = on
 
 
 func set_empty_text(t: String) -> void:
