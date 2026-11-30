@@ -1,0 +1,27 @@
+{
+  "_about": "The one list of screen sizes Sol is checked on, in dp (Android density-independent pixels). Used by tests/devices_test.gd and tools/shots.sh --devices. Groups: phone, fold, tablet, land (phone held sideways), split (split-screen or a free window).",
+  "devices": [
+    {"name": "phone-small",  "group": "phone",  "w": 360,  "h": 640},
+    {"name": "phone-360",    "group": "phone",  "w": 360,  "h": 800},
+    {"name": "phone-393",    "group": "phone",  "w": 393,  "h": 873},
+    {"name": "phone-412",    "group": "phone",  "w": 412,  "h": 915},
+    {"name": "phone-large",  "group": "phone",  "w": 480,  "h": 1040},
+    {"name": "fold-cover",   "group": "fold",   "w": 280,  "h": 653},
+    {"name": "fold-inner",   "group": "fold",   "w": 673,  "h": 841},
+    {"name": "fold-big",     "group": "fold",   "w": 884,  "h": 1104},
+    {"name": "fold-square",  "group": "fold",   "w": 802,  "h": 802},
+    {"name": "tab-7",        "group": "tablet", "w": 600,  "h": 960},
+    {"name": "tab-10",       "group": "tablet", "w": 800,  "h": 1280},
+    {"name": "tab-10-land",  "group": "tablet", "w": 1280, "h": 800},
+    {"name": "tab-12",       "group": "tablet", "w": 1024, "h": 1366},
+    {"name": "tab-12-land",  "group": "tablet", "w": 1366, "h": 1024},
+    {"name": "tab-wide",     "group": "tablet", "w": 1600, "h": 900},
+    {"name": "land-360",     "group": "land",   "w": 640,  "h": 360},
+    {"name": "land-412",     "group": "land",   "w": 915,  "h": 412},
+    {"name": "split-half",   "group": "split",  "w": 360,  "h": 400},
+    {"name": "split-412",    "group": "split",  "w": 412,  "h": 450},
+    {"name": "split-tab",    "group": "split",  "w": 600,  "h": 400},
+    {"name": "split-tall",   "group": "split",  "w": 640,  "h": 800},
+    {"name": "free-window",  "group": "split",  "w": 420,  "h": 700}
+  ]
+}

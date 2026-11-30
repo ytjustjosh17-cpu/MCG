@@ -14,23 +14,47 @@ Run them yourself first. A release with a failing test is never pushed.
 
 `tests/fit_test.gd` opens every screen and the main pop-ups in a rich late game (huge numbers, long names) at the phone's 390 px width, and fails if any text is cut off ("...") or sits off screen. It checks itself with a planted too-long line. Fix by shortening the text or letting it wrap, never by shrinking the font.
 
+## Every screen size
+
+One list holds every size Sol is checked on: `game/tests/devices.json` (in dp): phones from 360 x 640 to 480 x 1040, foldables (cover 280 x 653, inner 673 x 841, 884 x 1104, 802 x 802), tablets from 600 x 960 to 1600 x 900 both ways up, phones held sideways, and split-screen or free windows. Each entry has a `group`: `phone`, `fold`, `tablet`, `land` or `split`. Add a size there and both tools below pick it up.
+
+Preview all sizes with one command (needs `xvfb-run` and Pillow):
+```
+tools/shots.sh --devices /tmp/sol-devices                 # every size: about 5 min each, several at once
+tools/shots.sh --devices /tmp/sol-devices --only phone,tablet
+tools/shots.sh --devices /tmp/sol-devices --only fold-inner --dp-scale 2.625
+```
+It writes every screen per device (`<dir>/<device>/*.png`) and one contact sheet of the key screens per device (`<dir>/sheets/<device>.png`). Look over the sheets after any layout change. `--dp-scale k` renders each device at k pixels per dp (sharp, like a real phone); the default 1 renders at the dp size. `--jobs N` sets how many render at once (default: one less than the CPU count). All 22 sizes take about half an hour, so use `--only` while working. Plain `tools/shots.sh <dir>` is unchanged (390 x 844).
+
+The device test, `tests/devices_test.gd`, runs in check_all (lane `e`) and CI:
+```
+$G --headless --path . -s res://tests/devices_test.gd
+$G --headless --path . -s res://tests/devices_test.gd -- --only=phone,fold-inner --dp-scale=2.625
+```
+For every size it opens each tab, five pushed pages and a trade sheet in a rich late game and checks: the size class, rail, columns and detail pane fit the window (two panes never under 480 high, columns at least 280 wide, no rail on an upright compact phone); nothing sits off the page area or under the rail; no text is cut off; no button is under 48 units; the page area and tab bar sit inside the safe area; every tab is on screen. Then the size-class edges (599/600, 839/840, 1199/1200 dp, with room for hysteresis) and a resize sequence (upright, sideways, split, unfolded, back) that must keep the open page, its scroll position and an open sheet. It checks itself with a planted small button, an off-screen button and a cut-off line.
+
+Problems on `phone` and `land` sizes fail the suite; on other sizes they print `WARN` until the all-screens work is in. Then set `STRICT_ALL = true` at the top of the test. Checks that need screens laid out in dp say `SKIP` or `WARN` until then. Safe-area checks only bite when insets are set (they are zero off a phone).
+
+Rule R14 (`tools/check_rules.py`): page code must not read `Kit.landscape` for layout (use `Kit.wide`, `Kit.cols`, `AdaptiveCols` or `Kit.rail`) or set a content width over 400 as a number (use `Kit.column_width()` or `Kit.sheet_width()`; mark a real exception `# width-ok`). It only warns until the pages are moved over; then set `R14_FAIL = True`.
+
 ## One command
 
 `SHOT_LAND=1 tools/shots.sh <dir>` renders every screen in landscape (844 x 390). `fit_test -- land` and `landscape_test` check every screen sideways (both run in check_all and CI); `casino12_test`, `scroll_test` and `smoke_test` include landscape and live-rotation checks.
 
-`tools/check_all.sh` runs the rules and every suite (13 suites, 14 runs: `fit_test` runs upright and sideways) in 4 parallel lanes, each in its own copy of the game and user folder, about 4 minutes. A full pass is remembered by the tested files' tree id, so `tools/release.sh` skips the local run for exactly those files. `--quick` runs rules, smoke and the touch test. `tools/shots.sh` renders the screenshots. `tools/release.sh` checks, pushes and waits for the build.
+`tools/check_all.sh` runs the rules and every suite (14 suites, 15 runs: `fit_test` runs upright and sideways) in 5 parallel lanes, each in its own copy of the game and user folder, about 4 minutes. Lane `e` is the device test. A full pass is remembered by the tested files' tree id, so `tools/release.sh` skips the local run for exactly those files. `--quick` runs rules, smoke and the touch test. `tools/shots.sh` renders the screenshots. `tools/release.sh` checks, pushes and waits for the build.
 
 ## The checks
 
 | Check | Command (from `game/` unless noted) | What it covers | Time |
 |---|---|---|---|
-| Rules | `python3 tools/check_rules.py` (repo root) | R1 to R11 in CLAUDE.md | 1 s |
+| Rules | `python3 tools/check_rules.py` (repo root) | R1 to R14 in CLAUDE.md (R14 only warns for now) | 1 s |
 | Smoke | `$G --headless --path . -s res://tests/smoke_test.gd` | Every system, every page builds, saves, migrations, exploits, update flow, storage limits | 15 s |
 | Stress | `$G --headless --path . -s res://tests/stress_test.gd` | Spam buying, odd input, clock going backwards, a year away, huge numbers | 10 s |
 | Touch | see below | Scrolling over buttons, wobbly taps, chart drags, sheets, the trade slider, typing an amount, the Lock sheet | 20 s |
 | Market | `market_test.gd -- 20` | 20 simulated days of prices: drift, news, fair value | 20 s |
 | Fit | `fit_test.gd` (and `-- land`) | Every screen and pop-up at 390 px (and 844 x 390): nothing cut off or under 13 px | 40 s |
 | Landscape | `landscape_test.gd` | Every screen sideways, live rotation | 20 s |
+| Devices | `devices_test.gd` | Every size in `tests/devices.json`: tabs, key pages and a sheet; size classes, breakpoints, a resize sequence | 70 s |
 | Casino | `casino_test.gd`, `forge_test.gd` | Game maths: payback over many rounds, jackpot, caps | 30 s |
 | Casino UI (touch) | `tables_ui_test.gd`, `slots_ui_test.gd`, `forge_ui_test.gd`, `casino12_test.gd` | Every game's buttons by touch, the shared layout, fast double taps on every one-shot button (one round, one charge) | 60 s |
 | Bank UI (touch) | `bank_ui_test.gd` | Savings, loans and fixed terms by touch | 15 s |

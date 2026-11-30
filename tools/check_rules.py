@@ -158,7 +158,7 @@ for p in SCRIPTS:
             fail("R10", p, 0, "pushed page without a back button; use super(title, true)")
 
 # R11 Tests exist for each test suite CI runs.
-for t in ("smoke_test.gd", "stress_test.gd", "scroll_test.gd", "pacing_sim.gd", "market_test.gd", "casino_test.gd", "slots_ui_test.gd", "tables_ui_test.gd", "casino12_test.gd", "fit_test.gd", "forge_test.gd", "forge_ui_test.gd", "landscape_test.gd", "bank_ui_test.gd"):
+for t in ("smoke_test.gd", "stress_test.gd", "scroll_test.gd", "pacing_sim.gd", "market_test.gd", "casino_test.gd", "slots_ui_test.gd", "tables_ui_test.gd", "casino12_test.gd", "fit_test.gd", "forge_test.gd", "forge_ui_test.gd", "landscape_test.gd", "bank_ui_test.gd", "devices_test.gd"):
     if not os.path.exists(os.path.join(GAME, "tests", t)):
         fail("R11", None, 0, f"missing tests/{t}")
 
@@ -211,10 +211,48 @@ for f in tracked_files():
             if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low):
                 fail("R13", full, i, "a word from .git/sol-private.txt")
 
+# R14 Pages lay out from the shared size classes, not from how the phone is
+#     held, and never fix their own content width. Page code (every script but
+#     ui_kit.gd and main.gd, which decide the frame) must not read
+#     Kit.landscape (use Kit.wide / Kit.cols / AdaptiveCols for columns,
+#     Kit.rail for the navigation side), and must not set a width over 400
+#     units as a number (custom_minimum_size.x = 600, Vector2(560, ...)): read
+#     Kit.column_width() or Kit.sheet_width() instead. Add "# width-ok" to a
+#     line that truly needs a fixed width. R14_FAIL = False only warns, while
+#     pages are being moved over; set it to True once they all pass.
+R14_FAIL = False
+R14_ALLOW = ("ui_kit.gd", "main.gd")
+WIDE_RES = [
+    re.compile(r"custom_minimum_size\.x\s*=\s*(\d+(?:\.\d+)?)"),
+    re.compile(r"(?:custom_minimum_size|\bsize)\s*=\s*Vector2i?\(\s*(\d+(?:\.\d+)?)\s*,"),
+    re.compile(r"\bsize\.x\s*=\s*(\d+(?:\.\d+)?)"),
+]
+r14 = []
+for p in SCRIPTS + sorted(glob.glob(os.path.join(GAME, "scripts", "*", "*.gd"))):
+    if os.path.basename(p) in R14_ALLOW:
+        continue
+    for i, l in enumerate(read(p).split("\n"), 1):
+        code = code_part(l)
+        if re.search(r"\bKit\.landscape\b", code):
+            r14.append(("R14", p, i, "Kit.landscape in page code; use Kit.wide / Kit.cols / AdaptiveCols, or Kit.rail"))
+        if "width-ok" in l:
+            continue
+        for rx in WIDE_RES:
+            for m in rx.finditer(code):
+                if float(m.group(1)) > 400:
+                    r14.append(("R14", p, i, "fixed width %s; use Kit.column_width() or Kit.sheet_width()" % m.group(1)))
+if R14_FAIL:
+    for x in r14:
+        fail(*x)
+elif r14:
+    print("R14 warnings (not failing yet, see R14_FAIL):")
+    for rule, path, line, msg in r14:
+        print(f"  {rule}  {os.path.relpath(path, ROOT)}:{line}  {msg}")
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R13).")
+print("All project rules pass (R1-R14)" + (f"; R14 warns {len(r14)} times (run tools/check_rules.py to see them)." if r14 and not R14_FAIL else "."))

@@ -1,6 +1,6 @@
 name: Android APK
 
-# A push runs the rules, the four test lanes side by side (like
+# A push runs the rules, the five test lanes side by side (like
 # tools/check_all.sh) and builds a signed Sol.apk. Nothing is published.
 # A release is started by hand (Actions > Android APK > Run workflow). If
 # this exact commit already passed and built on a push, the release just
@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        lane: [a, b, c, d]
+        lane: [a, b, c, d, e]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 13 test suites, 14 runs (4 lanes in parallel)
+#   tools/check_all.sh          rules + all 14 test suites, 15 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
-#   tools/check_all.sh --lane b one lane only (CI runs the four lanes at once)
+#   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
 # Each lane runs in its own copy of the game with its own user folder, so
 # suites never share a save file.
@@ -63,7 +63,8 @@ if [ $QUICK = 1 ]; then
 	LANES=("a|0|smoke_test" "b|1|scroll_test")
 else
 	LANES=("a|0|smoke_test market_test:20 fit_test:land landscape_test" "b|0|stress_test casino_test forge_test fit_test" \
-		"c|1|scroll_test tables_ui_test bank_ui_test" "d|1|slots_ui_test forge_ui_test casino12_test")
+		"c|1|scroll_test tables_ui_test bank_ui_test" "d|1|slots_ui_test forge_ui_test casino12_test" \
+		"e|0|devices_test")
 fi
 
 if [ -n "$ONLY" ]; then
