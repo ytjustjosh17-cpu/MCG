@@ -343,7 +343,9 @@ func _summary_card(parent: Control) -> void:
 	rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_reinvest_box.add_child(rv)
 	rv.add_child(UI.label("Reinvest dividends", 15, UI.TEXT))
-	rv.add_child(UI.label("Buys more shares with each payout", 13, UI.SUB))
+	var rsub := UI.label("Buys more shares with each payout", 13, UI.SUB)
+	rsub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # one line on phones; two on a fold's cover
+	rv.add_child(rsub)
 	_reinvest_sw = Switch.new(Game.div_reinvest)
 	_reinvest_sw.name = "ReinvestSwitch"
 	_reinvest_sw.toggled_on.connect(func(on: bool):
@@ -551,7 +553,9 @@ func refresh() -> void:
 				var p := Game.price(st[0])
 				# Market rows: the price. Yours: what you hold is worth, the price below.
 				if held > 0.0:
-					r.set_texts_change(st[1], "%s shares · %s" % [qty_short(held), AssetDetail.price_text(p)], Game.money_short(held * p), Game.change_pct(st[0], 1440))
+					# A very narrow row (a fold's cover) drops the word "shares".
+					var qty := qty_short(held) + ("" if Kit.narrow() else " shares")
+					r.set_texts_change(st[1], "%s · %s" % [qty, AssetDetail.price_text(p)], Game.money_short(held * p), Game.change_pct(st[0], 1440))
 				else:
 					# Its ticker (news names it) and what it pays, so shares compare without
 					# opening each one. How much it swings is on its own page.

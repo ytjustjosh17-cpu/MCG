@@ -121,8 +121,25 @@ func _sync_orientation() -> void:
 		_logged_scale = note
 		GameLog.info("ui", "Screen %dx%d px, %d dpi, %.3f px per unit, %dx%d units" % [int(win.x), int(win.y), DisplayServer.screen_get_dpi(), s, int(units.x), int(units.y)])
 	if _update_classes(units):
+		_last_pw = page_width()
 		layout_changed.emit(landscape)
+	elif absf(page_width() - _last_pw) >= 1.0 and not _pw_queued:
+		# Same classes, but the page area changed size (a free window, the
+		# pane, insets): pages re-lay out too, at most once a frame.
+		_pw_queued = true
+		_emit_resized.call_deferred()
 	_refit_sheets.call_deferred()
+
+
+var _last_pw := -1.0
+var _pw_queued := false
+
+
+func _emit_resized() -> void:
+	_pw_queued = false
+	if absf(page_width() - _last_pw) >= 1.0:
+		_last_pw = page_width()
+		layout_changed.emit(landscape)
 
 
 func _density() -> float:
@@ -299,6 +316,27 @@ func _phone_room() -> bool:
 func gap() -> float:
 	## Space between cards in a group (between groups use about twice this).
 	return 12.0 if _phone_room() else 16.0
+
+
+const NARROW := 310.0   # content narrower than this: only a fold's cover (288 at 320 units)
+
+
+func narrow() -> bool:
+	## A very narrow page (a fold's cover, under NARROW units of content):
+	## rows use their short words. Phones (360 units and up) never are.
+	return column_width() < NARROW
+
+
+func fits_cols(n := 2, min_each := 320.0) -> bool:
+	## True when the page area has n columns (Kit.cols) and each keeps at
+	## least min_each units of content after the margins and gaps.
+	return cols >= n and (page_width() - 2.0 * margin() - gap() * float(n - 1)) / float(n) >= min_each
+
+
+func two_cols_for(min_content: float) -> bool:
+	## Two columns for content that needs min_content units across both
+	## (TwoCol and TwoColMove take it as `min_content`).
+	return wide and page_width() - 2.0 * margin() >= min_content
 
 
 func cols_for(width: float, most := 3) -> int:

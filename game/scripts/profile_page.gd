@@ -177,7 +177,6 @@ func build() -> void:
 	_bank_row = _link(ac, "home", func(): return BankPage.new())
 	separator(ac, 50)
 	_ach_row = _link(ac, "trophy", func(): return AchievementsPage.new())
-	_ach_row.resized.connect(refresh)   # its texts shorten on a very narrow row
 	separator(ac, 50)
 	_rival_row = _link(ac, "goal", func(): return RivalsPage.new())
 	separator(ac, 50)
@@ -331,23 +330,12 @@ func refresh() -> void:
 	var done_txt := "%d of %d done" % [Game.achieved.size(), Game.achievements().size()]
 	if waiting > 0:
 		# The thing to act on is the bright value on the right.
-		var claim := "%d to claim" % waiting
-		if _ach_row.title_l.size.x > 1.0 and _ach_row.title_l.text == "Achievements":
-			# A very narrow row (a fold's cover): the number alone, so the title fits.
-			var f: Font = _ach_row.title_l.get_theme_font("font")
-			var need := f.get_string_size("Achievements", HORIZONTAL_ALIGNMENT_LEFT, -1, _ach_row.title_l.get_theme_font_size("font_size")).x
-			var vf: Font = _ach_row.value_l.get_theme_font("font")
-			var extra := vf.get_string_size(claim, HORIZONTAL_ALIGNMENT_LEFT, -1, _ach_row.value_l.get_theme_font_size("font_size")).x - _ach_row.value_l.size.x
-			if _ach_row.title_l.size.x - maxf(0.0, extra) < need:
-				claim = str(waiting)
-		_ach_row.set_texts("Achievements", done_txt, claim)
+		# A very narrow row (a fold's cover): the number alone, so the title fits.
+		_ach_row.set_texts("Achievements", done_txt, str(waiting) if Kit.narrow() else "%d to claim" % waiting)
 	else:
 		var sub := na_txt if na_txt != "" else "All done"
-		var sl: Label = _ach_row.sub_l
-		if sl.size.x > 1.0 and sub.begins_with("Next: "):
-			# A very narrow row (a fold's cover): drop "Next: " if it would be cut.
-			if sl.get_theme_font("font").get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sl.get_theme_font_size("font_size")).x > sl.size.x:
-				sub = sub.trim_prefix("Next: ")
+		if Kit.narrow():
+			sub = sub.trim_prefix("Next: ")   # a very narrow row (a fold's cover)
 		_ach_row.set_texts("Achievements", sub, "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()

@@ -18,6 +18,7 @@ const LAND_COL := 340.0     # wide: width of the cash and actions column...
 const LAND_COL_MAX := 400.0 # ...growing a little on big screens
 const LAND_ROW_H := 56.0    # wide: each action is one row of the strip
 const CARD_MAX_TALL := 1.8  # the tower art is never wider than Kit.art_max() or taller than this times its width
+const MIN_ROW := 48.0   # the sideways action rows never get shorter (tap targets)
 const NEXT_H := 48.0        # the next step line: one quiet line, a 48 px tap area
 const GAP_LONG_S := 4.0 * 3600.0   # visits usually this far apart: a "long gap" player
 
@@ -398,15 +399,21 @@ func _layout_land() -> void:
 	_spend.size = Vector2(52, 52)
 	_place_service(Vector2(x0 + 114, 8), col - 112.0 - 8.0 - 114.0)
 	var ytop := 148.0
+	var strip_min := MIN_ROW * 3.0 + 16.0
+	var cx := x0 + col + 16.0
+	var ctop := 8.0
 	if _next.visible:
-		_place_next(Vector2(x0 + 4, 134), col - 4.0)
-		ytop = 134.0 + NEXT_H + 2.0
+		if 134.0 + NEXT_H + 2.0 + strip_min <= h - bottom:
+			_place_next(Vector2(x0 + 4, 134), col - 4.0)
+			ytop = 134.0 + NEXT_H + 2.0
+		else:
+			# A very short window: the next goal tops the tower column, so
+			# the three actions keep 48 units each.
+			_place_next(Vector2(cx, ctop), cw)
+			ctop += NEXT_H + 4.0
 	# The away card goes in the column when it fits above the actions (tall
 	# screens); otherwise at the top of the tower column, the tower shrinking
 	# under it until it is claimed.
-	var strip_min := 44.0 * 3.0 + 16.0
-	var cx := x0 + col + 16.0
-	var ctop := 8.0
 	if _away.visible:
 		_place_away(col)
 		if ytop + _away.size.y + 12.0 + strip_min <= h - bottom:
@@ -417,7 +424,7 @@ func _layout_land() -> void:
 			_place_away(cw)
 			ctop += _away.size.y + 8.0
 	# The three actions stacked as rows at the foot of the column.
-	var row_h := clampf((h - bottom - ytop - 16.0) / 3.0, 44.0, LAND_ROW_H)
+	var row_h := clampf((h - bottom - ytop - 16.0) / 3.0, MIN_ROW, LAND_ROW_H)
 	var strip_h := row_h * 3.0 + 16.0
 	_strip.position = Vector2(x0, maxf(ytop, h - bottom - strip_h))
 	_strip.size = Vector2(col, strip_h)

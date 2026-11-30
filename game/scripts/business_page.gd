@@ -349,6 +349,7 @@ class BizCard extends Button:
 	## income says when a bigger step is ready; "Well kept" shows the bonus.
 	const ART_W := 72.0
 	const ART_H := 56.0
+	const TALL_H := 104.0   # three lines on a very narrow card
 	var id := ""
 	var _scene: Art.Scene
 	var _name: Label
@@ -409,6 +410,7 @@ class BizCard extends Button:
 		_track.position = Vector2(x, size.y - 16)
 		_track.size = Vector2(right - x, 3)
 		_fill.position = _track.position
+		_fit_key = ""   # positions were reset: fit the name again
 		refresh()
 
 	var _fit_key := ""
@@ -452,8 +454,20 @@ class BizCard extends Button:
 			_fill.size.x = want
 		# Name gets all the room the income doesn't need.
 		# Measuring text is slow: only when the income text or width changed.
-		var key := "%s|%d" % [_income.text, int(size.x)]
+		var key := "%s|%s|%d" % [_income.text, _name.text, int(size.x)]
 		if key != _fit_key:
 			_fit_key = key
-			var iw := _income.get_theme_font("font").get_string_size(_income.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-			_name.size.x = maxf(40.0, size.x - 16.0 - iw - 12.0 - _name.position.x)
+			var f := _income.get_theme_font("font")
+			var iw := f.get_string_size(_income.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+			var x := ART_W + 26.0
+			var room := size.x - 16.0 - iw - 12.0 - x
+			# A very narrow card (a fold's cover): the name gets its own line
+			# and the income and hint go on a third, so nothing is cut off.
+			var tall := size.x > 1.0 and f.get_string_size(_name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x > room
+			custom_minimum_size.y = TALL_H if tall else 84.0
+			_name.size.x = (size.x - 16.0 - x) if tall else maxf(40.0, room)
+			_name.position.y = 12.0 if tall else 16.0
+			_status.position.y = 38.0 if tall else 42.0
+			_income.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if tall else HORIZONTAL_ALIGNMENT_RIGHT
+			_income.position = Vector2(x, 60.0) if tall else Vector2(size.x - 16.0 - 110.0, 16.0)
+			_hint.position.y = 63.0 if tall else 43.0

@@ -18,10 +18,7 @@ extends SceneTree
 ## big-screen audits only warn: flip STRICT_ALL to true once every page is
 ## migrated, so a problem on any device fails the suite.
 
-## Still off (Nov 2026): only the fold cover (320 units on a phone, 328 here)
-## has problems left, all page-side: Business card names, the Invest list
-## and the Items list are wider than 320. Flip once they fit.
-const STRICT_ALL := false
+const STRICT_ALL := true
 ## Device groups whose layout problems fail the suite even while STRICT_ALL is off.
 const STRICT_GROUPS := ["phone", "land"]
 const MIN_TAP := 48.0
@@ -35,6 +32,7 @@ var main
 var g
 var kit
 var dp := 1.0
+var dp_given := false
 var only: Array = []
 var units_are_dp := false
 var checked := 0
@@ -511,6 +509,7 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dp-scale="):
 			dp = maxf(0.5, float(a.get_slice("=", 1)))
+			dp_given = true
 		elif a.begins_with("--only="):
 			only = Array(a.get_slice("=", 1).split(","))
 	_load_devices()
@@ -551,7 +550,9 @@ func _run() -> void:
 	await _set_dp(600.0, 960.0)
 	var v := _view()
 	units_are_dp = absf(v.x - 600.0) < 2.0 and absf(v.y - 960.0) < 2.0
-	_soft(units_are_dp, "screens are laid out in dp (else the breakpoint checks are skipped)", STRICT_ALL)
+	# With --dp-scale the game uses a real density: a unit is UNIT_DP dp, so
+	# the list's sizes are not units (the screen-size check still holds).
+	_soft(units_are_dp, "screens are laid out in dp (else the breakpoint checks are skipped)", STRICT_ALL and not dp_given)
 	print("NOTE  screens are laid out in %s (600x960 dp shows %dx%d units)" % ["dp" if units_are_dp else "the old fixed design size", int(v.x), int(v.y)])
 	await _self_checks()
 	for d in devices:

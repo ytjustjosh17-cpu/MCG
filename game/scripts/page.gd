@@ -40,6 +40,9 @@ func _ready() -> void:
 	Kit.layout_changed.connect(func(_l: bool):
 		_window_changed()
 		_fit_column()
+		if body != null and is_visible_in_tree():
+			refresh())   # texts that depend on the room (Kit.narrow())
+	Kit.layout_changed.connect(func(_l: bool):
 		_apply_split())
 	body = VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL

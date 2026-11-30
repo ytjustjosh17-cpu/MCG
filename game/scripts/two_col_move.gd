@@ -13,6 +13,9 @@ var _order: Array = []   # body children in their upright order
 var _split: HBoxContainer
 var _lcol: VBoxContainer
 var _rcol: VBoxContainer
+## Side by side only when the content gets at least this many units across
+## both columns; 0 = whenever Kit.wide.
+var min_content := 0.0
 
 
 func _init(body: VBoxContainer, left: Array, right: Array, left_ratio := 0.42) -> void:
@@ -45,7 +48,7 @@ func _init(body: VBoxContainer, left: Array, right: Array, left_ratio := 0.42) -
 
 func _on_layout(_l: bool) -> void:
 	if is_instance_valid(_body) and is_instance_valid(_split):
-		apply(Kit.wide)
+		apply(Kit.wide if min_content <= 0.0 else Kit.two_cols_for(min_content))
 
 
 func apply(land: bool) -> void:

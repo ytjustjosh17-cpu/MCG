@@ -7,6 +7,9 @@ extends BoxContainer
 
 var left: VBoxContainer
 var right: VBoxContainer
+## Side by side only when the content (both columns, less the margins) gets
+## at least this many units; 0 = whenever Kit.wide. Set it before adding.
+var min_content := 0.0
 
 
 func _init(left_ratio := 1.0, right_ratio := 1.0, gap := 12) -> void:
@@ -26,10 +29,11 @@ func _init(left_ratio := 1.0, right_ratio := 1.0, gap := 12) -> void:
 
 func _ready() -> void:
 	Kit.layout_changed.connect(_flip)
+	_flip(false)   # min_content may have been set after _init
 
 
 func _flip(_land: bool) -> void:
-	var side := Kit.wide
+	var side := Kit.wide if min_content <= 0.0 else Kit.two_cols_for(min_content)
 	vertical = not side
 	# One column: both halves stretch to the full width.
 	add_theme_constant_override("separation", 20 if side else int(left.get_theme_constant("separation")))

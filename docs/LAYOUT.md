@@ -57,13 +57,15 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
 | `rail` | navigation rail on the left (else the bottom bar). Decides bottom room: 104 with the bar, 24 with the rail |
 | `cols`, `wide` | columns the page area fits (1 to 3); `wide` is `cols >= 2` |
 | `detail_pane` | pushed pages open in a pane beside the tab page |
-| `layout_changed` | signal: any of the above changed. Re-lay out on it |
+| `layout_changed` | signal: any of the above changed, or the page area changed size within the same classes (a free window, the pane, insets; at most once a frame). Re-lay out on it |
 | `margin()` | side margin: 16 on phones and while the detail pane is open (both sides are phone width), 24 on bigger screens |
 | `gap()` | space between cards in a group: 12 on phones (and with the pane open), 16 bigger |
 | `page_width()` | the width one page gets (its slot); with the detail pane open, the narrower side, so content sized from it fits either side |
 | `column_max()` | widest page content for the columns there are (600, 1040, 1400; 600 sideways on a phone) |
 | `column_width()` | content width: `page_width()` less margins, at most `column_max()` |
 | `art_max()` | widest a picture that fills its width should get (560; 420 sideways), so art doesn't grow very tall on wide upright screens. Centre it in the spare room |
+| `fits_cols(n, min_each)` | the page area has `n` columns and each keeps at least `min_each` (320) units of content |
+| `two_cols_for(min_content)` | `wide`, and the content across both columns is at least `min_content` |
 | `cols_for(width, most)` | columns a box of that width fits (about 300 each), at most `cols` |
 | `sheet_width(wide)` | pop-up card width: phone upright full width less 14 each side; sideways 420 (720 wide); bigger screens a centred 520 (720 wide) |
 | `top_inset` ... `right_inset` | safe areas in units (set by `main.gd`) |
@@ -78,8 +80,10 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
 - **`AdaptiveCols.new(max)`**: a grid whose columns follow `Kit.cols` (up to
   `max`). Put cards or rows in it; it reflows by itself.
 - **`TwoCol`**: `left` and `right` side by side when `Kit.wide`, stacked when not.
+  Set `min_content` to need more room (side by side only from that width).
 - **`TwoColMove`**: moves existing body nodes into two columns when `Kit.wide`
-  (call `apply(Kit.wide)` once after building) and back when not.
+  (call `apply(Kit.wide)` once after building) and back when not. It also
+  takes `min_content`.
 - **Sheets** (`Kit.sheet`): always use `Kit.sheet_width()`; a card that needs
   room sets meta `wide_sheet` on its extra content.
 

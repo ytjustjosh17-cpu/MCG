@@ -103,6 +103,7 @@ func build() -> void:
 	_home_name = UI.label("", 17, UI.TEXT, true)
 	nv.add_child(_home_name)
 	_home_sub = UI.label("", 13, UI.SUB)
+	_home_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # one line on phones; two on a fold's cover
 	nv.add_child(_home_sub)
 	var inside := UI.pill("Look inside", UI.RAISED, UI.TEXT, 15, 24)
 	Plain.outline(inside)   # Move is the filled one; this is a way in, not a purchase
@@ -183,7 +184,10 @@ func refresh() -> void:
 		return
 	var open := Game.casino_open()
 	if open:
-		_casino_row.set_texts("Casino", "Slots and tables", "Chips " + Game.money_short(Game.chips()) if Game.chips() >= 0.01 else "")
+		# A very narrow row (a fold's cover): the amount without "Chips".
+		var narrow := Kit.narrow()
+		_casino_row.set_texts("Casino", "Slots and tables", (("" if narrow else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
+		_casino_row.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
 	else:
 		_casino_row.set_texts("Casino", "Unlocks in the Rebirth tree", "")
 	_casino_row.lead.modulate.a = 1.0 if open else 0.35
