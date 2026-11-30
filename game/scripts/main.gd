@@ -152,6 +152,7 @@ func _ready() -> void:
 	chev.position = Vector2(20, 20)
 	chev.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	back_btn.add_child(chev)
+	back_btn.resized.connect(func(): chev.position = ((back_btn.size - Vector2(24, 24)) * 0.5).round())
 	back_btn.anchor_left = 1.0
 	back_btn.anchor_right = 1.0
 	back_btn.anchor_top = 1.0
@@ -618,6 +619,8 @@ func _place_stack(pane: bool) -> void:
 		_stop_push(p)
 		var sc = p.get("scroll")
 		var keep := int(sc.scroll_vertical) if sc is ScrollContainer else 0
+		if p.has_method("scroll_wish"):
+			keep = maxi(keep, int(p.scroll_wish()))
 		p.get_parent().remove_child(p)
 		holder.add_child(p)
 		p.position = Vector2.ZERO
@@ -638,6 +641,9 @@ func _restore_scroll(sc: ScrollContainer, v: int) -> void:
 		sc.scroll_vertical = v
 
 
+const NAV_MIN_W := 5 * 48.0 + 12.0   # five 48 unit tabs and the bar's padding
+
+
 func _place_bar() -> void:
 	## The bottom bar (and back beside it when a page is open). Phones: the
 	## full width less 16 at each side. Bigger screens: centred, at most 480.
@@ -647,14 +653,24 @@ func _place_bar() -> void:
 		_nav.offset_bottom = -(12.0 + Kit.bottom_inset + (64.0 + 8.0 if open else 0.0))
 		return
 	if Kit.size_class == Kit.COMPACT:
+		# Each tab keeps 48 units: on a very narrow screen (a fold's cover,
+		# 320 units) the side margins, the gap and back shrink to make room.
+		var side := 16.0
+		var gap := 8.0
+		var bw := 64.0
+		var w := get_viewport_rect().size.x
+		if open and w - 2.0 * side - gap - bw < NAV_MIN_W:
+			side = 8.0
+			gap = 4.0
+			bw = clampf(w - 2.0 * side - gap - NAV_MIN_W, 48.0, 64.0)
 		_nav.anchor_left = 0.0
 		_nav.anchor_right = 1.0
-		_nav.offset_left = 16
-		_nav.offset_right = -(16 + 64 + 8) if open else -16
+		_nav.offset_left = side
+		_nav.offset_right = -(side + bw + gap) if open else -side
 		back_btn.anchor_left = 1.0
 		back_btn.anchor_right = 1.0
-		back_btn.offset_right = -16
-		back_btn.offset_left = -16 - 64
+		back_btn.offset_right = -side
+		back_btn.offset_left = -side - bw
 		return
 	var w := get_viewport_rect().size.x - 32.0
 	var group := minf(w, 480.0 + (72.0 if open else 0.0))

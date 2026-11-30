@@ -25,14 +25,20 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	add_child(scroll)
+	var bar := scroll.get_v_scroll_bar()
+	bar.value_changed.connect(_on_scrolled)
+	bar.changed.connect(_on_scroll_range)
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.add_theme_constant_override("margin_top", 4)
 	scroll.add_child(margin)
 	_margin = margin
 	_fit_column()
-	scroll.resized.connect(_fit_column)
+	scroll.resized.connect(func():
+		_window_changed()
+		_fit_column())
 	Kit.layout_changed.connect(func(_l: bool):
+		_window_changed()
 		_fit_column()
 		_apply_split())
 	body = VBoxContainer.new()
@@ -175,6 +181,49 @@ func _apply_split() -> void:
 
 func refresh() -> void:
 	pass
+
+
+# ---- keeping the scroll position across window changes ------------------------
+# A window change (turn, fold, split screen, moving into the detail pane) can
+# shrink the scroll range so far that the position is clamped, even to 0
+# when the page fits. The page remembers where the player had it and goes
+# back there when the range grows again.
+var _scroll_wish := 0.0
+var _resized_ms := -100000   # when the window (not the content) last changed
+const KEEP_MS := 1500        # how long after a window change a clamp is not the player's doing
+
+
+func _window_changed() -> void:
+	_resized_ms = Time.get_ticks_msec()
+
+
+func _just_resized() -> bool:
+	return Time.get_ticks_msec() - _resized_ms < KEEP_MS
+
+
+func _scroll_end() -> float:
+	var bar := scroll.get_v_scroll_bar()
+	return maxf(0.0, bar.max_value - bar.page)
+
+
+func _on_scrolled(v: float) -> void:
+	# Pushed to the end and below the wish: the range shrank, not the player.
+	if _just_resized() and v < _scroll_wish and v >= _scroll_end() - 1.0:
+		return
+	_scroll_wish = v
+
+
+func _on_scroll_range() -> void:
+	if not _just_resized():
+		return
+	var v := scroll.get_v_scroll_bar().value
+	if _scroll_wish > v + 0.5 and _scroll_end() > v + 0.5:
+		scroll.scroll_vertical = int(minf(_scroll_wish, _scroll_end()))
+
+
+func scroll_wish() -> int:
+	## Where the player last scrolled to (main.gd restores it after a move).
+	return int(_scroll_wish)
 
 
 # ---- helpers for subclasses ------------------------------------------------

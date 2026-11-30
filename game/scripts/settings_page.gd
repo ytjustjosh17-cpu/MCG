@@ -110,6 +110,9 @@ func _row(parent: Control, icon: String, chevron: bool) -> Row:
 	return r
 
 
+const SWITCH_WORD_MIN := 300.0   # a switch row narrower than this drops its "On"/"Off" word
+
+
 func _switch_row(parent: Control, icon: String, title: String, start: bool, apply: Callable) -> Switch:
 	## A row with a switch at the end; a tap anywhere on the row (switch
 	## included) flips it.
@@ -119,6 +122,15 @@ func _switch_row(parent: Control, icon: String, title: String, start: bool, appl
 	_sw_rows.append([sw, r, title])
 	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r._h.add_child(sw)
+	# On a very narrow screen (a fold's cover) the switch alone shows On or
+	# Off and the title may wrap; phones keep the word on one line.
+	r.resized.connect(func():
+		var show := r.size.x >= SWITCH_WORD_MIN
+		if r.value_l.visible != show:
+			r.value_l.visible = show
+			# and a long title may take two lines
+			r.title_l.autowrap_mode = TextServer.AUTOWRAP_OFF if show else TextServer.AUTOWRAP_WORD_SMART
+			r.title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if show else TextServer.OVERRUN_NO_TRIMMING)
 	# The row takes the tap (Kit lets button presses pass to parents, so a
 	# live switch inside a live row would flip twice).
 	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -23,6 +23,8 @@ const GAMES := [
 const NO_JACKPOT := ["blackjack", "poker"]
 # The two games shown as big picture cards; the rest are list rows.
 const FEATURED := ["forge", "classic"]
+const GAMES_MIN := 320.0     # narrowest games column beside the left pane
+const WALLET_ROW := 272.0    # chips, Buy chips and Cash out side by side need this much
 const FEATURE_ART := 104.0   # height of a big card's picture
 
 
@@ -186,13 +188,19 @@ func _left_w() -> float:
 	return 300.0 if Kit.screen().y < 480.0 else 340.0
 
 
+func _want_two() -> bool:
+	return Kit.wide and Kit.page_width() - 2.0 * Kit.margin() - _left_w() - 16.0 >= GAMES_MIN
+
+
 func _apply_cols() -> void:
 	## Phones: one column. Wide screens: sign and wallet left (fixed), games
 	## right, so the games are on the first screen; with room for three
 	## columns the game groups go two across.
 	if _cols == null:
 		return
-	_two = Kit.wide
+	# Beside only when the games keep a phone-width column next to the left
+	# pane (a 673 unit fold stacks: rows would cut their lines off).
+	_two = _want_two()
 	_cols.vertical = not _two
 	_left.custom_minimum_size.x = _left_w() if _two else 0.0
 	_left.size_flags_horizontal = Control.SIZE_FILL if _two else Control.SIZE_EXPAND_FILL
@@ -218,6 +226,14 @@ func _apply_cols() -> void:
 func _fit_column() -> void:
 	## On a very wide screen the lobby stops growing and sits in the middle.
 	super()
+	if _cols != null and _want_two() != _two:
+		_apply_cols()   # the window changed size within its class
+		return
+	if _wallet_top != null:
+		var room := (size.x if size.x > 1.0 else Kit.page_width()) - 2.0 * Kit.margin() - 32.0
+		var narrow := not _two and room < WALLET_ROW
+		if _wallet_top.vertical != narrow:
+			_wallet_top.vertical = narrow
 	if _margin == null or _groups == null:
 		return
 	var n := float(_groups.columns)
@@ -281,6 +297,9 @@ func _fit_chips() -> void:
 		_chips.text = t
 
 
+var _wallet_top: BoxContainer
+
+
 func _wallet() -> Control:
 	## One compact row for the money: your chips, then Buy chips and Cash out.
 	## (The jackpot rides on the sign. Limits live in the stats row.)
@@ -289,9 +308,14 @@ func _wallet() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	pc.add_child(v)
-	var top := HBoxContainer.new()
+	# Chips and the two buttons share a row; on the narrowest screens (a
+	# fold's cover, under WALLET_ROW units inside the card) the buttons go under.
+	var top := BoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	v.add_child(top)
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 8)
+	_wallet_top = top
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", -2)
 	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -313,7 +337,7 @@ func _wallet() -> Control:
 			return
 		TradeSheet.open("chips", "", "chips_in"))
 	Kit.press_fx(buy)
-	top.add_child(buy)
+	btns.add_child(buy)
 	var out := UI.pill("Cash out", UI.RAISED, UI.TEXT, 15, 16)
 	UI.paint_outline(out, UI.TEXT, 16)
 	out.custom_minimum_size = Vector2(92, 48)
@@ -325,7 +349,8 @@ func _wallet() -> Control:
 			return
 		TradeSheet.open("chips", "", "chips_out"))
 	Kit.press_fx(out)
-	top.add_child(out)
+	btns.add_child(out)
+	top.add_child(btns)
 	return pc
 
 
@@ -425,8 +450,9 @@ func _feature_card(gm: Array) -> Button:
 	tv.add_child(h)
 	var sub := UI.label(String(gm[2]), 13, UI.SUB)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sub.clip_text = true
-	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# A narrow card (a small phone) wraps how it plays onto a second line
+	# rather than cutting it off; it is one line from 390 units up.
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(sub)
 	var val := UI.label(return_text(gid), 15, UI.TEXT, true)

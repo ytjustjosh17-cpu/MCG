@@ -131,6 +131,33 @@ func _kit_invariants(where: String) -> void:
 	_ok(bad.is_empty(), "%s: layout state sane (class %d, cols %d, rail %s, pane %s) %s" % [where, c, cols, kit.rail, kit.detail_pane, ", ".join(bad)])
 
 
+func _screen_size_ok(where: String, d: Dictionary, v: Vector2) -> void:
+	## The window in units follows the rule in docs/LAYOUT.md (Kit's own
+	## constants): a unit is UNIT_DP x text size, shrunk only so the shorter
+	## side reaches MIN_SIDE while a unit stays at least MIN_UNIT_DP, and
+	## never fewer than NARROWEST units (a 280 dp fold cover is 320 units).
+	var bad: Array = []
+	var side := minf(v.x, v.y)
+	var unit_dp: float = float(kit.px_per_unit) / float(kit._density())
+	var normal: float = float(kit.UNIT_DP) * float(kit.text_scale())
+	if side < float(kit.NARROWEST) - 1.0:
+		bad.append("shorter side %d under %d" % [int(side), int(kit.NARROWEST)])
+	if unit_dp > normal + 0.002:
+		bad.append("a unit is %.3f dp, more than %.3f" % [unit_dp, normal])
+	if unit_dp < normal - 0.002:
+		var why := absf(side - float(kit.MIN_SIDE)) < 1.0 or absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 or absf(side - float(kit.NARROWEST)) < 1.0
+		if not why:
+			bad.append("a unit shrank to %.3f dp for no reason" % unit_dp)
+		if absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 and side > float(kit.MIN_SIDE) + 1.0:
+			bad.append("shrank past MIN_SIDE")
+	# Run without --dp-scale, one unit is one dp of the list (at Normal text)
+	# unless the window is narrower than MIN_SIDE.
+	if units_are_dp and minf(float(d["w"]), float(d["h"])) >= float(kit.MIN_SIDE):
+		if absf(v.x - float(d["w"])) >= 2.0 or absf(v.y - float(d["h"])) >= 2.0:
+			bad.append("expected %dx%d" % [int(d["w"]), int(d["h"])])
+	_ok(bad.is_empty(), "%s: the screen is %dx%d units (a unit is %.3f dp) %s" % [where, int(v.x), int(v.y), unit_dp, ", ".join(bad)])
+
+
 # ---- the audit ---------------------------------------------------------------
 func _visible_part(c: Control) -> Rect2:
 	## The part of `c` not scrolled out of view (empty when all of it is).
@@ -272,8 +299,7 @@ func _device(d: Dictionary) -> void:
 	await _pop_all()
 	await _set_dp(float(d["w"]), float(d["h"]))
 	var v := _view()
-	if units_are_dp:
-		_ok(absf(v.x - float(d["w"])) < 2.0 and absf(v.y - float(d["h"])) < 2.0, "%s: the screen is %dx%d units" % [where, int(v.x), int(v.y)])
+	_screen_size_ok(where, d, v)
 	_kit_invariants(where)
 	var probs: Array = []
 	probs.append_array(_nav_problems(where))
@@ -422,7 +448,9 @@ func _resize_sequence() -> void:
 		var where := "after %s %dx%d" % [name, int(d["w"]), int(d["h"])]
 		_ok(is_instance_valid(pg) and not main._stack.is_empty() and main._stack.back() == pg, "%s: the same page is open" % where)
 		_ok(is_instance_valid(ts) and ts.is_visible_in_tree() and kit.has_open(), "%s: the same sheet is open" % where)
-		_ok(is_instance_valid(sc) and sc.scroll_vertical > 0, "%s: the page is still scrolled (%d)" % [where, sc.scroll_vertical if is_instance_valid(sc) else -1])
+		# Scrolled, or the whole page fits here (then it must come back later).
+		var room := sc.get_v_scroll_bar().max_value - sc.get_v_scroll_bar().page if is_instance_valid(sc) else 0.0
+		_ok(is_instance_valid(sc) and (sc.scroll_vertical > 0 or room < 1.0), "%s: the page is still scrolled (%d, room %d)" % [where, sc.scroll_vertical if is_instance_valid(sc) else -1, int(room)])
 		if is_instance_valid(ts):
 			_kit_invariants(where)
 	_ok(is_instance_valid(sc) and absf(sc.scroll_vertical - at) <= 80.0, "back upright: scroll position kept (%d vs %d)" % [sc.scroll_vertical if is_instance_valid(sc) else -1, int(at)])

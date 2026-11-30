@@ -21,6 +21,11 @@ it is on.
   (`Kit.MIN_SIDE`), unless a unit would then be smaller than 0.9 dp. So on an
   upright phone Large and Extra stop growing at 360 units wide; tablets and
   bigger windows get the full size.
+- **Narrowest**: below that, the shorter side is never under 320 units
+  (`Kit.NARROWEST`), even if a unit goes under 0.9 dp. A 280 dp fold cover
+  is 320 units (a unit is 0.875 dp, so 13 unit text is about 11 dp): small
+  but readable, and every page has one fixed narrowest width to fit. On a
+  computer (`devices_test` without `--dp-scale`) the same cover is 328 units.
 - Nothing is ever rebuilt for a new size. When the window changes (turn, fold,
   split screen, resize, text size) `Kit.layout_changed` fires and things move.
 
@@ -51,9 +56,9 @@ safe areas). While the detail pane is open both sides are phone width, so
 | `cols`, `wide` | columns the page area fits (1 to 3); `wide` is `cols >= 2` |
 | `detail_pane` | pushed pages open in a pane beside the tab page |
 | `layout_changed` | signal: any of the above changed. Re-lay out on it |
-| `margin()` | side margin: 16 on phones, 24 on bigger screens |
-| `gap()` | space between cards in a group: 12 on phones, 16 bigger |
-| `page_width()` | the width one page gets (its slot) |
+| `margin()` | side margin: 16 on phones and while the detail pane is open (both sides are phone width), 24 on bigger screens |
+| `gap()` | space between cards in a group: 12 on phones (and with the pane open), 16 bigger |
+| `page_width()` | the width one page gets (its slot); with the detail pane open, the narrower side, so content sized from it fits either side |
 | `column_max()` | widest page content for the columns there are (600, 1040, 1400; 600 sideways on a phone) |
 | `column_width()` | content width: `page_width()` less margins, at most `column_max()` |
 | `art_max()` | widest a picture that fills its width should get (560; 420 sideways), so art doesn't grow very tall on wide upright screens. Centre it in the spare room |
@@ -87,6 +92,11 @@ safe areas). While the detail pane is open both sides are phone width, so
 - If the window crosses an edge with pages open (unfold, split screen), the
   same page objects move between the pane and the full screen, keeping their
   scroll and typed text. Pop-ups stay open and re-centre.
+- A `Page` remembers where the player scrolled to. If a window change shrinks
+  the page so its position is clamped (even to 0 when it all fits), it goes
+  back there once the room returns (`Page.scroll_wish()`).
+- On a very narrow compact screen with a page open, the bar's side margins,
+  its gap and back (down to 48) shrink so each of the five tabs keeps 48 units.
 - Safe areas are read fresh on every change, in units, plus a 6 unit gesture
   margin at the bottom on phones.
 

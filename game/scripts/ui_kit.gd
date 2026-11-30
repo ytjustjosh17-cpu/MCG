@@ -53,6 +53,7 @@ signal layout_changed(landscape: bool)
 const UNIT_DP := 1.055       # one unit in dp: a 411 dp phone (Galaxy S23) is 390 units wide, as designed
 const MIN_SIDE := 360.0      # the window's shorter side is at least this many units...
 const MIN_UNIT_DP := 0.9     # ...unless a unit would then be smaller than 0.9 dp
+const NARROWEST := 320.0     # but never fewer than this many units: the narrowest layout pages must fit (a 280 dp fold cover)
 const HYST := 16.0           # a class only changes back once the size is this far past its edge
 const TEXT_SIZES := [[0.9, "Small"], [1.0, "Normal"], [1.15, "Large"], [1.3, "Extra"]]
 const RAIL_W := 72.0         # the tab rail on the left
@@ -82,6 +83,7 @@ var fake_insets := Vector4(-1, 0, 0, 0)
 var dp_scale := 0.0        # px per dp; 0 = automatic (the phone's density, or 1 / UNIT_DP on a computer)
 var _orient_busy := false
 var _first_classes := true
+var _pane_was := false     # pane_open at the last class update (margins change with it)
 var _logged_scale := ""
 
 
@@ -143,6 +145,10 @@ func _scale_for(win: Vector2) -> float:
 	var side := minf(win.x, win.y)
 	if side / s < MIN_SIDE:
 		s = maxf(side / MIN_SIDE, d * MIN_UNIT_DP)
+	# A very narrow window (a fold's cover screen): text may go below 0.9 dp
+	# rather than squeeze pages under NARROWEST units.
+	if side / s < NARROWEST:
+		s = side / NARROWEST
 	return s
 
 
@@ -213,7 +219,9 @@ func _update_classes(u: Vector2) -> bool:
 	elif area >= two:
 		c = 2
 	var land := r and c >= 2
-	var changed := cls != size_class or r != rail or c != cols or dp != detail_pane or sh != short or land != landscape
+	var po := dp and pane_open
+	var changed := cls != size_class or r != rail or c != cols or dp != detail_pane or sh != short or land != landscape or po != _pane_was
+	_pane_was = po
 	size_class = cls
 	short = sh
 	rail = r
@@ -236,9 +244,12 @@ func pane_widths(full := -1.0) -> Vector2:
 func page_width() -> float:
 	## Width of the area one page gets (its slot): the window less the rail
 	## and safe areas, or one side of the list and detail pair.
+	## With the pane open it is the narrower side, so content sized from it
+	## fits whichever side it is in (pages in a slot can also read their size).
 	var full := units.x - left_inset - right_inset - (RAIL_SPACE if rail else 0.0)
 	if detail_pane and pane_open:
-		return pane_widths(full).y
+		var pw := pane_widths(full)
+		return minf(pw.x, pw.y)
 	return full
 
 
@@ -274,13 +285,18 @@ func art_max() -> float:
 
 
 func margin() -> float:
-	## Side margin of page content: 16 on phones, 24 on bigger screens.
-	return 16.0 if size_class == COMPACT or short else 24.0
+	## Side margin of page content: 16 on phones (and on each side of the
+	## list and detail pair, both phone width), 24 on bigger screens.
+	return 16.0 if _phone_room() else 24.0
+
+
+func _phone_room() -> bool:
+	return size_class == COMPACT or short or (detail_pane and pane_open)
 
 
 func gap() -> float:
 	## Space between cards in a group (between groups use about twice this).
-	return 12.0 if size_class == COMPACT or short else 16.0
+	return 12.0 if _phone_room() else 16.0
 
 
 func cols_for(width: float, most := 3) -> int:
