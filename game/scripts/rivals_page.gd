@@ -309,10 +309,16 @@ static func worth_text(v: float) -> String:
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
-# Every rival in one sortable table with you among them (your row marked),
-# the gap to each, and the podium and your standing beside it.
+# The rivals around you in a sortable table with your row marked (all of
+# them on Show all), and the podium and your standing beside it. Your row is
+# always in the table you see first: 37 rows put it far below the fold.
+# No Gap column: next to fortunes of Qa and Qi it only repeated Net worth;
+# To pass says the one gap that matters, the tooltip the rest.
 
 static var desk_sort := ["rank", true]
+static var desk_all := false   # Show all rivals, not just the ones near you
+const NEAR_ABOVE := 5           # rivals shown above you (the podium has the top three)
+const NEAR_BELOW := 3           # and below you
 
 var _dt: DeskTable
 var _dbox: BoxContainer
@@ -353,7 +359,7 @@ func _build_desk() -> void:
 	sp.body.add_child(sr)
 	_s_gap = DeskPanel.Stat.new("To pass", "Net worth you still need to pass the next rival")
 	_s_passed = DeskPanel.Stat.new("Passed", "Rivals below you this run")
-	_s_best = DeskPanel.Stat.new("Best ever", "The most you have passed in any run")
+	_s_best = DeskPanel.Stat.new("Most passed", "The most rivals you have passed in any run")
 	for st in [_s_gap, _s_passed, _s_best]:
 		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sr.add_child(st)
@@ -367,15 +373,24 @@ func _build_desk() -> void:
 		(c[2] as Label).text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		(c[2] as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pp.body.add_child(_podium)
-	var tp := DeskPanel.new("", true)
+	var tp := DeskPanel.new("Near you", true)
 	tp.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_dbox.add_child(tp)
+	_tpanel = tp
+	_all_b = DeskUI.button("", "secondary")
+	_all_b.pressed.connect(func():
+		Kit.tick()
+		desk_all = not desk_all
+		refresh())
+	tp.header_right.add_child(_all_b)
 	_tbox = tp.body
 	resized.connect(_desk_fit)
 	_desk_fit()
 
 
 var _tbox: VBoxContainer
+var _tpanel: DeskPanel
+var _all_b: Button
 var _narrow := false
 var _tiny := false
 
@@ -411,7 +426,8 @@ func _desk_fit() -> void:
 		cols.append({"key": "sub", "title": "Known for", "ratio": 1.2})
 	if not tiny:
 		cols.append({"key": "worth", "title": "Net worth", "width": 104, "align": "right", "tip": "Their fortune (rivals stand still; you climb)"})
-	cols.append({"key": "gap", "title": "Gap", "width": 132, "align": "right", "tip": "How far ahead of you they are, or how far you passed them"})
+	if not ["rank", "name", "sub", "worth"].has(String(desk_sort[0])):
+		desk_sort = ["rank", true]   # a sort on the old Gap column
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
 	_dt.sort_changed.connect(func(k: String, asc: bool): desk_sort = [k, asc])
 	_dt.row_clicked.connect(func(_id): _dt.select("me"))   # your row stays marked
@@ -443,18 +459,22 @@ func _refresh_desk() -> void:
 	else:
 		_s_next.text = "Richest of all"
 		_s_gap.set_value("None", UI.SUB)
+	var lo := 0 if desk_all else maxi(0, me - NEAR_ABOVE)
+	var hi := rows.size() if desk_all else mini(rows.size(), me + NEAR_BELOW + 1)
+	_tpanel.title_l.text = "All rivals" if desk_all else "Near you"
+	_all_b.text = "Near you" if desk_all else "Show all %d" % rows.size()
+	_all_b.visible = hi - lo < rows.size() or desk_all
 	var out: Array = []
-	for i in range(rows.size()):
+	for i in range(lo, hi):
 		var it: Dictionary = rows[i]
 		var w := float(it["worth"])
 		var gap := w - nw
-		var gap_t := "You" if it["me"] else ((Game.money_short(gap) + " ahead") if gap > 0.0 else ("passed by " + Game.money_short(-gap)))
 		var tip := "" if it["me"] else "%s%s\nNet worth %s\n%s" % [it["name"], (", " + String(it["sub"]).to_lower()) if String(it["sub"]) != "" else "", Game.money_short(w),
-			("%s more than you" % Game.money_short(gap)) if gap > 0.0 else "You passed them"]
+			("%s more than you" % Game.money_short(gap)) if gap > 0.0 else "You passed them by %s" % Game.money_short(-gap)]
 		out.append({"id": "me" if it["me"] else String(it["name"]), "tip": tip, "dim": i > me,
-			"cells": {"rank": str(i + 1), "name": String(it["name"]), "sub": String(it["sub"]), "worth": worth_text(w), "gap": gap_t},
-			"sort": {"rank": i, "worth": w, "gap": gap},
-			"colors": {"sub": UI.SUB, "gap": UI.TEXT if gap > 0.0 else UI.SUB}})
+			"cells": {"rank": str(i + 1), "name": String(it["name"]), "sub": String(it["sub"]), "worth": worth_text(w)},
+			"sort": {"rank": i, "worth": w},
+			"colors": {"sub": UI.SUB}})
 	_dt.set_rows(out)
 	_dt.select("me")
 	if not _scrolled and _tiny:

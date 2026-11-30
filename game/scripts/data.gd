@@ -660,6 +660,26 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 	"Each month brings three bigger goals.",
 	"Away time in Head office raises how long you earn while away, an hour at a time.",
 ]
+# Lines about something only a phone has (the home screen widget): a
+# computer leaves them out of What's new. Matched as words in the line.
+const WHATS_NEW_PHONE_ONLY := ["widget"]
+
+
+static func whats_new_text(desktop: bool) -> String:
+	## What's new as one text. Phones: one line each, as always. A computer
+	## leaves out phone-only lines and puts a blank line between notes, so a
+	## wrapped note never runs into the next.
+	if not desktop:
+		return "\n".join(WHATS_NEW)
+	var keep: Array = []
+	for line in WHATS_NEW:
+		var phone := false
+		for w in WHATS_NEW_PHONE_ONLY:
+			if String(line).to_lower().contains(String(w)):
+				phone = true
+		if not phone:
+			keep.append(String(line))
+	return "\n\n".join(keep)
 
 
 # What each game pays back over time, as its own info sheet says (the three

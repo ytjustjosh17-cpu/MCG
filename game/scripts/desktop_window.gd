@@ -2,7 +2,8 @@ class_name DeskWindow
 extends Node
 ## The PC window (Kit.desktop only): a sensible first size, a minimum size,
 ## size, place and maximised remembered on this computer, F11 for full
-## screen, and the UI scale (from the screen's DPI, or Settings > Display).
+## screen, and the UI scale (from the screen's DPI and size, or Settings >
+## Display).
 ## Kept in user://window.cfg, never in the save: it belongs to the computer,
 ## not the game.
 ## Tests and renders (`--desktop` without the export feature) leave the
@@ -48,17 +49,31 @@ func scale_now() -> float:
 
 
 static func auto_scale() -> float:
-	## From the screen: Windows reports 96 dpi at 100%, 144 at 150%, 192 at
-	## 200%. macOS gives its own scale. Rounded to a quarter step.
+	## From the screen (never the window, so a resize never rescales): the
+	## larger of its DPI scale and its size scale. Windows reports 96 dpi at
+	## 100%, 144 at 150%, 192 at 200%; macOS gives its own scale. A big screen
+	## at 100% (2560 x 1440, 3840 x 2160) grows the UI too, so the page fills
+	## it instead of stopping two thirds across.
 	var scr := DisplayServer.window_get_current_screen()
-	var k := 1.0
+	var dpi_k := 1.0
 	if OS.has_feature("macos"):
-		k = DisplayServer.screen_get_scale(scr)
+		dpi_k = DisplayServer.screen_get_scale(scr)
 	else:
 		var dpi := DisplayServer.screen_get_dpi(scr)
 		if dpi >= 72:
-			k = float(dpi) / 96.0
-	return clampf(snappedf(k, 0.25), 1.0, 2.5)
+			dpi_k = float(dpi) / 96.0
+	return scale_for_screen(dpi_k, Vector2(DisplayServer.screen_get_size(scr)))
+
+
+static func scale_for_screen(dpi_k: float, screen: Vector2) -> float:
+	## The automatic UI scale for a screen of `screen` pixels whose DPI gives
+	## `dpi_k`: the DPI scale rounded to a quarter, or the screen's size over
+	## 1920 x 1080 floored to a quarter, whichever is larger; 1.0 to 2.5.
+	## 1920 x 1080 and 1366 x 768 give 1.0, 2560 x 1440 1.25, 3840 x 2160 2.0.
+	var size_k := 1.0
+	if screen.x > 0.0 and screen.y > 0.0:
+		size_k = floorf(minf(screen.x / 1920.0, screen.y / 1080.0) * 4.0 + 0.001) / 4.0
+	return clampf(maxf(snappedf(dpi_k, 0.25), size_k), 1.0, 2.5)
 
 
 func set_ui_scale(v: float) -> void:

@@ -12,6 +12,7 @@ signal market_news(item: Dictionary)
 signal dividends_paid(amount: float)
 signal auto_tapped(count: int, amount: float)
 signal desk_away_changed(away: bool)   # desktop only: the player left the PC (true) or came back (false)
+signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop what they remember of the old game
 
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
@@ -1100,7 +1101,7 @@ func away_summary() -> Dictionary:
 	var tip := ""
 	var st := away_steps()
 	if float(st["next_price"]) > 0.0:
-		tip = "Away time in Head office: %d h for %s" % [int(st["next_hours"]), money_short(float(st["next_price"]))]
+		tip = "Away time in Head office: %s for %s" % [_hours_text(float(st["next_hours"])), money_short(float(st["next_price"]))]
 	return {"seconds": away_seconds, "earned": away_earned, "notes": away_notes.duplicate(),
 		"jobs": unclaimed("job"), "service": needs_service().size(), "rewards": waiting, "count": rewards.size(),
 		# 1.3.x: hours past the away cap that earned nothing, and what adds more
@@ -1179,12 +1180,12 @@ func _smart_options(limit: float) -> Array:
 
 func spend_smart(frac: float) -> Array:
 	## Spends up to frac (0..1) of cash, best payback first. Returns what it
-	## bought: [{"text", "spent"}], grouped (e.g. "6 Taxi company units").
+	## bought: [{"text", "spent"}], grouped (e.g. "Taxi company: 6 units").
 	if not (frac > 0.0) or biz.is_empty():
 		return []
 	frac = minf(frac, 1.0)
 	var keep := cash * (1.0 - frac)
-	var got := {}   # label -> [count, spent]
+	var got := {}   # label -> [count, spent, unit word or ""]
 	var order: Array = []
 	for guard in 3000:
 		var opts := _smart_options(cash - keep)
@@ -1199,7 +1200,7 @@ func spend_smart(frac: float) -> Array:
 		match String(o[1]):
 			"unit":
 				ok = buy_unit(id, false)
-				label = "%s units" % String(Data.business(id)["name"])
+				label = String(Data.business(id)["name"])
 			"expand":
 				label = "%s to stage %d" % [String(Data.business(id)["name"]), int(biz[id]["stage"]) + 1]
 				ok = start_expansion(id)
@@ -1212,7 +1213,7 @@ func spend_smart(frac: float) -> Array:
 		if not ok:
 			break
 		if not got.has(label):
-			got[label] = [0, 0.0]
+			got[label] = [0, 0.0, String(o[1]) == "unit"]
 			order.append(label)
 		got[label][0] += 1
 		got[label][1] += c0 - cash
@@ -1221,7 +1222,9 @@ func spend_smart(frac: float) -> Array:
 	var out: Array = []
 	for label in order:
 		var n := int(got[label][0])
-		out.append({"text": ("%d %s" % [n, label]) if String(label).ends_with(" units") else String(label), "spent": float(got[label][1])})
+		# Units read "Food trucks: 15 units", "Car dealer: 1 unit" (never "15 Food trucks units").
+		var txt := ("%s: %d unit%s" % [label, n, "" if n == 1 else "s"]) if bool(got[label][2]) else String(label)
+		out.append({"text": txt, "spent": float(got[label][1])})
 	if not out.is_empty():
 		_bump("spend_smart")
 		GameLog.info("game", "Spend smart: %d buys" % out.size())
@@ -2598,6 +2601,9 @@ func afford_text(cost: float) -> String:
 	var s := float(plan["s"])
 	if s <= 0.0 or s == INF:
 		return ""
+	if Kit.desktop:
+		# A computer: the one duration style ("~45m", "~3h 20m", "~2d 5h").
+		return "~" + UI.dur(s) + (" of tapping" if bool(plan["tap"]) else "")
 	if bool(plan["tap"]):
 		if s < 60.0:
 			return "under a minute of tapping"
@@ -2730,11 +2736,23 @@ func _buy_text(o: Array) -> String:
 		"open":
 			return "Open %s" % String(Data.business(id)["name"])
 		"away":
-			return "Away time %d h" % int(away_steps()["next_hours"])
+			return "Away time %s" % _hours_text(float(away_steps()["next_hours"]))
 	return ""
 
 
+static func _hours_text(h: float) -> String:
+	## A whole number of hours: "8 h" on phones (as always), "8h" on a computer.
+	return UI.dur(h * 3600.0) if Kit.desktop else "%d h" % int(h)
+
+
+static func tap_words() -> String:
+	## The first thing to do: tap on a phone, click or Space on a computer.
+	return "Click the tower or press Space" if Kit.desktop else "Tap the tower to earn"
+
+
 static func _wait_text(s: float) -> String:
+	if Kit.desktop:
+		return UI.dur(s)   # a computer: "45m", "3h 59m", "2d 5h"
 	if s < 60.0:
 		return "under a minute"
 	if s < 3600.0:
@@ -2773,7 +2791,7 @@ func _work_out_next_step() -> Dictionary:
 			return _ns_make("%s · %s" % [_buy_text(o0), money_short(float(o0[3]))], "ready", "business", float(o0[3]))
 		var w0 := _afford_s(float(o0[3]))
 		if w0 == INF:
-			return _ns_make("Tap the tower to earn", "wait", "", float(o0[3]), w0)
+			return _ns_make(tap_words(), "wait", "", float(o0[3]), w0)
 		return _ns_make("%s in %s" % [_buy_text(o0), _wait_words(float(o0[3]), w0)], "wait", "business", float(o0[3]), w0)
 	# 2. A useful buy you can afford now (best payback first).
 	for o in opts:
@@ -2810,7 +2828,7 @@ func _work_out_next_step() -> Dictionary:
 		return g
 	if can_rebirth():
 		return _ns_make("Rebirth now for %d RBP" % rebirth_pending(), "rebirth", "rebirth")
-	return _ns_make("Tap the tower to earn", "goal", "")
+	return _ns_make(tap_words(), "goal", "")
 
 
 func _afford_s(cost: float) -> float:
@@ -4305,7 +4323,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if lock_got >= 1.0:
 		away_notes.append("Locked coins earned %s" % money_short(lock_got))
 	if s + pre > offline_cap_h() * 3600.0:
-		away_notes.append("Capped at %d h" % int(offline_cap_h()))
+		away_notes.append("Capped at %s" % _hours_text(offline_cap_h()))
 	var pay_amt1 := 0.0
 	for po in payouts:
 		pay_amt1 += float(po.get("amount", 0.0))
@@ -5401,6 +5419,7 @@ func reset_game(fresh_market := false) -> void:
 		_record_history()
 		save_game()
 		flush_changes()
+		game_reset.emit()
 		return
 	# The market is the world, not your save: it carries on through a reset,
 	# so resetting and then restoring a backup can't re-roll prices.
@@ -5425,6 +5444,7 @@ func reset_game(fresh_market := false) -> void:
 	_record_history()
 	save_game()
 	flush_changes()
+	game_reset.emit()
 
 
 # ==== casino ================================================================

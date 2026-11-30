@@ -156,6 +156,14 @@ static func _rank(grp: Dictionary) -> float:
 	return 1.0 + float(grp["progress"])
 
 
+static func _desk_rank(grp: Dictionary, got: float) -> float:
+	## The Reward column's sort: rewards waiting first and, among them, the
+	## biggest first (3 to 4 by amount), then the closest tier, then done.
+	if _waiting(grp) > 0:
+		return 4.0 - 1.0 / (1.0 + log(1.0 + maxf(0.0, got)))
+	return _rank(grp)
+
+
 static func _progress(a: Dictionary) -> String:
 	var have := minf(Game.metric(a["m"]), float(a["goal"]))
 	if a["m"] in MONEY:
@@ -188,6 +196,12 @@ static func why(grp: Dictionary) -> String:
 	if m == "suns":
 		var cap := Game.sun_per_day()
 		var n := mini(suns_today(), cap)   # the daily cap, in sight
+		if Kit.desktop:
+			# In words, so today's count never reads like the medal's own
+			# count beside it ("0/4" next to "23 / 25").
+			if n >= cap:
+				return "All %d of today's suns caught, more tomorrow" % cap
+			return ("Up to %d a day, none caught yet today" % cap) if n == 0 else ("%d of today's %d caught" % [n, cap])
 		return ("%d/%d today, more tomorrow" % [n, cap]) if n >= cap else ("%d/%d suns so far today" % [n, cap])
 	if m in NEEDS_BIZ and Game.biz.is_empty():
 		return "Start a company first"
@@ -291,7 +305,7 @@ func _desk_fit() -> void:
 	if not narrow:
 		cols.append({"key": "next", "title": "Next", "ratio": 1.4, "tip": "The next tier, or how to start it"})
 	cols.append({"key": "prog", "title": "Progress", "width": 110 if tiny else (170 if narrow else 220), "tip": "How close the next tier is"})
-	cols.append({"key": "act", "title": "Reward", "width": 72 if narrow else 124, "align": "right", "tip": "Rewards waiting first; click a row to claim"})
+	cols.append({"key": "act", "title": "Reward", "width": 72 if tiny else 124, "align": "right", "tip": "Rewards waiting first, the biggest at the top; click a row to claim"})
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
 	_dt.row_height = 48
 	_dt.selectable = false
@@ -375,7 +389,7 @@ func _desk_row(grp: Dictionary) -> Dictionary:
 		meter.set_value(float(grp["progress"]), "" if _dt_tiny else txt)
 	var act: Array = _acts[m]
 	(act[0] as Control).visible = wait > 0
-	(act[1] as Label).text = "Claim" if _dt_narrow else "Claim %s" % Game.money_short(got)
+	(act[1] as Label).text = "Claim" if _dt_tiny else "Claim %s" % Game.money_short(got)
 	# The tooltip: how to earn it, then every tier.
 	var tip := String(grp["title"]) + ("" if nxt < 0 else "\nNext: %s" % String(tiers[nxt]["title"]))
 	var h := how(m)
@@ -387,7 +401,7 @@ func _desk_row(grp: Dictionary) -> Dictionary:
 		tip += "\nClick to claim %s" % Game.money_short(got)
 	return {"id": m, "lead": badge, "dim": lvl == 0 and wait == 0, "tip": tip,
 		"cells": {"name": String(grp["title"]), "tier": "%d / %d" % [lvl, tiers.size()], "next": next_txt, "prog": meter, "act": act[0]},
-		"sort": {"tier": float(lvl) / float(maxi(1, tiers.size())), "prog": float(grp["progress"]) if nxt >= 0 else 2.0, "act": _rank(grp)},
+		"sort": {"tier": float(lvl) / float(maxi(1, tiers.size())), "prog": float(grp["progress"]) if nxt >= 0 else 2.0, "act": _desk_rank(grp, got)},
 		"colors": {"next": UI.SUB}}
 
 

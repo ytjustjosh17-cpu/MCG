@@ -32,6 +32,10 @@ const SHADOW := Color(0.0, 0.02, 0.02, 0.55)
 # UI.faint(): phones keep SUB and DIM.
 const SUB_DESK := Color("#A3BCB8")
 const DIM_DESK := Color("#7A9794")
+# Desktop progress tracks (review 2): the empty part of a bar at 3.2:1 on
+# PANEL, where TRACK (1.7:1) all but vanished on a laptop screen. The TEXT
+# fill still stands 4:1 above it. Read it through UI.track().
+const TRACK_DESK := Color("#527472")
 # A warning that is not a loss: wear getting low, a deadline near. A muted
 # amber that sits with the teal; red stays the sun's, DOWN a falling price.
 const WARN := Color("#E3A857")
@@ -112,6 +116,12 @@ static func faint() -> Color:
 	## The quietest text (key hints, "Not played"): DIM on phones, DIM_DESK
 	## (still 4.5:1 or more on the page and panels) on a computer.
 	return DIM_DESK if Kit.desktop else DIM
+
+
+static func track() -> Color:
+	## The empty part of a progress bar: TRACK on phones, the lighter
+	## TRACK_DESK (3:1 or more on PANEL) on a computer.
+	return TRACK_DESK if Kit.desktop else TRACK
 
 
 static func per_h(v: float, plus := false) -> String:

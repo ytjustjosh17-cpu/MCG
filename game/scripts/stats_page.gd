@@ -159,9 +159,12 @@ func refresh() -> void:
 	var c := Game.counters
 	var bet := float(c.get("casino_bet", 0.0))
 	var won := float(c.get("casino_won", 0.0))
+	var net := ("+" if won >= bet else "-") + Game.money_short(absf(won - bet))
+	if Kit.desktop and absf(won - bet) < 0.005:
+		net = _money(0.0)   # nothing won or lost: no sign and no pennies
 	var vals := {
 		"taps": Game.group(Game.taps),
-		"earned": Game.money_short(Game.total_earned),
+		"earned": _money(Game.total_earned),
 		"played": _played(float(c.get("play_s", 0.0))),
 		"best": per_h(float(c.get("best_income", Game.income_per_hour))),
 		"crits": Game.group(int(c.get("crits", 0))),
@@ -172,12 +175,12 @@ func refresh() -> void:
 		"goals": Game.group(int(c.get("goals_done", 0))),
 		"achievements": "%d / %d" % [Game.achieved.size(), Game.achievements().size()],
 		"streak": str(Game.streak),
-		"mined": Game.money_short(float(c.get("mined_value", 0.0))),
-		"staked": Game.money_short(float(c.get("stake_earned", 0.0))),
+		"mined": _money(float(c.get("mined_value", 0.0))),
+		"staked": _money(float(c.get("stake_earned", 0.0))),
 		"rebirths": str(Game.rebirths()),
 		"rbp": Game.group(int(Game.rebirth.get("earned", 0))),
-		"casino_bet": Game.money_short(bet),
-		"casino_net": ("+" if won >= bet else "-") + Game.money_short(absf(won - bet)),
+		"casino_bet": _money(bet),
+		"casino_net": net,
 	}
 	for k in vals.keys():
 		(_cells[k] as Label).text = String(vals[k])
@@ -186,9 +189,16 @@ func refresh() -> void:
 
 
 static func per_h(v: float) -> String:
-	## A rate: "£9K/h" on a computer (the one desktop format, as UI.per_h),
-	## the phone's "£9K /h" as before.
-	return Game.money_short(v) + ("/h" if Kit.desktop else " /h")
+	## A rate: "£9K/h" on a computer (UI.per_h, the one desktop format), the
+	## phone's "£9K /h" as before.
+	return UI.per_h(v) if Kit.desktop else Game.money_short(v) + " /h"
+
+
+static func _money(v: float) -> String:
+	## A total. A computer shows nothing as "£0", never "£0.00".
+	if Kit.desktop and absf(v) < 0.005:
+		return Game.CUR + "0"
+	return Game.money_short(v)
 
 
 static func _label(k: String) -> String:
@@ -199,6 +209,8 @@ static func _label(k: String) -> String:
 
 
 static func _played(sec: float) -> String:
+	if Kit.desktop:
+		return UI.dur(sec)   # the one duration style: "45m", "3h 59m", "2d 5h"
 	var m := int(sec / 60.0)
 	if m < 60:
 		return "%d min" % m
@@ -498,7 +510,7 @@ class IncomeMix extends Control:
 			total += float(pt[1])
 		var w := size.x
 		var bar := Rect2(0, 4, w, 12)
-		draw_rect(bar, UI.TRACK)
+		draw_rect(bar, UI.track())
 		if total > 0.0:
 			var x := 0.0
 			for pt in parts:
@@ -591,7 +603,7 @@ func _build_desk() -> void:
 	_d_lower.add_child(mp)
 	_d_mix = DeskTable.new([
 		{"key": "src", "title": "Source", "min": 100},
-		{"key": "rate", "title": "Per hour", "width": 104, "align": "right", "semibold": true},
+		{"key": "rate", "title": "Income/h", "width": 104, "align": "right", "semibold": true},
 		{"key": "share", "title": "Share", "width": 60, "align": "right"},
 	], "rate", false)
 	_d_mix.selectable = false
@@ -658,7 +670,7 @@ func _refresh_desk() -> void:
 		var pt: Array = parts[i]
 		var v := maxf(0.0, float(pt[1]))
 		rows.append({"id": "m%d" % i, "lead": _mix_dot(i, dcols[i]), "dim": v <= 0.0,
-			"cells": {"src": String(pt[0]), "rate": Game.money_short(v), "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
+			"cells": {"src": String(pt[0]), "rate": per_h(v) if v > 0.0 else "None", "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
 			"sort": {"src": i, "rate": v, "share": v}})
 	_d_mix.set_rows(rows)
 

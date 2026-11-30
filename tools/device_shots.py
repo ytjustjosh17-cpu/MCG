@@ -12,10 +12,10 @@ designer can look over all sizes at once. --only takes group names (phone,
 fold, tablet, land, split, desktop) or device names.
 
 The desktop group (the Windows build) is different: its sizes are window
-pixels, each rendered at exactly w x h with the user arg --desktop and
---dp-scale = scale / 1.055 (its "scale" is the Windows display scale, so a
-3840x2160 screen at 2 lays out as 1920x1080 units); --dp-scale here does not
-apply to it. A bare run leaves the desktop group out (the phone sizes as
+pixels, each rendered at exactly w x h with the user args --desktop and
+--ui-scale=<scale> (its "scale" is the UI scale the game picks for that
+screen, DeskWindow.auto_scale(), so 2560x1440 at 1.25 lays out as 2048x1152
+units and 3840x2160 at 2 as 1920x1080); --dp-scale here does not apply to it. A bare run leaves the desktop group out (the phone sizes as
 before): ask for it with --only desktop, or `tools/shots.sh --desktop`.
 """
 import argparse
@@ -61,7 +61,9 @@ def load_devices(only):
 def size_of(dev, k):
     """Pixels to render and the user args that make the game lay it out right."""
     if is_desktop(dev):
-        return (dev["w"], dev["h"]), ["--dp-scale=%g" % (float(dev.get("scale", 1)) / UNIT_DP), "--desktop"]
+        # The desktop build reads its scale from --ui-scale (DeskWindow), not
+        # --dp-scale: without it every desktop size rendered at 1.
+        return (dev["w"], dev["h"]), ["--ui-scale=%g" % float(dev.get("scale", 1)), "--desktop"]
     return (round(dev["w"] * k), round(dev["h"] * k)), ["--dp-scale=%g" % k]
 
 

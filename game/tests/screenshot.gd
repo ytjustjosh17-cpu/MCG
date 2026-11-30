@@ -123,6 +123,20 @@ func _run() -> void:
 		var inc: float = g.income_per_hour
 		for i in 160:
 			g.history.append([t0 + float(i) * 6.5 * 86400.0 / 160.0, nw * pow(1.0102, float(i - 159)) * (1.0 + 0.03 * sin(float(i) * 0.7)), inc * pow(1.006, float(i - 159))])   # about 5x over the week, with some wobble
+		# Lifetime counters that fit that week and the companies the set-up
+		# made by hand (it sets units and stages, which counts nothing), so
+		# Stats and Profile don't read "0 min" played beside a £12M fortune.
+		var units := 0
+		var stages := 0
+		for bid in g.biz:
+			units += int(g.biz[bid]["units"])
+			stages += maxi(0, int(g.biz[bid]["stage"]) - 1)
+		g.counters["units_bought"] = float(units + 9)   # a few sold along the way
+		g.counters["expansions"] = float(stages)
+		g.counters["play_s"] = 41.0 * 3600.0 + 23.0 * 60.0
+		g.counters["crits"] = 1180.0
+		g.counters["deals"] = 6.0
+		g.total_earned = maxf(g.total_earned, nw * 1.7)   # more came in than the fortune holds
 	else:
 		for i in 8:
 			g._record_history()
@@ -242,6 +256,9 @@ func _run() -> void:
 	await _shot("09d_news")
 	main.pop()
 	await create_timer(0.4).timeout
+	if _desk():
+		inv._seg.select(1, true)   # a computer shows the tab beside the inspector
+		await create_timer(0.3).timeout
 	main.push(PropertyDetail.new(8))
 	await _shot("10_property")
 	main.show_page(3)
@@ -446,12 +463,30 @@ func _run() -> void:
 		_section(CasinoPage.new())
 		await create_timer(0.9).timeout
 	await _shot("36_casino")
-	for cg_id in ["forge", "plinko", "roulette", "crash"]:
-		g.casino_game = cg_id
-		for k in 12 if cg_id != "forge" else 30:
-			g.casino_stake(500.0)
-			if k % 3 == 0:
-				g.casino_pay(1400.0)
+	if _desk():
+		# Each game its own record (rounds, stake, how often and how much it
+		# paid), so Casino stats doesn't show four copies of one game; and
+		# the Last strips hold rounds like the ones counted.
+		# [game, rounds, stake, pay every n-th round, pay]
+		for spec in [["forge", 30, 500.0, 3, 1400.0], ["plinko", 18, 300.0, 2, 420.0],
+				["roulette", 14, 1000.0, 5, 3600.0], ["crash", 13, 600.0, 4, 1500.0]]:
+			g.casino_game = String(spec[0])
+			for k in int(spec[1]):
+				g.casino_stake(float(spec[2]))
+				if k % int(spec[3]) == 0:
+					g.casino_pay(float(spec[4]))
+		var last: Dictionary = {}
+		last["crash_x"] = [["1.12×", false], ["2.50×", true], ["1.37×", false], ["4.08×", true], ["1.01×", false]]
+		var pw: float = g.casino_net(420.0) - 300.0   # a paying drop, after its stake
+		last["plinko"] = [pw, -300.0, pw, -300.0, pw]
+		g.ui["casino_last"] = last
+	else:
+		for cg_id in ["forge", "plinko", "roulette", "crash"]:
+			g.casino_game = cg_id
+			for k in 12 if cg_id != "forge" else 30:
+				g.casino_stake(500.0)
+				if k % 3 == 0:
+					g.casino_pay(1400.0)
 	g.casino_game = ""
 	if _desk():
 		# The lobby once games have been played: rounds, results and the last

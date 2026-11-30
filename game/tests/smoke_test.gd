@@ -1352,7 +1352,24 @@ func _run() -> void:
 	_check(float(game.counters.get("best_tap", 0.0)) > 0.0 and float(game.counters.get("best_tap_at", 0.0)) > 0.0, "biggest tap is kept with its time")
 	_check(RecordsPage.value_text(3.0, "days") == "3 days" and RivalsPage.worth_text(1353325.0) == game.money_short(1353325.0), "records and rivals text (rivals short, like the podium)")
 	game.sim_time = -1.0
+	# Spend smart's summary counts units as "Name: N units", one unit as
+	# "Name: 1 unit" (never "15 Food trucks units" or "1 Car dealer units").
 	game.reset_game(true)
+	game.cash = 1.0e6
+	game.open_business("shop", "Shop")
+	game.cash = game.unit_price("shop") * 1.5   # one unit: the singular
+	var ss_reset := [false]
+	game.game_reset.connect(func(): ss_reset[0] = true, CONNECT_ONE_SHOT)
+	var ss: Array = game.spend_smart(1.0)
+	var ss_units: Array = ss.filter(func(x): return String(x["text"]).contains(" unit"))
+	var ss_ok := not ss_units.is_empty()
+	for x in ss_units:
+		var t := String(x["text"])
+		var n := t.get_slice(": ", 1).to_int()
+		ss_ok = ss_ok and t.begins_with(String(Data.business("shop")["name"]) + ": ") and t.ends_with(" unit" if n == 1 else " units")
+	_check(ss_ok, "Spend smart says \"Name: 1 unit\" or \"Name: N units\" (%s)" % ", ".join(ss.map(func(x): return String(x["text"]))))
+	game.reset_game(true)
+	_check(ss_reset[0], "a reset tells the pages (game_reset), so Earn's Recent log can forget the old game")
 	await _test_v13(game)
 	await _desktop(game)
 	# Money stress test (1.2): a long frame pays at most 1 s; bad numbers do nothing.

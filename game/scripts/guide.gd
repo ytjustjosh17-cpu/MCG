@@ -88,15 +88,20 @@ func _ready() -> void:
 
 
 func _step_text() -> String:
-	## Early steps say how much to tap for, with the real price.
+	## Early steps say how much to tap for, with the real price. A computer
+	## has a mouse and Space, not a thumb: its words say click.
+	var tap := "Click the tower" if Kit.desktop else "Tap"
 	match String(STEPS[_step][0]):
+		"tap":
+			if Kit.desktop:
+				return Game.tap_words()   # "Click the tower or press Space"
 		"level":
 			if Game.level < 2 and Game.cash < Game.level_cost():
-				return "Tap until you have %s, then Level up" % Game.money_short(Game.level_cost())
+				return "%s until you have %s, then Level up" % [tap, Game.money_short(Game.level_cost())]
 		"company":
 			var first := _first_company_cost()
 			if Game.biz.is_empty() and first > 0.0 and Game.cash < first:
-				return "Tap until you have %s" % Game.money_short(first)
+				return "%s until you have %s" % [tap, Game.money_short(first)]
 	return String(STEPS[_step][1])
 
 

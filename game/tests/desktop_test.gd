@@ -1,7 +1,8 @@
 extends SceneTree
 ## Desktop test: the Windows build's layout (Kit.desktop on), at every size in
-## the "desktop" group of tests/devices.json (window pixels; "scale" is the
-## Windows display scale, so 3840x2160 at 2 lays out as 1920x1080 units).
+## the "desktop" group of tests/devices.json (window pixels; "scale" is the UI
+## scale the game picks for that screen, so 2560x1440 at 1.25 lays out as
+## 2048x1152 units and 3840x2160 at 2 as 1920x1080).
 ##   godot --headless --path game -s res://tests/desktop_test.gd -- --desktop [--only=desk-1440,desk-1920]
 ##
 ## At every desktop size, in a rich late game:
@@ -24,6 +25,11 @@ extends SceneTree
 ## status bar's Achievements and Rebirth open Profile's views; Bank opens
 ## full width; the context menu and Enter's default button work; a page
 ## shrinks with the window (no margins left from a wider one).
+## Review 2: the automatic UI scale follows the screen's size (2560x1440 is
+## 1.25); UI.dur's one style; Game's waits use it; empty progress tracks are
+## 3:1; What's new and the guide keep phone words off a computer; a scan of
+## every page for old duration shapes and plural slips (DUR_STRICT); and at
+## 1366 with the inspector open nothing past either right edge (EDGE_1366_STRICT).
 ## The test proves each detector first on planted problems (these always fail
 ## the suite). With DESK_STRICT true (the shell is done) the checks on the
 ## game's own desktop layout fail the suite too; false makes them warn.
@@ -34,6 +40,12 @@ const DESK_STRICT := true
 ## every page has dropped its own centring and small sizes; then turn on.
 const ONE_EDGE_STRICT := true
 const TEXT_FLOOR_STRICT := true
+## Review 2 (warn until the page fixers land): old duration shapes and plural
+## slips on any page (_dur_scan), and at 1366 with the inspector open nothing
+## past the inspector's or the window's right edge (_edge_1366).
+const DUR_STRICT := false
+const EDGE_1366_STRICT := false
+const EDGE_GAP := 12.0         # the least room a section page keeps before the inspector
 const TEXT_MIN := 12
 const MIN_CLICK := 28.0        # desktop: a mouse, not a thumb (phones keep 48)
 const MIN_WINDOW := Vector2(1024, 640)
@@ -112,7 +124,7 @@ func _view() -> Vector2:
 
 
 func _set_size(d: Dictionary) -> void:
-	## A w x h pixel window at the given Windows display scale: the desktop
+	## A w x h pixel window at the given UI scale: the desktop
 	## shell's Kit.ui_scale (px per unit) when it has one, and the phone
 	## layout's px-per-dp override as well.
 	var k := float(d.get("scale", 1.0))
@@ -1584,6 +1596,297 @@ func _shrinks() -> void:
 	await _close_all()
 
 
+# ---- review 2: scale, durations, words, tracks, the right edge at 1366 -----------------
+func _auto_scale() -> void:
+	## The automatic UI scale follows the screen: its DPI or its size over
+	## 1920 x 1080, whichever is larger (DeskWindow.scale_for_screen). And
+	## every desktop size in devices.json renders at the scale it would get.
+	var cases := [[1.0, Vector2(1366, 768), 1.0], [1.0, Vector2(1920, 1080), 1.0], [1.0, Vector2(2560, 1440), 1.25],
+		[1.0, Vector2(3840, 2160), 2.0], [1.5, Vector2(2560, 1440), 1.5], [1.25, Vector2(1920, 1080), 1.25],
+		[1.0, Vector2(3440, 1440), 1.25], [1.0, Vector2(7680, 4320), 2.5], [1.0, Vector2.ZERO, 1.0]]
+	var bad: Array = []
+	for c in cases:
+		var got := DeskWindow.scale_for_screen(float(c[0]), c[1])
+		if absf(got - float(c[2])) > 0.001:
+			bad.append("dpi %s on %dx%d gives %s, not %s" % [str(c[0]), int(c[1].x), int(c[1].y), str(got), str(c[2])])
+	_ok(bad.is_empty(), "the automatic UI scale: 2560x1440 at 100%% is 1.25, 3840x2160 is 2, DPI wins when larger %s" % ", ".join(bad))
+	var off: Array = []
+	for d in devices:
+		var want := DeskWindow.scale_for_screen(1.0, Vector2(float(d["w"]), float(d["h"])))
+		if absf(float(d.get("scale", 1.0)) - want) > 0.001:
+			off.append("%s has %s, auto gives %s" % [d["name"], str(d.get("scale", 1.0)), str(want)])
+	_ok(off.is_empty(), "every desktop size in devices.json renders at the scale its screen gets %s" % ", ".join(off))
+
+
+func _dur_cases() -> void:
+	## UI.dur: one style, two parts at most, no leading zeros.
+	var cases := {0: "0s", 5: "5s", 59: "59s", 60: "1m", 61: "2m", 3599: "1h", 3600: "1h", 3660: "1h 1m",
+		14340: "3h 59m", 86400: "1d", 93600: "1d 2h"}
+	var one := RegEx.create_from_string("^[1-9]?\\d*[dhms]( [1-9]\\d*[dhms])?$")
+	var bad: Array = []
+	for s in cases:
+		var got := UI.dur(float(s))
+		if got != String(cases[s]) or one.search(got) == null:
+			bad.append("%ds gives '%s', not '%s'" % [int(s), got, cases[s]])
+	_ok(bad.is_empty(), "UI.dur: 0s, 5s, 59s, 1m, 2m, 1h, 1h, 1h 1m, 3h 59m, 1d, 1d 2h %s" % ", ".join(bad))
+	# Game's own duration words follow it on a computer.
+	_ok(g._wait_text(3660.0) == "1h 1m" and g._wait_text(30.0) == "30s" and g._hours_text(8.0) == "8h", "Game's waits and hours use UI.dur on a computer (%s, %s, %s)" % [g._wait_text(3660.0), g._wait_text(30.0), g._hours_text(8.0)])
+	var at: String = g.afford_text(g.cash + g.income_per_hour * 3.0)
+	_ok(at == "" or (at.begins_with("~") and one.search(at.trim_prefix("~").trim_suffix(" of tapping")) != null), "a wait reads like UI.dur on a computer (%s)" % at)
+
+
+static var _dur_res: Array = []
+
+
+static func _dur_problems(t: String) -> Array:
+	## Old duration shapes and plural slips in one text (warned by _dur_scan).
+	if _dur_res.is_empty():
+		for it in [["N h", "(?<![\\w.,/])\\d+ h\\b"], ["N min", "(?<![\\w.,])\\d+ min\\b"], ["Nh 0Nm", "\\b\\d+h 0\\d+m\\b"],
+				["N.N d", "\\b\\d+\\.\\d+ ?d(ays?)?\\b"], ["~N days", "~ ?\\d+ days?\\b"], ["N:NN countdown", "(?:(?<=in )|(?<=· )|(?<=for ))\\d{1,3}:\\d{2}\\b|\\b\\d{1,3}:\\d{2} left\\b"],
+				["1 <word>s", "(?<![\\d.,])1 (unit|miner|minute|hour|day)s\\b"], ["<Plural name> units", "\\b[A-Za-z]+[a-z]s units\\b"],
+				["1 <Name> units", "(?<![\\d.,])1 (?:[A-Za-z&']+ )+units\\b"]]:
+			_dur_res.append([it[0], RegEx.create_from_string(String(it[1]))])
+	var out: Array = []
+	for r in _dur_res:
+		var m: RegExMatch = (r[1] as RegEx).search(t)
+		if m != null:
+			out.append("%s '%s'" % [r[0], m.get_string()])
+	return out
+
+
+func _texts(roots: Array) -> Array:
+	## Every visible label and button text under these roots.
+	var out: Array = []
+	for rc in roots:
+		if not is_instance_valid(rc):
+			continue
+		var list: Array = [rc]
+		list.append_array((rc as Node).find_children("*", "Control", true, false))
+		for n in list:
+			var c := n as Control
+			var t := ""
+			if c is Label:
+				t = (c as Label).text
+			elif c is Button:
+				t = (c as Button).text
+			if t.strip_edges() != "" and c.is_visible_in_tree():
+				out.append(t)
+	return out
+
+
+func _scan_page(where: String, hits: Array) -> void:
+	await _settle(0.15)
+	for t in _texts(_roots()):
+		for p in _dur_problems(String(t)):
+			var h := "%s: %s in '%s'" % [where, p, String(t).replace("\n", " ").left(60)]
+			if not hits.has(h):
+				hits.append(h)
+
+
+func _dur_scan() -> void:
+	## Review 2: no old duration shapes ("21 h", "2h 05m", "~1708 days",
+	## "17:45 left") and no plural slips ("1 miners", "Food trucks units") on
+	## any section, Invest tab, Profile view or pushed page, at 1440.
+	var planted := {"21 h": true, "1 h 4 min": true, "Away 2h 05m": true, "2.5 d": true, "~1708 days": true, "17:45 left": true,
+		"1 miners": true, "15 Food trucks units": true, "1 Car dealer units": true, "1 days": true,
+		"£9K/h": false, "Taxi company: 21 units": false, "3h 59m": false, "1,001 days": false, "2d 5h": false, "Pays 3:2": false, "1 unit": false,
+		"Ready in 0:45": true, "Tue 22:34": false, "22:34": false}
+	var wrong: Array = []
+	for t in planted:
+		if (not _dur_problems(String(t)).is_empty()) != bool(planted[t]):
+			wrong.append(String(t))
+	_ok(wrong.is_empty(), "the duration and plural scan catches old shapes and passes good ones %s" % ", ".join(wrong))
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+	var hits: Array = []
+	for i in range(8):
+		if i == 6 and not g.casino_open():
+			continue
+		await _close_all()
+		main.tab_request(i)
+		await _settle(0.25)
+		if i == 2:
+			var inv = main._pages[2]
+			for k in 3:
+				inv._seg.select(k, true)
+				await _scan_page("Invest tab %d" % k, hits)
+			inv._seg.select(0, true)
+		else:
+			await _scan_page("section %d" % (i + 1), hits)
+	await _close_all()
+	var prof: Control = await _profile(true)
+	if prof != null:
+		for it in ProfilePage.VIEWS:
+			prof.call("open_view", String(it[0]))
+			await _scan_page("profile %s" % String(it[0]), hits)
+		prof.call("open_view", "overview")
+	var pushes := [[1, func(): return BusinessDetail.new("shop")], [1, func(): return BusinessDetail.new("taxi")],
+		[1, func(): return load("res://scripts/head_office_page.gd").new()], [1, func(): return MergersPage.new()],
+		[1, func(): return StartBusinessPage.new()], [2, func(): return AssetDetail.new("coin", "SHIB")],
+		[2, func(): return AssetDetail.new("share", String(Data.STOCKS[0][0]))], [2, func(): return PropertyDetail.new(0)],
+		[2, func(): return NewsPage.new()], [3, func(): return ItemsPage.CollectionPage.new("watches")],
+		[3, func(): return HomePage.new()], [4, func(): return BankPage.new()], [4, func(): return RebirthPage.new()],
+		[6, func(): return CasinoStatsPage.new()]]
+	for it in pushes:
+		await _close_all()
+		if int(it[0]) == 6 and not g.casino_open():
+			continue
+		main.show_page(int(it[0]))
+		await _settle(0.1)
+		var pg: Control = (it[1] as Callable).call()
+		var pname: String = main._screen_name(pg)
+		await _push(pg)
+		await _scan_page(pname, hits)
+	await _close_all()
+	for x in hits.slice(0, 60):
+		print("  ", x)
+	_rule(DUR_STRICT, hits.is_empty(), "no old duration shapes or plural slips on any page at 1440 (%d found)" % hits.size())
+
+
+func _track_contrast() -> void:
+	## An empty progress track reads on a computer: 3:1 or more on PANEL.
+	var c := _contrast(UI.track(), UI.PANEL)
+	_ok(c >= 3.0 and UI.track() == UI.TRACK_DESK, "an empty progress track is %.1f:1 on a panel (at least 3:1)" % c)
+
+
+static func _lum(c: Color) -> float:
+	var f := func(v: float) -> float: return v / 12.92 if v <= 0.03928 else pow((v + 0.055) / 1.055, 2.4)
+	return 0.2126 * f.call(c.r) + 0.7152 * f.call(c.g) + 0.0722 * f.call(c.b)
+
+
+static func _contrast(a: Color, b: Color) -> float:
+	var la := _lum(a)
+	var lb := _lum(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+func _desk_words() -> void:
+	## Phone-only words stay off a computer: What's new has no home screen
+	## widget and a gap between notes; the guide and the next step say click.
+	var t := Data.whats_new_text(true)
+	var phone := Data.whats_new_text(false)
+	_ok(not t.to_lower().contains("widget") and t.contains("\n\n") and phone == "\n".join(Data.WHATS_NEW),
+		"What's new on a computer leaves out the widget and spaces its notes; phones keep their ten lines")
+	_ok(g.tap_words() == "Click the tower or press Space", "the first step says click or Space on a computer (%s)" % g.tap_words())
+	var gd := Guide.new()
+	gd.main = main
+	g.ui["guide_step"] = 0
+	main.add_child(gd)
+	await _settle(0.05)
+	var gt: String = gd._step_text()
+	gd.queue_free()
+	g.ui["guide_done"] = true
+	_ok(gt == "Click the tower or press Space", "the guide's first step on a computer says click (%s)" % gt)
+
+
+func _edge_1366() -> void:
+	## Review 2: at 1366 x 768 with the inspector open, nothing on the
+	## section page runs under the inspector and nothing in the inspector
+	## reaches the window's right edge (33b first rebirth, 36b casino stats).
+	## Extents are measured unclipped, so a table cut off by its scroll
+	## still counts.
+	var d := _dev("desk-1366")
+	if d.is_empty():
+		return
+	await _close_all()
+	await _set_size(d)
+	var bad: Array = []
+	var keep_rb: Dictionary = g.rebirth.duplicate(true)
+	var cases := [[4, "first rebirth (33b)", func():
+			g.rebirth = {"count": 0, "earned": 0, "nodes": (keep_rb["nodes"] as Dictionary).duplicate()}
+			g._rb_cache = {}
+			return RebirthPage.new()],
+		[6, "casino stats (36b)", func():
+			# Rounds in a few games, so its By game table has rows (as in 36b).
+			for gid in ["forge", "crash", "plinko", "roulette"]:
+				g.casino_game = gid
+				for k in 3:
+					if g.casino_stake(500.0) and k == 0:
+						g.casino_pay(1400.0)
+			g.casino_game = ""
+			return CasinoStatsPage.new()],
+		[1, "a company", func(): return BusinessDetail.new("shop")],
+		[2, "a coin", func(): return AssetDetail.new("coin", "SHIB")],
+		[3, "a collection", func(): return ItemsPage.CollectionPage.new("watches")]]
+	for c in cases:
+		await _close_all()
+		if int(c[0]) == 6 and not g.casino_open():
+			continue
+		main.show_page(int(c[0]))
+		await _settle(0.15)
+		if int(c[0]) == 4:
+			# As 33b was shot: a newer version offered (its card is the
+			# widest thing on the overview), Rebirth's view in Profile first,
+			# then back to the overview.
+			var up = root.get_node("Updater")
+			var cur: PackedStringArray = String(up.current_version()).split(".")
+			cur[cur.size() - 1] = str(int(cur[cur.size() - 1]) + 1)
+			up.latest_version = ".".join(cur)
+			up._set_state(up.State.AVAILABLE)
+			main._pages[4].open_view("rebirth")
+			await _settle(0.3)
+			main._pages[4].open_view("overview")
+			await _settle(0.2)
+		await _push((c[2] as Callable).call())
+		await _settle(0.3)
+		if not bool(kit.pane_open):
+			bad.append("%s: no inspector at 1366" % c[1])
+			continue
+		var sec: Control = main._pages[main._current]
+		# The section page keeps a gutter before the inspector's line: text
+		# within EDGE_GAP of it is under the page's own clip (33b's cut cards).
+		var cut: float = _content().get_global_rect().end.x - EDGE_GAP
+		bad.append_array(_past_edge("%s, section page" % c[1], [sec], cut))
+		var win: float = minf(_view().x, (main._pane as Control).get_global_rect().end.x)
+		bad.append_array(_past_edge("%s, inspector" % c[1], [main._stack[-1]], win))
+		g.rebirth = keep_rb.duplicate(true)
+		g._rb_cache = {}
+		var upd = root.get_node("Updater")
+		if upd.state == upd.State.AVAILABLE:
+			upd._set_state(upd.State.IDLE)
+	g.rebirth = keep_rb
+	g._rb_cache = {}
+	g.recalc()
+	# The detector itself: a label planted past the inspector's edge is caught.
+	await _close_all()
+	main.show_page(1)
+	await _push(BusinessDetail.new("shop"))
+	await _settle(0.2)
+	var top: Control = main._stack[-1] if not (main._stack as Array).is_empty() else null
+	if top != null:
+		var probe := Label.new()
+		probe.text = "Planted edge"
+		top.add_child(probe)
+		probe.position = Vector2(top.size.x - 30.0, 120.0)
+		await _settle()
+		var pe := (main._pane as Control).get_global_rect().end.x
+		_ok(_past_edge("probe", [top], pe).any(func(x): return String(x).contains("Planted edge")), "the right-edge check catches text past the inspector's edge")
+		probe.queue_free()
+	await _close_all()
+	for x in bad.slice(0, 40):
+		print("  ", x)
+	_rule(EDGE_1366_STRICT, bad.is_empty(), "at 1366 with the inspector open nothing passes the inspector's edge or the window's (%d found)" % bad.size())
+
+
+func _past_edge(where: String, roots: Array, edge: float) -> Array:
+	## Text, buttons and cards whose unclipped right side passes `edge`
+	## (within 2 units counts: a table touching the window's edge).
+	var out: Array = []
+	for rc in roots:
+		if not is_instance_valid(rc):
+			continue
+		for n in (rc as Node).find_children("*", "Control", true, false):
+			var c := n as Control
+			if not (c is BaseButton or c is PanelContainer or (c is Label and (c as Label).text.strip_edges() != "")):
+				continue
+			if not c.is_visible_in_tree() or c.size.x < 2.0 or c.size.y < 2.0:
+				continue
+			var r := c.get_global_rect()
+			if r.end.x > edge - 2.0:
+				out.append("%s: '%s' reaches x %d (edge %d)" % [where, _name(c), int(r.end.x), int(edge)])
+	return out
+
+
 func _load_devices() -> void:
 	var f := FileAccess.open("res://tests/devices.json", FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text()) if f != null else null
@@ -1665,6 +1968,12 @@ func _run() -> void:
 	await _waking_click()
 	await _earn_keys()
 	await _tip_numbers()
+	_auto_scale()
+	_dur_cases()
+	_track_contrast()
+	await _desk_words()
+	await _dur_scan()
+	await _edge_1366()
 	_ok(checked > 150 * maxi(1, ran), "the audit looked at enough text and buttons (%d on %d sizes)" % [checked, ran])
 	if kit.get("ui_scale") != null:
 		kit.set("ui_scale", 1.0)
