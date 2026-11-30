@@ -26,6 +26,12 @@ const DESK_EDGE := Color("#0F2B2D")      # a panel's own edge: PANEL a hair ligh
 const HOVER := Color(0.847, 0.902, 0.89, 0.06)      # TEXT at 6%: a row or flat button under the mouse
 const SELECTED := Color(0.847, 0.902, 0.89, 0.10)   # TEXT at 10%: the chosen row, the active section
 const SHADOW := Color(0.0, 0.02, 0.02, 0.55)
+# Desktop secondary text (review 1): read from 60 cm, not 30, so captions,
+# table headers and helper lines step up from SUB (6.7:1 on PANEL) to
+# 8.2:1; faint hints step up from DIM (3:1) to 5.3:1. Use UI.sub() and
+# UI.faint(): phones keep SUB and DIM.
+const SUB_DESK := Color("#A3BCB8")
+const DIM_DESK := Color("#7A9794")
 # Accents: used sparingly for markets so each company and coin has its own look.
 const UP := Color("#7FCFA6")
 const DOWN := Color("#EE7A6B")
@@ -94,6 +100,29 @@ static func caps_font(text: String) -> Font:
 	return SEMI if text.contains("£") and text != text.to_upper() else DISPLAY
 
 
+static func sub() -> Color:
+	## Secondary text: SUB on phones, the lighter SUB_DESK on a computer.
+	return SUB_DESK if Kit.desktop else SUB
+
+
+static func faint() -> Color:
+	## The quietest text (key hints, "Not played"): DIM on phones, DIM_DESK
+	## (still 4.5:1 or more on the page and panels) on a computer.
+	return DIM_DESK if Kit.desktop else DIM
+
+
+static func per_h(v: float, plus := false) -> String:
+	## Money per hour, one format: "£9K/h" on a computer, "£9K /h" on phones
+	## (as they always were). `plus` puts "+" before a gain ("+£2.5K/h").
+	return ("+" if plus and v > 0.0 else "") + Game.money_short(v) + per_h_unit()
+
+
+static func per_h_unit() -> String:
+	## The bare unit for texts built around other numbers ("12 SOL" + unit):
+	## "/h" on a computer, " /h" on phones.
+	return "/h" if Kit.desktop else " /h"
+
+
 # ---- shared spec (1.2 design pass): use these, don't invent new sizes ----
 # Type scale: 40 (display), 28 (big value), 17 (body/title), 15 (secondary),
 # 13 (captions, never smaller). Rows: 56 px, 60 px with a second line.
@@ -153,9 +182,14 @@ static func text_btn(text: String, color: Color = SUB) -> Button:
 	return b
 
 
+const DESK_TEXT_MIN := 12   # desktop: no text under 12 px (review 1)
+
+
 static func label(text: String, size: int, color: Color = TEXT, semibold := false) -> Label:
 	var l := Label.new()
 	l.text = text
+	if Kit.desktop:
+		size = maxi(size, DESK_TEXT_MIN)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_font_override("font", SEMI if semibold else REG)

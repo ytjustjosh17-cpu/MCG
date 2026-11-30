@@ -136,6 +136,9 @@ func _fit_column() -> void:
 	## content keeps room for it at the end; with the rail it needs little.
 	if _margin == null:
 		return
+	if Kit.desktop:
+		_fit_desk()
+		return
 	var side := Kit.margin()
 	if scroll != null and not _split_on():
 		# A `wide` page still stops at the widest content for its columns
@@ -154,6 +157,35 @@ func _fit_column() -> void:
 		_title_label.add_theme_font_size_override("font_size", 28 if Kit.short else 40)
 	if _left_box != null and _left_box.visible:
 		_left_box.size = Vector2(left_width(), maxf(0.0, size.y - 16.0))
+
+
+func _fit_desk() -> void:
+	## A computer: one content rule for every page (Kit.desk_sides()). The
+	## content starts at the gutter, the same left edge on every section
+	## (16 in the inspector), and fills the room up to Kit.DESK_CONTENT_MAX; the
+	## header lines up with it. No page centres itself or keeps a narrow
+	## column. `wide` changes nothing here.
+	var sides := Kit.desk_sides(_scroll_room() if scroll != null else size.x, in_inspector())
+	_margin.add_theme_constant_override("margin_left", int(sides.x))
+	_margin.add_theme_constant_override("margin_right", int(sides.y))
+	_margin.add_theme_constant_override("margin_bottom", 32)
+	if header != null:
+		header.offset_left = sides.x
+		header.offset_right = -sides.y
+	if _left_box != null and _left_box.visible:
+		_left_box.size = Vector2(left_width(), maxf(0.0, size.y - 16.0))
+
+
+func desk_content_width() -> float:
+	## Desktop: the width this page's content gets now (its room less the
+	## gutters, at most Kit.DESK_CONTENT_MAX). Lay panels out from this.
+	return Kit.desk_content_width(_scroll_room() if scroll != null else size.x, in_inspector())
+
+
+func in_inspector() -> bool:
+	## Desktop: this page sits in the inspector beside a section page.
+	var p := get_parent()
+	return p != null and p.name == "DetailPane" and Kit.pane_open
 
 
 func _scroll_room() -> float:

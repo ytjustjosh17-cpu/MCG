@@ -93,6 +93,13 @@ const DESK_MIN := Vector2(960, 600)   # the window in units never lays out small
 const DESK_HEADLESS := Vector2i(1440, 900)   # a headless --desktop test lays out at this size
 const INSPECTOR_MIN := 400.0
 const INSPECTOR_MAX := 560.0
+## Desktop content rule (review 1): every section page starts at the same
+## left edge (the sidebar plus DESK_GUTTER) and fills the room to its right
+## up to DESK_CONTENT_MAX, left-aligned, never centred. Page applies it;
+## pages read desk_content_width() instead of working out their own margins.
+const DESK_GUTTER := 24.0
+const DESK_GUTTER_INSPECTOR := 16.0   # pages in the inspector (400 to 560 wide) keep the tighter edge
+const DESK_CONTENT_MAX := 1600.0
 var sidebar_full := true      # desktop: the sidebar shows labels (else icons only)
 var ui_scale := 1.0           # desktop: px per unit before Text size (Settings > Display > UI scale)
 var window: DeskWindow        # desktop: window size, position, full screen and UI scale
@@ -368,7 +375,10 @@ func apply_rotation_setting() -> void:
 
 func column_max() -> float:
 	## The widest page content may get for the columns it has. A phone held
-	## sideways keeps the 600 unit column it always had.
+	## sideways keeps the 600 unit column it always had. A computer: the one
+	## desktop content width (DESK_CONTENT_MAX).
+	if desktop:
+		return DESK_CONTENT_MAX
 	if short:
 		return COLUMN_MAX
 	return COLS_MAX[clampi(cols, 1, 3) - 1]
@@ -389,8 +399,27 @@ func art_max() -> float:
 
 func margin() -> float:
 	## Side margin of page content: 16 on phones (and on each side of the
-	## list and detail pair, both phone width), 24 on bigger screens.
+	## list and detail pair, both phone width), 24 on bigger screens. A
+	## computer's section pages always start at DESK_GUTTER (Page does that);
+	## this is 16 there only while the inspector is open, for sizes worked
+	## out from page_width() (the narrower side).
 	return 16.0 if _phone_room() else 24.0
+
+
+func desk_content_width(room: float, in_inspector := false) -> float:
+	## Desktop: how wide a page's content is in `room` (its own width): the
+	## room less the gutters, at most DESK_CONTENT_MAX.
+	var s := desk_sides(room, in_inspector)
+	return maxf(0.0, room - s.x - s.y)
+
+
+func desk_sides(room: float, in_inspector := false) -> Vector2:
+	## Desktop: the left and right margins for content in `room`: the
+	## gutter on the left always; on the right the gutter or whatever the
+	## content cap leaves. The inspector is narrow: 16 on both sides.
+	if in_inspector:
+		return Vector2(DESK_GUTTER_INSPECTOR, DESK_GUTTER_INSPECTOR)
+	return Vector2(DESK_GUTTER, maxf(DESK_GUTTER, room - DESK_GUTTER - DESK_CONTENT_MAX))
 
 
 func _phone_room() -> bool:
@@ -491,8 +520,11 @@ func sheet_width(wide_card := false) -> float:
 	## "wide_sheet", e.g. TradeSheet). Bigger screens: a centred 520 card.
 	var full := screen().x - SHEET_MARGIN * 2.0
 	if desktop:
-		# A centred dialog of a fixed width (trade sheets get more room).
-		return minf(full, 640.0 if wide_card else 440.0)
+		# A centred dialog: 440 (640 for trade sheets) up to a 1440 wide
+		# window, then a little wider with it, so it never sits tiny in a
+		# big dimmed screen: 520 (760) from 1920.
+		var grow := clampf((screen().x - 1440.0) / 480.0, 0.0, 1.0)
+		return minf(full, lerpf(640.0, 760.0, grow) if wide_card else lerpf(440.0, 520.0, grow))
 	if size_class == COMPACT and not short:
 		return full
 	if short:
@@ -558,6 +590,12 @@ func _restore() -> void:
 		if is_instance_valid(b):
 			b.disabled = false
 	_cancelled.clear()
+
+
+func dim_alpha() -> float:
+	## How dark the page goes behind a dialog: a computer a step darker, so
+	## table rows don't read through beside the card.
+	return 0.74 if desktop else DIM.a
 
 
 func screen() -> Vector2:
@@ -1067,7 +1105,7 @@ func _present_sheet(root: Control, panel: Control, col: Control, dim: ColorRect,
 	var tw := root.create_tween().set_parallel(true)
 	tw.tween_property(panel, "position:y", geo["rest"], Motion.d(0.32)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tw.tween_property(panel, "modulate:a", 1.0, Motion.d(0.2))
-	tw.tween_property(dim, "color:a", DIM.a, Motion.d(0.25))
+	tw.tween_property(dim, "color:a", dim_alpha(), Motion.d(0.25))
 
 
 func _refit_sheets() -> void:
@@ -1194,7 +1232,7 @@ func alert(title: String, body: String, actions: Array) -> Control:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(DIM, 0.0)
 	root.add_child(dim)
-	var w := minf(380.0 if desktop else 310.0, scr.x - 48.0)
+	var w := minf((380.0 + 60.0 * clampf((scr.x - 1440.0) / 480.0, 0.0, 1.0)) if desktop else 310.0, scr.x - 48.0)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	col.position = Vector2(20, 22)
@@ -1289,7 +1327,7 @@ func _present_alert(root: Control, card: Control, col: Control, dim: ColorRect) 
 	var tw := root.create_tween().set_parallel(true)
 	tw.tween_property(card, "scale", Vector2.ONE, Motion.d(0.24)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	tw.tween_property(card, "modulate:a", 1.0, 0.18)
-	tw.tween_property(dim, "color:a", DIM.a, 0.2)
+	tw.tween_property(dim, "color:a", dim_alpha(), 0.2)
 
 
 # ---- toast ------------------------------------------------------------------
