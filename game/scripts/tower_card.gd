@@ -553,6 +553,7 @@ var _combo_l: Label
 var _combo_shown := 0
 var _combo_mark := false
 var _combo_pos := Vector2.ZERO
+var _combo_tw: Tween
 
 
 func _combo_tick(pos: Vector2) -> void:
@@ -568,6 +569,8 @@ func _combo_tick(pos: Vector2) -> void:
 
 func _show_combo() -> void:
 	_combo_shown = _combo
+	if _combo_tw != null and _combo_tw.is_valid():
+		_combo_tw.kill()   # taps again while it fades: it stays
 	if _combo_l == null:
 		_combo_l = UI.display("", 30, UI.TEXT)
 		_combo_l.add_theme_color_override("font_outline_color", UI.INK)
@@ -598,9 +601,9 @@ func _combo_fade() -> void:
 	if _combo_l and _combo_l.visible and Time.get_ticks_msec() - _combo_ms > COMBO_GAP_MS:
 		_combo = 0
 		_combo_shown = 0
-		var t := create_tween()
-		t.tween_property(_combo_l, "modulate:a", 0.0, Motion.d(0.4))
-		t.tween_callback(func(): _combo_l.visible = false)
+		_combo_tw = create_tween()
+		_combo_tw.tween_property(_combo_l, "modulate:a", 0.0, Motion.d(0.4))
+		_combo_tw.tween_callback(func(): _combo_l.visible = false)
 
 
 var _crit_l: Label
