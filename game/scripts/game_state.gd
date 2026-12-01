@@ -4589,6 +4589,8 @@ func savings_rate_now() -> Dictionary:
 
 
 func deposit(amount: float) -> bool:
+	if savings_paused():
+		return false   # borrow or save, never both: no deposits while you owe
 	amount = minf(amount, cash)
 	if amount < 0.01:
 		return false

@@ -252,7 +252,7 @@ func _run() -> void:
 	await _shot("08_invest_crypto")
 	main.push(AssetDetail.new("coin", "XRP"))
 	await _shot("09_coin")
-	_top().scroll.scroll_vertical = 600
+	if not root.get_node("Kit").desktop: _top().scroll.scroll_vertical = 600
 	await _shot("09b_coin_staking")
 	g.buy_asset("coin", "XRP", 2.0e4)
 	TradeSheet.open("coin", "XRP", "sell")
@@ -454,7 +454,7 @@ func _run() -> void:
 	g.biz["taxi"]["stage"] = 3
 	main.push(load("res://scripts/business_detail.gd").new("food"))
 	await create_timer(0.8).timeout
-	_top().scroll.scroll_vertical = 600
+	if not root.get_node("Kit").desktop: _top().scroll.scroll_vertical = 600
 	await _shot("28_synergies")
 	main.show_page(0)
 	await create_timer(0.5).timeout
@@ -485,7 +485,7 @@ func _run() -> void:
 	g.sim_time = -1.0
 	main.push(AssetDetail.new("coin", "AVAX"))
 	await create_timer(0.8).timeout
-	_top().scroll.scroll_vertical = 420
+	if not root.get_node("Kit").desktop: _top().scroll.scroll_vertical = 420
 	await _shot("30_mining")
 	main.pop()
 	await create_timer(0.5).timeout
