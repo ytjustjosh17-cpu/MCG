@@ -49,6 +49,13 @@ func _shot(name: String) -> void:
 				break
 			await create_timer(0.1).timeout
 	await create_timer(0.6).timeout
+	if name != "16_confetti":
+		# No pop-ups in any shot (phones too): a goal card, a celebration or a
+		# news toast that came up during the set-up goes, right before the
+		# picture, so it can't arrive in the wait above. Sheets stay.
+		root.get_node("Kit").clear_passing()
+		await process_frame
+		await process_frame
 	root.get_texture().get_image().save_png(out + "/" + name + ".png")
 	print("saved ", name)
 
@@ -121,8 +128,28 @@ func _run() -> void:
 		var t0: float = g.now() - 6.5 * 86400.0
 		var nw: float = g.net_worth()   # ending where the game is now
 		var inc: float = g.income_per_hour
+		# A believable climb, not a sine wave: growth that comes in uneven
+		# steps (busy evenings, quiet nights), small dips when money is spent
+		# or a price falls, and income that rises in steps when a company is
+		# bought. A fixed seed keeps the picture the same every run.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 140
+		var lw := [0.0]   # log net worth, from 0
+		var li := [0.0]   # log income, from 0
+		for i in range(1, 160):
+			var busy := 0.5 + 0.5 * sin(float(i) * TAU / 22.0 + 1.3)   # play comes in sessions
+			var step := 0.004 + 0.018 * busy * rng.randf() + rng.randfn(0.0, 0.006)
+			if rng.randf() < 0.05:
+				step -= rng.randf_range(0.02, 0.06)   # a big buy or a bad day
+			lw.append(float(lw[-1]) + step)
+			li.append(float(li[-1]) + (rng.randf_range(0.03, 0.09) if rng.randf() < 0.12 else 0.0))
+		var lw_end: float = lw[-1]
+		var li_end: float = li[-1]
 		for i in 160:
-			g.history.append([t0 + float(i) * 6.5 * 86400.0 / 160.0, nw * pow(1.0102, float(i - 159)) * (1.0 + 0.03 * sin(float(i) * 0.7)), inc * pow(1.006, float(i - 159))])   # about 5x over the week, with some wobble
+			# Scaled so the week ends where the game is now, about 5x up.
+			var wk := (float(lw[i]) - lw_end) * log(5.0) / maxf(0.01, lw_end)
+			var ik := (float(li[i]) - li_end) * log(2.6) / maxf(0.01, li_end)
+			g.history.append([t0 + float(i) * 6.5 * 86400.0 / 160.0, nw * exp(wk), inc * exp(ik)])
 		# Lifetime counters that fit that week and the companies the set-up
 		# made by hand (it sets units and stages, which counts nothing), so
 		# Stats and Profile don't read "0 min" played beside a £12M fortune.
@@ -251,6 +278,21 @@ func _run() -> void:
 	await _shot("09c_share")
 	main.pop()
 	await create_timer(0.4).timeout
+	# Two sectors held (Energy and Finance): the sector bonus on the line.
+	var keep_sh: Dictionary = g.shares.duplicate(true)
+	var keep_cash: float = g.cash
+	g.cash = maxf(g.cash, 2.0e5)
+	g.buy_asset("share", "OSB", 1.5e5)
+	g.recalc()
+	main.push(AssetDetail.new("share", "NRV"))
+	await create_timer(0.4).timeout
+	await _aim(_top(), _top().get("_why"))
+	await _shot("09i_share_two_sectors")
+	main.pop()
+	await create_timer(0.4).timeout
+	g.shares = keep_sh
+	g.cash = keep_cash
+	g.recalc()
 	main.push(NewsPage.new())
 	await _shot("09d_news")
 	main.pop()
@@ -425,7 +467,16 @@ func _run() -> void:
 	g.frenzy_until = 0.0
 	g.rush_until = 0.0
 	g.cash = 1.0e8
-	for k in 3:
+	# One miner first: the crypto page says "1 miner", not "1 miners".
+	g.buy_rig("AVAX")
+	_inv_tab(2)
+	await create_timer(0.5).timeout
+	await _aim(_inv(), _inv().get("_rig_btn"))
+	await _shot("30b_one_miner")
+	_inv().scroll.scroll_vertical = 0
+	main.show_page(0)
+	await create_timer(0.5).timeout
+	for k in 2:
 		g.buy_rig("AVAX")
 	g.sim_time = g.now()
 	g.advance(3 * 3600.0)
@@ -600,6 +651,20 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.5).timeout
 	g.bank = {"saved": 0.0, "loan": {}}
+	# The Borrow part with a fixed term running: why a loan can't start now,
+	# and the hint on when one pays.
+	g.cash = 2.0e6
+	g.deposit(5.0e5)
+	var termed: bool = g.open_term(int(g.term_rates()[0]["days"]), g.term_cap_left() * 0.5)
+	if not termed:
+		print("48b: no fixed term opened")
+	main.push(BankPage.new())
+	await create_timer(0.9).timeout
+	await _aim(_top(), _top().get("_loan_title"))
+	await _shot("48b_bank_borrow")
+	main.pop()
+	await create_timer(0.5).timeout
+	g.bank = {"saved": 0.0, "loan": {}}
 	# Rebirth and the tree: a second run with part of the tree bought.
 	g.streak_unseen = []
 	while root.get_node("Kit").close_top():
@@ -618,6 +683,14 @@ func _run() -> void:
 	_view_page()._on_node("emp_t4")
 	await _shot("34_tree_node")
 	root.get_node("Kit").close_top()
+	await create_timer(0.8).timeout
+	var tmap = _view_page().get("_view")
+	if tmap != null:
+		tmap.pan = Vector2.ZERO
+		tmap.zoom = float(tmap.get("_zmin"))   # as far out as the wheel or a pinch goes
+		await create_timer(0.8).timeout
+		await _shot("33e_tree_far")
+		tmap.zoom = float(tmap.get("home_zoom"))
 	await create_timer(0.4).timeout
 	_view_done()
 	await create_timer(0.4).timeout

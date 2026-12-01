@@ -1498,6 +1498,23 @@ func _present_corner_toast(pill: Control, l: Label, w: float, scr: Vector2) -> v
 var _cele_queue: Array = []
 var _cele_open := false
 var _cele_aside: Callable = Callable()   # closes the card on show and queues it again
+var _cele_root: Control                  # the card on show, if any
+
+
+func clear_passing() -> void:
+	## Renders and tests: takes the passing notes away at once, the
+	## celebration card and toasts on show and those waiting, so a picture
+	## shows the page. Sheets and dialogs stay (close_top() closes those).
+	_cele_aside = Callable()
+	_cele_queue.clear()
+	if _cele_root != null and is_instance_valid(_cele_root):
+		_cele_root.queue_free()
+	_cele_root = null
+	_cele_open = false
+	_toast_q.clear()
+	if _toast != null and is_instance_valid(_toast):
+		_toast.queue_free()
+	_toast = null
 
 
 func _cele_step_aside() -> void:
@@ -1536,6 +1553,7 @@ func _next_celebration() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
+	_cele_root = root
 	var dim := ColorRect.new()
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(DIM, 0.0)
