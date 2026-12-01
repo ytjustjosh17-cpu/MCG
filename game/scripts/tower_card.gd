@@ -79,7 +79,8 @@ func fx_sun() -> Array:
 	## For SceneFx: the sun as TowerSky draws it, the night and the street line.
 	var w := size.x
 	var h := size.y
-	return [SkyTime.sun_center(w, h, Vector2(w * 0.78, h * 0.24)), minf(w * 0.42, h * 0.34), SkyTime.sun_colour(), SkyTime.night(), h - 10.0]
+	var clear := 1.0 if SkyTime.weather() == "clear" else 0.35
+	return [SkyTime.sun_center(w, h, Vector2(w * 0.78, h * 0.24)), minf(w * 0.42, h * 0.34), SkyTime.sun_colour(), SkyTime.night(), h - 10.0, 1.0, clear]
 
 
 func _rich() -> bool:

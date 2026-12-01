@@ -491,8 +491,8 @@ func _car(k: int) -> void:
 		line(re + 0.11, belt, re + 0.12, belt - 0.03, 0.01, "metal_lt")
 	# Wheels: arch, tyre, gold rim and spokes, a hub.
 	for wx in [0.24, 0.76]:
-		circ(wx, sill, 0.13, "dark")
-		circ(wx, sill, 0.112, "metal_dk")
+		circ(wx, sill, 0.12, "dark")
+		circ(wx, sill, 0.105, "metal_dk")
 		circ(wx, sill, 0.078, "gold" if k >= 4 else "metal")
 		circ(wx, sill, 0.062, "metal_sh")
 		if _fine:

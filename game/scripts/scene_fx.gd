@@ -16,6 +16,8 @@ extends Control
 
 enum { BACK, FRONT }
 
+static var force_level := -2   # tests and renders: pin the effects level (-2 = read Kit)
+
 var layer := BACK
 var host: Control
 var radius := 16.0
@@ -44,6 +46,12 @@ func _init(h: Control = null, l := BACK, r := 16.0) -> void:
 	rng.seed = 991
 	for i in 48:
 		_motes.append(Vector2(rng.randf(), rng.randf()))
+	resized.connect(_on_resized)
+
+
+func _on_resized() -> void:
+	_sun = []
+	queue_redraw()
 
 
 # ---- run-time look-ups (no autoload names at parse time) -------------------
@@ -65,6 +73,8 @@ static func level() -> int:
 	var k := _root_node("Kit")
 	if k == null or not bool(k.get("desktop")):
 		return -1
+	if force_level > -2:
+		return force_level
 	return int(k.call("fx_level")) if k.has_method("fx_level") else 1
 
 
@@ -95,7 +105,10 @@ func _process(delta: float) -> void:
 	_sun_t -= delta
 	if _sun_t <= 0.0 or _sun.is_empty():
 		_sun_t = 2.0
-		_sun = host.call("fx_sun") if host != null and host.has_method("fx_sun") else []
+		var fresh: Array = host.call("fx_sun") if host != null and host.has_method("fx_sun") else []
+		if fresh != _sun:
+			_sun = fresh
+			queue_redraw()
 	if still():
 		if not _sparks.is_empty():
 			_sparks.clear()
@@ -151,6 +164,9 @@ func _draw() -> void:
 	var scol: Color = _sun[2]
 	var night: float = _sun[3]
 	var street: float = _sun[4]
+	# Rain or fog dims the sun's light and the dust in it.
+	var clear: float = float(_sun[6]) if _sun.size() > 6 else 1.0
+	night = 1.0 - (1.0 - night) * clear
 	if layer == BACK:
 		_shafts(sc, sr, scol, night)
 		_clouds(sc, sr, night)
@@ -191,6 +207,8 @@ func _shafts(sc: Vector2, sr: float, scol: Color, night: float) -> void:
 		for piece in Geometry2D.intersect_polygons(PackedVector2Array([p0, p1, p2]), clip):
 			if piece.size() >= 3:
 				draw_colored_polygon(piece, Color(UI.FLASH.lerp(scol, 0.5), alpha))
+	if sky_on_top:
+		return   # over a finished picture the glow would tint what stands in front of the sun
 	var breath := 0.5 + 0.5 * sin(_t * 0.6)
 	for k in 3:
 		var rr := sr * (1.04 + 0.07 * float(k) + 0.03 * breath)
@@ -205,8 +223,9 @@ func _clouds(sc: Vector2, sr: float, night: float, alpha_k := 1.0) -> void:
 	var n := 4 if _level >= 2 else 3
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5150
-	var body := Color(UI.SKY, (0.72 - 0.2 * night) * alpha_k)
-	var edge := Color(UI.HAZE, (0.55 - 0.25 * night) * alpha_k)
+	# Darkened at night like the sky behind them (SkyTime.shade).
+	var body := Color(UI.SKY.lerp(UI.INK, 0.42 * night), (0.72 - 0.2 * night) * alpha_k)
+	var edge := Color(UI.HAZE.lerp(UI.INK, 0.42 * night), (0.55 - 0.25 * night) * alpha_k)
 	for i in n:
 		var depth := 0.5 + 0.25 * float(i % 3)
 		var bw := size.x * rng.randf_range(0.2, 0.34) * depth
