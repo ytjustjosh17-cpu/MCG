@@ -57,6 +57,7 @@ Pages never change state directly.
 | `market_news(item)` | main (toast if you own it) | news moved a price |
 | `deal_ready(deal)` | main (deal sheet) | a new deal is waiting |
 | `rival_beaten(index)` | main (toast) | you passed a rival |
+- `game_reset`: Settings > Reset (or a test) wiped the save. Pages drop what they remember of the old game (Earn's Recent log on a computer).
 
 ## Saving
 

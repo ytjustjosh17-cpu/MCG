@@ -203,8 +203,23 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   panel), the quietest hints (key hints, "Not played") `UI.faint()`
   (`DIM_DESK`, at least 4.5:1). Phones get `SUB` and `DIM` from the same
   calls, so one line of code serves both.
-- **Warnings** that are not a loss (wear getting low, a deadline near) use
-  `UI.WARN`, a muted amber; `DOWN` stays for a falling price or a loss.
+- **Warnings** that are not a loss (a serviced company's bonus fading, a
+  deadline near) use `UI.WARN`, a muted amber; `DOWN` stays for a falling
+  price or a loss. A company that was never serviced is never amber: it
+  earns its normal pay, and the game never nags.
+- **Times**: one style on a computer, `UI.dur(seconds)`: "2d 5h", "8h",
+  "3h 59m", "45m", "30s" (two parts at most). Countdowns, waits, lock times
+  and away times all use it; phones keep their own wording. `desktop_test`
+  scans every page for old shapes (`DUR_STRICT`).
+- **Money in tables** (Invest, Items, Bank): `Plain.money`, whole pounds from
+  £10 and pence below. Prices under £1 show three significant figures.
+  Price buttons read "Buy · £13K".
+- **Progress tracks**: the empty part uses `UI.track()` (`TRACK_DESK`, at
+  least 3:1 on a panel on a computer).
+- **Big screens**: the automatic UI scale takes the larger of the screen's
+  DPI scale and its size (`DeskWindow.scale_for_screen`: 2560x1440 gives
+  1.25, a 4K screen 2.0), so a big monitor fills up instead of leaving an
+  empty band. Settings > UI scale still wins.
 - **Long pages**: while more lies below, a soft 28 px fade sits over the
   page's bottom edge (`Page`), so a cut-off list reads as "scroll for more".
 - **Money per hour**: one format, `UI.per_h(v)`: "£9K/h" on a computer (no
