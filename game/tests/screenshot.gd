@@ -640,6 +640,8 @@ func _run() -> void:
 		if String(tn["id"]) != "core":
 			g.rebirth["nodes"][String(tn["id"])] = true
 	g._rb_cache = {}
+	g.rebirth["earned"] = g.rbp_spent()   # nothing left to spend, never below zero
+	g._rb_cache = {}
 	main.push(RebirthPage.new())
 	await create_timer(1.0).timeout
 	await _shot("33d_tree_complete")
