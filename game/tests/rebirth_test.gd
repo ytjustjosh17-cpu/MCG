@@ -1,0 +1,235 @@
+extends SceneTree
+## The rebirth tree (1.4: 600+ upgrades) and its map.
+##   godot --headless --path . -s res://tests/rebirth_test.gd
+## Tree: the 1.2 nodes are unchanged (fixtures/rebirth_tree_v12.json: id,
+## kind, price, effect, place; links may only gain), every node is reachable,
+## no node is cheaper than the node it is reached from, effects are whole
+## percents, capped stats stay at their caps, nodes keep apart and no two
+## links cross. Map: states follow the save, hit tests, search, minimap,
+## zoom at the pointer, the whole tree fits, off-screen tiles are hidden.
+
+var fails := 0
+var g
+
+
+func _initialize() -> void:
+	create_timer(170.0).timeout.connect(func():
+		print("FAIL  timed out")
+		quit(1))
+	_run.call_deferred()
+
+
+func _ok(c: bool, what: String) -> void:
+	print(("PASS  " if c else "FAIL  ") + what)
+	if not c:
+		fails += 1
+
+
+func _run() -> void:
+	await process_frame
+	g = root.get_node("Game")
+	_tree()
+	await _map()
+	print("Failures: ", fails)
+	quit(1 if fails > 0 else 0)
+
+
+func _tree() -> void:
+	var ns: Array = RebirthTree.nodes()
+	_ok(ns.size() - 1 >= 600, "the tree has 600+ upgrades (%d)" % (ns.size() - 1))
+	var ids := {}
+	var names := {}
+	var total := 0
+	for n in ns:
+		ids[String(n["id"])] = true
+		total += int(n["cost"])
+	_ok(ids.size() == ns.size(), "node ids are unique")
+	# Old nodes: saves store ids, and RBP left is earned minus the prices of
+	# owned nodes, so an old node's price, effect or place never moves.
+	var old: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/rebirth_tree_v12.json"))
+	var changed: Array = []
+	for o in old:
+		var n := RebirthTree.node(String(o["id"]))
+		if n.is_empty() or String(n["kind"]) != String(o["kind"]) or int(n["cost"]) != int(o["cost"]) \
+				or JSON.stringify(n["fx"]) != JSON.stringify(o["fx"]) \
+				or absf(float(n["x"]) - float(o["x"])) > 0.1 or absf(float(n["y"]) - float(o["y"])) > 0.1:
+			changed.append(String(o["id"]))
+			continue
+		for l in o["links"]:
+			if not (n["links"] as Array).has(String(l)):
+				changed.append(String(o["id"]) + " lost " + String(l))
+	_ok(old.size() == 230 and changed.is_empty(), "the 230 nodes of 1.2 keep id, kind, price, effect, place and links %s" % str(changed.slice(0, 5)))
+	# New names: none repeats (the old generic ones may).
+	var dup: Array = []
+	var old_ids := {}
+	for o in old:
+		old_ids[String(o["id"])] = true
+	for n in ns:
+		if old_ids.has(String(n["id"])):
+			continue
+		var nm := String(n["name"])
+		if names.has(nm):
+			dup.append(nm)
+		names[nm] = true
+	_ok(dup.is_empty(), "every new node has its own name %s" % str(dup.slice(0, 5)))
+	# Cheapest path from the centre: every node reachable, and none cheaper
+	# (per small node) than the node it is reached from.
+	var best := {"core": 0}
+	var par := {}
+	var todo := ["core"]
+	while not todo.is_empty():
+		todo.sort_custom(func(a, b): return int(best[a]) < int(best[b]))
+		var cur: String = todo.pop_front()
+		for l in RebirthTree.node(cur)["links"]:
+			var c: int = int(best[cur]) + int(RebirthTree.node(String(l))["cost"])
+			if not best.has(l) or c < int(best[l]):
+				best[l] = c
+				par[l] = cur
+				todo.append(String(l))
+	_ok(best.size() == ns.size(), "every node can be reached from Sol (%d of %d)" % [best.size(), ns.size()])
+	var mult := {"small": 1.0, "notable": 2.0, "key": 4.0}
+	var cheap: Array = []
+	for n in ns:
+		var id := String(n["id"])
+		if old_ids.has(id) or not par.has(id):
+			continue
+		var pn := RebirthTree.node(String(par[id]))
+		if not mult.has(String(pn["kind"])):
+			continue
+		if float(n["cost"]) / float(mult[n["kind"]]) + 0.5 < float(pn["cost"]) / float(mult[pn["kind"]]):
+			cheap.append(id)
+	_ok(cheap.is_empty(), "no new node is cheaper than the node it hangs from %s" % str(cheap.slice(0, 5)))
+	_ok(total > 100000 and total < 250000, "the whole tree is a long goal (%d RBP)" % total)
+	# Effects: whole percents (describe() shows whole percents), and the
+	# capped stats gain nothing new.
+	var tot := {}
+	var bad_fx: Array = []
+	for n in ns:
+		for k in (n["fx"] as Dictionary).keys():
+			var v := float(n["fx"][k])
+			tot[k] = float(tot.get(k, 0.0)) + v
+			if not old_ids.has(String(n["id"])) and k in ["income", "rent", "div", "all", "mine", "stake", "tap", "crit", "deals"] and absf(v * 100.0 - round(v * 100.0)) > 0.001:
+				bad_fx.append(String(n["id"]))
+			if not old_ids.has(String(n["id"])) and k in ["start", "level", "speed", "rbp", "sun", "casino", "critx", "mgr0"]:
+				bad_fx.append(String(n["id"]) + " " + String(k))
+	_ok(bad_fx.is_empty(), "new effects are whole percents and skip the capped stats %s" % str(bad_fx.slice(0, 5)))
+	_ok(float(tot.get("deals", 0.0)) <= 0.5001 and float(tot.get("away", 0.0)) <= 15.0 and float(tot.get("start", 0.0)) == 20.0,
+		"deals stop at their 50%% cap, away at +15 h, start unchanged (%.2f, %.2f, %.1f)" % [tot.get("deals", 0.0), tot.get("away", 0.0), tot.get("start", 0.0)])
+	_ok(1.0 + float(tot["income"]) + float(tot["all"]) < 14.0, "a full tree multiplies company income by under 14 (%.2f)" % (1.0 + float(tot["income"]) + float(tot["all"])))
+	# Geometry: nodes keep apart, links never cross or run through a node.
+	var close := 0
+	for i in ns.size():
+		var a := Vector2(float(ns[i]["x"]), float(ns[i]["y"]))
+		for j in range(i + 1, ns.size()):
+			if a.distance_to(Vector2(float(ns[j]["x"]), float(ns[j]["y"]))) < 70.0:
+				close += 1
+	_ok(close == 0, "nodes sit at least 70 tree pixels apart (%d too close)" % close)
+	var segs: Array = []
+	var seen := {}
+	for n in ns:
+		for l in n["links"]:
+			var key := String(n["id"]) + "|" + String(l) if String(n["id"]) < String(l) else String(l) + "|" + String(n["id"])
+			if not seen.has(key):
+				seen[key] = true
+				var m := RebirthTree.node(String(l))
+				segs.append([Vector2(float(n["x"]), float(n["y"])), Vector2(float(m["x"]), float(m["y"]))])
+	var cross := 0
+	for i in segs.size():
+		for j in range(i + 1, segs.size()):
+			var p1: Vector2 = segs[i][0]
+			var p2: Vector2 = segs[i][1]
+			var q1: Vector2 = segs[j][0]
+			var q2: Vector2 = segs[j][1]
+			if p1 == q1 or p1 == q2 or p2 == q1 or p2 == q2:
+				continue
+			if Geometry2D.segment_intersects_segment(p1, p2, q1, q2) != null:
+				cross += 1
+	_ok(cross == 0, "no two links cross (%d links, %d crossings)" % [segs.size(), cross])
+	# A long wait still can't buy the whole tree in one rebirth.
+	_ok(g.rbp_for(1.0e27) < total / 4, "eight months without a rebirth (£1e27) gives under a quarter of the tree (%d)" % g.rbp_for(1.0e27))
+
+
+func _map() -> void:
+	var keep: Dictionary = g.rebirth.duplicate(true)
+	g.rebirth = {"count": 3, "earned": 500, "nodes": {"emp_g": true, "emp_t1": true}}
+	g._rb_cache = {}
+	var tv = load("res://scripts/rebirth_map.gd").new(true)
+	root.add_child(tv)
+	tv.size = Vector2(1600, 1000)
+	for i in 3:
+		await process_frame
+	_ok(tv._state("emp_t1") == 2 and tv._state("emp_t2") == 1 and tv._state("hand_g") == 1 and tv._state("emp_x1") == -1, "node states follow the save")
+	g.rebirth["nodes"]["emp_t2"] = true
+	tv.queue_redraw()
+	await process_frame
+	await process_frame
+	_ok(tv._state("emp_t2") == 2 and tv._state("emp_t3") == 1, "a bought node shows at once (the state cache follows the save)")
+	# Hit test: the point on a node finds it, at three zooms.
+	var hits := 0
+	for z in [0.3, 0.62, 1.4]:
+		tv.zoom = z
+		tv.pan = -Vector2(float(RebirthTree.node("est_r6")["x"]), float(RebirthTree.node("est_r6")["y"])) * z
+		await process_frame
+		if tv._node_at(tv.to_screen(RebirthTree.node("est_r6"))) == "est_r6":
+			hits += 1
+	_ok(hits == 3, "a click on a node finds it at every zoom (%d of 3)" % hits)
+	# Off-screen tiles are hidden; zoomed out to fit, the whole tree is on screen.
+	var shown := 0
+	for t in tv._link_tiles + tv._node_tiles:
+		if t.visible:
+			shown += 1
+	_ok(shown < (tv._link_tiles.size() + tv._node_tiles.size()) / 2, "zoomed in, most of the map's tiles are hidden (%d of %d shown)" % [shown, tv._link_tiles.size() + tv._node_tiles.size()])
+	tv.zoom = tv.fit_zoom()
+	tv.pan = Vector2.ZERO
+	await process_frame
+	var out := 0
+	for n in RebirthTree.nodes():
+		if not Rect2(Vector2.ZERO, tv.size).has_point(tv.to_screen(n)):
+			out += 1
+	_ok(out == 0, "Fit shows every node (%d outside)" % out)
+	# Wheel zoom keeps the point under the pointer still.
+	tv.zoom = 0.62
+	tv.pan = Vector2(40, -30)
+	var at := Vector2(1100, 300)
+	var tree_pt: Vector2 = (at - tv.size * 0.5 - tv.pan) / tv.zoom
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_WHEEL_UP
+	e.pressed = true
+	e.position = at
+	tv._gui_input(e)
+	var after: Vector2 = tv.size * 0.5 + tv.pan + tree_pt * tv.zoom
+	_ok(tv.zoom > 0.62 and after.distance_to(at) < 0.5, "the wheel zooms about the pointer (moved %.2f px)" % after.distance_to(at))
+	# Search: a name finds its node first; an effect word finds nodes too.
+	var m: Array = tv.matches("rent review")
+	_ok(not m.is_empty() and m[0] == "est_h3", "search finds a node by its name (%s)" % str(m.slice(0, 2)))
+	var mf: Array = tv.matches("mining")
+	_ok(mf.size() >= 3, "search finds nodes by what they give (%d)" % mf.size())
+	var picked := [""]
+	tv.node_tapped.connect(func(id): picked[0] = id)
+	tv._go_to("est_h3")
+	await create_timer(0.5).timeout
+	var c: Vector2 = tv.to_screen(RebirthTree.node("est_h3"))
+	_ok(picked[0] == "est_h3" and tv.selected == "est_h3" and c.distance_to(tv.size * 0.5) < 2.0, "going to a match centres it and picks it (%.1f px off)" % c.distance_to(tv.size * 0.5))
+	# Minimap: a click centres the map on that spot.
+	var mr: Array = tv._mini_rect()
+	var target := RebirthTree.node("dig_d4")
+	var mp: Vector2 = tv._mini.position + mr[1] + Vector2(float(target["x"]), float(target["y"])) * float(mr[0])
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	mb.pressed = true
+	mb.position = mp
+	tv._gui_input(mb)
+	mb = mb.duplicate()
+	mb.pressed = false
+	tv._gui_input(mb)
+	await process_frame
+	_ok(tv.to_screen(target).distance_to(tv.size * 0.5) < 3.0, "a click on the minimap moves the map there")
+	# Hover: the card draws without errors.
+	var mm := InputEventMouseMotion.new()
+	mm.position = tv.to_screen(target)
+	tv._gui_input(mm)
+	await process_frame
+	_ok(tv._hover_id == "dig_d4", "hovering a node picks it for the card")
+	tv.queue_free()
+	g.rebirth = keep
+	g._rb_cache = {}
