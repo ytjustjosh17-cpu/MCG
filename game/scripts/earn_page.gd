@@ -1003,17 +1003,18 @@ func _on_boost() -> void:
 # ---- desktop (Kit.desktop) -------------------------------------------------------
 # A dashboard instead of the phone's stack: the page header (Earn, Service,
 # Spend smart); on the left the tower with a strip of figures under it
-# (income an hour, a meter toward the next step, this session); on the
+# (a meter toward the next step and this session; income an hour is the
+# status bar's); on the
 # right one column of panels that ends where the tower does (the away card,
 # Tapping with Level up, Boost and the Auto clicker, the daily gift, rewards
-# to claim, the goals in brief when there is room, then Recent). One arrangement
+# to claim, then Recent; goals have their own section). One arrangement
 # at every size, from the left edge up to Kit.content_max(). Space taps the tower
 # (key_tap). Phones never build any of this.
 
 const DESK_RCOL_MIN := 320.0
 const DESK_RCOL_MAX := 400.0
 const DESK_HEAD_H := 56.0
-const DESK_LOG_ROWS := 3     # Recent keeps this many lines before the goals in brief get room
+const DESK_LOG_ROWS := 3     # Recent keeps at least this many lines
 
 var _dk_head: HBoxContainer
 var _dk_spend: Button
@@ -1030,7 +1031,6 @@ var _dk_auto: EarnDesk.ActionRow
 var _dk_gift: EarnDesk.GiftPanel
 var _dk_claims: ClaimList
 var _dk_log: EarnDesk.EventLog
-var _dk_goals: EarnDesk.GoalsBrief
 var _dk_pulse: EarnDesk.Pulse
 # The log's bookkeeping (this session only, nothing saved).
 var _dk_earned := -1.0      # total_earned when the last income line was written
@@ -1144,8 +1144,6 @@ func _build_desk() -> void:
 	_dk_rbox.add_child(_dk_gift)
 	_dk_claims = EarnClaims.new()
 	_dk_rbox.add_child(_dk_claims)
-	_dk_goals = EarnDesk.GoalsBrief.new()
-	_dk_rbox.add_child(_dk_goals)
 	_dk_log = EarnDesk.EventLog.new()
 	_dk_log.name = "RecentLog"
 	_dk_rbox.add_child(_dk_log)
@@ -1199,33 +1197,21 @@ func _layout_desk() -> void:
 
 func _fit_rcol() -> void:
 	## Share the right column's height so it ends where the tower does: the
-	## panels above at their own height; Recent next (at least DESK_LOG_ROWS
-	## lines); then the goals in brief, today, the week and the month, as
-	## many as still fit; Recent takes the rest. When the panels above
-	## already fill it (the away card, a long To claim), the column scrolls
-	## and Recent sits at its smallest at the end.
+	## panels above at their own height; Recent takes the rest (at least
+	## DESK_LOG_ROWS lines). When the panels above already fill it (the away
+	## card, a long To claim), the column scrolls and Recent sits at its
+	## smallest at the end. (Goals have their own section on a computer.)
 	if _dk_log == null or _dk_rcol.size.y < 10.0:
 		return
 	var sep := float(_dk_rbox.get_theme_constant("separation"))
 	var used := 0.0
 	for c in _dk_rbox.get_children():
 		var cc := c as Control
-		if cc == null or not cc.visible or cc == _dk_log or cc == _dk_goals:
+		if cc == null or not cc.visible or cc == _dk_log:
 			continue
 		used += cc.get_combined_minimum_size().y + sep
-	var room := _dk_rcol.size.y - used   # for the goals (and their gap) and Recent
-	var log_min := _dk_log.height_for(DESK_LOG_ROWS)
-	var gh := 0.0
-	var parts := 0
-	for i in range(3):
-		var add := _dk_goals.part_h(i) + ((_dk_goals.chrome_h() + sep) if i == 0 else 0.0)
-		var slack := 8.0 if i >= _dk_goals.shown else 0.0   # showing more needs a little spare, so it never flips back and forth
-		if gh + add + log_min + slack > room:
-			break
-		gh += add
-		parts += 1
-	_dk_goals.set_shown(parts)
-	var want := floorf(maxf(_dk_log.height_for(2), room - gh))
+	var room := _dk_rcol.size.y - used   # for Recent
+	var want := floorf(maxf(_dk_log.height_for(DESK_LOG_ROWS), room))
 	if absf(_dk_log.custom_minimum_size.y - want) >= 1.0:
 		_dk_log.custom_minimum_size.y = want
 
@@ -1255,7 +1241,6 @@ func _refresh_desk() -> void:
 	_dk_spend.visible = not Game.biz.is_empty()
 	_refresh_away()
 	_dk_gift.refresh()
-	_dk_goals.refresh()
 	_tick_desk()
 
 
@@ -1289,7 +1274,6 @@ func _tick_desk() -> void:
 	_tick_boost(tv, best)
 	_tick_auto(tv, best)
 	_dk_pulse.refresh()
-	_dk_goals.refresh()
 	_dk_log.render()
 	_fit_rcol()
 
@@ -1319,22 +1303,11 @@ func _tap_at(lv: int) -> float:
 	return v
 
 
-static func _fits(l: Label, text: String) -> bool:
-	## Whether text fits the label's width in its own font (a 0 width fits).
-	if l == null or l.size.x <= 0.0:
-		return true
-	var f := l.get_theme_font("font")
-	var fs := l.get_theme_font_size("font_size")
-	return f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= l.size.x
-
-
 static func level_gain_text(now: float, after: float) -> String:
-	## "£393 → £590 a tap (+50%)". When income makes most of a tap, a level
-	## adds too little to show in short money ("£11.3M → £11.3M"): then the
-	## real gain, "+£176 a tap", so the line never reads as no change.
-	if Game.money_short(now) == Game.money_short(after):
-		return "+%s a tap" % Game.money_short(maxf(0.0, after - now))
-	return BusinessPage.change_text(now, after, " a tap")
+	## What the next level adds, one way at every income: "+£176 a tap" (the
+	## before and after are in the tooltip). A before -> after line read as
+	## no change once income made most of a tap ("£11.3M → £11.3M").
+	return "+%s a tap" % Game.money_short(maxf(0.0, after - now))
 
 
 func _tick_level(tv: float, best: String) -> void:
@@ -1353,13 +1326,11 @@ func _tick_level(tv: float, best: String) -> void:
 	else:
 		var wait := afford(cost)
 		tip += "\nYou have %s: %s to go%s." % [Game.money_short(Game.cash), Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
-	# What the level changes, before -> after, as Head office writes it (the
-	# numbers from Game.tap_value, so they are the numbers paid). Not yet:
+	# What the level adds a tap (from Game.tap_value, so it is the number
+	# paid; before and after are in the tooltip). Not yet:
 	# the line says how much is still to go, so the grey button reads as a
 	# goal, not a dead end.
 	var sub := level_gain_text(tv, nv) if can else ("Level %d · %s to go" % [lv + 1, Game.money_short(maxf(0.0, cost - Game.cash))])
-	if can and sub.contains(" a tap (") and not _fits(_dk_level.sub_l, sub):
-		sub = sub.replace(" a tap (", " (")   # a narrow row: "£495K → £940K (+90%)", the title says it is the tap
 	_dk_level.set_state(sub,
 		Game.level_progress(), Game.money_short(cost), "main" if best == "level" else ("line" if can else "off"), tip)
 

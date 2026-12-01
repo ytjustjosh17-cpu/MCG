@@ -570,7 +570,8 @@ func _on_move() -> void:
 # in a column beside them, or above them when the page is narrow. Panels end
 # at their content.
 
-const DK_TILE_W := 156.0
+const DK_TILE_W := 280.0
+const DK_ART := 112.0          # a set's art on its card
 const DK_LEFT_W := 340.0
 var _dk_stats: Array = []
 var _dk_how: Label   # the line under the figures: the bonus's base, how sets work
@@ -583,9 +584,9 @@ var _dk_home: DeskPanel
 var _dk_casino: DeskPanel
 var _dk_main: VBoxContainer   # the sets and the next buys
 var _dk_n := -1              # how many sets the grid was tiled for
-var _dk_next: DeskPanel
-var _dk_next_t: DeskTable
-var _dk_next_art := {}        # "cid:i" -> ItemArt (reused)
+var _dk_buy: Button           # the strip's next item: the page's one pale button
+var _dk_buy_cap: Label
+var _dk_buy_key := ""         # "cid:i" the button buys
 var _dk_cas_sub: Label
 var _dk_cas_btn: Button
 var _dk_cas_art: Control
@@ -601,20 +602,39 @@ func _fit_column() -> void:
 
 
 func _build_desk() -> void:
+	# The strip: the bonus, what it adds, and the next item to buy (the
+	# cheapest one you don't own in any set) as the page's one pale button.
 	var sp := DeskPanel.new("")
 	body.add_child(sp)
-	_dk_stats = Plain.desk_stats(sp.body, [
-		["Income bonus", "Full sets and your home add to all income until you rebirth", true],
-		["Adds to income", ""],
-		["Sets complete", "A set counts once you own every item in it"],
-		["Home", "Each move up adds +%d%% income" % int(round(Data.HOME_BONUS * 100.0))],
-	])
-	_dk_stats[0].size_flags_stretch_ratio = 1.4
+	var row := Plain.desk_row(24)
+	sp.body.add_child(row)
+	var stats := Plain.desk_row(24)
+	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(stats)
+	for spec in [["Income bonus", "Full sets and your home add to all income until you rebirth", true], ["Adds to income", "", false]]:
+		var st := DeskPanel.Stat.new(String(spec[0]), String(spec[1]), bool(spec[2]))
+		st.custom_minimum_size.x = 180
+		stats.add_child(st)
+		_dk_stats.append(st)
 	_sum_pct = _dk_stats[0].val
-	var how := DeskUI.caption("")
-	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sp.body.add_child(how)
-	_dk_how = how
+	_dk_how = DeskUI.caption("")   # its words are the bonus's tooltip
+	_dk_how.visible = false
+	sp.body.add_child(_dk_how)
+	row.add_child(DeskUI.hairline(true))
+	var nx := VBoxContainer.new()
+	nx.add_theme_constant_override("separation", 4)
+	nx.custom_minimum_size.x = 340
+	nx.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(nx)
+	_dk_buy_cap = UI.label("", Kit.fs_caption(), Plain.sub_col())
+	_dk_buy_cap.clip_text = true
+	_dk_buy_cap.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nx.add_child(_dk_buy_cap)
+	_dk_buy = DeskUI.button("", "primary")
+	_dk_buy.name = "NextItem"
+	_dk_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dk_buy.pressed.connect(_dk_on_buy)
+	nx.add_child(_dk_buy)
 	_dk_split = BoxContainer.new()
 	_dk_split.add_theme_constant_override("separation", 16)
 	body.add_child(_dk_split)
@@ -622,7 +642,7 @@ func _build_desk() -> void:
 	_dk_left = Plain.desk_col(16)
 	_dk_left.size_flags_horizontal = Control.SIZE_FILL
 	_dk_left.custom_minimum_size.x = DK_LEFT_W
-	# Collections: a grid of tiles.
+	# Collections: one large card per set, its art first.
 	_dk_sets = DeskPanel.new("Collections")
 	_total = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_dk_sets.header_right.add_child(_total)
@@ -633,21 +653,6 @@ func _build_desk() -> void:
 	for col in Data.COLLECTIONS + [Data.RELICS]:
 		_dk_grid.add_child(_dk_tile(col))
 	_dk_main.add_child(_dk_sets)
-	# The next buy in each set, cheapest first.
-	_dk_next = DeskPanel.new("Next to buy", true)
-	_dk_next_t = DeskTable.new([
-		{"key": "name", "title": "Item", "min": 120, "semibold": true, "sortable": false},
-		{"key": "set", "title": "Set", "min": 90, "ratio": 0.7, "sortable": false},
-		{"key": "price", "title": "Price", "width": 80, "align": "right", "sortable": false},
-		{"key": "when", "title": "Afford", "width": 120, "align": "right", "sortable": false, "tip": "When your cash covers it at your income now"},
-	])
-	_dk_next_t.name = "NextItems"
-	_dk_next_t.selectable = false
-	_dk_next_t.row_clicked.connect(func(id):
-		Kit.tick()
-		push_page.emit(CollectionPage.new(String(id).get_slice(":", 0))))
-	_dk_next.body.add_child(_dk_next_t)
-	_dk_main.add_child(_dk_next)
 	_dk_split.add_child(_dk_main)
 	_dk_split.add_child(_dk_left)
 	# Home: the picture, the ladder, the next move.
@@ -726,13 +731,15 @@ func _build_desk() -> void:
 
 
 func _dk_tile(col: Dictionary) -> Control:
-	## One set: its top item, name, how far you are, and its bonus.
+	## One set as a large card: its top item drawn big on a quiet stage, the
+	## name with how many you own, a bar, the bonus and the next item.
+	## Hover for every item in the set; a click opens it in the inspector.
 	var cid: String = col["id"]
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(DK_TILE_W, 0)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var n := UI.box(UI.BG, 8)
+	var n := UI.box(UI.BG, Kit.radius())
 	n.set_border_width_all(1)
 	n.border_color = UI.DESK_LINE
 	var hv := n.duplicate() as StyleBoxFlat
@@ -748,36 +755,66 @@ func _dk_tile(col: Dictionary) -> Control:
 	b.pressed.connect(func():
 		Kit.tick()
 		push_page.emit(CollectionPage.new(cid)))
-	var m := MarginContainer.new()
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 12)
-	b.add_child(m)
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_theme_constant_override("separation", 6)
-	m.add_child(v)
-	var art := ItemArt.new(cid, (col["items"] as Array).size() - 1, 64.0)
+	v.add_theme_constant_override("separation", 0)
+	b.add_child(v)
+	# The stage: the art centred on a panel-toned band across the top.
+	var stage := PanelContainer.new()
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := UI.box(UI.BG.lerp(UI.TEXT, 0.035), Kit.radius() - 1)   # a step up from the card, so the art sits on its own stage
+	sb.corner_radius_bottom_left = 0
+	sb.corner_radius_bottom_right = 0
+	stage.add_theme_stylebox_override("panel", sb)
+	stage.custom_minimum_size.y = DK_ART + 32.0
+	v.add_child(stage)
+	var art := ItemArt.new(cid, (col["items"] as Array).size() - 1, DK_ART)
 	art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(art)
-	var name_l := UI.label(String(col["name"]), Kit.fs_body(), UI.TEXT, true)
+	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	stage.add_child(art)
+	var m := MarginContainer.new()
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + side, 16)
+	m.add_theme_constant_override("margin_top", 12)
+	m.add_theme_constant_override("margin_bottom", 14)
+	v.add_child(m)
+	var tv := VBoxContainer.new()
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.add_theme_constant_override("separation", 8)
+	m.add_child(tv)
+	var h1 := Plain.desk_row(8)
+	tv.add_child(h1)
+	var name_l := UI.label(String(col["name"]), Kit.fs_section(), UI.TEXT, true)
+	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l.clip_text = true
 	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	v.add_child(name_l)
+	h1.add_child(name_l)
+	var cnt := UI.label("", Kit.fs_secondary(), Plain.sub_col())
+	cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h1.add_child(cnt)
 	var bar := Plain.desk_bar(4.0)
 	bar.max_value = (col["items"] as Array).size()
-	v.add_child(bar)
-	var h := Plain.desk_row(6)
-	v.add_child(h)
-	var cnt := UI.label("", Kit.fs_caption(), Plain.sub_col())
-	cnt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(cnt)
-	var bon := UI.label("", Kit.fs_caption(), Plain.sub_col(), true)
-	h.add_child(bon)
-	# The layout needs the tile's own height: the margin box sizes the button.
-	m.resized.connect(func(): b.custom_minimum_size.y = m.get_combined_minimum_size().y)
-	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dk_tiles[cid] = {"btn": b, "bar": bar, "count": cnt, "bonus": bon, "art": art}
+	tv.add_child(bar)
+	var h2 := Plain.desk_row(8)
+	tv.add_child(h2)
+	var bon := UI.label("", Kit.fs_secondary(), Plain.sub_col(), true)
+	bon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h2.add_child(bon)
+	var nxt := UI.label("", Kit.fs_secondary(), Plain.sub_col())
+	nxt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	nxt.clip_text = true
+	nxt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nxt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h2.add_child(nxt)
+	# The layout needs the card's own height: the column sizes the button.
+	v.resized.connect(func(): b.custom_minimum_size.y = v.get_combined_minimum_size().y + 2.0)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 1   # inside the card's 1 px edge
+	v.offset_top = 1
+	v.offset_right = -1
+	v.offset_bottom = -1
+	_dk_tiles[cid] = {"btn": b, "bar": bar, "count": cnt, "bonus": bon, "art": art, "next": nxt}
 	return b
 
 
@@ -785,7 +822,7 @@ func _dk_arrange() -> void:
 	if _dk_split == null:
 		return
 	var cw := Plain.desk_width()
-	var wide := cw >= DK_LEFT_W + 16.0 + 3.0 * DK_TILE_W + 2.0 * 12.0 + 32.0
+	var wide := cw >= DK_LEFT_W + 16.0 + 2.0 * DK_TILE_W + 12.0 + 32.0
 	if int(wide) != _dk_wide:
 		_dk_wide = int(wide)
 		_dk_split.vertical = not wide
@@ -794,9 +831,7 @@ func _dk_arrange() -> void:
 		_dk_split.move_child(_dk_left, 0 if not wide else 1)
 	var gw := (cw - (DK_LEFT_W + 16.0 if wide else 0.0)) - 32.0
 	_dk_n = Game.collections().size()
-	_dk_grid.columns = full_rows(_dk_n, clampi(int((gw + 12.0) / (DK_TILE_W + 12.0)), 2, 8))
-
-
+	_dk_grid.columns = full_rows(_dk_n, clampi(int((gw + 12.0) / (DK_TILE_W + 12.0)), 1, 4))
 static func full_rows(n: int, most: int) -> int:
 	## Tiles a row so the grid has no half-empty last row where it can: the
 	## most columns (up to `most`) that leave the fewest gaps (6 sets: 6, 3
@@ -822,7 +857,7 @@ func _dk_refresh() -> void:
 	var ht := ("The bonus is %s of %s, your income before bonuses. " % [pct(now), Plain.per_h(before)] if based else "") + "Finish a set to keep its bonus. Items sell back for %d%%." % int(round(Data.ITEM_RESALE * 100.0))
 	if _dk_how.text != ht:
 		_dk_how.text = ht
-	_dk_stats[3].set_value("%d of %d" % [Game.home + 1, Data.HOMES.size()])   # counted as the home's own page counts
+		_dk_stats[0].tooltip_text = "Full sets and your home add to all income until you rebirth.\n" + ht
 	# Home.
 	var h: Array = Data.HOMES[Game.home]
 	if _home_kind != String(h[3]):
@@ -871,11 +906,11 @@ func _dk_refresh() -> void:
 		if full:
 			done += 1
 		(t["bar"] as ProgressBar).value = n
-		(t["count"] as Label).text = "Done" if full else "%d / %d" % [n, total]
-		(t["bonus"] as Label).text = pct(b)
+		(t["count"] as Label).text = "Done" if full else "%d of %d" % [n, total]
+		(t["bonus"] as Label).text = pct(b) + " income"
 		(t["bonus"] as Label).add_theme_color_override("font_color", UI.TEXT if full else Plain.sub_col())
 		(t["art"] as ItemArt).set_owned(true)
-		(t["art"] as Control).modulate.a = 1.0 if full else 0.55
+		(t["art"] as Control).modulate.a = 1.0 if full else (0.8 if n > 0 else 0.6)
 		var tip := "%s: the full set adds %s income" % [String(col["name"]), pct(b)]
 		var g := gain_h(b)
 		if g >= 1.0:
@@ -890,7 +925,6 @@ func _dk_refresh() -> void:
 		if left > 0.0:
 			tip += "\n\n%s to finish. Click to open." % Game.money_short(left)
 		(t["btn"] as Control).tooltip_text = tip
-	_dk_stats[2].set_value("%d of %d" % [done, Game.collections().size()])
 	_total.text = "Complete %d / %d" % [done, Game.collections().size()]
 	if _dk_n != Game.collections().size():
 		_dk_arrange()   # relics joined: tile the rows again
@@ -898,9 +932,9 @@ func _dk_refresh() -> void:
 
 
 func _dk_refresh_next() -> void:
-	## The cheapest item you don't own in each set (the price the set's page
-	## charges), cheapest first, with when your cash covers it.
-	var rows: Array = []
+	## Each card's next item (the cheapest you don't own in that set, the price
+	## the set's page charges), and the strip's button: the cheapest of them all.
+	var best: Array = []   # [price, cid, index, set name]
 	for col in Game.collections():
 		var cid: String = col["id"]
 		var items: Array = col["items"]
@@ -908,31 +942,55 @@ func _dk_refresh_next() -> void:
 		for i in items.size():
 			if not Game.item_owned(cid, i) and (pick < 0 or float(items[i][1]) < float(items[pick][1])):
 				pick = i
+		var nl: Label = _dk_tiles[cid]["next"]
 		if pick < 0:
+			nl.text = "Set done"
+			nl.add_theme_color_override("font_color", UI.TEXT)
 			continue
 		var price := float(items[pick][1])
 		var can := Game.cash >= price
-		var key := "%s:%d" % [cid, pick]
-		var art: ItemArt = _dk_next_art.get(key, null)
-		if art == null:
-			art = ItemArt.new(cid, pick, 24.0)
-			art.set_owned(true)
-			art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			_dk_next_art[key] = art
-		var wait := "" if can else wait_text(price)
-		var left := items.size() - Game.collection_count(cid)
-		rows.append({"id": key, "lead": art, "sort": {"price": price},
-			"tip": "%s, %s set\n%s%s. Click to open the set." % [String(items[pick][0]), String(col["name"]), "Completes the set" if left == 1 else "%d left to finish the set" % left, "" if can else " · need %s more" % Game.money_short(price - Game.cash)],
-			"cells": {"name": String(items[pick][0]), "set": String(col["name"]), "price": Game.money_short(price), "when": "Now" if can else (wait if wait != "" else "-")},
-			"colors": {"price": Plain.afford_col(can), "when": Plain.afford_col(can), "set": Plain.sub_col()}})
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["sort"]["price"]) < float(b["sort"]["price"]))
-	_dk_next_t.set_rows(rows)
-	_dk_next.visible = not rows.is_empty()
+		nl.text = "Next " + Game.money_short(price)
+		nl.add_theme_color_override("font_color", Plain.afford_col(can))
+		if best.is_empty() or price < float(best[0]):
+			best = [price, cid, pick, String(col["name"])]
+	var box: Control = _dk_buy.get_parent()
+	box.visible = not best.is_empty()
+	if best.is_empty():
+		_dk_buy_key = ""
+		return
+	var cid2: String = best[1]
+	var idx: int = best[2]
+	var price2 := float(best[0])
+	var it: Array = Game.collection(cid2)["items"][idx]
+	_dk_buy_key = "%s:%d" % [cid2, idx]
+	var can2 := Game.cash >= price2
+	_dk_buy_cap.text = "Next item: %s, %s" % [String(it[0]), String(best[3]).to_lower()]
+	var t := "Buy · " + Game.money_short(price2)
+	if _dk_buy.text != t:
+		_dk_buy.text = t
+	Plain.desk_enabled(_dk_buy, can2, true)
+	var left := (Game.collection(cid2)["items"] as Array).size() - Game.collection_count(cid2)
+	var wait := wait_text(price2)
+	_dk_buy.tooltip_text = ("Completes the set" if left == 1 else "%d left to finish the set" % left) + ("" if can2 else "\nNeed %s more%s" % [Game.money_short(price2 - Game.cash), (", afford in " + wait) if wait != "" else ""])
 
 
-func _notification(what: int) -> void:
-	# Pictures waiting out of the next-buys table go with the page.
-	if what == NOTIFICATION_PREDELETE:
-		for a in _dk_next_art.values():
-			if is_instance_valid(a) and (a as Node).get_parent() == null:
-				(a as Node).free()
+func _dk_on_buy() -> void:
+	## The strip's button: buys the item it names (the price shown is the price paid).
+	if _dk_buy_key == "" or not BusinessPage.once(_dk_buy):
+		return
+	var cid := _dk_buy_key.get_slice(":", 0)
+	var i := int(_dk_buy_key.get_slice(":", 1))
+	var it: Array = Game.collection(cid)["items"][i]
+	if Game.item_owned(cid, i):
+		return
+	if not Game.buy_item(cid, i):
+		Motion.shake(_dk_buy)
+		Kit.toast("Need " + Game.money_short(float(it[1]) - Game.cash) + " more")
+		return
+	Kit.tick(20)
+	if Game.collection_done(cid):
+		Kit.haptic("success")
+		Kit.toast("Set done · %s income until you rebirth" % pct(float(Game.collection(cid)["bonus"])), true)
+	else:
+		Kit.toast("Bought %s · %d of %d" % [String(it[0]), Game.collection_count(cid), (Game.collection(cid)["items"] as Array).size()], true)
+	refresh()

@@ -117,7 +117,7 @@ func _relayout() -> void:
 func entered() -> void:
 	## Content arrives in order, card by card, as on any page.
 	if _desk:
-		Motion.enter_stagger([_dk_season, _dk_left, _dk_right])
+		Motion.enter_stagger([_dk_left, _dk_right])
 		return
 	var items: Array = [_title_label]
 	items.append_array(_left.get_children())
@@ -397,12 +397,13 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 
 
 # ---- desktop (Kit.desktop) -------------------------------------------------------
-# One dashboard: the season across the top; the rewards calendar and this
-# month on the left; what waits to claim, today and this week on the right;
-# your record across the foot. Goals are table rows with no header (a glyph for the
+# The PC home for daily tasks and challenges. On the left, what to do, in
+# the order it resets: today, this week, this month. On the right, what you
+# get: rewards waiting to claim, the rewards calendar, the week's season
+# and your record. Goals are table rows with no header (a glyph for the
 # kind, a bar, the count, the reward in the tooltip); a click goes where you
-# can work on one. The two columns end level. The page starts at the shared
-# left edge and stops at Kit.content_max(). Phones never build any of this.
+# can work on one. The page starts at the shared left edge and stops at
+# Kit.content_max(). Phones never build any of this.
 
 
 var _desk := false
@@ -425,31 +426,9 @@ func _build_desk() -> void:
 	_desk = true
 	wide = true
 	resized.connect(_desk_unstick)
-	# The season: points and the milestones, the whole width.
-	_dk_season = DeskPanel.new("Season")
-	_dk_season.name = "SeasonPanel"
-	body.add_child(_dk_season)
-	_season_note = DeskUI.caption("")
-	_dk_season.header_right.add_child(_season_note)
-	var sr := HBoxContainer.new()
-	sr.add_theme_constant_override("separation", 24)
-	_dk_season.body.add_child(sr)
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 0)
-	pv.alignment = BoxContainer.ALIGNMENT_CENTER
-	pv.custom_minimum_size.x = 120
-	sr.add_child(pv)
-	pv.add_child(DeskUI.caption("Points this week"))
-	_dk_season_pts = UI.label("", Kit.fs_figure(), UI.TEXT, true)
-	pv.add_child(_dk_season_pts)
-	_season_bar = SeasonBar.new()
-	_season_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sr.add_child(_season_bar)
-	_season_hint = DeskUI.caption("")
-	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # never sets the page's width
-	_dk_season.body.add_child(_season_hint)
-	DeskUI.tip(_dk_season, "Points come from goals, golden suns and each day's first tap. Each milestone's reward waits in To claim, on Earn and on this page; the season starts again each week.")
-	# Two columns.
+	# Two columns. On the left, what to do: today first, then this week and
+	# this month. On the right, what you get: rewards to claim, the daily
+	# gift calendar, the week's season and your record.
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 16)
 	body.add_child(cols)
@@ -460,35 +439,64 @@ func _build_desk() -> void:
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		cols.add_child(c)
-	_build_desk_calendar()
+	_dk_left.size_flags_stretch_ratio = 1.5
+	_dk_today = _desk_list_panel("Today", "day")
+	_dk_today.name = "TodayPanel"
+	_dk_left.add_child(_dk_today)
+	_day_note = _dk_today.header_right.get_child(0)
+	_dk_week = _desk_list_panel("This week", "week")
+	_dk_left.add_child(_dk_week)
+	_week_note = _dk_week.header_right.get_child(0)
 	_dk_month = _desk_list_panel("This month", "month")
 	_dk_left.add_child(_dk_month)
 	_month_note = _dk_month.header_right.get_child(0)
-	_build_desk_record()
+	_month_box = _dk_month.body   # where tests and the shots look for this month
 	_dk_claims = GoalsClaims.new(["goal", "streak", "season", "days", "term"])
 	_dk_right.add_child(_dk_claims)
-	_dk_today = _desk_list_panel("Today", "day")
-	_dk_right.add_child(_dk_today)
-	_day_note = _dk_today.header_right.get_child(0)
-	_dk_week = _desk_list_panel("This week", "week")
-	_dk_right.add_child(_dk_week)
-	_week_note = _dk_week.header_right.get_child(0)
-	_month_box = _dk_month.body   # where tests and the shots look for this month
+	_build_desk_calendar()
+	_build_desk_season()
+	_build_desk_record()
+
+
+func _build_desk_season() -> void:
+	## The week's season: points over the milestones, how they fill in the tooltip.
+	_dk_season = DeskPanel.new("Season")
+	_dk_season.name = "SeasonPanel"
+	_dk_right.add_child(_dk_season)
+	_season_note = DeskUI.caption("")
+	_dk_season.header_right.add_child(_season_note)
+	var pr := HBoxContainer.new()
+	pr.add_theme_constant_override("separation", 8)
+	_dk_season.body.add_child(pr)
+	_dk_season_pts = UI.label("", Kit.fs_figure(), UI.TEXT, true)
+	pr.add_child(_dk_season_pts)
+	var pc := DeskUI.caption("points this week")
+	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pr.add_child(pc)
+	_season_bar = SeasonBar.new()
+	_season_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dk_season.body.add_child(_season_bar)
+	_season_hint = DeskUI.caption("")   # the words live in the tooltip (kept for refresh)
+	_season_hint.visible = false
+	_dk_season.body.add_child(_season_hint)
+	DeskUI.tip(_dk_season, "Goals, golden suns and each day's first tap add points. Each milestone's reward waits in To claim, on Earn and on this page; the season starts again each week.")
 
 
 func _build_desk_record() -> void:
 	## What you have done over time, from counters the game already keeps.
 	_dk_record = DeskPanel.new("Your record")
 	_dk_record.name = "RecordPanel"
-	body.add_child(_dk_record)   # the whole width, under both columns
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	_dk_record.body.add_child(row)
-	for it in [["days", "Days played"], ["badge", "Next badge"], ["goals", "Goals finished"],
-			["weeks", "Gift weeks"], ["suns", "Golden suns"]]:
+	_dk_right.add_child(_dk_record)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 12)
+	_dk_record.body.add_child(grid)
+	for it in [["days", "Days played"], ["goals", "Goals finished"], ["suns", "Golden suns"],
+			["badge", "Next badge"], ["weeks", "Gift weeks"]]:
 		var st := DeskPanel.Stat.new(String(it[1]), "", false, 18)
 		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(st)
+		grid.add_child(st)
 		_dk_rec[it[0]] = st
 
 
@@ -510,60 +518,6 @@ func _refresh_desk_record() -> void:
 	_dk_rec["weeks"].tooltip_text = "Full weeks of the rewards calendar: all seven boxes."
 	(_dk_rec["suns"] as DeskPanel.Stat).set_value(str(int(float(c.get("suns", 0.0)))))
 	_dk_rec["suns"].tooltip_text = "Golden suns caught, all time."
-
-
-const DESK_EVEN_MAX := 140.0   # columns closer than this end level (the shorter one's last panel grows)
-
-
-func _balance_cols() -> void:
-	## When the two columns are near in height, the shorter one's last panel
-	## grows a little so both end level above Your record. A big difference
-	## (a long To claim list) stays as it is: no tall empty panel.
-	if _dk_record == null:
-		return
-	_pair_rows()
-	var lh := _col_h(_dk_left, null)
-	var rh := _col_h(_dk_right, null)
-	var short := _dk_left if lh < rh else _dk_right
-	var even := absf(lh - rh) <= DESK_EVEN_MAX
-	for c in [_dk_left, _dk_right]:
-		var col := c as VBoxContainer
-		var want := maxf(lh, rh) if (even and col == short) else 0.0
-		if absf(col.custom_minimum_size.y - want) >= 1.0:
-			col.custom_minimum_size.y = want
-		var last: Control = null
-		for k in col.get_children():
-			if (k as Control).visible:
-				last = k
-		for k in col.get_children():
-			(k as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL if (even and col == short and k == last) else Control.SIZE_FILL
-
-
-func _pair_rows() -> void:
-	## The calendar and Today start the two columns: the same height, so
-	## This month and This week start on one line too. Not while To claim
-	## heads the right column (then the rows can't meet anyway).
-	# Measured from their own content (get_minimum_size leaves the custom
-	# minimum out), so the pair never ratchets up.
-	var hh := maxf(_dk_cal.get_minimum_size().y, _dk_today.get_minimum_size().y)
-	if _dk_claims != null and _dk_claims.visible:
-		hh = 0.0
-	for p in [_dk_cal, _dk_today]:
-		if absf((p as Control).custom_minimum_size.y - hh) >= 1.0:
-			(p as Control).custom_minimum_size.y = hh
-
-
-func _col_h(col: VBoxContainer, skip: Control) -> float:
-	## A column's height from its panels' own heights (not its stretched size).
-	var h := 0.0
-	var n := 0
-	for k in col.get_children():
-		var c := k as Control
-		if c == null or c == skip or not c.visible:
-			continue
-		h += c.get_combined_minimum_size().y
-		n += 1
-	return h + 16.0 * float(maxi(0, n - 1))
 
 
 func _fit_column() -> void:
@@ -598,7 +552,7 @@ func _desk_unstick() -> void:
 func _build_desk_calendar() -> void:
 	_dk_cal = DeskPanel.new("Rewards calendar")
 	_dk_cal.name = "CalendarPanel"
-	_dk_left.add_child(_dk_cal)
+	_dk_right.add_child(_dk_cal)
 	_cal_best = DeskUI.caption("")
 	_dk_cal.header_right.add_child(_cal_best)
 	DeskUI.tip(_dk_cal, "A box fills on each day you play and its gift waits here. A missed day just waits: the next box is still there tomorrow.")
@@ -737,7 +691,6 @@ func _refresh_desk() -> void:
 		_cal_next.text = "Your gift is ready"
 		_cal_next.visible = true
 	_refresh_desk_record()
-	_balance_cols.call_deferred()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
 	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), BusinessPage.clk(left)]
 	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), BusinessPage.clk(Game.week_left())]

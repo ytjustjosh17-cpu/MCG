@@ -455,9 +455,10 @@ class EventLog extends DeskPanel:
 
 
 class Pulse extends PanelContainer:
-	## The figures under the tower: income an hour (the status bar's own
-	## number and form), a meter toward the next step (Game.next_step(), the
-	## status bar's Next; a click goes there) and what this session earned.
+	## The figures under the tower: a meter toward the next step
+	## (Game.next_step(), the status bar's Next; a click goes there) and what
+	## this session earned. Income an hour is the status bar's, so its cell
+	## here stays hidden.
 	const H := 84
 	const FIG := 26
 	var income: DeskPanel.Stat
@@ -542,17 +543,13 @@ class Pulse extends PanelContainer:
 	func fit_width(w: float) -> void:
 		## Called before the page sets this width (else the minimum of the wide
 		## form, with This session, would hold it wider than the tower).
-		var wide := w >= 600.0   # a narrow window keeps income and the next step
+		var wide := w >= 480.0   # a narrow window keeps the next step alone
 		_session_cell.visible = wide
 		_line2.visible = wide
-		# Beside the inspector the tower is narrow: income takes less, so the
-		# next step keeps its words inside its own cell.
-		_income_cell.custom_minimum_size.x = 168.0 if w >= 420.0 else 136.0
-		# Narrower still (a small window with the inspector open): the next
-		# step alone, so its words are never broken letter by letter. The
-		# status bar keeps showing income.
-		_income_cell.visible = w >= 300.0
-		(_income_cell.get_parent().get_child(_income_cell.get_index() + 1) as Control).visible = w >= 300.0
+		# Income an hour is the status bar's figure: not repeated here (its
+		# cell stays for tests and old callers, hidden).
+		_income_cell.visible = false
+		(_income_cell.get_parent().get_child(_income_cell.get_index() + 1) as Control).visible = false
 
 	static func _cell(st: Control, w: float) -> Control:
 		var m := MarginContainer.new()
@@ -613,155 +610,3 @@ class Pulse extends PanelContainer:
 		if main != null and main.has_method("_open_target"):
 			Kit.tick()
 			main.call("_open_target", _target)
-
-
-class GoalsBrief extends DeskPanel:
-	## Goals in brief: today's, then this week's and this month's when the
-	## column has room (earn_page.gd decides, set_shown). Each row: a glyph
-	## for the kind, the goal, the count and a thin bar. The Goals section
-	## holds the full lists and their claims.
-	const ROW_GAP := 10
-	var shown := 3
-	var _parts: Array = []    # [holder, box, note label] for "day", "week", "month"
-	var _rows := {}           # "<list>:<id>" -> [row, icon, name, count, bar]
-	var _sig := ""
-
-	func _init() -> void:
-		super("Goals")
-		name = "GoalsBrief"
-		var all := DeskUI.button("All goals", "plain")
-		all.focus_mode = Control.FOCUS_NONE
-		all.custom_minimum_size.y = 28
-		all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		all.tooltip_text = "Open Goals (6): every list, the season and the rewards calendar"
-		all.pressed.connect(func():
-			var main := get_tree().root.get_node_or_null("Main")
-			if main != null and main.has_method("tab_request"):
-				Kit.tick()
-				main.call("tab_request", 5))
-		header_right.add_child(all)
-		body.add_theme_constant_override("separation", 14)
-		for t in ["Today", "This week", "This month"]:
-			var v := VBoxContainer.new()
-			v.add_theme_constant_override("separation", ROW_GAP)
-			body.add_child(v)
-			var head := HBoxContainer.new()
-			v.add_child(head)
-			var cap := DeskUI.caption(t)
-			cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			head.add_child(cap)
-			var note := DeskUI.caption("")
-			head.add_child(note)
-			var box := VBoxContainer.new()
-			box.add_theme_constant_override("separation", ROW_GAP)
-			v.add_child(box)
-			_parts.append([v, box, note])
-
-	func part_h(i: int) -> float:
-		## What part i (0 today, 1 week, 2 month) adds to the panel, worked
-		## out from its rows' count and the tallest row seen (a hidden part's
-		## wrapping labels can't measure themselves).
-		var head := (_parts[i][0] as Control).get_child(0) as Control
-		var n := (_parts[i][1] as Control).get_child_count()
-		for p in _parts:
-			for r in (p[1] as Control).get_children():
-				if (r as Control).is_visible_in_tree():
-					_row_h = maxf(_row_h, (r as Control).size.y)
-		return head.get_combined_minimum_size().y + float(n) * (_row_h + ROW_GAP) + 14.0
-
-	var _row_h := 30.0
-
-	func chrome_h() -> float:
-		## The panel's own height with no parts: its title and padding.
-		if visible and body.is_visible_in_tree():
-			_chrome = maxf(0.0, get_combined_minimum_size().y - body.get_combined_minimum_size().y)
-		return _chrome
-
-	var _chrome := 64.0
-
-	func set_shown(n: int) -> void:
-		## 0 hides the panel (Recent comes first on a short column).
-		n = clampi(n, 0, 3)
-		if n == shown:
-			return
-		shown = n
-		visible = n > 0
-		for i in range(_parts.size()):
-			(_parts[i][0] as Control).visible = i < n
-
-	func refresh() -> void:
-		var day: Array = Game.daily_tasks()
-		var week: Array = Game.weekly_tasks()
-		var month: Array = []
-		for g in Game.monthly_goals():
-			month.append({"id": g["id"], "text": g["text"], "goal": g["need"], "progress": g["have"],
-				"done": g["done"], "money": false})
-		var left := 86400.0 - fmod(Game.now(), 86400.0)
-		(_parts[0][2] as Label).text = "New in " + BusinessPage.clk(left)
-		(_parts[1][2] as Label).text = "New in " + BusinessPage.clk(Game.week_left())
-		var days := int(ceil(Game.month_left() / 86400.0))
-		(_parts[2][2] as Label).text = "Last day" if days <= 1 else "%d days left" % days
-		tooltip_text = "Today's goals pay %s each, this week's %s, this month's %s. Finished goals wait in To claim." % [
-			Game.money_short(Game.daily_reward()), Game.money_short(Game.weekly_reward()), Game.money_short(Game.monthly_reward())]
-		var sig := str(day) + str(week) + str(month)
-		if sig == _sig:
-			return
-		_sig = sig
-		_fill(_parts[0][1], "day", day)
-		_fill(_parts[1][1], "week", week)
-		_fill(_parts[2][1], "month", month)
-
-	func _fill(box: VBoxContainer, list: String, tasks: Array) -> void:
-		var want := {}
-		var i := 0
-		for t in tasks:
-			var id := String(t["id"])
-			var key := "%s:%s" % [list, id]
-			want[key] = true
-			if not _rows.has(key):
-				_rows[key] = _new_row(box, id)
-			var r: Array = _rows[key]
-			box.move_child(r[0], i)
-			i += 1
-			var done := GoalsPage.GoalRow.finished(t)
-			var g := float(t["goal"])
-			var p := minf(float(t["progress"]), g)
-			var money := bool(t.get("money", false))
-			var ic := r[1] as Icon
-			ic.kind = "check" if done else GoalsPage.goal_icon(id)
-			ic.set_style(UI.TEXT if done else EarnDesk.sub(), done)
-			(r[2] as Label).text = String(t["text"])
-			(r[2] as Label).add_theme_color_override("font_color", EarnDesk.sub() if done else UI.TEXT)
-			(r[3] as Label).text = "Done" if done else "%s / %s" % [GoalsPage.GoalRow._n(p, money), GoalsPage.GoalRow._n(g, money)]
-			(r[4] as Bar).visible = not done
-			(r[4] as Bar).set_value(clampf(p / g, 0.0, 1.0) if g > 0.0 else 1.0, UI.TEXT)
-		for k in _rows.keys():
-			if String(k).begins_with(list + ":") and not want.has(k):
-				(_rows[k][0] as Node).queue_free()
-				_rows.erase(k)
-
-	func _new_row(box: VBoxContainer, id: String) -> Array:
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 4)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_child(v)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(h)
-		var ic := Icon.new(GoalsPage.goal_icon(id), EarnDesk.sub(), 16.0)
-		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(ic)
-		var nl := UI.label("", Kit.fs_secondary(), UI.TEXT)
-		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(nl)
-		var cl := UI.label("", Kit.fs_caption(), EarnDesk.sub())
-		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(cl)
-		var b := Bar.new()
-		v.add_child(b)
-		return [v, ic, nl, cl, b]
