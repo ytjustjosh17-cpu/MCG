@@ -175,7 +175,7 @@ func refresh() -> void:
 		_go.text = "Rebirth +%s" % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
-		_go.text = "At %s" % Game.money_short(Data.REBIRTH_MIN)
+		_go.text = "At %s" % Game.money_short(Game.rebirth_at())
 		Page.set_enabled(_go, false)
 	# First rebirth: say on the page (not only in the sheets) that waiting pays.
 	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
@@ -199,18 +199,20 @@ static func tree_complete() -> bool:
 static func later_line() -> String:
 	## Waiting pays: what ten times today's net worth would give, against
 	## what a rebirth gives now (both from Game.rbp_for, the number paid).
-	var nw := maxf(Game.net_worth(), Data.REBIRTH_MIN)
-	var later := Game.rbp_for(nw * 10.0)
+	## Points are paid on what this run added, so the start cash is left out.
+	var gain := maxf(Game.run_gain(), Data.REBIRTH_MIN)
+	var later := Game.rbp_for(gain * 10.0)
+	var at := Game.run_start_worth() + gain * 10.0
 	var now_pts := Game.rebirth_pending()
 	if now_pts > 0 and later > now_pts:
-		return "Waiting pays more: at %s net worth, %s points instead of %s." % [Game.money_short(nw * 10.0), Game.group(later), Game.group(now_pts)]
-	return "Waiting pays more: at %s net worth, a rebirth pays %s points." % [Game.money_short(nw * 10.0), Game.group(later)]
+		return "Waiting pays more: at %s net worth, %s points instead of %s." % [Game.money_short(at), Game.group(later), Game.group(now_pts)]
+	return "Waiting pays more: at %s net worth, a rebirth pays %s points." % [Game.money_short(at), Game.group(later)]
 
 
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("How rebirth works",
-		"Rebirth: start again, from %s net worth.\nYou earn rebirth points (RBP). Richer means more.\n%s\nSpend points on nodes. Nodes stay forever.\nDrag to move. Pinch or + and − to zoom." % [Game.money_short(Data.REBIRTH_MIN), later_line()],
+		"Rebirth: start again once a run adds %s to your net worth (start cash not counted).\nYou earn rebirth points (RBP). Richer means more.\n%s\nSpend points on nodes. Nodes stay forever.\nDrag to move. Pinch or + and − to zoom." % [Game.money_short(Data.REBIRTH_MIN), later_line()],
 		[{"text": "Got it", "style": "plain"}])
 
 
@@ -229,7 +231,7 @@ func _confirm() -> void:
 		if tree_complete():
 			Kit.toast("Tree complete: nothing left to buy")
 		else:
-			Kit.toast("Rebirth opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
+			Kit.toast("Rebirth opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 		return
 	Kit.tick()
 	Kit.sheet("Rebirth for %s points?" % Game.group(pend),
@@ -474,7 +476,7 @@ func _build_desk() -> void:
 	var hp := DeskPanel.new("How it works")
 	_d_side.add_child(hp)
 	_d_help = hp.body
-	var how := UI.label("Rebirth starts a new run from %s net worth and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag or use the arrow keys to move.\nPress + or − to zoom, or use the wheel. Home centres.\nFind a node with the box on the map (Ctrl+F)." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
+	var how := UI.label("Rebirth starts a new run once a run adds %s to your net worth (start cash not counted) and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag or use the arrow keys to move.\nPress + or − to zoom, or use the wheel. Home centres.\nFind a node with the box on the map (Ctrl+F)." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_help.add_child(how)
 	# What the looks mean (on a computer the key sits here, not on the map).
@@ -597,10 +599,10 @@ func _refresh_desk() -> void:
 		_go.text = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s RBP") % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
-		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Data.REBIRTH_MIN)
+		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Game.rebirth_at())
 		Page.set_enabled(_go, false)
 	var done := tree_complete()
-	_go.tooltip_text = "Every node is owned" if done else ("Start a new run for points. Kept: tree, points, medals, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
+	_go.tooltip_text = "Every node is owned" if done else ("Start a new run for points. Kept: tree, points, medals, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 	if done:
 		_d_pend.set_value("None needed", UI.sub())   # nothing left to buy, so no rebirth
 	else:
@@ -609,7 +611,7 @@ func _refresh_desk() -> void:
 	_d_count.set_value(Game.group(Game.rebirths()))
 	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
 	_wait.visible = first or pend <= 0
-	_wait.text = later_line() if first else ("%s of free points to spend." % Game.group(free) if pend <= 0 and free > 0 else ("Rebirth opens at %s net worth." % Game.money_short(Data.REBIRTH_MIN) if pend <= 0 else ""))
+	_wait.text = later_line() if first else ("%s of free points to spend." % Game.group(free) if pend <= 0 and free > 0 else ("Rebirth opens at %s net worth." % Game.money_short(Game.rebirth_at()) if pend <= 0 else ""))
 	var rows: Array = []
 	for br in RebirthTree.BRANCHES:
 		var have := 0

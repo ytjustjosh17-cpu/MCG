@@ -1911,7 +1911,7 @@ func _mine_raw_value() -> float:
 func _mine_scale() -> float:
 	## 1.2 balance: mining pays at most a quarter of what your companies earn
 	## (never less than £2K an hour), so miners help but can't outrun the rest.
-	var raw := _mine_raw_value()
+	var raw := _mine_boosted()
 	if raw <= 0.0:
 		return 1.0
 	return minf(1.0, _mine_cap_value() / raw)
@@ -1934,7 +1934,13 @@ func mine_per_hour(sym: String) -> float:
 
 
 func mining_value_per_hour() -> float:
-	return _mine_raw_value() * _mine_scale() * (1.0 + rb("mine"))
+	return _mine_boosted() * _mine_scale()
+
+
+func _mine_boosted() -> float:
+	## Mining before the cap with every bonus in, the tree's too, so the cap
+	## holds after all of them (before 1.4.x the tree multiplied after it).
+	return _mine_raw_value() * (1.0 + rb("mine"))
 
 
 func mining_capped() -> bool:
@@ -3344,8 +3350,12 @@ func _build_achievements() -> Array:
 		a.append({"id": "syn_%d" % n, "title": "%d synerg%s" % [n, "y" if n == 1 else "ies"], "m": "synergies", "goal": float(n)})
 	for n in [1, 10, 17]:
 		a.append({"id": "mile_%d" % n, "title": "%d full compan%s" % [n, "y" if n == 1 else "ies"], "m": "full50", "goal": float(n)})
-	for n in [1, 5, 10]:
-		a.append({"id": "office_%d" % n, "title": "%d head office upgrade%s" % [n, "" if n == 1 else "s"], "m": "upgrades", "goal": float(n)})
+	# The last one is every Head office upgrade (Away time steps are counted
+	# apart). It keeps its old id "office_10" so saves keep it; it used to ask
+	# for 10 when there are only 8, so it could never be won.
+	for pair in [["office_1", 1], ["office_5", 5], ["office_10", Data.UPGRADES.size()]]:
+		var n: int = pair[1]
+		a.append({"id": pair[0], "title": "%d head office upgrade%s" % [n, "" if n == 1 else "s"], "m": "upgrades", "goal": float(n)})
 	for n in [10, 100]:
 		a.append({"id": "boosts_%d" % n, "title": "%d boosts" % n, "m": "boosts", "goal": float(n)})
 	return a
@@ -6407,15 +6417,35 @@ func can_rebirth() -> bool:
 
 
 func rebirth_pending() -> int:
-	## RBP a rebirth would give now: 10 at £10B net worth, then the cube root
-	## (100 at £10T, 1,000 at £10Q). Past 1,000 it grows far more slowly, so
+	## RBP a rebirth would give now: 10 at £10B earned this run, then the cube
+	## root (100 at £10T, 1,000 at £10Q). Past 1,000 it grows far more slowly, so
 	## waiting months can't buy the whole tree in one go (1.4: it costs 256,189 over 669 nodes).
-	return rbp_for(net_worth())
+	## Only what the run added counts: the tree's start cash is taken off, so a
+	## run that starts above £10B can't be reborn again at once for free RBP.
+	return rbp_for(run_gain())
+
+
+func run_start_worth() -> float:
+	## Net worth this run began with: the tree's start cash, kept in counters
+	## at each rebirth (so a start node bought mid-run doesn't move it). Run 1
+	## and old saves: worked out from the tree (0 with no start nodes).
+	return maxf(0.0, float(counters.get("run_start_cash", RebirthTree.start_cash(rb("start")))))
+
+
+func run_gain() -> float:
+	## Net worth added this run, the amount RBP are paid on.
+	return net_worth() - run_start_worth()
+
+
+func rebirth_at() -> float:
+	## The net worth where a rebirth opens this run (£10B on top of the start cash).
+	return run_start_worth() + Data.REBIRTH_MIN
 
 
 func rbp_for(nw: float) -> int:
-	## RBP a rebirth gives at this net worth (also used for the "later" preview).
-	if nw < Data.REBIRTH_MIN:
+	## RBP a rebirth gives for this much net worth earned in a run (also used
+	## for the "later" preview).
+	if not (nw >= Data.REBIRTH_MIN):   # NaN too
 		return 0
 	var x := nw / Data.REBIRTH_MIN
 	var base := 10.0 * pow(x, 1.0 / 3.0)
@@ -6501,6 +6531,7 @@ func do_rebirth() -> int:
 	counters["run_best_day"] = 0.0
 	counters["run_best_day_at"] = 0.0
 	cash = RebirthTree.start_cash(rb("start"))
+	counters["run_start_cash"] = cash   # RBP are paid only on what the new run adds to this
 	level = start_level()
 	streak_unseen = []
 	away_unseen = false

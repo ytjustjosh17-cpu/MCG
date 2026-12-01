@@ -1,5 +1,11 @@
 # Changelog
 
+## Fixes
+
+- Rebirth: points now come only from what a run adds to your net worth. Start cash from the tree no longer counts, so a rich start can't be reborn again at once for free points. The Rebirth page says where the next rebirth opens.
+- Achievements: "8 head office upgrades" (was 10, but there are only 8) can now be won, so 100% is possible. Progress is kept.
+- Mining: the tree's mining bonus now stays inside mining's cap of a quarter of company income (more with Better cooling), as the cap always meant.
+
 ## Easier updates
 
 On a computer

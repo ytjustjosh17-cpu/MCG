@@ -1816,6 +1816,7 @@ func _test_v13(game) -> void:
 	_fixwave(game)
 	_eco14(game)
 	_autodep(game)
+	_rbfix(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
@@ -2982,3 +2983,106 @@ func _desktop(game) -> void:
 	game._desk_focus = true
 	game.sim_time = -1.0
 	game.reset_game(true)
+
+
+func _rbfix(game) -> void:
+	## Whole-game fixes (1.4.x): no free rebirth from the tree's start cash,
+	## every achievement can be won, and mining's cap holds after the tree.
+	game.restore_guard = false
+	# 1. A rebirth pays only for what the run added, not for the start cash.
+	game.reset_game(true)
+	var last := ""
+	var dearest := -1
+	for n in RebirthTree.nodes():
+		if String(n["id"]) != "core":
+			game.rebirth["nodes"][String(n["id"])] = true
+			if int(n["cost"]) > dearest:
+				dearest = int(n["cost"])
+				last = String(n["id"])
+	game.rebirth["nodes"].erase(last)   # one node left, so rebirth stays open
+	game._rb_cache = {}
+	game.cash = 1.0e13
+	game.recalc()
+	_check(not game.tree_complete() and game.do_rebirth() > 0, "rbfix: rebirth with all but one node of the tree")
+	var start: float = game.cash
+	_check(start > Data.REBIRTH_MIN and is_equal_approx(start, RebirthTree.start_cash(game.rb("start"))), "rbfix: the full tree's start cash is above £10B (%s)" % game.money_short(start))
+	_check(game.rebirth_pending() == 0 and not game.can_rebirth() and game.do_rebirth() == 0, "rbfix: no rebirth again at once on the start cash alone")
+	_check(is_equal_approx(game.rebirth_at(), start + Data.REBIRTH_MIN) and is_equal_approx(float(game.counters.get("run_start_cash", -1.0)), start), "rbfix: rebirth opens at the start cash plus £10B")
+	game.save_game()
+	game.counters.erase("run_start_cash")
+	game.load_game()
+	_check(is_equal_approx(game.run_start_worth(), start), "rbfix: the run's start cash survives a save and load")
+	# Old saves have no run_start_cash: it is worked out from the tree, so they can't chain either.
+	game.counters.erase("run_start_cash")
+	_check(is_equal_approx(game.run_start_worth(), RebirthTree.start_cash(game.rb("start"))) and game.rebirth_pending() == 0, "rbfix: an old save without the run's start cash uses the tree's (no free rebirth)")
+	game.counters["run_start_cash"] = start
+	# Spending the start cash on everything at once can't lift net worth past it.
+	var spent_ok := true
+	for b in game.businesses():
+		game.open_business(String(b["id"]), "Chain " + String(b["id"]))
+	for id in game.biz.keys():
+		game.buy_units(id, 50)
+	for i in game.property_count():
+		game.buy_property(i)
+	for c in game.collections():
+		for i in (c["items"] as Array).size():
+			game.buy_item(String(c["id"]), i)
+	while game.move_home():
+		pass
+	game.buy_asset("share", String(Data.STOCKS[0][0]), game.cash * 0.3)
+	game.buy_asset("coin", String(Data.COINS[0][0]), game.cash * 0.3)
+	game.take_loan(game.loan_limit())
+	game.recalc()
+	spent_ok = game.run_gain() < Data.REBIRTH_MIN and game.rebirth_pending() == 0
+	_check(spent_ok, "rbfix: buying everything with the start cash gives no rebirth (gain %s, %d companies, %d properties)" % [game.money_short(game.run_gain()), game.biz.size(), game.props.size()])
+	game.cash = start
+	game.cash += Data.REBIRTH_MIN * 0.99 - game.run_gain()
+	game.recalc()
+	_check(game.rebirth_pending() == 0, "rbfix: just under £10B earned still gives nothing")
+	game.cash += Data.REBIRTH_MIN * 0.02
+	game.recalc()
+	_check(game.can_rebirth() and game.rebirth_pending() == game.rbp_for(game.run_gain()) and game.rebirth_pending() >= 10, "rbfix: £10B earned on top opens it again (%d RBP)" % game.rebirth_pending())
+	# Honest play pays the same: no start nodes, so nothing is taken off.
+	game.reset_game(true)
+	game.cash = 1.0e13
+	game.recalc()
+	_check(game.run_start_worth() == 0.0 and game.rebirth_pending() == 100, "rbfix: a run with no start cash still gets 100 RBP at £10T")
+	# 2. Every count achievement asks for no more than exists in Data.
+	var most := {"biz": Data.BUSINESSES.size(), "props": Data.PROPERTIES.size(), "collections": Data.COLLECTIONS.size(),
+		"mergers": Data.MERGERS.size(), "home": Data.HOMES.size() - 1, "managers": Data.BUSINESSES.size(),
+		"level": Data.MAX_LEVEL, "synergies": Data.SYNERGIES.size(), "full50": Data.BUSINESSES.size(),
+		"upgrades": Data.UPGRADES.size(), "rivals": Data.RIVALS.size(), "expansions": Data.BUSINESSES.size() * Data.MAX_STAGE}
+	var open_ended := ["taps", "worth", "shares", "crypto_profit", "dividends", "stake_earned", "suns", "deals", "goals", "boosts"]
+	var bad: Array = []
+	for a in game.achievements():
+		var m := String(a["m"])
+		if most.has(m):
+			if float(a["goal"]) > float(most[m]):
+				bad.append("%s (%d of %d)" % [a["id"], int(a["goal"]), int(most[m])])
+		elif not m in open_ended:
+			bad.append("%s (metric %s not listed)" % [a["id"], m])
+	_check(bad.is_empty(), "rbfix: every achievement can be won from Data %s" % str(bad))
+	var office := {}
+	for a in game.achievements():
+		if String(a["id"]) == "office_10":
+			office = a
+	_check(not office.is_empty() and int(office["goal"]) == Data.UPGRADES.size(), "rbfix: the last Head office medal keeps its id and asks for every upgrade (%d)" % Data.UPGRADES.size())
+	game.cash = 1.0e20
+	for u in Data.UPGRADES:
+		game.buy_upgrade(String(u[0]))
+	game._check_achievements()
+	_check(game.upgrades.size() == Data.UPGRADES.size() and game.achieved.has("office_10"), "rbfix: buying every Head office upgrade wins it")
+	# 3. Mining's cap holds after the tree's mining bonus.
+	_eco14_setup(game)
+	for n in RebirthTree.nodes():
+		game.rebirth["nodes"][String(n["id"])] = true
+	game._rb_cache = {}
+	for k in 30:
+		game.cash = 1.0e15
+		game.buy_rig("LTC")
+	game.recalc()
+	_check(game.rb("mine") > 1.0 and game.mining_capped(), "rbfix: the whole tree's mining bonus on 30 miners hits the cap (+%d%%)" % int(game.rb("mine") * 100.0))
+	_check(game.mining_value_per_hour() <= game._mine_cap_value() * 1.000001 and game.mining_value_per_hour() <= game.mine_cap() * game.business_per_hour() * 1.000001 + Data.MINE_CAP_FLOOR, "rbfix: mining with the tree pays no more than its cap (%.1f%% of company income)" % (game.mining_value_per_hour() / maxf(1.0, game.business_per_hour()) * 100.0))
+	game.rebirth["nodes"] = {}
+	game._rb_cache = {}
+	game.recalc()

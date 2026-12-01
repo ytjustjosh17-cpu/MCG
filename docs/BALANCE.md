@@ -118,6 +118,7 @@ Auto deposit and the pacing robot: not measured, on the owner's call (no robot p
 
 ### Open questions for the owner
 
+- 1.4.x: with mining capped after the tree, the tree's mining nodes (+1,058% in all) only help reach the cap with fewer miners; once capped they add nothing. Options: let them raise the cap a little, or swap them for other effects.
 - Dividends compounded late (open since 1.3.x). Fixed in 1.4: all dividends together pay at most company income (`DIV_CAP` 1.0, floor £2K an hour; see "Dividend cap" below).
 - The 50%, 75% and 90% targets: proposed new ranges in the table at the top.
 - Quick players speed up with everyone: the 11-minute boost-chaser reaches £10B on day 3.8 (was 4.9) and six 30-minute visits on 4.8 (was 5.8). The last fix wave slowed the chaser on purpose.
@@ -168,7 +169,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Shares | dividends paid once an hour on the hour at a set rate per share (1% to 5% a day, by the company's yield; `Data.div_yield_day()`, plus bonuses) of the base price, or of the live price when that is lower (1.3.x: a share bought in a dip used to pay up to double); `dividend_rate_day()` is the % a day shown; time away pays missed hours up to the away cap; prices drift slowly back to a fair value; news moves them at once. 1.4: +15% for each day you keep a holding (up to +150% at 10 days; buying more blends the days down), +8% on all for each sector held after the first; those bonuses pay at most 40% of company income, and all dividends at most company income (`DIV_CAP`) | `dividend_rate()`, `share_bonus()`, `SHARE_*`, `DIV_BONUS_CAP` |
 | Crypto | random walk with boom and bust phases (no pull home), staking (24 h lock; 1.4: rates x1.5, 2% to 22% a day, riskier coins pay more; all locks together at most 15% of base income, was 5% of income) | `COINS`, `STAKE_CAP`, `STAKE_RATE_X` |
 | Converting coins | sell at the usual 0.5% spread, then buy the other coin; nothing gained, so no loop | `convert_coin()` |
-| Mining | one pool of miners mining one coin you choose (switch free, any time); a miner earns 4% of its price an hour in £ for any coin (pays back in about a day), capped at a quarter of company income (never under £2K/h, 1.2) because a buy-by-payback player let mining outrun companies; each miner costs ×1.7 more, 40 max, which keeps mining to roughly 10 to 25% of income | `RIG_*`, `MINE_*` |
+| Mining | one pool of miners mining one coin you choose (switch free, any time); a miner earns 4% of its price an hour in £ for any coin (pays back in about a day), capped at a quarter of company income after every bonus, the tree's too (never under £2K/h, 1.2) because a buy-by-payback player let mining outrun companies; each miner costs ×1.7 more, 40 max, which keeps mining to roughly 10 to 25% of income | `RIG_*`, `MINE_*` |
 | Head office | eight one-off upgrades: taps ×1.5, deals 25% sooner, expansions 15% quicker (twice), +1 golden sun a day, locked coins +25%, miners +25%, managers take 6%; plus Away time, six steps of +1 h on the away cap (£100K, £500K, £50M, £5B, £500B, £50T) | `UPGRADES`, `AWAY_STEP_PRICES` |
 | Auto clicker | 6 levels (1.3.x, owner: "isn't really worth it"): £5K, £60K, £800K, £15M, £500M, £15B for 1, 2, 3, 4, 5, 6 taps a second, each worth half a tap (no big taps or Frenzy); only while playing, pauses 2 min after the last touch; each auto tap adds a quarter of a tap's heat and pays the tired tenth while taps are tired, so a long session tires it; reset by rebirth | `AUTO_LEVELS`, `AUTO_HEAT`, `auto_tick()` |
 | Selling a company | half its value (value = 60% of what was spent), so always a loss; not while expanding | `sell_business()` |
@@ -204,7 +205,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 10. Taps: at most 7 paid a second, and tap heat (+1 per paid tap, cools 2 a second) above 1,200 makes taps pay a quarter, so a tapping app can't farm for hours (about 4 minutes non-stop at 7 a second to reach it; the robot's 3 a second never does). Invest goals need a real amount (10 minutes of income or $100).
 11. The clock going backwards never re-rolls goals or the streak. Restoring a backup keeps the live market and deal.
 12. Golden suns: at most 4 a day, only while playing, worth 10 to 60 minutes of income or a short buff. Buffs end when the app closes and never pay while away.
-13. Mining pays at most 25% of company income (floor £2K/h); its other limit is price (×1.7 per miner, 40 max). It, counts at most 8 hours while away, and a restore mines nothing.
+13. Mining pays at most 25% of company income (floor £2K/h; Better cooling lifts it to 40%), after every bonus, the tree's included; its other limit is price (×1.7 per miner, 40 max). It, counts at most 8 hours while away, and a restore mines nothing.
 14. A reset keeps the live market, so reset then restore can't re-roll prices.
 15. Setting the clock back pulls short buffs (Frenzy, Rush, x3 tap boost) back with it.
 16. Desktop: open is not playing. No input for 5 minutes (20 with the mouse only moving, 5 in the background or minimised, or a PC that slept) is time away, paid on return under the away cap like a closed phone; the minutes open since the last input count towards that cap. Deals, golden suns, the boost's play wait and the auto clicker count only active time (in front, input in the last minute). A key that taps goes through `key_tap()`: key repeat pays nothing, and keys share the 7 a second, tired hands and the boost with the mouse.
@@ -244,7 +245,8 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 
 ## Rebirth and the RBP tree
 
-- Rebirth from £10B net worth. RBP = 10 × cube root of (net worth ÷ £10B), +RBP nodes up to +50%. So £10B gives 10, £10T 100, £10Qa 1,000. Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400.
+- Rebirth once a run has added £10B to its net worth. RBP = 10 × cube root of (net worth gained ÷ £10B), +RBP nodes up to +50%. So £10B gives 10, £10T 100, £10Qa 1,000. Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400.
+- Only what the run adds counts (1.4.x fix): the tree's start cash (up to £728B with every "start" node) is taken off net worth before RBP are worked out (`run_gain()`, `run_start_worth()`; the start cash is kept in `counters["run_start_cash"]` at each rebirth, and an older save works it out from the tree). Before, a run that started above £10B could be reborn again at once for 39 to 62 RBP a tap. Honest play is unchanged: £10T earned still gives 100, and late runs end near £100Qi, so £728B is lost in the rounding. Smoke `_rbfix` checks no rebirth on the start cash alone, nor after spending all of it at once.
 - Rebirth clears money and assets (`REBIRTH_RESET`), including rewards not yet claimed, the waiting deal and the daily gift, so nothing is carried into a new run. It keeps the market, achievements, stats, settings, goal and streak timers and the tree (`REBIRTH_KEEP`). An unfinished "Earn £X" goal is set again from the new income (`_redo_earn_goals()`), and the day's wheel spin stays used.
 - Once the whole tree is owned (`tree_complete()`), there is no rebirth (`can_rebirth()` is false): it would wipe the run for nothing. RBP is clamped before it becomes a whole number, so an edited huge net worth can't wrap below zero.
 - The tree: 669 nodes since 1.4 (256,189 RBP in all; an older estimate said about 7 more rebirths and 79.5 days buy the rest once the first ring is owned, but the robot needs about 400 days and 130 rebirths in all: see "Whole game, 100%" below). 1.2 to 1.3: 229 nodes (a 9-node deep path on every branch, ~19,000 RBP in all); before that 157 nodes plus Sol (8 branches, a ring of gates, 8 bridges, 24 notables, 16 keystones, 5 unlocks), 7,509 RBP in all.
@@ -261,7 +263,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 - The rebirth card shows what ten times the net worth would give, so waiting is visible.
 - With the unlock nodes (Frontier raises late net worth a lot): never-rebirth run unchanged; rate robot rebirths on days 70, 115, 136, 159, whole tree day 158.5 (was 163). Gambler + rate: whole tree day 169.8, so the casino slows the tree, never speeds it.
 
-## Whole game, 100% (1.4.165, measured)
+## Whole game, 100% (1.4.165, measured; fixed in 1.4.x)
 
 Owner: "how long would a normal player take to buy the whole tree and unlock everything?" `SIM_FULL=1` is the completionist: it plays as the normal robot, and once a run has its 6 mergers it sells a quarter of the mined coin until crypto profit passes £1B and buys any synergy that is ready and under a fifth of cash (real `sell_asset` and `buy_synergy` calls, no shortcut). It stops when the whole tree is owned and `completion()` is at its ceiling, and prints `GAPS` (what is still missing). Rebirths by the `rate` rule (rebirth once RBP per day of the run stops rising), 730 days at most.
 
@@ -277,13 +279,23 @@ Owner: "how long would a normal player take to buy the whole tree and unlock eve
 | Normal, `patient` rule, seed 1 | 11.5 | 11.5 | not by 730 | not by day 730 (253 nodes) | 14 | 222.9 (run 14) |
 | Normal, never rebirths, seed 1 | 11.5 | never | never | never | 0 | not by day 150 (99.77%) |
 
-- **100% can't be reached.** The "10 head office upgrades" medal counts `upgrades`, but Head office has 8 (Away time steps are counted apart, and the old Overnight crew and Weekend staff were migrated out). So `completion()` stops at 99.88% and Profile shows 99% for ever. The robot reports the ceiling (`_unreachable()`); the game is not changed here.
-- **Rebirth can be repeated on the spot.** From about a third of the tree (day 135 on seed 1) a new run starts with more than £10B cash (£184B, later £728B), so `can_rebirth()` is true at once and each tap of Rebirth gives 39 to 62 RBP with no play. A scratch check with all but the 20 dearest nodes: 4,173 RBP, then 62 every time. So the tree can be bought by tapping; the days above are for honest play only. Not fixed here.
+- **Fixed: 100% couldn't be reached.** The "10 head office upgrades" medal counted `upgrades`, but Head office has 8 (Away time steps are counted apart). It now asks for `Data.UPGRADES.size()` (8) and keeps the id `office_10`, so saves keep it. Smoke `_rbfix` checks every count medal against Data (companies, properties, collections, mergers, homes, managers, level, synergies, full companies, Head office, rivals, expansions).
+- **Fixed: rebirth could be repeated on the spot.** From about a third of the tree a new run started with more than £10B cash (£184B, later £728B), so each tap of Rebirth gave 39 to 62 RBP with no play. RBP are now paid on the net worth the run added (see "Rebirth and the RBP tree").
+- **After the three fixes** (`SIM_FULL=1`, `rate`, 730 days):
+
+| Player | 1st rebirth | Whole tree | 100% | Rebirths | Ceiling |
+|---|---|---|---|---|---|
+| Normal, seed 1, before | 16.5 | 399.5 | never (99.88%) | 129 | 99.88% |
+| Normal, seed 1, after | 16.5 | 403.3 | 412.3 | 131 | 100% |
+| Normal, seed 2, before | 18.8 | 399.5 | never (99.88%) | 130 | 99.88% |
+| Normal, seed 2, after | 18.8 | 406.3 | 415.5 | 132 | 100% |
+
+  The tree is 4 to 7 days later because the tree's mining bonus now stays inside the cap (the rebirth fix takes at most £728B off runs that end near £100Qi, so honest RBP barely move; first rebirths are identical). The table above is from before the fixes.
 - **The tree is the bottleneck.** Late runs give about 2,100 RBP each (the soft cap). The `rate` rule waits at least 2 days a run (`SIM_RATE_MIN`, default 2), so late runs take about 2.2 days and the normal player earns about 700 RBP a day and rebirths over 100 times; with 1-day runs it is about 1.5 days a run and the tree a month sooner. The last 19 nodes (the dearest outer ones) took the last 75 days. The final run then needs about 9 days to win "Net worth £100Qi", always the last medal.
 - Once a day earns about 360 RBP a day late on, so the tree would take about 2.7 years.
 - The `patient` rule (rebirth when the run gives as much RBP as all earlier runs) stalls: past the soft cap doubling RBP needs 512 times the net worth, so it waited 97 days for rebirth 14 and never rebirthed again (pending 6,643 against 14,091 earned).
 - A run that never rebirths stops at 99.77%: "Net worth £100Qi" needs about £1Qi more a day for years (£486Qa on day 100, £1.33Qi on day 150), so roughly 12 years.
-- Mining passes its 25% share late on: the tree's miner bonus multiplies after the cap, so mining ran at 38% to 62% of company income on days 60 to 64 of seed 1 (rigs, the cap and the tree all count).
+- Fixed: mining passed its 25% share. The tree's miner bonus multiplied after the cap, so mining ran at 38% to 62% of company income on days 60 to 64 of seed 1 (and up to 3 times all income just after a rebirth, before companies grew back). The bonus now counts before the cap (`_mine_boosted()`), so mining stays at most 25% of company income (40% with Better cooling); after the fix the robot's mining never passed 34% of all income.
 - No overflow: net worth peaks around £100Qi in the final run and £10Sx on the stalled patient run, all finite.
 
 ## Open questions for the owner
