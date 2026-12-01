@@ -101,8 +101,8 @@ static func long_wait(s: float) -> String:
 	if y >= 100.0:
 		return "over 100 years"
 	if y < 10.0:
-		var t := str(snappedf(y, 0.5))
-		return "~%s years" % (t.trim_suffix(".0"))
+		var t := str(snappedf(y, 0.5)).trim_suffix(".0")
+		return "~1 year" if t == "1" else "~%s years" % t
 	return "~%d years" % int(round(y))
 
 

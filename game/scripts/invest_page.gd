@@ -548,7 +548,7 @@ func refresh() -> void:
 			_sum_lines(v, _today(Game.shares, false), v - Game.book_cost(Game.shares))
 			_sum_right_sub.text = "Dividends"
 			_sum_right.text = Game.money_short(dph) + " /h"
-			_sum_right_note.text = ("capped · " if div_capped() else "") + "next in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
+			_sum_right_note.text = "capped at company income" if div_capped() else "next in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
 			_sum_right_note.visible = dph > 0.0
 			_reinvest_box.visible = dph > 0.0
 			# Profit counts prices only; what the shares have paid out so far sits under it.
@@ -1490,7 +1490,7 @@ func _dk_context(id, at: Vector2) -> void:
 			TradeSheet.open(k, sym, "buy")})
 	if Game.holding(book, sym) > 0.0:
 		items.append({"text": "Sell " + sym, "call": func(): TradeSheet.open(k, sym, "sell")})
-		if k == "coin":
+		if k == "coin" and AssetDetail.lock_label(sym) != "Unlock":   # an ended lock is unlocked first, on its page
 			items.append({"text": AssetDetail.lock_label(sym), "call": func(): TradeSheet.open(k, sym, "lock")})
 	items.append({"sep": true})
 	items.append({"text": "Open " + String((Game._stock(sym) if k == "share" else Game._coin(sym))[1]), "call": func(): _dk_open_row(sym)})
