@@ -682,6 +682,7 @@ func matches(q: String, most := 6) -> Array:
 
 func _find() -> void:
 	for c in _results.get_children():
+		_results.remove_child(c)
 		c.queue_free()
 	for id in matches(_search.text):
 		var n := RebirthTree.node(id)
@@ -711,6 +712,7 @@ func _go_to(id: String) -> void:
 	## Fly to a node, pick it and show it in the panel.
 	_search.release_focus()
 	for c in _results.get_children():
+		_results.remove_child(c)
 		c.queue_free()
 	centre_on(id, clampf(maxf(zoom, 1.0), _zmin, ZMAX))
 	selected = id
@@ -722,6 +724,7 @@ func _go_to(id: String) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), UI.WINDOW)
+	_sig_frame = -1   # asked from outside (a buy, a rebirth): check the tree again even this frame
 	_sync_tiles()   # a redraw asked for from outside (the tree changed): bring the tiles up to date
 	_over.queue_redraw()
 

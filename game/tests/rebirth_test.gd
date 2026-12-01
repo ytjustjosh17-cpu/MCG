@@ -99,7 +99,7 @@ func _tree() -> void:
 		if float(n["cost"]) / float(mult[n["kind"]]) + 0.5 < float(pn["cost"]) / float(mult[pn["kind"]]):
 			cheap.append(id)
 	_ok(cheap.is_empty(), "no new node is cheaper than the node it hangs from %s" % str(cheap.slice(0, 5)))
-	_ok(total > 100000 and total < 250000, "the whole tree is a long goal (%d RBP)" % total)
+	_ok(total > 200000 and total < 350000, "the whole tree is a long goal (%d RBP)" % total)
 	# Effects: whole percents (describe() shows whole percents), and the
 	# capped stats gain nothing new.
 	var tot := {}
@@ -158,6 +158,13 @@ func _map() -> void:
 	tv.size = Vector2(1600, 1000)
 	for i in 3:
 		await process_frame
+	var in_tiles := 0
+	var links_in_tiles := 0
+	for k in tv._tile_nodes.keys():
+		in_tiles += (tv._tile_nodes[k] as Array).size()
+	for k in tv._tile_links.keys():
+		links_in_tiles += (tv._tile_links[k] as Array).size()
+	_ok(in_tiles == RebirthTree.nodes().size() and links_in_tiles == tv._links.size() and tv._links.size() > 700, "every node and link is in a map tile (%d nodes, %d links)" % [in_tiles, links_in_tiles])
 	_ok(tv._state("emp_t1") == 2 and tv._state("emp_t2") == 1 and tv._state("hand_g") == 1 and tv._state("emp_x1") == -1, "node states follow the save")
 	g.rebirth["nodes"]["emp_t2"] = true
 	tv.queue_redraw()

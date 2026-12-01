@@ -156,13 +156,13 @@ const LEG := 0.92            # one step along a path, as on the old arms
 const OUT_KIND := {"small": 1.0, "notable": 2.0, "key": 4.0}
 const SIDE_COST := 40.0      # side roads (the arm smalls beside them cost 28 to 36)
 const SPUR_COST := 66.0      # first spur node (the arm keystone's small price is 64)
-const SPUR_GROW := 1.12
+const SPUR_GROW := 1.2
 const FAR_COST := 195.0      # first far node (the deep keystone's small price is 191)
-const FAR_GROW := 1.06
-const RIM_COST := 140.0      # Rim nodes next to a spur; dearer each step away
+const FAR_GROW := 1.1
+const RIM_COST := 260.0     # Rim nodes next to a spur; dearer each step away
 const RIM_GROW := 1.06
-const FORK_COST := 170.0     # first fork or border node past the Rim
-const FORK_GROW := 1.15
+const FORK_COST := 300.0     # first fork or border node past the Rim
+const FORK_GROW := 1.18
 # Faint rings behind the map (in steps): gates, bridges, trunk ends, arm
 # keystones, deep keystones, the Rim and the outer keystones.
 const RINGS := [1.6, 4.9, 6.6, 12.1, 14.9, RIM_R, 27.4]

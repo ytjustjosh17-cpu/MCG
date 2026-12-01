@@ -374,6 +374,7 @@ var _d_count: DeskPanel.Stat
 var _d_branches: DeskTable
 var _d_key: Control      # the key panel (wide)
 var _d_keybar: Control   # the key in one line (narrow)
+var _d_hosted := false   # inside Profile, under its header (no gutters of its own)
 
 
 func _build_desk() -> void:
@@ -511,8 +512,11 @@ func _build_desk() -> void:
 
 func desk_hosted() -> void:
 	## Profile shows this page beside its list, under its own header.
+	_d_hosted = true
 	if _d_root != null:
 		_d_root.offset_top = 0.0
+		_d_root.offset_left = 0.0
+		_d_root.offset_right = 0.0
 
 
 func _desk_fit() -> void:
@@ -521,6 +525,11 @@ func _desk_fit() -> void:
 	if _d_root == null:
 		return
 	var narrow := size.x > 0.0 and size.x < 820.0
+	if not _d_hosted and size.x > 0.0:
+		# Its own section: the map starts at the shared gutter like every other page.
+		var sides: Vector2 = Kit.desk_sides(size.x, in_inspector())
+		_d_root.offset_left = sides.x
+		_d_root.offset_right = -sides.y
 	if _d_keybar != null:
 		_d_keybar.visible = narrow
 		_d_key.visible = not narrow
