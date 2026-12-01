@@ -784,7 +784,7 @@ func _dk_refresh_more() -> void:
 		"%s%% back, no interest" % back_pct(),
 		"Comes out of cash, even into the minus",
 		"Never both at once",
-		"Buys that pay back within %s" % UI.dur(Game.loan_length_h() / maxf(1.0, Game.loan_total(1.0)) * 3600.0),
+		"Company buys that pay back within %s" % UI.dur(Game.loan_length_h() / maxf(1.0, Game.loan_total(1.0)) * 3600.0),
 	]
 	for i in _dk_rules.size():
 		if (_dk_rules[i] as Label).text != vals[i]:

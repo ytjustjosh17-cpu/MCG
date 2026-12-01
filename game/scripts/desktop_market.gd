@@ -726,7 +726,7 @@ func _refresh_market() -> void:
 		if _coins():
 			cells["risk"] = risk_swing(sym)
 			sort["risk"] = ["Low", "Medium", "High"].find(risk_name("coin", sym))
-			tip = "%s (%s), %s risk: moves about %d%% a day" % [it[1], sym, risk_name("coin", sym), int(round(Game.coin_day_swing(sym)))]
+			tip = "%s (%s), %s risk: typically moves about %d%% a day; news can move it more" % [it[1], sym, risk_name("coin", sym), int(round(Game.coin_day_swing(sym)))]
 		else:
 			var pays := AssetDetail.div_pct_day(sym)
 			cells["pays"] = AssetDetail.pct_text(pays)
@@ -751,7 +751,7 @@ func _refresh_chart() -> void:
 		return
 	_c_name.text = String(a[1])
 	_c_info.text = sym if _coins() else "%s · %s" % [sym, a[4]]
-	_c_name.tooltip_text = ("%s, %s risk: moves about %d%% a day" % [a[1], risk_name(kind, sym), int(round(Game.coin_day_swing(sym)))]) if _coins() else "%s, %s risk" % [a[1], risk_name(kind, sym)]
+	_c_name.tooltip_text = ("%s, %s risk: typically moves about %d%% a day; news can move it more" % [a[1], risk_name(kind, sym), int(round(Game.coin_day_swing(sym)))]) if _coins() else "%s, %s risk" % [a[1], risk_name(kind, sym)]
 	if not _scrub:
 		_c_price.text = AssetDetail.price_text(Game.price(sym))
 		_c_price.add_theme_font_override("font", UI.caps_font(_c_price.text))
@@ -819,7 +819,7 @@ func _hold_note(_sym: String) -> String:
 	## that grows the longer you hold, a sector streak). Empty until the game
 	## has it.
 	if _coins():
-		var t := "Moves about %d%% a day." % int(round(Game.coin_day_swing(_sym)))
+		var t := "Typically moves about %d%% a day; news can move it more." % int(round(Game.coin_day_swing(_sym)))
 		var pd := Game.stake_payback_days(_sym)
 		if pd != INF:
 			t += " A lock earns its value again in coins in about %s." % UI.dur(pd * 86400.0)

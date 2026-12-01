@@ -65,7 +65,7 @@ func build() -> void:
 	var info: String = ("%s · %s" % [sym, a[4]]) if kind == "share" else ("Crypto" if String(a[1]) == sym else sym + " · Crypto")
 	info += " · %s risk" % InvestPage.risk_name(kind, sym)   # how much it swings, as plain words
 	if kind == "coin":
-		info += " · moves about %d%% a day" % int(round(Game.coin_day_swing(sym)))   # 1.4: the risk in a number
+		info += " · typically ~%d%% a day" % int(round(Game.coin_day_swing(sym)))   # 1.4: the risk in a number
 	var il := UI.label(info, 15, UI.SUB)
 	il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(il)
