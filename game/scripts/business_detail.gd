@@ -606,7 +606,7 @@ func refresh() -> void:
 
 func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 	_units_value.text = ("%d / %d · Full" % [units, cap]) if full else ("%d / %d" % [units, cap])
-	for i in range(_slots.get_child_count()):
+	for i in range(_slots.get_child_count() if _slots != null else 0):
 		var sq: ColorRect = _slots.get_child(i)
 		# The first row always keeps its ten places, so a square is the same
 		# width at every stage (the unused ones are just empty).
@@ -1409,8 +1409,7 @@ func _d_build_units(b: Dictionary) -> void:
 	up.header_right.add_child(_units_value)
 	# One row however many units: segments while they stay readable, a
 	# solid bar with a tick every five beyond that (UnitBar). The phone's
-	# squares stay an empty grid here, so the shared refresh skips them.
-	_slots = GridContainer.new()
+	# squares are never made here, so the shared refresh skips them.
 	_d_units_bar = UnitBar.new()
 	up.body.add_child(_d_units_bar)
 	_unit_note = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
