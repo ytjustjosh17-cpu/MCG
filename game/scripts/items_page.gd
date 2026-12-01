@@ -613,7 +613,7 @@ func _build_desk() -> void:
 	row.add_child(stats)
 	for spec in [["Income bonus", "Full sets and your home add to all income until you rebirth", true], ["Adds to income", "", false]]:
 		var st := DeskPanel.Stat.new(String(spec[0]), String(spec[1]), bool(spec[2]))
-		st.custom_minimum_size.x = 180
+		st.custom_minimum_size.x = 120
 		stats.add_child(st)
 		_dk_stats.append(st)
 	_sum_pct = _dk_stats[0].val
@@ -623,7 +623,7 @@ func _build_desk() -> void:
 	row.add_child(DeskUI.hairline(true))
 	var nx := VBoxContainer.new()
 	nx.add_theme_constant_override("separation", 4)
-	nx.custom_minimum_size.x = 340
+	nx.custom_minimum_size.x = 260
 	nx.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(nx)
 	_dk_buy_cap = UI.label("", Kit.fs_caption(), Plain.sub_col())
