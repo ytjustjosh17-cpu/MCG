@@ -472,7 +472,8 @@ func _run() -> void:
 	main.show_page(2)   # a phone: Invest, then its Crypto tab (a computer: the section)
 	_inv_tab(2)
 	await create_timer(0.5).timeout
-	await _aim(_inv(), _inv().get("_rig_btn"))
+	var mt = _inv().get("_mine_title")   # the miners card's top (a phone); a computer aims at Buy miner
+	await _aim(_inv(), mt if mt != null else _inv().get("_rig_btn"))
 	await _shot("30b_one_miner")
 	_inv().scroll.scroll_vertical = 0
 	main.show_page(0)
