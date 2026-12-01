@@ -453,7 +453,7 @@ class CollectionPage extends Page:
 		ip.body.add_child(_dk_t)
 		for i in range(col["items"].size()):
 			var idx := i
-			var art := ItemArt.new(cid, i, 32.0)
+			var art := ItemArt.new(cid, i, 40.0)   # 40 and up draws the fine marks that tell the six apart
 			art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_rows.append(art)
 			var b := DeskUI.button("", "secondary")

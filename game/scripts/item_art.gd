@@ -8,8 +8,9 @@ extends Control
 ## shapes in three tones (light from the top left), one GOLD accent for
 ## luxury, red only on the "Red Sun" pieces, and smooth (antialiased) edges,
 ## so a picture is crisp from 24 px in a list to 200 px and more. Small sizes
-## drop the finest marks. Items you don't own yet are a quiet three-tone
-## silhouette in SUB, so owned and not owned read apart at a glance.
+## drop the finest marks. Items you don't own yet are the same picture in
+## quiet teal greys, so each keeps its own shape and owned and not owned read
+## apart at a glance.
 
 var col := "watches"
 var idx := 0
@@ -35,27 +36,12 @@ func set_owned(o: bool) -> void:
 
 
 # ---- palette -------------------------------------------------------------
-# Each role has an owned colour; when not owned it falls to one of three
-# opaque silhouette tones (opaque, so the smooth edges never double up).
-
-const _TONE := {
-	"metal": 0, "metal_lt": 0, "metal_sh": 1, "metal_dk": 2,
-	"gold": 0, "gold_lt": 0, "gold_sh": 1,
-	"dark": 2, "glass": 2, "glass_lt": 1,
-	"strap": 1, "strap_lt": 1,
-	"red": 0, "red_sh": 1,
-	"sky": 2, "sky2": 1, "sea": 2, "sea_lt": 1,
-	"leaf": 1, "leaf_sh": 2, "sand": 0, "stone": 1, "stone_sh": 2,
-	"paint": 0, "paint_sh": 1, "paint_lt": 0, "white": 0, "white_sh": 1,
-	"bronze": 1, "bronze_sh": 2, "bronze_lt": 0,
-}
-
+# Each role has an owned colour. Not owned, the same picture is drawn in
+# quiet teal greys taken from how light each owned colour is, so every item
+# keeps its own shape and marks (a diver's bezel, a moon window) and only the
+# colour is held back. Opaque, so the smooth edges never double up.
 
 func _c(role: String, a := 1.0) -> Color:
-	if not owned:
-		var t: int = _TONE.get(role, 1)
-		var base := UI.SUB.lerp(UI.PANEL, [0.42, 0.64, 0.86][t])
-		return Color(base, a) if a < 1.0 else base
 	var c: Color
 	match role:
 		"metal": c = UI.TEXT.lerp(UI.SUB, 0.18)
@@ -90,6 +76,9 @@ func _c(role: String, a := 1.0) -> Color:
 		"bronze_sh": c = UI.GOLD.lerp(UI.WARN, 0.5).lerp(UI.INK, 0.55)
 		"bronze_lt": c = UI.GOLD.lerp(UI.TEXT, 0.35)
 		_: c = UI.TEXT
+	if not owned:
+		# Light owned colours become light greys, dark ones stay near the panel.
+		c = UI.PANEL.lerp(UI.SUB, 0.1 + 0.68 * clampf(c.get_luminance(), 0.0, 1.0))
 	return Color(c, a) if a < 1.0 else c
 
 
@@ -506,42 +495,83 @@ func _car(k: int) -> void:
 # ---- jets ------------------------------------------------------------------
 
 func _jet(k: int) -> void:
-	# From above, nose to the right; longer and more swept as the price rises.
-	var len := 0.66 + 0.05 * float(k)
-	var sweep := 0.1 + 0.035 * float(k)
+	# From above, nose to the right. Each has its own build, so they read
+	# apart even small: Tern 4 a straight-winged twin prop, Highline 7 a light
+	# jet with a T-tail, Kestrel Lark with gold winglets, Meridian 9 a trijet,
+	# Red Sun One long and sharp with a red sun on the tail, Long Range X a
+	# wide four-engined airliner.
+	var len: float = [0.62, 0.7, 0.74, 0.8, 0.86, 0.9][k]
+	var sweep: float = [0.0, 0.1, 0.15, 0.17, 0.24, 0.2][k]
+	var half: float = [0.045, 0.05, 0.055, 0.058, 0.055, 0.075][k]   # fuselage half-width
+	var span: float = [0.42, 0.38, 0.39, 0.41, 0.42, 0.45][k]       # wing reach from the centre line
+	var chord: float = [0.12, 0.15, 0.16, 0.17, 0.17, 0.2][k]
 	var x0 := 0.5 - len * 0.5
 	var x1 := 0.5 + len * 0.5
-	var wr := 0.4 + 0.012 * float(k)   # wing root
-	# Wings: the far one in shade, a flap line and a gold tip.
-	fill([[wr, 0.46], [wr + sweep, 0.08], [wr + sweep + 0.1, 0.08], [wr + 0.19, 0.46]], "metal")
-	fill([[wr, 0.54], [wr + sweep, 0.92], [wr + sweep + 0.1, 0.92], [wr + 0.19, 0.54]], "metal_sh")
-	if _fine:
-		line(wr + 0.03, 0.42, wr + sweep + 0.02, 0.12, 0.008, "metal_sh")
-		line(wr + 0.03, 0.58, wr + sweep + 0.02, 0.88, 0.008, "metal_dk")
-	if k >= 2:
-		box(wr + sweep - 0.005, 0.06, 0.12, 0.025, "gold")
-		box(wr + sweep - 0.005, 0.915, 0.12, 0.025, "gold_sh")
-	# Tail planes.
-	fill([[x0 + 0.02, 0.47], [x0 - 0.03, 0.27], [x0 + 0.06, 0.27], [x0 + 0.13, 0.47]], "metal")
-	fill([[x0 + 0.02, 0.53], [x0 - 0.03, 0.73], [x0 + 0.06, 0.73], [x0 + 0.13, 0.53]], "metal_sh")
+	var lead := 0.56 + 0.012 * float(k)   # the wing root's leading edge
+	var wr := lead - chord                 # and its trailing edge
+	var tipc := chord * (0.75 if k == 0 else 0.5)
+	var tip := lead - sweep                # leading edge at the tip (swept back)
+	# Wings: the near one lit, the far one in shade, a flap line.
+	for side in [-1.0, 1.0]:
+		var role := "metal" if side < 0.0 else "metal_sh"
+		var yr: float = 0.5 + float(side) * half
+		var yt: float = 0.5 + float(side) * span
+		fill([[lead, yr], [tip, yt], [tip - tipc, yt], [wr, yr]], role)
+		if _fine:
+			line(wr + chord * 0.3, yr + float(side) * 0.02, tip - tipc * 0.75, yt - float(side) * 0.03, 0.008, "metal_sh" if side < 0.0 else "metal_dk")
+		if k == 2:
+			# Winglets: gold, turned up at the tips.
+			box(tip - tipc - 0.01, yt - (0.03 if side < 0.0 else 0.0), tipc + 0.02, 0.03, "gold" if side < 0.0 else "gold_sh")
+		elif k >= 3:
+			box(tip - tipc, yt - (0.018 if side < 0.0 else 0.0), tipc, 0.018, "gold" if side < 0.0 else "gold_sh")
+	# Engines on the wings: two propellers on the Tern, four pods on the Long Range.
+	if k == 0:
+		for side in [-1.0, 1.0]:
+			var ey: float = 0.5 + float(side) * 0.17
+			var nx := lead - sweep * 0.4
+			rbox(nx - 0.14, ey - 0.03, 0.2, 0.06, 0.025, "metal_sh" if side > 0.0 else "metal")
+			circ(nx + 0.07, ey, 0.065, "dark", 0.3)
+			line(nx + 0.07, ey - 0.075, nx + 0.07, ey + 0.075, 0.016, "dark")
+			circ(nx + 0.065, ey, 0.02, "gold")
+	elif k == 5:
+		for side in [-1.0, 1.0]:
+			for j in 2:
+				var t := 0.4 + 0.35 * float(j)
+				var ey: float = 0.5 + float(side) * lerpf(half, span, t)
+				var ex: float = lead - sweep * t - 0.06
+				rbox(ex, ey - 0.028, 0.14, 0.056, 0.026, "metal_sh")
+				box(ex + 0.12, ey - 0.018, 0.02, 0.036, "dark")
+	# Tail planes (a T-tail on the Highline sits right at the back, with a cap).
+	var tp: float = [0.17, 0.15, 0.19, 0.2, 0.2, 0.24][k]
+	var tx := x0 + (0.0 if k == 1 else 0.03)
+	fill([[tx + 0.03, 0.5 - half], [tx - 0.02, 0.5 - tp], [tx + 0.06, 0.5 - tp], [tx + 0.13, 0.5 - half]], "metal")
+	fill([[tx + 0.03, 0.5 + half], [tx - 0.02, 0.5 + tp], [tx + 0.06, 0.5 + tp], [tx + 0.13, 0.5 + half]], "metal_sh")
 	# Fuselage: shaded lower half, lit spine.
-	fill([[x0, 0.5], [x0 + 0.06, 0.44], [x1 - 0.1, 0.44], [x1 - 0.02, 0.47], [x1, 0.5], [x1 - 0.02, 0.53], [x1 - 0.1, 0.56], [x0 + 0.06, 0.56]], "metal_sh")
-	fill([[x0, 0.5], [x0 + 0.06, 0.44], [x1 - 0.1, 0.44], [x1 - 0.02, 0.47], [x1, 0.5]], "metal")
-	box(x0 + 0.08, 0.455, len - 0.22, 0.012, "metal_lt")
-	# Engines at the tail.
-	for ey in [0.395, 0.565]:
-		rbox(x0 + 0.1, ey, 0.13, 0.045, 0.02, "metal_sh")
-		box(x0 + 0.1, ey + 0.01, 0.02, 0.025, "dark")
-	# Gold cheat line, windows, cockpit glass.
-	box(x0 + 0.1, 0.49, len - 0.24, 0.022, "gold")
+	var nose := 0.06 + half * 0.6
+	fill([[x0, 0.5], [x0 + 0.06, 0.5 - half], [x1 - nose, 0.5 - half], [x1 - 0.015, 0.5 - half * 0.45], [x1, 0.5], [x1 - 0.015, 0.5 + half * 0.45], [x1 - nose, 0.5 + half], [x0 + 0.06, 0.5 + half]], "metal_sh")
+	fill([[x0, 0.5], [x0 + 0.06, 0.5 - half], [x1 - nose, 0.5 - half], [x1 - 0.015, 0.5 - half * 0.45], [x1, 0.5]], "metal")
+	box(x0 + 0.08, 0.5 - half * 0.75, len - 0.2, 0.012, "metal_lt")
+	if k == 1:
+		rbox(x0 - 0.01, 0.47, 0.08, 0.06, 0.02, "dark")   # the T-tail's cap, seen from above
+	# Engines at the tail (not on the prop or the four-engined one).
+	if k >= 1 and k <= 4:
+		for side in [-1.0, 1.0]:
+			var ey: float = 0.5 + float(side) * (half + 0.03) - 0.025
+			rbox(x0 + 0.1, ey, 0.14, 0.05, 0.022, "metal_sh")
+			box(x0 + 0.1, ey + 0.012, 0.02, 0.026, "dark")
+		if k == 3:
+			rbox(x0 + 0.04, 0.475, 0.12, 0.05, 0.022, "metal_lt")   # the third engine on the spine
+			box(x0 + 0.04, 0.487, 0.02, 0.026, "dark")
+	# Livery: a gold cheat line (red on Red Sun One), windows, cockpit glass.
+	box(x0 + 0.1, 0.5 - 0.011, len - 0.22, 0.022, "red_sh" if k == 4 else "gold")
 	if _fine:
 		var wn := 4 + k
 		for i in wn:
-			circ(x0 + 0.22 + float(i) * (len - 0.4) / float(wn), 0.475, 0.009, "dark")
-	fill([[x1 - 0.11, 0.465], [x1 - 0.04, 0.48], [x1 - 0.03, 0.5], [x1 - 0.04, 0.52], [x1 - 0.11, 0.535]], "glass")
-	if k == 4 and owned:
-		circ(x0 + 0.03, 0.5, 0.03, "red")   # Red Sun One: a red sun on the tail
-	glint(x1 - 0.15, 0.46, 0.05)
+			circ(x0 + 0.22 + float(i) * (len - 0.4) / float(wn), 0.5 - half * 0.5, 0.009, "dark")
+	fill([[x1 - nose - 0.04, 0.5 - half * 0.7], [x1 - 0.04, 0.5 - half * 0.45], [x1 - 0.025, 0.5], [x1 - 0.04, 0.5 + half * 0.45], [x1 - nose - 0.04, 0.5 + half * 0.7]], "glass")
+	if k == 4:
+		circ(x0 + 0.05, 0.5, 0.035, "red")   # Red Sun One: the sun on the tail
+	glint(x1 - 0.15, 0.5 - half, 0.05)
 
 
 # ---- yachts ----------------------------------------------------------------
@@ -555,9 +585,11 @@ func _yacht(k: int) -> void:
 		for i in 4:
 			box(0.12 + 0.2 * float(i), wl + 0.07 + 0.035 * float(i % 2), 0.1, 0.012, "sea_lt")
 	# Hull: bow on the right, a shaded lower hull, a gold boot stripe.
+	# Black Tern and the Lantern have dark hulls; the rest are white.
+	var dark_hull := k == 1 or k == 3
 	var hull := [[0.06, wl - 0.13], [0.97, wl - 0.15], [0.86, wl + 0.02], [0.14, wl + 0.02]]
-	fill(hull, "white_sh")
-	fill([[0.06, wl - 0.13], [0.97, wl - 0.15], [0.93, wl - 0.07], [0.1, wl - 0.06]], "white")
+	fill(hull, "strap" if dark_hull else "white_sh")
+	fill([[0.06, wl - 0.13], [0.97, wl - 0.15], [0.93, wl - 0.07], [0.1, wl - 0.06]], "strap_lt" if dark_hull else "white")
 	fill([[0.12, wl - 0.015], [0.88, wl - 0.015], [0.86, wl + 0.02], [0.14, wl + 0.02]], "dark")
 	box(0.1, wl - 0.045, 0.8, 0.02, "gold")
 	if k == 5 and owned:
@@ -579,6 +611,17 @@ func _yacht(k: int) -> void:
 				line(mx - 0.02, lerpf(top + 0.15, wl - 0.25, float(i) / 3.0), lerpf(0.4, 0.2, float(i) / 3.0), lerpf(top + 0.17, wl - 0.24, float(i) / 3.0), 0.006, "white_sh")
 		if k == 1:
 			box(mx - 0.01, top - 0.02, 0.04, 0.025, "gold")   # a pennant
+	elif k == 4:
+		# Harbour Light: a low, fast sports yacht, one long raked cabin.
+		fill([[0.16, wl - 0.13], [0.74, wl - 0.14], [0.6, wl - 0.25], [0.3, wl - 0.25], [0.22, wl - 0.2]], "white")
+		fill([[0.2, wl - 0.135], [0.74, wl - 0.14], [0.7, wl - 0.16], [0.2, wl - 0.155]], "white_sh")
+		fill([[0.26, wl - 0.17], [0.66, wl - 0.17], [0.58, wl - 0.225], [0.31, wl - 0.225]], "glass")
+		if owned and _fine:
+			box(0.33, wl - 0.215, 0.18, 0.01, "glass_lt")
+		# A swept radar arch and a gold pennant.
+		pline([[0.38, wl - 0.25], [0.42, wl - 0.33], [0.5, wl - 0.33], [0.52, wl - 0.25]], 0.018, "metal_sh")
+		fill([[0.1, wl - 0.24], [0.04, wl - 0.22], [0.1, wl - 0.2]], "gold")
+		line(0.1, wl - 0.13, 0.1, wl - 0.24, 0.01, "metal_sh")
 	else:
 		for d in decks:
 			var w := 0.6 - 0.13 * float(d)
@@ -595,7 +638,7 @@ func _yacht(k: int) -> void:
 		var ty := wl - 0.23 - 0.1 * float(decks - 1)
 		line(0.4, ty, 0.42, ty - 0.12, 0.016, "metal_sh")
 		box(0.36, ty - 0.1, 0.1, 0.014, "metal")
-		circ(0.42, ty - 0.13, 0.02, "metal")
+		circ(0.42, ty - 0.13, 0.028 if k == 3 else 0.02, "gold" if k == 3 else "metal")   # the Lantern's lamp
 		line(0.1, wl - 0.13, 0.08, wl - 0.24, 0.01, "metal_sh")
 		fill([[0.08, wl - 0.24], [0.02, wl - 0.22], [0.08, wl - 0.2]], "gold")
 	# Reflection under the hull.
@@ -713,17 +756,23 @@ func _relic(k: int) -> void:
 			fill([[0.5, 0.2], [0.55, 0.5], [0.45, 0.5]], "gold")
 			fill([[0.5, 0.8], [0.55, 0.5], [0.45, 0.5]], "metal")
 			circ(0.5, 0.5, 0.035, "gold")
-		1:  # Salt Crown: a band set with stones, five points with pearls
-			fill([[0.12, 0.74], [0.12, 0.38], [0.29, 0.56], [0.4, 0.26], [0.5, 0.5], [0.6, 0.26], [0.71, 0.56], [0.88, 0.38], [0.88, 0.74]], "gold")
-			fill([[0.5, 0.5], [0.6, 0.26], [0.71, 0.56], [0.88, 0.38], [0.88, 0.74], [0.5, 0.74]], "gold_sh")
-			box(0.1, 0.62, 0.8, 0.13, "gold")
-			box(0.1, 0.62, 0.8, 0.025, "gold_lt")
-			box(0.5, 0.645, 0.4, 0.105, "gold_sh")
-			for p in [[0.12, 0.36], [0.4, 0.24], [0.6, 0.24], [0.88, 0.36]]:
-				circ(p[0], p[1], 0.035, "white")
-			circ(0.5, 0.46, 0.03, "white")
-			for x in [0.24, 0.5, 0.76]:
-				circ(x, 0.685, 0.04, "glass_lt")
+		1:  # Salt Crown: a band set with stones, five points tipped with pearls
+			# The back of the crown shows between the points, a step darker.
+			fill([[0.16, 0.66], [0.2, 0.42], [0.3, 0.5], [0.5, 0.36], [0.7, 0.5], [0.8, 0.42], [0.84, 0.66]], "gold_sh")
+			fill([[0.12, 0.7], [0.1, 0.32], [0.28, 0.54], [0.38, 0.24], [0.5, 0.5], [0.62, 0.24], [0.72, 0.54], [0.9, 0.32], [0.88, 0.7]], "gold")
+			if _fine:
+				# Light down the left edge of each point.
+				for p2 in [[0.1, 0.32, 0.12, 0.6], [0.38, 0.24, 0.35, 0.44], [0.62, 0.24, 0.59, 0.44]]:
+					line(p2[0] + 0.012, p2[1] + 0.03, p2[2] + 0.012, p2[3], 0.014, "gold_lt")
+			rbox(0.08, 0.62, 0.84, 0.14, 0.02, "gold_sh")
+			rbox(0.08, 0.6, 0.84, 0.13, 0.02, "gold")
+			box(0.1, 0.605, 0.8, 0.02, "gold_lt")
+			for p in [[0.1, 0.3], [0.38, 0.22], [0.62, 0.22], [0.9, 0.3]]:
+				circ(p[0], p[1], 0.04, "white")
+			circ(0.5, 0.47, 0.034, "white")
+			for x in [0.26, 0.5, 0.74]:
+				circ(x, 0.665, 0.042, "glass")
+				circ(x - 0.01, 0.655, 0.016, "glass_lt")
 		2:  # Tern Idol: a carved standing bird on a plinth
 			box(0.3, 0.8, 0.4, 0.1, "stone_sh")
 			box(0.3, 0.8, 0.4, 0.025, "stone")
@@ -757,8 +806,11 @@ func _relic(k: int) -> void:
 				for b in 2:
 					box(0.31, 0.42 + 0.08 * float(b), 0.38, 0.015, "bronze_lt")
 				pline([[0.4, 0.3], [0.43, 0.4], [0.41, 0.48]], 0.01, "dark")
-			for x in [0.26, 0.42, 0.62, 0.74]:
-				pline([[x, 0.78], [x + 0.03, 0.86], [x - 0.01, 0.94]], 0.025, "leaf")
+			# Weed draped over the lip and a few barnacles: it lay on the sea bed.
+			for x in [0.27, 0.4, 0.63]:
+				pline([[x, 0.71], [x + 0.025, 0.76], [x + 0.005, 0.81]], 0.022, "leaf")
+			for b2 in [[0.34, 0.6], [0.62, 0.5], [0.66, 0.64]]:
+				circ(b2[0], b2[1], 0.016, "stone")
 		_:  # First Ingot: a gold bar in three faces with a stamp
 			fill([[0.12, 0.76], [0.24, 0.44], [0.8, 0.44], [0.9, 0.76]], "gold")
 			fill([[0.8, 0.44], [0.9, 0.76], [0.92, 0.72], [0.84, 0.42]], "gold_sh")
