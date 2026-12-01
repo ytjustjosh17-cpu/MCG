@@ -469,6 +469,7 @@ func _run() -> void:
 	g.cash = 1.0e8
 	# One miner first: the crypto page says "1 miner", not "1 miners".
 	g.buy_rig("AVAX")
+	main.show_page(2)   # a phone: Invest, then its Crypto tab (a computer: the section)
 	_inv_tab(2)
 	await create_timer(0.5).timeout
 	await _aim(_inv(), _inv().get("_rig_btn"))

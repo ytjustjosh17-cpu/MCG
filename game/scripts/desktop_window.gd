@@ -266,7 +266,7 @@ func set_screen(i: int) -> void:
 
 func window_size() -> Vector2i:
 	## The window's size in pixels (the size kept for the next start in tests).
-	if managed:
+	if managed or not _cfg.has_section_key("window", "size"):
 		return DisplayServer.window_get_size()
 	return _cfg.get_value("window", "size", Vector2i(1440, 900))
 
