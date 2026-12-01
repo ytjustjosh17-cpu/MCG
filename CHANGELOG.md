@@ -2,6 +2,8 @@
 
 ## Sol 1.4
 
+Released as v1.4.165.
+
 Money (phone and PC)
 - Savings pay four times the interest. A loan spent on a good company pays for itself. You can borrow or save, not both at once, and the bank says so.
 - Fixed terms pay 30%, 95% or 240% back.
