@@ -120,7 +120,7 @@ func _build_desk() -> void:
 		_sum_row.add_child(_dk_reinvest)
 		var rl := UI.label("Reinvest dividends", Kit.fs_secondary(), UI.TEXT)
 		rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_dk_reinvest.add_child(DeskUI.tip(rl, "Each payout buys more of the same share instead of paying cash"))
+		_dk_reinvest.add_child(DeskUI.tip(rl, "Each payout buys more of the same share"))
 		_reinvest_sw = Switch.new(Game.div_reinvest)
 		_reinvest_sw.name = "ReinvestSwitch"
 		_reinvest_sw.custom_minimum_size = Vector2(56, 32)
@@ -381,7 +381,7 @@ func _build_mine() -> void:
 	mc.append({"key": "pl", "title": "Profit", "width": 76, "align": "right", "tip": "What it is worth now, less what you paid"})
 	_mine_tbl = DeskTable.new(mc, "val", false)
 	_mine_tbl.name = "MineTable"
-	_mine_tbl.set_empty_text("No coins yet. Pick one and press Buy." if _coins() else "No shares yet. Pick one and press Buy.")
+	_mine_tbl.set_empty_text("No coins yet" if _coins() else "No shares yet")
 	_mine_tbl.row_clicked.connect(_pick)
 	_mine_tbl.row_double_clicked.connect(func(id): _details(String(id)))
 	_mine_tbl.row_context.connect(_dk_context)
@@ -639,14 +639,11 @@ func _refresh_share_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %s.%s" % [UI.dur(Game.next_dividend_in()), ("\n" + div_cap_note()) if div_capped() else ""])
 	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Game.CUR + "0", "Every dividend your shares have paid")
 	_dk_reinvest.visible = dph > 0.0
-	# The two dividend bonuses in one plain line (numbers from Data), always
-	# shown: they are the reason to hold on and to spread out.
-	var rules := "Sector bonus: %s. Hold bonus: %s." % [AssetDetail.sector_rule(), AssetDetail.hold_rule()]
+	# The bonus rules sit in the Sector bonus and Best hold bonus tooltips;
+	# the line shows only the dividend cap, or a start hint with no shares.
 	var cap := div_cap_note()
-	if cap != "":
-		rules += "\n" + cap
-	_dk_hint.text = ("Shares pay you every hour. Pick one in the market, then Buy.\n" + rules) if Game.shares.is_empty() else rules
-	_dk_hint.visible = true
+	_dk_hint.text = cap if cap != "" else ("Shares pay every hour. Pick one, then Buy." if Game.shares.is_empty() else "")
+	_dk_hint.visible = _dk_hint.text != ""
 
 
 func _refresh_coin_sum(v: float, cost: float, today: float) -> void:
@@ -658,7 +655,7 @@ func _refresh_coin_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
 	_dk_stat(3, "Earns", Plain.per_h(sph + mph), "Locks %s, miners %s" % [Plain.per_h(sph), Plain.per_h(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
-	_dk_hint.text = "Coins go up and down. Lock them to earn more, or buy miners to dig them up."
+	_dk_hint.text = "Prices swing. Lock coins or buy miners to earn."
 	_dk_hint.visible = Game.coins.is_empty() and Game.rigs_total() == 0
 
 
@@ -774,7 +771,7 @@ func _refresh_chart() -> void:
 		var la := AssetDetail.lock_after(sym, 0.0 if locked > 0.0 else free)
 		_fig(2, "Lock pays", "%s a day" % AssetDetail.pct_text(float(la["day"])), AssetDetail.lock_earn_text(la) + (("\n" + AssetDetail.lock_limit_text()) if bool(la["capped"]) else ""))
 	else:
-		_fig(2, "Pays", "%s a day" % AssetDetail.pct_text(AssetDetail.div_pct_day(sym)), "%s a share an hour, at today's price" % AssetDetail.price_text(Game.dividend_rate(sym)))
+		_fig(2, "Pays", "%s a day" % AssetDetail.pct_text(AssetDetail.div_pct_day(sym)), "%s a share an hour, at today's price.\nHold bonus: %s.\nSector bonus: %s." % [AssetDetail.price_text(Game.dividend_rate(sym)), AssetDetail.hold_rule(), AssetDetail.sector_rule()])
 	var note := _hold_note(sym)
 	_c_note.text = note
 	_c_note.visible = note != ""
@@ -819,16 +816,12 @@ func _hold_note(_sym: String) -> String:
 	## that grows the longer you hold, a sector streak). Empty until the game
 	## has it.
 	if _coins():
-		var t := "Typically moves about %d%% a day; news can move it more." % int(round(Game.coin_day_swing(_sym)))
+		# The swing is in the Risk column; only the lock's payback here.
 		var pd := Game.stake_payback_days(_sym)
-		if pd != INF:
-			t += " A lock earns its value again in coins in about %s." % UI.dur(pd * 86400.0)
-		return t
+		return ("Lock earns back in %s" % UI.dur(pd * 86400.0)) if pd != INF else ""
 	if Game.holding(Game.shares, _sym) <= 0.0:
-		return "Hold bonus: %s." % AssetDetail.hold_rule()
-	var d := Game.share_held_days(_sym)
-	var hb := Game.hold_bonus(_sym)
-	return "Held %s: hold bonus %s, already in the pay above." % [UI.dur(d * 86400.0) if d * 24.0 >= 1.0 else "under an hour", AssetDetail.bonus_text(hb)]
+		return ""   # the rule is in the Best hold bonus tooltip
+	return "Hold bonus %s" % AssetDetail.bonus_text(Game.hold_bonus(_sym))
 
 
 func _refresh_mine() -> void:
@@ -923,11 +916,13 @@ func _refresh_stakes() -> void:
 	var sph := Game.staking_per_hour()
 	_stake_p.set_title("Locked to earn · %s" % Plain.per_h(sph) if sph > 0.0 else "Locked to earn")
 	var room := Game.stake_room_left()
-	var note := "Lock coins for %s and they earn more of the same coin. %s %s" % [Plain.hours(Data.STAKE_LOCK_H), AssetDetail.lock_limit_text(),
-		("%s: %s." % [AssetDetail.LOCK_LEFT, Plain.per_h(room)]) if room > 0.0 else "No lock earnings left: locking more adds nothing."]
+	# Room left sits in the summary; here only the cap, or nothing left.
+	var note := "Locks pay at most %d%% of income" % int(round(Data.STAKE_CAP * 100.0)) if room > 0.0 else "Cap reached: more locks add nothing"
 	if rows.is_empty() and not any_free:
-		note = "Buy a coin, then Lock it for %s to earn more of it." % Plain.hours(Data.STAKE_LOCK_H)
+		note = "Buy a coin, then Lock it."
 	_stake_note.text = note
+	_stake_note.tooltip_text = "Lock coins for %s and they earn more of the same coin. %s" % [Plain.hours(Data.STAKE_LOCK_H), AssetDetail.lock_limit_text()]
+	_stake_note.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
 func _refresh_miners() -> void:

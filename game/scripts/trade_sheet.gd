@@ -147,7 +147,7 @@ func _ready() -> void:
 	cur.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fh.add_child(cur)
 	_field = LineEdit.new()
-	_field.placeholder_text = "Type an amount"
+	_field.placeholder_text = "Amount"
 	_field.select_all_on_focus = true   # a tap replaces the amount, never mixes into it
 	_field.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER_DECIMAL
 	_field.custom_minimum_size = Vector2(0, 48)
@@ -162,7 +162,7 @@ func _ready() -> void:
 	fh.add_child(_field)
 	# Until tapped, the same box shows "£  Type an amount" as a button.
 	_type_btn = Button.new()
-	_type_btn.text = Game.CUR + "   Type an amount"
+	_type_btn.text = Game.CUR + "   Amount"
 	_type_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_type_btn.focus_mode = Control.FOCUS_NONE
 	_type_btn.custom_minimum_size = Vector2(0, 48)
@@ -365,17 +365,17 @@ func _update() -> void:
 		# What the savings would really earn an hour afterwards (after the cap).
 		var left_saved := Game.savings() + (amount if dep else -amount)
 		var full := BankPage.full_rate_up_to()
-		_sub.text = "Savings then earn %s an hour" % Game.money_short(BankPage.saved_earns(left_saved))
+		_sub.text = "Then earns %s" % Plain.per_h(BankPage.saved_earns(left_saved))
 		if dep and left_saved > full * 1.001:
-			_sub.text += ". Only the first %s earns." % Game.money_short(full)
+			_sub.text += " (only the first %s earns)" % Game.money_short(full)
 		_after.text = "After: %s saved · %s cash" % [Game.money_short(Game.savings() + (amount if dep else -amount)), Game.money_short(Game.cash + (-amount if dep else amount))]
 		_go.text = ("Deposit · " if dep else "Withdraw · ") + Game.money_short(amount)
 	elif mode == "loan":
 		var q := Game.loan_quote(amount)
-		_have.text = "You can borrow up to %s" % Game.money_short(Game.loan_limit())
+		_have.text = "Up to %s" % Game.money_short(Game.loan_limit())
 		_big.text = Game.money_short(amount)
-		_sub.text = "Pay back %d × %s, one every %s" % [int(q["count"]), Game.money_short(float(q["payment"])), Plain.hours(float(q["every_h"]))]
-		_after.text = "Total %s (%d%% fee). Short on a payment? Your cash goes into the minus." % [Game.money_short(float(q["total"])), int(round(Data.LOAN_FEE * 100.0))]
+		_sub.text = "Pay back %d × %s, every %s" % [int(q["count"]), Game.money_short(float(q["payment"])), Plain.hours(float(q["every_h"]))]
+		_after.text = "Total %s (%d%% fee). Miss one: cash goes below zero." % [Game.money_short(float(q["total"])), int(round(Data.LOAN_FEE * 100.0))]
 		if Game.savings() >= 0.01:
 			_after.text += " Savings earn nothing while you owe."
 		_go.text = "Borrow · " + Game.money_short(amount)
@@ -383,12 +383,12 @@ func _update() -> void:
 		var inn := mode == "chips_in"
 		_have.text = "Cash %s · chips %s" % [Game.money(Game.cash), Game.money(Game.chips())]
 		_big.text = Game.money_short(amount)
-		_sub.text = ("Chips to play with" if inn else "Back to your cash")
+		_sub.text = ""
 		_after.text = "After: %s chips · %s cash" % [Game.money_short(Game.chips() + (amount if inn else -amount)), Game.money_short(Game.cash + (-amount if inn else amount))]
 		_go.text = ("Buy chips · " if inn else "Cash out · ") + Game.money_short(amount)
 	elif mode == "buy":
 		_big.text = Game.money_short(amount)
-		_sub.text = "You get %s %s at %s" % [InvestPage.qty_short(units), sym, AssetDetail.price_text(p)]
+		_sub.text = "%s %s at %s" % [InvestPage.qty_short(units), sym, AssetDetail.price_text(p)]
 		var lk := Game.staked(sym) if kind == "coin" else 0.0
 		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), AssetDetail.qty_sum([free, lk]), sym]
 		_after.text = "After: %s %s · %s cash" % [AssetDetail.qty_sum([free, lk, units]), sym, Game.money_short(Game.cash - amount)]
@@ -404,20 +404,21 @@ func _update() -> void:
 		if mode == "lock":
 			# The real rate once these are locked (after the limit on all locks).
 			var la := AssetDetail.lock_after(sym, units)
-			_sub.text = "%s Can't sell for %d hours." % [AssetDetail.lock_earn_text(la, "All your locked %s then earns" % sym), int(Data.STAKE_LOCK_H)]
+			_sub.text = "%s Locked %d hours." % [AssetDetail.lock_earn_text(la, "All locked %s earns" % sym), int(Data.STAKE_LOCK_H)]
 			# Lock earnings left: what more locks can still earn an hour, for all
 			# coins together. Past it, the extra coins earn nothing more.
 			var room := Game.stake_room_left()
 			var adds := units * Game.stake_rate(sym) * p
 			var over := units > 0.0 and adds > room + 0.01
-			_sub.text += "\n%s: %s (all your locks share it)." % [AssetDetail.LOCK_LEFT, Plain.per_h(room) if room > 0.0 else "none"]
+			# The room left only matters near the limit: the cap's line when the
+			# rate is cut, a warning when this lock goes past it.
 			if bool(la["capped"]) and not over:
-				_sub.text += " " + AssetDetail.lock_limit_text()
+				_sub.text += "\n" + AssetDetail.lock_limit_text()
 			var warns: Array = []
 			if over:
-				warns.append("This lock would earn %s, more than the %s left, so part of it earns nothing." % [Plain.per_h(adds), Plain.per_h(room)])
+				warns.append(("Only %s of this %s earns (lock cap)." % [Plain.per_h(room), Plain.per_h(adds)]) if room > 0.0 else "Lock cap reached: this adds nothing.")
 			if Game.staked(sym) > 0.0:
-				warns.append("Adds to your lock. The %d hours start again." % int(Data.STAKE_LOCK_H))
+				warns.append("The %d hour lock starts again." % int(Data.STAKE_LOCK_H))
 			_warn.visible = not warns.is_empty()
 			_warn_l.text = "\n".join(warns)
 			_after.text = "After: %s %s free · %s locked" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, AssetDetail.qty_pair(Game.staked(sym), units)]
@@ -432,6 +433,7 @@ func _update() -> void:
 			_sub.text = "Becomes %s %s (%s%% fee)" % [InvestPage.qty_short(to_units), to_sym, str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
 			_after.text = "After: %s %s left · %s %s" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, AssetDetail.qty_pair(Game.holding(Game.coins, to_sym), to_units), to_sym]
 			_go.text = "Convert into %s" % String(Data.coin(to_sym)[1])
+	_sub.visible = _sub.text != ""   # chips need no line here
 	Page.set_enabled(_go, amount >= 0.01)
 	if not _typing and not _field.has_focus():
 		_field.text = "" if frac <= 0.0 else _plain(amount)

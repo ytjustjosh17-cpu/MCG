@@ -359,10 +359,7 @@ func _summary_card(parent: Control) -> void:
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_reinvest_box.add_child(rv)
-	rv.add_child(UI.label("Reinvest dividends", 15, UI.TEXT))
-	var rsub := UI.label("Buys more shares with each payout", 13, UI.SUB)
-	rsub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # one line on phones; two on a fold's cover
-	rv.add_child(rsub)
+	rv.add_child(UI.label("Reinvest dividends", 15, UI.TEXT))   # the toast says what it does
 	_reinvest_sw = Switch.new(Game.div_reinvest)
 	_reinvest_sw.name = "ReinvestSwitch"
 	_reinvest_sw.toggled_on.connect(func(on: bool):
@@ -535,7 +532,7 @@ func refresh() -> void:
 	if Kit.desktop:
 		_refresh_desk()
 		return
-	var hints := ["Shares pay you every hour. Tap one to buy.", "Homes and offices pay rent every hour.", "Coins go up and down. Miners dig up more for you."]
+	var hints := ["Shares pay every hour.", "Rent pays every hour.", "Prices swing. Miners dig coins."]
 	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty() and Game.rigs_total() == 0][_seg.index]
 	_hint.text = hints[_seg.index]
 	_hint.visible = none
@@ -548,13 +545,13 @@ func refresh() -> void:
 			_sum_lines(v, _today(Game.shares, false), v - Game.book_cost(Game.shares))
 			_sum_right_sub.text = "Dividends"
 			_sum_right.text = Game.money_short(dph) + " /h"
-			_sum_right_note.text = "capped at company income" if div_capped() else "next in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
+			_sum_right_note.text = "capped" if div_capped() else "in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
 			_sum_right_note.visible = dph > 0.0
 			_reinvest_box.visible = dph > 0.0
 			# Profit counts prices only; what the shares have paid out so far sits under it.
 			var paid_out := float(Game.counters.get("dividends_earned", 0.0))
 			_sum_paid.visible = paid_out >= 0.01
-			_sum_paid.text = "Dividends so far +" + Game.money_short(paid_out)
+			_sum_paid.text = "Paid so far +" + Game.money_short(paid_out)
 			_mood_box.visible = false
 			_set_news(_news_rows[0], _latest_news("share"))
 			var stocks := _ordered(Data.STOCKS, "shares")
@@ -633,7 +630,7 @@ func refresh() -> void:
 			_sum_right_sub.text = "Earns"
 			_sum_right.text = Game.money_short(sph + mph) + " /h"
 			_sum_right_note.visible = sph + mph > 0.0
-			_sum_right_note.text = "locks and miners" if sph > 0.0 and mph > 0.0 else ("from locks" if sph > 0.0 else "from miners")
+			_sum_right_note.text = "locks + miners" if sph > 0.0 and mph > 0.0 else ("locks" if sph > 0.0 else "miners")
 			_mood_box.visible = true
 			_reinvest_box.visible = false
 			_mood_value = Game.market_mood()
@@ -929,9 +926,9 @@ func _refresh_miner_ups() -> void:
 		var mx := Game.miner_up_max(kind)
 		var sub := ""
 		if kind == "speed":
-			sub = "Mining +%d%% · level %d of %d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% mining a level · %d levels" % [int(round(float(u["step"]) * 100.0)), mx]
+			sub = "Mining +%d%% · Lv %d of %d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% a level · Lv 0 of %d" % [int(round(float(u["step"]) * 100.0)), mx]
 		else:
-			sub = "Up to %d%% of company income · level %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
+			sub = "Cap %d%% of income · Lv %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
 		if lvl >= mx:
 			r.set_texts(String(u["name"]), sub)
 			BusinessPage.plain_value(r, "Max", UI.SUB)
@@ -944,7 +941,7 @@ func _refresh_miner_ups() -> void:
 				if after > now * 1.001:
 					sub = "Mining " + BusinessPage.change_text(now, after)
 				elif kind == "speed" and Game.mining_capped():
-					sub = "At the limit: cooling first · level %d of %d" % [lvl, mx]
+					sub = "Capped: cooling first · Lv %d of %d" % [lvl, mx]
 			r.set_texts(String(u["name"]), sub)
 			if Game.rigs_total() < Game.miner_up_need(kind):
 				BusinessPage.plain_value(r, miners_text(Game.miner_up_need(kind)), UI.SUB)
@@ -969,7 +966,7 @@ func _refresh_mining() -> void:
 		var ph := "/h" if Kit.desktop else " /h"   # a computer: one rate form, "£9K/h"
 		_mine_sub.text = "%s%s\n%s %s%s" % [Game.money_short(Game.mining_value_per_hour()), ph, qty_short(Game.mine_per_hour(tgt)), tgt, ph]
 	else:
-		_mine_sub.text = "Buy a miner to start earning"
+		_mine_sub.text = "No miners yet"
 	var note := ""
 	var capped := false
 	if n >= Data.RIG_MAX:
@@ -982,7 +979,7 @@ func _refresh_mining() -> void:
 		capped = gain < 0.01 or back_h > 24.0 * 365.0
 		# A useless buy shouldn't look like the main action: quiet while capped.
 		Plain.desk_enabled(_rig_btn, Game.cash >= Game.rig_price(), not capped)
-		note = "At the limit: a new miner adds nothing yet. Try Better cooling." if capped else "Earns it back in ~%s." % Plain.dur(back_h * 3600.0)
+		note = "Capped: a new miner adds nothing. Upgrade cooling." if capped else "Pays back in ~%s" % Plain.dur(back_h * 3600.0)
 	_mine_note.text = note
 	_mine_note.visible = note != ""
 	_refresh_miner_ups()
@@ -1038,7 +1035,7 @@ func _on_pick_target() -> void:
 				Kit.toast("Miners now mine " + String(c[1]), true)
 				Game.flush_changes())
 		list.add_child(r)
-	Kit.sheet("Mine which coin?", "All coins earn the same, unless news speeds one up.", [{"text": "Close", "style": "plain"}], true, list)
+	Kit.sheet("Mine which coin?", "Same pay, unless news boosts one.", [{"text": "Close", "style": "plain"}], true, list)
 
 
 func _property(i: int) -> void:
@@ -1142,7 +1139,7 @@ func _build_desk() -> void:
 	sh.add_child(_dk_reinvest)
 	var rl := UI.label("Reinvest dividends", Kit.fs_secondary(), UI.TEXT)
 	rl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_dk_reinvest.add_child(DeskUI.tip(rl, "Each payout buys more of the same share instead of paying cash"))
+	_dk_reinvest.add_child(DeskUI.tip(rl, "Each payout buys more of the same share"))
 	_reinvest_sw = Switch.new(Game.div_reinvest)
 	_reinvest_sw.name = "ReinvestSwitch"
 	_reinvest_sw.custom_minimum_size = Vector2(56, 32)
@@ -1386,7 +1383,7 @@ func _dk_build_tables() -> void:
 		_dk_mine_t = DeskTable.new(mc, "val", false)
 		_dk_mine_t.name = "MineTable"
 		_dk_mine_t.selectable = false
-		_dk_mine_t.set_empty_text(["No shares yet. Pick one in the market.", "No property yet.", "No coins yet. Pick one in the market."][tab])
+		_dk_mine_t.set_empty_text(["No shares yet", "No property yet", "No coins yet"][tab])
 		_dk_mine_t.row_clicked.connect(_dk_open_row)
 		_dk_mine_t.sort_changed.connect(func(_k: String, _a: bool):
 			_dk_frozen.clear()
@@ -1503,7 +1500,7 @@ func _refresh_desk() -> void:
 	if not Kit.pane_open and _dk_table.selected != null:
 		_dk_table.select(null)
 	var tab: int = _seg.index
-	var hints := ["Shares pay you every hour. Click one to see it, right click to buy.", "Homes and offices pay rent every hour.", "Coins go up and down. Miners dig up more for you."]
+	var hints := ["Shares pay every hour. Right click to buy.", "Rent pays every hour.", "Prices swing. Miners dig coins."]
 	var none: bool = [Game.shares.is_empty(), Game.props.is_empty(), Game.coins.is_empty() and Game.rigs_total() == 0][tab]
 	_dk_hint.text = hints[tab]
 	_dk_hint.visible = none
@@ -1546,7 +1543,7 @@ static func div_cap_note() -> String:
 	if not div_capped():
 		return ""
 	var sc := float(Game.call("dividend_cap_scale")) if Game.has_method("dividend_cap_scale") else 1.0
-	return "Dividends are capped at your company income: each pays %d%% of its full rate now." % int(round(sc * 100.0))
+	return "Dividends capped by company income: %d%% paid now." % int(round(sc * 100.0))
 
 
 static func gain_moved(v: float, cost: float) -> bool:

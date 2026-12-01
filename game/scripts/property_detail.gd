@@ -36,7 +36,7 @@ func build() -> void:
 	tc.left.add_child(row)
 	_rent = UI.display("", 28)
 	row.add_child(_rent)
-	var ph := UI.label("rent an hour", 15, UI.SUB)
+	var ph := UI.label("rent /h", 15, UI.SUB)
 	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ph)
 	# 1.4: how the tenants have settled (rent and worth grow after you buy).
@@ -102,8 +102,8 @@ func refresh() -> void:
 
 func _tenant_short() -> String:
 	## The phone's tenant line, short enough to sit on one line at 320 units
-	## beside the payback ("Rent +4%, day 2 of 25"); the full sentence is
-	## Game.prop_tenant_text() (the computer shows that one).
+	## beside the payback ("Rent +4%, day 2 of 25"); the full sentence is in
+	## Game.prop_tenant_text() (the tooltip on a computer).
 	if not (Game.has_method("prop_held_days") and Game.has_method("property_rent_growth")):
 		return Game.prop_tenant_text(index)
 	var days := int(Data.PROP_GROW_DAYS)
@@ -247,14 +247,14 @@ func _refresh_desk() -> void:
 		_dk_stats[1].set_value(Game.money_short(price))
 		_dk_stats[2].set_value(Plain.dur(Game.prop_payback_h(index) * 3600.0))
 		_dk_stats[2].tooltip_text = "Price divided by rent, before upgrades"
-		_tenant.text = Game.prop_tenant_text(index)
+		_tenant.text = "Rent +%d%% a day once owned, up to +%d%%" % [int(round(Data.PROP_RENT_GROW * 100.0)), int(round(Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS * 100.0))]
 		var can := Game.cash >= price
 		var bt := ("Buy · " + Game.money_short(price)) if can else ("Need " + Game.money_short(price - Game.cash))
 		if _dk_buy.text != bt:
 			_dk_buy.text = bt
 		Plain.desk_enabled(_dk_buy, can, true)
 		var wait := Plain.wait_fix(ItemsPage.wait_text(price))
-		_dk_need.text = "Rent is paid every hour. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0)) if can else ("Afford in " + wait if wait != "" else "")
+		_dk_need.text = "Sell tax %d%%" % int(round(Data.SELL_TAX * 100.0)) if can else ("Afford in " + wait if wait != "" else "")
 		return
 	var rent_now := Game.prop_rent(index)
 	_dk_stats[0].cap.text = "Rent"
@@ -265,7 +265,9 @@ func _refresh_desk() -> void:
 	_dk_stats[1].tooltip_text = "Sells for %s after %d%% tax" % [Game.money_short(Game.sell_property_value(index)), int(round(Data.SELL_TAX * 100.0))]
 	_dk_stats[2].set_value(Plain.dur(Game.prop_payback_h(index) * 3600.0))
 	_dk_stats[2].tooltip_text = "Price divided by today's rent"
-	_tenant.text = "%s. Worth +%d%% since you bought it." % [Game.prop_tenant_text(index), int(round(Game.property_value_growth(index) * 100.0))]
+	_tenant.text = "%s · Worth +%d%%" % [_tenant_short(), int(round(Game.property_value_growth(index) * 100.0))]
+	_tenant.tooltip_text = "%s. Worth +%d%% since you bought it." % [Game.prop_tenant_text(index), int(round(Game.property_value_growth(index) * 100.0))]
+	_tenant.mouse_filter = Control.MOUSE_FILTER_PASS
 	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
 	if _sell.text != st:
 		_sell.text = st

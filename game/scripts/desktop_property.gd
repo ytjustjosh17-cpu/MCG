@@ -71,7 +71,7 @@ func _build_desk() -> void:
 	var sb := VBoxContainer.new()
 	_sum_p.body.add_child(sb)
 	_dk_stats = Plain.desk_stats(sb, [["", "", true], ["", ""], ["", ""], ["", ""], ["", ""]], 5)
-	_dk_hint = UI.label("Homes and offices pay rent every hour. Upgrades raise the rent.", Kit.fs_caption(), Plain.sub_col())
+	_dk_hint = UI.label("Rent pays every hour.", Kit.fs_caption(), Plain.sub_col())
 	_dk_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sum_p.body.add_child(_dk_hint)
 	_hint = _dk_hint
@@ -89,7 +89,7 @@ func _build_desk() -> void:
 	_grid.add_theme_constant_override("h_separation", 12)
 	_grid.add_theme_constant_override("v_separation", 12)
 	_homes_p.body.add_child(_grid)
-	_empty_l = UI.label("No homes yet. Buy one and it pays rent every hour.", Kit.fs_secondary(), Plain.sub_col())
+	_empty_l = UI.label("No homes yet.", Kit.fs_secondary(), Plain.sub_col())
 	_empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_homes_p.body.add_child(_empty_l)
 	# The one to buy next.
@@ -453,13 +453,13 @@ func _refresh_next() -> void:
 		_n_buy.text = bt
 	Plain.desk_enabled(_n_buy, can, true)
 	var wait := Plain.wait_fix(ItemsPage.wait_text(price))
-	var note := "Pays rent every hour. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0))
+	# One short line: how rent grows (from Data) and the sell tax, or the wait.
+	var note := "Rent +%d%% a day, up to +%d%% · Sell tax %d%%" % [int(round(Data.PROP_RENT_GROW * 100.0)), int(round(Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS * 100.0)), int(round(Data.SELL_TAX * 100.0))]
 	if not can:
-		note = ("Afford it in " + wait + ".") if wait != "" else "Out of reach for now."
-	note = Game.prop_tenant_text(_n_i) + ". " + note
-	if _n_pinned:
-		note += " Picked from the list."
+		note = ("Afford in " + wait) if wait != "" else "Out of reach"
 	_n_note.text = note
+	_n_note.tooltip_text = Game.prop_tenant_text(_n_i) + ". Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0))
+	_n_note.mouse_filter = Control.MOUSE_FILTER_PASS
 	_next_p.set_title("Next to buy" if not _n_pinned else "Your pick")
 	if _dk_table.row_button("p%d" % _n_i) != null and _dk_table.selected != "p%d" % _n_i:
 		_dk_table.select("p%d" % _n_i)
