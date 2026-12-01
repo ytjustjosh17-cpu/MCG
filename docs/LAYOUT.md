@@ -175,10 +175,11 @@ here runs, so phones and tablets look exactly as before.
   while you drag and apply when you let go; Reset puts Automatic and 100%
   back. Automatic (`DeskWindow.auto_scale()`) is the
   larger of the screen's DPI scale (Windows dpi / 96, to a quarter) and its
-  size scale (the screen over 1920 x 1080, floored to a quarter), 100% to
+  size scale (the screen over 1920 x 1080, to the nearest 5%), 100% to
   250%: a 1920 x 1080 or 1366 x 768 screen is 1, 2560 x 1440 at 100% is
-  1.25 (2048 x 1152 units, so the page fills the screen instead of stopping
-  at x 1848 with a 710 px empty band), 3840 x 2160 is 2. It reads the
+  1.35 (1896 x 1067 units, about the 1920 layout, so type is a readable size
+  and pages fill the screen; the old quarter step gave 1.25 and left pages
+  30 to 40% empty), 3840 x 2160 is 2. It reads the
   screen, never the window, so a resize never rescales. It is kept on that
   computer in `user://window.cfg`, never in the save.
 - The window never lays out smaller than `Kit.DESK_MIN` (960 x 600 units): a

@@ -1,8 +1,8 @@
 extends SceneTree
 ## Desktop test: the Windows build's layout (Kit.desktop on), at every size in
 ## the "desktop" group of tests/devices.json (window pixels; "scale" is the UI
-## scale the game picks for that screen, so 2560x1440 at 1.25 lays out as
-## 2048x1152 units and 3840x2160 at 2 as 1920x1080).
+## scale the game picks for that screen, so 2560x1440 at 1.35 lays out as
+## 1896x1067 units and 3840x2160 at 2 as 1920x1080).
 ##   godot --headless --path game -s res://tests/desktop_test.gd -- --desktop [--only=desk-1440,desk-1920]
 ##
 ## At every desktop size, in a rich late game:
@@ -26,7 +26,7 @@ extends SceneTree
 ## full width; the context menu and Enter's default button work; a page
 ## shrinks with the window (no margins left from a wider one).
 ## Review 2: the automatic UI scale follows the screen's size (2560x1440 is
-## 1.25); UI.dur's one style; Game's waits use it; empty progress tracks are
+## 1.35); UI.dur's one style; Game's waits use it; empty progress tracks are
 ## 3:1; What's new and the guide keep phone words off a computer; a scan of
 ## every page for old duration shapes and plural slips (DUR_STRICT); and at
 ## 1366 with the inspector open nothing past either right edge (EDGE_1366_STRICT).
@@ -1619,17 +1619,19 @@ func _shrinks() -> void:
 # ---- review 2: scale, durations, words, tracks, the right edge at 1366 -----------------
 func _auto_scale() -> void:
 	## The automatic UI scale follows the screen: its DPI or its size over
-	## 1920 x 1080, whichever is larger (DeskWindow.scale_for_screen). And
+	## 1920 x 1080 to the nearest 5%, whichever is larger
+	## (DeskWindow.scale_for_screen; 2560x1440 is 1.35, near the 1920 layout,
+	## not the quarter step 1.25 that left type tiny). And
 	## every desktop size in devices.json renders at the scale it would get.
-	var cases := [[1.0, Vector2(1366, 768), 1.0], [1.0, Vector2(1920, 1080), 1.0], [1.0, Vector2(2560, 1440), 1.25],
+	var cases := [[1.0, Vector2(1366, 768), 1.0], [1.0, Vector2(1920, 1080), 1.0], [1.0, Vector2(2560, 1440), 1.35],
 		[1.0, Vector2(3840, 2160), 2.0], [1.5, Vector2(2560, 1440), 1.5], [1.25, Vector2(1920, 1080), 1.25],
-		[1.0, Vector2(3440, 1440), 1.25], [1.0, Vector2(7680, 4320), 2.5], [1.0, Vector2.ZERO, 1.0]]
+		[1.0, Vector2(3440, 1440), 1.35], [1.0, Vector2(2560, 1600), 1.35], [1.0, Vector2(2880, 1800), 1.5], [1.0, Vector2(7680, 4320), 2.5], [1.0, Vector2.ZERO, 1.0]]
 	var bad: Array = []
 	for c in cases:
 		var got := DeskWindow.scale_for_screen(float(c[0]), c[1])
 		if absf(got - float(c[2])) > 0.001:
 			bad.append("dpi %s on %dx%d gives %s, not %s" % [str(c[0]), int(c[1].x), int(c[1].y), str(got), str(c[2])])
-	_ok(bad.is_empty(), "the automatic UI scale: 2560x1440 at 100%% is 1.25, 3840x2160 is 2, DPI wins when larger %s" % ", ".join(bad))
+	_ok(bad.is_empty(), "the automatic UI scale: 2560x1440 at 100%% is 1.35, 3840x2160 is 2, DPI wins when larger %s" % ", ".join(bad))
 	var off: Array = []
 	for d in devices:
 		var want := DeskWindow.scale_for_screen(1.0, Vector2(float(d["w"]), float(d["h"])))

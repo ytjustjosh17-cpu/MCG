@@ -1,5 +1,5 @@
 {
-  "_about": "The one list of screen sizes Sol is checked on, in dp (Android density-independent pixels). Used by tests/devices_test.gd and tools/shots.sh --devices. Groups: phone, fold, tablet, land (phone held sideways), split (split-screen or a free window), desktop (the Windows build: w and h are window pixels, not dp; scale is the UI scale the game picks for that screen (DeskWindow.auto_scale: the Windows display scale or the screen size over 1920x1080, whichever is larger), so 2560x1440 at 1.25 lays out as 2048x1152 and 3840x2160 at 2 as 1920x1080; checked by tests/desktop_test.gd with --desktop, never by devices_test).",
+  "_about": "The one list of screen sizes Sol is checked on, in dp (Android density-independent pixels). Used by tests/devices_test.gd and tools/shots.sh --devices. Groups: phone, fold, tablet, land (phone held sideways), split (split-screen or a free window), desktop (the Windows build: w and h are window pixels, not dp; scale is the UI scale the game picks for that screen (DeskWindow.auto_scale: the Windows display scale or the screen size over 1920x1080 to the nearest 5%, whichever is larger), so 2560x1440 at 1.35 lays out as 1896x1067 and 3840x2160 at 2 as 1920x1080; checked by tests/desktop_test.gd with --desktop, never by devices_test).",
   "devices": [
     {"name": "phone-small",  "group": "phone",  "w": 360,  "h": 640},
     {"name": "phone-360",    "group": "phone",  "w": 360,  "h": 800},
@@ -28,7 +28,7 @@
     {"name": "desk-1366",    "group": "desktop", "w": 1366, "h": 768,  "scale": 1},
     {"name": "desk-1440",    "group": "desktop", "w": 1440, "h": 900,  "scale": 1},
     {"name": "desk-1920",    "group": "desktop", "w": 1920, "h": 1080, "scale": 1},
-    {"name": "desk-2560",    "group": "desktop", "w": 2560, "h": 1440, "scale": 1.25},
+    {"name": "desk-2560",    "group": "desktop", "w": 2560, "h": 1440, "scale": 1.35},
     {"name": "desk-4k",      "group": "desktop", "w": 3840, "h": 2160, "scale": 2}
   ]
 }

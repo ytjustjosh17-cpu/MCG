@@ -84,11 +84,13 @@ static func auto_scale() -> float:
 static func scale_for_screen(dpi_k: float, screen: Vector2) -> float:
 	## The automatic UI scale for a screen of `screen` pixels whose DPI gives
 	## `dpi_k`: the DPI scale rounded to a quarter, or the screen's size over
-	## 1920 x 1080 floored to a quarter, whichever is larger; 1.0 to 2.5.
-	## 1920 x 1080 and 1366 x 768 give 1.0, 2560 x 1440 1.25, 3840 x 2160 2.0.
+	## 1920 x 1080 to the nearest 5%, whichever is larger; 1.0 to 2.5.
+	## 1920 x 1080 and 1366 x 768 give 1.0, 2560 x 1440 1.35 (about the 1920
+	## layout, so type isn't tiny and pages fill the screen), 3840 x 2160 2.0.
+	## (Before 1.4's fix round it floored to a quarter: 2560 x 1440 was 1.25.)
 	var size_k := 1.0
 	if screen.x > 0.0 and screen.y > 0.0:
-		size_k = floorf(minf(screen.x / 1920.0, screen.y / 1080.0) * 4.0 + 0.001) / 4.0
+		size_k = snappedf(minf(screen.x / 1920.0, screen.y / 1080.0), 0.05)
 	return clampf(maxf(snappedf(dpi_k, 0.25), size_k), 1.0, 2.5)
 
 
