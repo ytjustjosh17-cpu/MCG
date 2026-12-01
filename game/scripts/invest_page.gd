@@ -67,6 +67,19 @@ func _init() -> void:
 	wide = true   # wide screens: summary and yours on the left, the market on the right (TwoCol)
 
 
+static func desk_section(kind: String) -> Page:
+	## A computer's own sidebar sections (1.4): "shares", "property" or
+	## "crypto", each a full page (desktop_market.gd, desktop_property.gd).
+	## The combined Invest page stays for phones and for links.
+	match kind:
+		"property":
+			return DeskProperty.new()
+		"crypto":
+			return DeskMarket.new("coin")
+		_:
+			return DeskMarket.new("share")
+
+
 func build() -> void:
 	if Kit.desktop:
 		_build_desk()
