@@ -1,20 +1,57 @@
 class_name Sfx
 extends Node
-## Small sound effects made in code (no audio files): soft taps, a purchase
+## Small sound effects made in code: soft taps, a purchase
 ## chime, a fanfare, the golden sun alert. Volume lives in Game.ui: "vol"
 ## is the master (0 = off), "vol_fx" the effects (buys, wins, the sun) and
 ## "vol_ui" the interface clicks ("tap"), each 0 to 1. Phones set only the
 ## master (the other two stay 1, so phones sound as before); a computer has a
 ## slider for each (Settings > Sound). The game has no music. Silent on
 ## headless test runs.
+##
+## The casino adds recorded sounds (CC0 files in assets/sounds/casino, see its
+## LICENSE.txt) under the names in CASINO, a few variants each picked at
+## random with a slight pitch change, and a soft room murmur made in code
+## (ambience()). Game.ui["cas_mute"] silences all of them; the six synth
+## sounds above never follow it.
 
 const RATE := 22050
-const POOL := 4
+const POOL := 8
+const CASINO_DIR := "res://assets/sounds/casino/"
+# name: [files, gain in dB (evens out the sources), pitch spread]
+const CASINO := {
+	"chip": [["chip_1", "chip_2", "chip_3", "chip_4"], 0.0, 0.06],
+	"chip_stack": [["stack_1", "stack_2", "stack_3", "stack_4"], 0.0, 0.05],
+	"chip_pay": [["pay_1", "pay_2"], 0.0, 0.04],
+	"card_deal": [["deal_1", "deal_2", "deal_3", "deal_4"], 0.0, 0.05],
+	"card_flip": [["flip_1", "flip_2", "flip_3"], 0.0, 0.05],
+	"shuffle": [["shuffle"], 0.0, 0.0],
+	"dice_shake": [["shake_1", "shake_2"], 0.0, 0.04],
+	"dice_land": [["land_1", "land_2", "land_3"], 0.0, 0.06],
+	"wheel_spin": [["wheel"], -2.0, 0.03],
+	"ball_tick": [["tick_1", "tick_2"], -10.0, 0.12],
+	"ball_drop": [["drop"], 0.0, 0.05],
+	"reel_spin": [["reel_spin"], -5.0, 0.03],
+	"reel_stop": [["reel_stop_1", "reel_stop_2"], -6.0, 0.06],
+	"win_small": [["win_1", "win_2", "win_3"], -7.0, 0.0],
+	"win_big": [["win_big"], -7.0, 0.0],
+	"coin": [["coin"], -5.0, 0.08],
+	"click": [["click_1", "click_2"], -6.0, 0.04],
+}
+const AMB_DB := -24.0      # the murmur under everything, at full volume
+const AMB_SECONDS := 8.0
+const AMB_FADE := 0.5      # the loop's crossfade
 
 var _streams := {}
 var _players: Array = []
 var _next := 0
 var _last_ms := {}
+var _last_pick := {}
+var _rng := RandomNumberGenerator.new()   # its own, so tests and shots keep the global one
+var _amb: AudioStreamPlayer
+var _amb_stream: AudioStreamWAV
+var _amb_want := false
+var _amb_building := false
+var _amb_timer: Timer
 
 
 func _ready() -> void:
@@ -28,6 +65,15 @@ func _ready() -> void:
 		"sun": _tone([[1568.0, 0.08], [2093.0, 0.08], [1568.0, 0.08], [2349.0, 0.2]], 0.25, 6.0),
 		"error": _tone([[220.0, 0.06], [174.0, 0.1]], 0.35, 0.0),
 	}
+	for key in CASINO:
+		var list: Array = []
+		for f in CASINO[key][0]:
+			var path: String = CASINO_DIR + str(f) + ".ogg"
+			if ResourceLoader.exists(path):
+				list.append(load(path))
+		if not list.is_empty():
+			_streams[key] = list
+	_rng.seed = Time.get_ticks_usec()
 	for i in POOL:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -41,7 +87,16 @@ func volume() -> float:
 
 static func group_of(name: String) -> String:
 	## "ui" for interface clicks, "fx" for the rest.
-	return "ui" if name == "tap" else "fx"
+	return "ui" if name == "tap" or name == "click" else "fx"
+
+
+static func casino_muted() -> bool:
+	## The casino's speaker button (Game.ui["cas_mute"], off unless chosen).
+	return bool(Game.ui.get("cas_mute", false))
+
+
+static func is_casino(name: String) -> bool:
+	return CASINO.has(name)
 
 
 static func level(name: String) -> float:
@@ -53,16 +108,156 @@ static func level(name: String) -> float:
 func play(name: String) -> void:
 	if _players.is_empty() or not _streams.has(name) or level(name) <= 0.0:
 		return
-	# The same sound at most every 45 ms, so fast tapping doesn't turn to buzz.
+	var casino := CASINO.has(name)
+	if casino and casino_muted():
+		return
+	# The same sound at most every 45 ms (casino 30 ms, so a fan of chips
+	# still clicks), so fast tapping doesn't turn to buzz.
 	var now := Time.get_ticks_msec()
-	if now - int(_last_ms.get(name, -1000)) < 45:
+	if now - int(_last_ms.get(name, -1000)) < (30 if casino else 45):
 		return
 	_last_ms[name] = now
 	var p: AudioStreamPlayer = _players[_next]
 	_next = (_next + 1) % _players.size()
-	p.stream = _streams[name]
-	p.volume_db = linear_to_db(level(name) * (0.5 if name == "tap" else 1.0))
+	if casino:
+		var list: Array = _streams[name]
+		var k := _rng.randi_range(0, list.size() - 1)
+		if list.size() > 1 and k == int(_last_pick.get(name, -1)):
+			k = (k + 1) % list.size()   # never the same take twice in a row
+		_last_pick[name] = k
+		var spec: Array = CASINO[name]
+		p.stream = list[k]
+		p.pitch_scale = 1.0 + _rng.randf_range(-1.0, 1.0) * float(spec[2])
+		p.volume_db = linear_to_db(level(name)) + float(spec[1])
+	else:
+		p.stream = _streams[name]
+		p.pitch_scale = 1.0
+		p.volume_db = linear_to_db(level(name) * (0.5 if name == "tap" else 1.0))
 	p.play()
+
+
+# ---- the casino murmur ----------------------------------------------------------
+
+func ambience(on: bool) -> void:
+	## A soft room murmur under the casino: on while any casino page is open,
+	## off when you leave. Safe to call again and again. It follows the
+	## master and effects volume and the casino mute (checked twice a second,
+	## so the speaker button and the sliders act at once). The sound is made
+	## the first time it is wanted, on a worker thread.
+	_amb_want = on
+	if _players.is_empty():
+		return   # headless: silent
+	if on and _amb_timer == null:
+		_amb_timer = Timer.new()
+		_amb_timer.wait_time = 0.5
+		_amb_timer.timeout.connect(_amb_update)
+		add_child(_amb_timer)
+	if _amb_timer:
+		if on:
+			_amb_timer.start()
+		else:
+			_amb_timer.stop()
+	_amb_update()
+
+
+func ambience_on() -> bool:
+	## True while the murmur is wanted (a casino page is open).
+	return _amb_want
+
+
+func _amb_update() -> void:
+	var lv := 0.0 if casino_muted() else level("ambience")
+	if not _amb_want or lv <= 0.0:
+		if _amb and _amb.playing:
+			_amb.stop()
+		return
+	if _amb_stream == null:
+		if not _amb_building:
+			_amb_building = true
+			WorkerThreadPool.add_task(_amb_build)
+		return
+	if _amb == null:
+		_amb = AudioStreamPlayer.new()
+		_amb.stream = _amb_stream
+		add_child(_amb)
+	_amb.volume_db = AMB_DB + linear_to_db(lv)
+	if not _amb.playing:
+		_amb.play()
+
+
+func _amb_build() -> void:
+	var w := murmur(AMB_SECONDS, AMB_FADE, 7)
+	call_deferred("_amb_ready", w)
+
+
+func _amb_ready(w: AudioStreamWAV) -> void:
+	_amb_stream = w
+	_amb_building = false
+	_amb_update()
+
+
+static func murmur(seconds: float, fade: float, seed_n: int) -> AudioStreamWAV:
+	## A distant crowd: white noise through two soft low-passes (about 600
+	## Hz), swelling with three slow sines, a few single voices (short noise
+	## bumps around 250 to 500 Hz) and two far-off chip clicks. The last
+	## `fade` seconds are mixed into the start so the loop has no seam.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_n
+	var n := int(seconds * RATE)
+	var x := int(fade * RATE)
+	var total := n + x
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	var y1 := 0.0
+	var y2 := 0.0
+	for i in total:
+		var t := float(i) / RATE
+		y1 += 0.15 * (rng.randf_range(-1.0, 1.0) - y1)
+		y2 += 0.15 * (y1 - y2)
+		var wob := 1.0 + 0.3 * (sin(TAU * 0.3 * t) + sin(TAU * 0.7 * t + 1.3) + sin(TAU * 1.3 * t + 2.1)) / 3.0
+		buf[i] = y2 * wob
+	# Voices: band noise riding a low carrier under a soft bell envelope.
+	for v in 10:
+		var start := int(rng.randf_range(0.0, seconds) * RATE)
+		var dur := int(rng.randf_range(0.22, 0.5) * RATE)
+		var hz := rng.randf_range(250.0, 500.0)
+		var amp := rng.randf_range(0.25, 0.5)
+		var z := 0.0
+		for j in dur:
+			var k := start + j
+			if k >= total:
+				break
+			z += 0.3 * (rng.randf_range(-1.0, 1.0) - z)
+			var env := sin(PI * float(j) / float(dur))
+			buf[k] += z * sin(TAU * hz * float(j) / RATE) * env * env * amp
+	# Two far-off chips: a short high tick that dies quickly.
+	for c in 2:
+		var start := int(rng.randf_range(0.5, seconds - 0.5) * RATE)
+		var hz := rng.randf_range(3200.0, 4200.0)
+		for j in int(0.06 * RATE):
+			var t := float(j) / RATE
+			buf[start + j] += sin(TAU * hz * t) * exp(-t * 90.0) * 0.08
+	var peak := 0.001
+	for i in total:
+		peak = maxf(peak, absf(buf[i]))
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var v := buf[i]
+		if i < x:   # crossfade the tail into the head
+			var a := float(i) / float(x)
+			v = buf[i] * a + buf[n + i] * (1.0 - a)
+		var q := clampi(int(v / peak * 0.6 * 32767.0), -32768, 32767)
+		data.encode_s16(i * 2, q)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	return w
 
 
 static func _tone(notes: Array, gain: float, vibrato: float) -> AudioStreamWAV:

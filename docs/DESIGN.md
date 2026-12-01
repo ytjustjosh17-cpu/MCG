@@ -176,6 +176,39 @@ One word per idea, everywhere: "units" (not outlets/spaces), "Stage", "Expand", 
 - Wording: say what a bonus really does ("until you rebirth"), never
   "permanent" for something a rebirth resets.
 
+## Casino room
+
+The casino is one dark room with lit tables: classy Monte Carlo felt, walnut
+and brass, with neon only on slot cabinets, signs and big wins. The shared art
+is `CasinoDecor` (`scripts/casino_decor.gd`, its header lists every helper);
+the colours are the `UI` casino tokens.
+
+- **Room**: a vignette to `VIGNETTE` at the edges, each table under a warm
+  pool (`LAMP_WARM`, about 8 to 12%), carpet (`CARPET`, `CARPET_MOTIF`,
+  `CARPET_LINE`) fading into the dark.
+- **Tables**: felt in three steps (`FELT_LAMP` pool, `FELT_MID`, `FELT_EDGE`)
+  with fine fibre, a walnut rail (`WALNUT_DARK`, `WALNUT`, `WALNUT_GRAIN`) or
+  a leather armrest (`LEATHER`, `STITCH`), a thin brass inlay. Rules printed
+  on the felt use `FELT_INK` in Tanker, and only rules that are true in Sol.
+- **Brass** (`BRASS_LO`, `BRASS`, `BRASS_HI`, `BRASS_GLINT`) is thin trim lit
+  from the top left, never a fill.
+- **Neon** (`NEON` glow, `NEON_CORE` core, `NEON_TEAL` rarely) and chase
+  bulbs (`BULB_ON`, `BULB_OFF`, 10 to 15 fps, all lit and still with Less
+  motion) belong to slot cabinets, signs and big wins only. The red sun stays
+  the one strong red; no red button fills.
+- **Chips**: one colour per value (`CHIP_COL`), six cream edge spots (ink on
+  the white chip), a raised inlay a step lighter, the value in Tanker, a brass
+  ring on the top two values. Readable at an 18 px radius.
+- **Motion**: cards are dealt and flipped, chips slide in and drop the last
+  6 px (`CasinoDecor.deal_to`, `flip_card`, `chip_slide`); with Less motion
+  they are simply there.
+- **Sound**: recorded CC0 casino sounds (`assets/sounds/casino`, names in
+  `Sfx.CASINO`) and a soft murmur made in code while a casino page is open.
+  They follow the master and effects volume. A speaker button
+  (`CasinoDecor.mute_button()`) at the top right of the lobby and every game
+  mutes them all (`Game.ui["cas_mute"]`); the game's other sounds stay.
+- **Words**: short labels, numbers and icons; the rules live behind Rules.
+
 ## Desktop (the Windows build)
 
 The same world on a bigger, mouse-driven screen. It must not read as a phone

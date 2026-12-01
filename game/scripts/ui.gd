@@ -61,6 +61,35 @@ const ROUL_BLACK := Color("#0A1516")
 const ROUL_GREEN := Color("#1E8758")
 const GOLD := Color("#E9C46A")
 const CHIP_COL := [Color("#E9EEEC"), Color("#D2362B"), Color("#2F6FB8"), Color("#2E9A62"), Color("#1A1F22"), Color("#7C4DB0")]
+# Casino room (1.4 PC casino): Monte Carlo tables in a dark room. Felt in
+# three steps (lamp pool, centre, edge), printed felt ink, walnut rails,
+# leather armrests, brass trim lit from the top left, neon only on slot
+# cabinets and signs, chase bulbs, carpet, the room's vignette and the warm
+# downlight. See CasinoDecor (casino_decor.gd).
+const FELT_LAMP := Color("#155A51")
+const FELT_MID := Color("#0E3F38")
+const FELT_EDGE := Color("#072624")
+const FELT_INK := Color(0.851, 0.769, 0.549, 0.65)   # #D9C48C at 65%: rules printed on the cloth
+const WALNUT_DARK := Color("#1E120C")
+const WALNUT := Color("#4A2F1F")
+const WALNUT_GRAIN := Color("#7A5236")
+const LEATHER := Color("#1A1311")
+const STITCH := Color("#5C463A")
+const BRASS_LO := Color("#6E5222")
+const BRASS := Color("#B8913F")
+const BRASS_HI := Color("#E9C46A")
+const BRASS_GLINT := Color("#FFF1C8")
+const NEON := Color("#FF1A0F")        # glow; the hot core is FLASH
+const NEON_CORE := Color("#FFC2B8")
+const NEON_TEAL := Color("#5FF2DC")   # the second neon, sparingly
+const BULB_ON := Color("#FFC870")
+const BULB_OFF := Color("#4A3A22")
+const CARPET := Color("#06211F")
+const CARPET_MOTIF := Color("#0D3632")
+const CARPET_LINE := Color("#6E5222")
+const VIGNETTE := Color("#000A0A")
+const LAMP_WARM := Color("#FFD9A0")   # the downlight's warm pool (add blend, about 8%)
+const IVORY := Color("#F3EEE2")       # dice and the roulette ball
 const SLOT_COL := {
 	"sun": Color("#FF1A0F"), "crown": Color("#E9C46A"), "bar": Color("#D8E6E3"), "seven": Color("#FF5D73"),
 	"bell": Color("#F2B544"), "cherry": Color("#E2453C"), "lemon": Color("#E8DD5A"), "wild": Color("#7FD8C8"), "scatter": Color("#FFB8A8"),

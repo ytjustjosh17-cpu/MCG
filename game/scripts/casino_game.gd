@@ -1369,72 +1369,85 @@ static func chip_tier(amount: float) -> int:
 
 
 static func draw_chip(ci: CanvasItem, c: Vector2, r: float, tier: int, text: String) -> void:
-	## A casino chip lit from the top left: a soft shadow, the edge with six
-	## inlaid stripes, a raised rim, a dashed inner ring and the value.
-	var col: Color = UI.CHIP_COL[tier % UI.CHIP_COL.size()]
-	var light := tier % UI.CHIP_COL.size() == 0
-	var mark: Color = UI.INK if light else UI.TEXT
-	ci.draw_circle(c + Vector2(0, r * 0.14), r * 1.02, Color(UI.INK, 0.45))   # shadow on the felt
-	ci.draw_circle(c, r, col.darkened(0.18))                                   # edge
+	## A casino chip lit from the top left: a soft shadow, a bevelled edge
+	## with six inlaid cream spots (ink on the white chip), a raised inlay
+	## ring a step lighter, a printed ring of dashes and the value in Tanker.
+	## The top two values wear a thin brass ring round the inlay.
+	var n_col: int = UI.CHIP_COL.size()
+	var t := tier % n_col
+	var col: Color = UI.CHIP_COL[t]
+	var light := t == 0
+	var mark: Color = UI.INK if light else UI.IVORY
+	var top := t >= n_col - 2
+	ci.draw_circle(c + Vector2(r * 0.06, r * 0.16), r * 1.03, Color(UI.INK, 0.5))   # shadow on the felt
+	ci.draw_circle(c, r, col.darkened(0.3))                                         # the edge's side
 	ci.draw_circle(c + Vector2(0, -r * 0.05), r * 0.97, col)
-	for i in 6:   # inlaid edge stripes, a touch longer than wide
+	for i in 6:   # inlaid edge spots, each with two fine dividing lines
 		var a := TAU * float(i) / 6.0 + 0.26
-		ci.draw_arc(c, r * 0.84, a - 0.2, a + 0.2, 8, Color(mark, 0.92), r * 0.26, true)
-	ci.draw_circle(c, r * 0.66, col.lightened(0.06))                         # raised centre
-	ci.draw_arc(c, r * 0.66, 0.0, TAU, 40, Color(UI.INK, 0.35), 1.6, true)
-	var dash := 18
-	for i in dash:   # dashed inner ring
+		ci.draw_arc(c + Vector2(0, -r * 0.05), r * 0.84, a - 0.21, a + 0.21, 8, Color(mark, 0.95), r * 0.25, true)
+		if r >= 14.0:
+			for e in [-0.07, 0.07]:
+				var d := Vector2.from_angle(a + e)
+				ci.draw_line(c + Vector2(0, -r * 0.05) + d * r * 0.73, c + Vector2(0, -r * 0.05) + d * r * 0.95, Color(col, 0.55), 1.0, true)
+	# The bevel: light on the upper left rim, shade on the lower right.
+	ci.draw_arc(c + Vector2(0, -r * 0.05), r * 0.955, PI * 1.0, PI * 1.6, 14, Color(UI.TEXT, 0.55 if light else 0.3), maxf(1.0, r * 0.07), true)
+	ci.draw_arc(c + Vector2(0, -r * 0.05), r * 0.955, 0.0, PI * 0.6, 14, Color(UI.INK, 0.35), maxf(1.0, r * 0.07), true)
+	# The inlay: a raised disc 15% lighter, a crisp shadow under its lip.
+	var ic := c + Vector2(0, -r * 0.05)
+	ci.draw_circle(ic + Vector2(r * 0.03, r * 0.05), r * 0.66, Color(UI.INK, 0.4))
+	ci.draw_circle(ic, r * 0.64, col.lightened(0.15) if not light else col.darkened(0.04))
+	if top:
+		ci.draw_arc(ic, r * 0.64, 0.0, TAU, 40, UI.BRASS, maxf(1.2, r * 0.09), true)
+		ci.draw_arc(ic, r * 0.64, PI * 1.05, PI * 1.55, 12, UI.BRASS_GLINT, maxf(1.0, r * 0.05), true)
+		ci.draw_arc(ic, r * 0.64, PI * 0.05, PI * 0.55, 12, UI.BRASS_LO, maxf(1.0, r * 0.06), true)
+	else:
+		ci.draw_arc(ic, r * 0.64, 0.0, TAU, 40, Color(UI.INK, 0.3), 1.2, true)
+	var dash := 16 if r >= 14.0 else 12
+	for i in dash:   # the printed ring
 		var a0 := TAU * float(i) / float(dash)
-		ci.draw_arc(c, r * 0.56, a0, a0 + TAU / float(dash) * 0.5, 3, Color(mark, 0.55), 1.0, true)
-	ci.draw_arc(c, r * 0.95, PI * 1.05, PI * 1.55, 12, Color(UI.TEXT, 0.35 if not light else 0.6), 1.4, true)   # top-left sheen
-	var fs := int(clampf(r * 0.62, 9.0, 15.0))
+		ci.draw_arc(ic, r * 0.53, a0, a0 + TAU / float(dash) * 0.5, 3, Color(mark, 0.5), 1.0, true)
+	var fs := int(clampf(r * 0.66, 9.0, 17.0))
 	if text.length() > 3:
-		fs = int(fs * 0.8)
-	ci.draw_string(UI.SEMI, c + Vector2(-r, fs * 0.36), text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, UI.INK if light else UI.TEXT)
+		fs = int(fs * 0.82)
+	var f: Font = UI.DISPLAY if text == text.to_upper() else UI.SEMI
+	var tc: Color = UI.INK if light else UI.IVORY
+	var bl := ic + Vector2(-r, fs * 0.36)
+	if not light:
+		ci.draw_string(f, bl + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(UI.INK, 0.5))
+	ci.draw_string(f, bl, text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, tc)
 
 
 static func draw_chip_stack(ci: CanvasItem, c: Vector2, r: float, tier: int, text: String, n := 3) -> void:
-	## A short stack: the lower chips show only their edges, the top one its face.
+	## A short stack seen from above and a little in front: the lower chips
+	## show the lower crescent of their edge with its inlaid stripes, the top
+	## one its face.
 	for k in range(n - 1, 0, -1):
 		var p := c + Vector2(0, float(k) * r * 0.22)
 		var col: Color = UI.CHIP_COL[(tier + k) % UI.CHIP_COL.size()]
-		ci.draw_circle(p + Vector2(0, r * 0.14), r * 1.02, Color(UI.INK, 0.35))
-		ci.draw_circle(p, r, col.darkened(0.25))
-		for i in 6:
-			var a := TAU * float(i) / 6.0
-			ci.draw_arc(p, r * 0.98, a + 0.35 - 0.12, a + 0.35 + 0.12, 4, Color(UI.TEXT, 0.55), r * 0.08, true)
+		var stripe: Color = UI.INK if (tier + k) % UI.CHIP_COL.size() == 0 else UI.IVORY
+		ci.draw_circle(p + Vector2(r * 0.06, r * 0.16), r * 1.03, Color(UI.INK, 0.4))
+		ci.draw_circle(p, r, col.darkened(0.32))
+		ci.draw_arc(p, r * 0.99, 0.15, PI - 0.15, 16, col.darkened(0.12), r * 0.14, true)   # the lit side band
+		for i in 7:   # edge stripes, only on the visible lower half
+			var a := 0.3 + (PI - 0.6) * float(i) / 6.0
+			ci.draw_arc(p, r * 0.97, a - 0.07, a + 0.07, 3, Color(stripe, 0.8), r * 0.16, true)
+		ci.draw_arc(p, r, 0.0, PI, 16, Color(UI.INK, 0.45), 1.0, true)   # the seam under the next chip
 	draw_chip(ci, c, r, tier, text)
 
 
 static func draw_table(ci: CanvasItem, r: Rect2, radius := 20.0, rail := 7.0) -> Rect2:
-	## A card table: a padded rail around green felt with a soft pool of light
-	## in the middle and a faint weave. Returns the felt rect inside the rail.
+	## A card table: a polished walnut rail, a thin brass inlay, then deep
+	## felt with a warm lamp pool and fine fibre (CasinoDecor). Returns the
+	## felt rect inside the rail.
 	if r.size.x < radius * 2.0 + rail * 2.0 or r.size.y < radius * 2.0 + rail * 2.0:
 		return r.grow(-rail)   # not laid out yet (a first frame): nothing to draw
-	ci.draw_colored_polygon(UI.rounded_rect_poly(r, radius), UI.SIDE)
-	ci.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-1.0), radius - 1.0), UI.SIDE.lerp(UI.RAISED, 0.35))
-	ci.draw_polyline(_top_edge(r.grow(-1.5), radius - 1.5), Color(UI.TEXT, 0.18), 1.2, true)   # light on the rail's top edge
+	CasinoDecor.wood_rail(ci, r, radius, rail)
 	var felt := r.grow(-rail)
 	var fr := maxf(4.0, radius - rail)
-	ci.draw_colored_polygon(UI.rounded_rect_poly(felt.grow(1.5), fr + 1.5), Color(UI.INK, 0.6))   # rail's inner shadow
-	ci.draw_colored_polygon(UI.rounded_rect_poly(felt, fr), UI.FELT.darkened(0.12))
-	# Light pooled in the middle, fading to the edges (a few soft steps).
-	for k in 5:
-		var t := float(k + 1) / 6.0
-		var rr := Rect2(felt.position + felt.size * t * 0.18, felt.size * (1.0 - t * 0.36))
-		ci.draw_colored_polygon(UI.rounded_rect_poly(rr, maxf(4.0, fr * (1.0 - t * 0.4))), Color(UI.FELT.lightened(0.06), 0.28))
-	# The weave: faint diagonal threads, wide apart so it reads as cloth, not noise.
-	var weave := Color(UI.TEXT, 0.025)
-	var step := 9.0
-	var x := felt.position.x - felt.size.y
-	while x < felt.end.x:
-		var a := Vector2(x, felt.end.y)
-		var b := Vector2(x + felt.size.y, felt.position.y)
-		var lo := maxf(0.0, (felt.position.x - a.x) / felt.size.y)
-		var hi := minf(1.0, (felt.end.x - a.x) / felt.size.y)
-		if hi > lo:
-			ci.draw_line(a.lerp(b, lo), a.lerp(b, hi), weave, 1.0)
-		x += step
+	CasinoDecor.felt(ci, felt, fr)
+	# The brass inlay where the felt meets the wood, lit along the top.
+	ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(felt.grow(0.5), fr + 0.5)), Color(UI.BRASS_LO, 0.9), 1.4, true)
+	ci.draw_polyline(_top_edge(felt.grow(0.5), fr + 0.5), Color(UI.BRASS_HI, 0.55), 1.0, true)
 	return felt
 
 
