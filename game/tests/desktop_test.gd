@@ -1059,6 +1059,86 @@ func _steady_bar() -> void:
 	_ok(xs[0] == xs[1] and xs[1] == xs[2], "the status bar holds still as cash grows (Income at x %s)" % str(xs))
 
 
+func _update_chip() -> void:
+	## A waiting update: a quiet chip on the status bar at the smallest
+	## window, with the FPS counter on, inside the bar; a click restarts
+	## (here through the updater's seams, so nothing really quits). Settings
+	## > Update automatically flips the window.cfg setting.
+	var bar = main.get("topbar")
+	var up = root.get_node_or_null("Updater")
+	if bar == null or up == null or not up.has_method("chip_text"):
+		_soft(false, "an update chip to check")
+		return
+	await _close_all()
+	await _set_size(_dev("desk-1024"))
+	var w = kit.window
+	var fps_was: bool = w != null and w.show_fps()
+	if w != null:
+		w.set_show_fps(true)
+	var calls := [0, 0]
+	var spawn_was: Callable = up.spawn_fn
+	var quit_was: Callable = up.quit_fn
+	up.spawn_fn = func(_p, _a) -> int:
+		calls[0] += 1
+		return 4321
+	up.quit_fn = func(): calls[1] += 1
+	var dir := ProjectSettings.globalize_path("user://chip_test")
+	DirAccess.make_dir_recursive_absolute(dir)
+	up.exe_path_override = dir.path_join("Sol.exe")
+	var fa := FileAccess.open(dir.path_join("Sol.exe.new"), FileAccess.WRITE)
+	fa.store_string("new")
+	fa.close()
+	up.latest_version = "999.0.0"
+	up._in_place = true
+	up._handed_over = false
+	up.saved_path = dir.path_join("Sol.exe.new")
+	up._set_state(up.State.READY)
+	bar.refresh()
+	await _settle(0.2)
+	var chip: Button = bar.get("upd")
+	var br: Rect2 = (bar as Control).get_global_rect()
+	var cr: Rect2 = chip.get_global_rect() if chip != null else Rect2()
+	_ok(chip != null and chip.visible and chip.text == "Update ready · Restart" and br.encloses(cr) and cr.size.x > 40.0,
+		"at 1024x640 with FPS on, the status bar shows \"%s\" inside it (%s in %s)" % [chip.text if chip else "", str(cr), str(br)])
+	var nx: Control = bar.get("_next")
+	_ok(nx == null or not nx.visible or not nx.get_global_rect().intersects(cr), "the update chip never covers the next step")
+	_ok(chip != null and chip.tooltip_text.contains("close Sol"), "the chip's tooltip says it goes in when you close Sol")
+	if chip != null:
+		await _click(cr.get_center())
+	_ok(calls[0] == 1 and calls[1] == 1 and up.state == up.State.INSTALLING, "a click on the chip saves and restarts into the new version (helper %d, quit %d)" % [calls[0], calls[1]])
+	# Put everything back.
+	up.spawn_fn = spawn_was
+	up.quit_fn = quit_was
+	up.exe_path_override = ""
+	up._in_place = false
+	up._handed_over = false
+	up.saved_path = ""
+	up.latest_version = ""
+	up._set_state(up.State.IDLE)
+	for f in ["Sol.exe.new", "Sol-update.ps1"]:
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
+	await _settle(0.1)
+	_ok(chip == null or not chip.visible, "no update: no chip")
+	if w != null:
+		w.set_show_fps(fps_was)
+	# Settings > Update automatically.
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(7)
+	await _settle(0.3)
+	var sw = (main._pages[7] as Control).find_child("AutoUpdate", true, false)
+	if w == null or sw == null:
+		_ok(sw != null, "Settings has Update automatically")
+		return
+	var before: bool = w.auto_update()
+	await _click((sw as Control).get_global_rect().get_center())
+	var after: bool = w.auto_update()
+	await _click((sw as Control).get_global_rect().get_center())
+	_ok(before == true and after == false and w.auto_update() == true, "Settings > Update automatically is on at first and a click turns it off and on (%s, %s)" % [before, after])
+	await _close_all()
+	await _set_size(_dev("desk-1440"))
+
+
 func _tree_labels() -> void:
 	## The rebirth map's branch names never touch a node or the map's edge,
 	## at every size, zoom and pan a player can reach. Needs the map's label
@@ -2342,6 +2422,7 @@ func _run() -> void:
 	await _not_a_port()
 	await _one_edge()
 	await _steady_bar()
+	await _update_chip()
 	await _tree_labels()
 	await _shrinks()
 	await _shell_apis()

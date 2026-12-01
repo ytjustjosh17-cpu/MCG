@@ -123,7 +123,6 @@ func _ready() -> void:
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
 		upd.add_theme_color_override(c, UI.TEXT)
 	upd.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	upd.tooltip_text = "A new version of Sol is ready. Click to restart into it now, or it goes in when you close Sol. Your save carries over."
 	upd.visible = false
 	upd.pressed.connect(func():
 		Kit.tick()
@@ -202,7 +201,8 @@ func _ready() -> void:
 
 func _on_update_state() -> void:
 	var t: String = Updater.chip_text()
-	var busy := Updater.state in [Updater.State.DOWNLOADING, Updater.State.INSTALLING]
+	var busy: bool = Updater.state == Updater.State.INSTALLING
+	upd.tooltip_text = Updater.chip_tip()
 	if upd.text == t and upd.visible == (t != "") and upd.disabled == busy:
 		return
 	upd.text = t

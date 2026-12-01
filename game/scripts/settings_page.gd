@@ -462,6 +462,7 @@ func _build_desk() -> void:
 	_auto_upd = _switch_row(data.body, "download", "Update automatically", _win_bool("auto_update", true), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_auto_update(on))
+	_auto_upd.name = "AutoUpdate"
 	_report_row = _row(data.body, "bug", true)
 	_report_row.pressed.connect(_on_report)
 	var bk := _row(data.body, "copy", true)

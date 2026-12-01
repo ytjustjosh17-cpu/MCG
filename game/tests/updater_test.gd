@@ -169,11 +169,15 @@ func _in_place(up, kit, blob: PackedByteArray) -> void:
 		"helper: the old Sol.exe steps aside, then the new file becomes Sol.exe")
 	_ok(t.contains("[System.IO.File]::Move($old, $target)") and t.contains("Start-Sol $running"),
 		"helper: if the move fails the old exe goes back and starts")
+	var loop := t.substr(t.find("for ($i = 0; $i -lt 20"), t.find("if ($ok) {") - t.find("for ($i = 0; $i -lt 20"))
+	_ok(loop != "" and not loop.contains("Delete($old)") and loop.contains("-not [System.IO.File]::Exists($old)"),
+		"helper: the old exe is never deleted while the swap is still being tried")
 	_ok(t.contains("if ($running -ine $target) { try { [System.IO.File]::Delete($running)"),
 		"helper: an old copy under another name is deleted (only when the name differs)")
 	_ok(t.contains("$relaunch = $true") and t.contains("if ($relaunch) { Start-Sol $target }") and t.contains("$startArgs = '--headless -- --smoke-relaunched'"),
 		"helper: Restart starts the new Sol.exe")
 	_ok(t.contains("Remove-Item -LiteralPath $PSCommandPath"), "helper: deletes itself")
+	_ok(t.contains("if ($relaunch -and $gone -and"), "helper: after a failed swap the old exe starts only once the game has closed")
 	_ok(t.count("\n") == t.count("\r\n") and not t.contains("Remove-Item -Path"), "helper: Windows line ends, literal paths only")
 	var t2: String = up.helper_script(1, up.plan_for("D:/Games/Sol.exe"), false)
 	_ok(t2.contains("$relaunch = $false") and t2.contains("$startArgs = ''"), "helper: on quit it swaps without starting the game")
@@ -205,6 +209,12 @@ func _in_place(up, kit, blob: PackedByteArray) -> void:
 		_ok(not up.fetches_alone(), "PC: Update automatically off: nothing downloads by itself")
 		win.set_auto_update(true)
 	_ok(up.fetches_alone(), "PC in place, Update automatically on: it downloads by itself")
+	# A release that keeps failing isn't fetched again and again.
+	up._tag = "v9.9.9"
+	up._tries = {"v9.9.9": up.AUTO_TRIES}
+	up.start_update(true)
+	_ok(up.state == up.State.AVAILABLE and int(up._tries["v9.9.9"]) == up.AUTO_TRIES and not up._asked,
+		"PC: after %d background tries of one release, only a click downloads it" % up.AUTO_TRIES)
 	# A background download, checked: it waits beside the game.
 	var p: Dictionary = up.plan_for(up.exe_path_override)
 	up._in_place = true

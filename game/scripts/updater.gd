@@ -38,6 +38,7 @@ const OLD_EXE := "Sol.exe.old"
 const HELPER := "Sol-update.ps1"
 const WAIT_EXIT_S := 60          # the helper waits this long for the game to close
 const RELAUNCHED := "user://relaunched.txt"   # CI: the restarted game writes this
+const AUTO_TRIES := 2            # background downloads of one release per run (a click always tries)
 
 enum State { IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, INSTALLING, FAILED }
 
@@ -57,6 +58,7 @@ var _asked := false     # the player clicked (not a background download): go on 
 var _in_place := false  # desktop: this download goes beside the game and swaps in
 var _handed_over := false
 var _told := ""         # the version update_ready was sent for
+var _tries := {}        # release tag -> background downloads started this run
 # Seams for tests (and the CI smoke): -1 works it out once; the PC can be
 # told where it runs, how to start a process and how to quit.
 var _self_ok := -1
@@ -154,6 +156,30 @@ func texts() -> PackedStringArray:
 	if pc:
 		return PackedStringArray(["Update ready", "Update" if can_self_update() else "Download"])
 	return PackedStringArray(["Update ready", "Update"])
+
+
+func _say(text: String) -> void:
+	## One plain toast, only in a running game (never in a test or a render).
+	if OS.get_name() == "Windows" and get_tree().current_scene != null:
+		Kit.toast(text)
+
+
+func chip_tip() -> String:
+	## The top bar chip's tooltip for the current state.
+	match state:
+		State.DOWNLOADING:
+			return "Downloading the new version. Click to restart into it once it's ready."
+		State.INSTALLING:
+			return "Restarting into the new version"
+		State.READY:
+			if not _in_place:
+				return "The new Sol.exe is in your Downloads folder. Click to show it."
+			if auto_on():
+				return "The new version is ready. Click to restart into it now, or it goes in when you close Sol. Your save carries over."
+			return "The new version is ready. Click to restart into it now. Your save carries over."
+		State.FAILED:
+			return "The update didn't work. Click to try again."
+	return "A new version is out. Click to download it and restart. Your save carries over."
 
 
 func chip_text() -> String:
@@ -290,6 +316,12 @@ func start_update(auto := false) -> void:
 		if not auto:
 			open_download()
 		return
+	if auto:
+		# A release that keeps failing (a bad file, a broken connection) is
+		# not fetched over and over: a click still tries.
+		if int(_tries.get(_tag, 0)) >= AUTO_TRIES:
+			return
+		_tries[_tag] = int(_tries.get(_tag, 0)) + 1
 	progress = 0.0
 	_want_sha = ""
 	if Kit.desktop:
@@ -306,6 +338,7 @@ func start_update(auto := false) -> void:
 				open_download()
 				return
 			GameLog.info("update", "Sol can't replace itself where it is; using Downloads")
+			_say("Sol can't update itself in this folder, so the new version goes to your Downloads folder")
 			# A versioned name: the Sol.exe that is running may sit in Downloads.
 			saved_path = dir.path_join("Sol-%s.exe" % latest_version)
 		_part = saved_path + ".part"
@@ -596,14 +629,16 @@ static func helper_script(pid: int, plan: Dictionary, relaunch: bool, args := Pa
 		"$deadline = (Get-Date).AddSeconds(%d)" % WAIT_EXIT_S,
 		"while ((Get-Process -Id $gamePid -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 250 }",
 		"$ok = $false",
-		"if (-not (Get-Process -Id $gamePid -ErrorAction SilentlyContinue)) {",
+		"$gone = -not (Get-Process -Id $gamePid -ErrorAction SilentlyContinue)",
+		"if ($gone) {",
+		"  try { if ([System.IO.File]::Exists($old)) { [System.IO.File]::Delete($old) } } catch { }",
 		"  # The exe can stay locked for a moment after it closes: try a few times.",
+		"  # Sol.exe.old is never deleted until the new Sol.exe is in.",
 		"  for ($i = 0; $i -lt 20 -and -not $ok; $i++) {",
 		"    try {",
-		"      if ([System.IO.File]::Exists($old)) { [System.IO.File]::Delete($old) }",
-		"      if ([System.IO.File]::Exists($target)) { [System.IO.File]::Move($target, $old) }",
-		"      try { [System.IO.File]::Move($new, $target); $ok = $true }",
-		"      catch { if ([System.IO.File]::Exists($old) -and -not [System.IO.File]::Exists($target)) { [System.IO.File]::Move($old, $target) }; throw }",
+		"      if ([System.IO.File]::Exists($target) -and -not [System.IO.File]::Exists($old)) { [System.IO.File]::Move($target, $old) }",
+		"      [System.IO.File]::Move($new, $target)",
+		"      $ok = $true",
 		"    } catch { Start-Sleep -Milliseconds 500 }",
 		"  }",
 		"}",
@@ -613,9 +648,13 @@ static func helper_script(pid: int, plan: Dictionary, relaunch: bool, args := Pa
 		"  if ($running -ine $target) { try { [System.IO.File]::Delete($running) } catch { } }",
 		"  if ($relaunch) { Start-Sol $target }",
 		"} else {",
-		"  # Never lose the game: the old exe stays (put back above) and starts.",
-		"  try { if ([System.IO.File]::Exists($new)) { [System.IO.File]::Delete($new) } } catch { }",
-		"  if ($relaunch -and [System.IO.File]::Exists($running)) { Start-Sol $running }",
+		"  # Never lose the game: the old Sol.exe goes back if it stepped aside, and starts.",
+		"  for ($i = 0; $i -lt 10 -and -not [System.IO.File]::Exists($target) -and [System.IO.File]::Exists($old); $i++) {",
+		"    try { [System.IO.File]::Move($old, $target) } catch { Start-Sleep -Milliseconds 500 }",
+		"  }",
+		"  try { if ([System.IO.File]::Exists($target)) { [System.IO.File]::Delete($new) } } catch { }",
+		"  # (Only once the game has closed: never a second copy beside it.)",
+		"  if ($relaunch -and $gone -and [System.IO.File]::Exists($running)) { Start-Sol $running }",
 		"}",
 		"try { Remove-Item -LiteralPath $PSCommandPath -Force } catch { }",
 	])
@@ -720,8 +759,7 @@ func _to_downloads() -> void:
 	saved_path = dest
 	GameLog.warn("update", "Sol couldn't update itself; v%s is in Downloads" % latest_version)
 	_set_state(State.READY)
-	if has_node("/root/Kit") and get_tree().current_scene != null:
-		Kit.toast("Sol couldn't update itself here, so the new version is in your Downloads folder")
+	_say("Sol couldn't update itself here, so the new version is in your Downloads folder")
 	OS.shell_show_in_file_manager(dest)
 
 

@@ -8,12 +8,13 @@
 # no script errors in the log. Never run by players.
 #   ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -SelfUpdate
 # proves the in-place update on real Windows, twice, in a folder with a space
-# in its name: Sol.exe copied as "Sol 1.0.0.exe" with another copy planted as
-# "Sol.exe.new". `-- --smoke-applyonquit` closes the game like the Quit button
-# (the helper swaps the file, no restart); `-- --smoke-selfupdate` is the
-# Restart click (swap, then the new Sol.exe starts with --smoke-relaunched and
-# writes %APPDATA%\Sol\relaunched.txt). Afterwards Sol.exe must be there and
-# match, and "Sol 1.0.0.exe", Sol.exe.new, Sol.exe.old and the helper gone.
+# in its name: Sol.exe copied as "Sol 1.0.0.exe" (or as Sol.exe itself) with
+# another copy planted as "Sol.exe.new". `-- --smoke-applyonquit` closes the
+# game like the Quit button (the helper swaps the file, no restart);
+# `-- --smoke-selfupdate` is the Restart click (swap, then the new Sol.exe
+# starts with --smoke-relaunched and writes %APPDATA%\Sol\relaunched.txt).
+# Afterwards Sol.exe must be the planted file, and "Sol 1.0.0.exe",
+# Sol.exe.new, Sol.exe.old and the helper gone.
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$Icon = "",
@@ -30,16 +31,29 @@ $fail = @()
 if ($SelfUpdate) {
     $want = (Get-FileHash $Exe -Algorithm SHA256).Hash
     $marker = Join-Path $dir "relaunched.txt"
-    foreach ($mode in @("applyonquit", "selfupdate")) {
-        Write-Host "==== $mode"
-        $work = Join-Path $env:RUNNER_TEMP "sol swap $mode"
+    # The planted Sol.exe.new carries this date, so the Sol.exe left
+    # afterwards is known to be that file (a move keeps the date).
+    $stamp = Get-Date -Year 2001 -Month 2 -Day 3 -Hour 4 -Minute 5 -Second 6 -Millisecond 0
+    $runs = @(
+        @{ Mode = "applyonquit"; Name = "Sol 1.0.0.exe" },   # closing Sol: swap only
+        @{ Mode = "selfupdate"; Name = "Sol 1.0.0.exe" },    # Restart from an odd-named copy
+        @{ Mode = "selfupdate"; Name = "Sol.exe" }           # the everyday case: Sol.exe replaces itself
+    )
+    $n = 0
+    foreach ($run in $runs) {
+        $n++
+        $mode = $run.Mode
+        Write-Host "==== $mode from '$($run.Name)'"
+        $work = Join-Path $env:RUNNER_TEMP "sol swap $n"
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Path $work | Out-Null
-        $oldExe = Join-Path $work "Sol 1.0.0.exe"
+        $oldExe = Join-Path $work $run.Name
         $newExe = Join-Path $work "Sol.exe"
         $helper = Join-Path $work "Sol-update.ps1"
+        $planted = Join-Path $work "Sol.exe.new"
         Copy-Item -LiteralPath $Exe -Destination $oldExe
-        Copy-Item -LiteralPath $Exe -Destination (Join-Path $work "Sol.exe.new")
+        Copy-Item -LiteralPath $Exe -Destination $planted
+        (Get-Item -LiteralPath $planted).LastWriteTime = $stamp
         Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
         $p = Start-Process -FilePath $oldExe -ArgumentList @("--headless", "--", "--smoke-$mode") -PassThru
         $null = $p.Handle
@@ -52,7 +66,7 @@ if ($SelfUpdate) {
         # The helper runs once the game has gone: give it time to finish.
         $deadline = (Get-Date).AddSeconds(90)
         while ((Get-Date) -lt $deadline) {
-            $done = (Test-Path -LiteralPath $newExe) -and -not (Test-Path -LiteralPath $helper) -and -not (Test-Path -LiteralPath $oldExe)
+            $done = (Test-Path -LiteralPath $newExe) -and -not (Test-Path -LiteralPath $helper) -and -not (Test-Path -LiteralPath $planted)
             if ($mode -eq "selfupdate") { $done = $done -and (Test-Path -LiteralPath $marker) }
             if ($done) { break }
             Start-Sleep -Milliseconds 500
@@ -61,7 +75,9 @@ if ($SelfUpdate) {
         Write-Host "Folder now:"
         Get-ChildItem -LiteralPath $work | ForEach-Object { Write-Host "  $($_.Name)" }
         if (-not (Test-Path -LiteralPath $newExe)) { $fail += "${mode}: no Sol.exe after the swap" }
-        elseif ((Get-FileHash -LiteralPath $newExe -Algorithm SHA256).Hash -ne $want) { $fail += "${mode}: Sol.exe is not the new file" }
+        elseif ((Get-FileHash -LiteralPath $newExe -Algorithm SHA256).Hash -ne $want -or (Get-Item -LiteralPath $newExe).LastWriteTime -ne $stamp) {
+            $fail += "${mode}: Sol.exe is not the new file"
+        }
         foreach ($gone in @("Sol 1.0.0.exe", "Sol.exe.new", "Sol.exe.old", "Sol-update.ps1")) {
             if (Test-Path -LiteralPath (Join-Path $work $gone)) { $fail += "${mode}: '$gone' is still there" }
         }
