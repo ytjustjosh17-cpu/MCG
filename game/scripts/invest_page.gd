@@ -656,7 +656,7 @@ func refresh() -> void:
 				if held > 0.0:
 					r.set_texts_change(c[1], "%s %s · %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0], AssetDetail.price_text(cp)], Game.money_short(held * cp), Game.change_pct(c[0], 1440))
 				else:
-					r.set_texts_change(c[1], ("%s · ~%d%% a day" % [c[0], int(round(Game.coin_day_swing(c[0])))] if Kit.narrow() else "%s · %s risk · ~%d%% a day" % [c[0], risk_name("coin", c[0]), int(round(Game.coin_day_swing(c[0])))]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
+					r.set_texts_change(c[1], ("%s · ~%d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))] if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
 			_refresh_mining()
 
 

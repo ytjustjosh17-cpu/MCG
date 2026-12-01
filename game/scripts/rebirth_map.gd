@@ -1142,6 +1142,15 @@ func _labels_phone(c: Control, clear: Clear) -> void:
 		# Never cut off at the map's edge: slide back inside.
 		best.position.x = clampf(best.position.x, 4.0, maxf(4.0, size.x - best.size.x - 4.0))
 		best.position.y = clampf(best.position.y, 4.0, maxf(4.0, size.y - best.size.y - 4.0))
+		# Zoomed far out the trunks crowd together: a name that would sit on
+		# one already placed is left out rather than printed over it.
+		var clash := false
+		for done in label_rects:
+			if (done as Rect2).grow(4.0).intersects(best):
+				clash = true
+				break
+		if clash:
+			continue
 		label_rects.append(best)
 		var tp := Vector2(best.position.x, best.end.y - 2.0)
 		# A dark halo keeps the name readable over lines and nodes.
