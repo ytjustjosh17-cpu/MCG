@@ -1,0 +1,15 @@
+#!/bin/sh
+# Install once: cp tools/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+# Blocks a push whose commits hold anything private or secret (R12, R13, R16;
+# see CLAUDE.md). A pushed commit stays public even if a later one removes it.
+z=0000000000000000000000000000000000000000
+python3 tools/check_rules.py || { echo "Push blocked: fix the rules above first."; exit 1; }
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$z" ] && continue
+  if [ "$rsha" = "$z" ]; then
+    python3 tools/check_history.py || { echo "Push blocked (R16)."; exit 1; }
+  else
+    python3 tools/check_history.py "$rsha..$lsha" || { echo "Push blocked (R16)."; exit 1; }
+  fi
+done
+exit 0

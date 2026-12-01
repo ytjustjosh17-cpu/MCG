@@ -36,7 +36,7 @@ Read this file first, then the doc for the area you touch:
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
 - `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
 - `tools/release.sh`: checks (unless these exact files already passed), pushes, waits for the build, prints the version. Never releases.
-- Hook once: `cp tools/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit`
+- Hooks once: `cp tools/pre-commit tools/pre-push .git/hooks/ && chmod +x .git/hooks/pre-commit .git/hooks/pre-push` (they also cover worktrees). `python3 tools/check_history.py` checks unpushed commits, `--all` the whole history.
 - Follow the `sol-feature` skill (`.claude/skills/sol-feature/SKILL.md`) for every change.
 
 ## Project rules (tools/check_rules.py)
@@ -50,7 +50,7 @@ Read this file first, then the doc for the area you touch:
 | R5 | Only the OFL Inter fonts in git |
 | R6 | Package name never changes |
 | R7 | Every saved field is loaded back; `SAVE_VERSION` has a migrate step |
-| R8 | No throwaway files, signing keys or builds in git (`_agent*`, `_dbg*`, `override.cfg`, `*.keystore`, `*.exe`, `*.pck`) |
+| R8 | No throwaway files, signing keys or builds in git (`_agent*`, `_dbg*`, `override.cfg`, `*.keystore`, `*.jks`, `*.p12`, `*.pem`, `*.key`, `.env`, `*.exe`, `*.pck`) |
 | R9 | No `print()` in game code; use `GameLog.info()` |
 | R10 | Pushed pages use `super(title, true)`; the back button sits in the bottom bar |
 | R11 | Every suite CI runs exists |
@@ -58,6 +58,7 @@ Read this file first, then the doc for the area you touch:
 | R14 | Pages lay out from `Kit.wide`, `Kit.cols`, `AdaptiveCols`, `Kit.rail` and `Kit.short`, never `Kit.landscape`; no content width over 400 and no `Kit.screen().x` as a page width (use `Kit.page_width()`, `column_width()`, `sheet_width()`; `# width-ok` for real exceptions; desktop-only widths are fine in `desktop_*.gd`, `if Kit.desktop:` blocks or `# desktop-ok` lines). See docs/LAYOUT.md. |
 | R15 | The Windows save folder is `Sol` (`config/custom_user_dir_name`, with `use_custom_user_dir.desktop`) and never changes, like R6 for the phone |
 | R13 | No private details in git: emails (except no-reply), phone numbers, and any word in the untracked `.git/sol-private.txt` (owner's name, email; one per line, whole words) |
+| R16 | No private details or secrets in git **history** (`tools/check_history.py`; pre-commit, pre-push and CI): every commit's author and committer email is a no-reply one, and no message or added line holds a private word, an email, a phone number or a key, and no key file is ever added. A pushed commit stays public even after a later commit removes it, so this runs before a push, never after. Example names and paths in tests use made-up names (Sam), never the owner's. |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 
@@ -72,6 +73,7 @@ Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 - Big batches: split agents by file, one owner each for `game_state.gd`, `data.gd`, `main.gd`, `ui_kit.gd`, `ui.gd`; cherry-pick their commits.
 - The pacing robot must play like the game. Its shortcuts once gave the tap boost to every tap of a visit and never tired, so tapping looked three times stronger than it is. Any robot shortcut needs a matching smoke check against the real code.
 - A number shown to the player must be the number paid. Labels read their values from `Data` (never typed by hand), and a test compares the two.
+- A test once used the owner's first name as an example path and it was pushed: R13 silently skipped its word list in worktrees. R13 and R16 now find the list through git's common dir. Never put a real name in an example.
 - Helpers report a "Changed from the brief" section. Twice a helper changed a rule of the plan without saying so.
 
 ## Docs stay current

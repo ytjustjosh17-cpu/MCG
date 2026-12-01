@@ -139,7 +139,7 @@ for f in tracked_files():
     base = os.path.basename(f)
     if base.startswith(("_agent", "_dbg", "_bench", "_touch", "_stress", "_ld", "_mk")) or base == "override.cfg":
         fail("R8", os.path.join(ROOT, f), 0, "throwaway file is tracked")
-    if f.endswith((".keystore", ".jks")):
+    if f.lower().endswith((".keystore", ".jks", ".p12", ".pfx", ".pem", ".key", ".env")) or os.path.basename(f) in ("sol-private.txt", "github_secrets.txt"):
         fail("R8", os.path.join(ROOT, f), 0, "signing key in git (it lives in the repo Secrets)")
     if f.lower().endswith((".exe", ".pck")):
         fail("R8", os.path.join(ROOT, f), 0, "a built game in git (Sol.exe is built by CI and published, never committed)")
@@ -184,7 +184,7 @@ SECRET_RES = [
     (re.compile(r"[A-Za-z0-9+/]{400,}={0,2}"), "long base64 blob (a key or keystore?)"),
 ]
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-EMAIL_OK = ("noreply@anthropic.com", "users.noreply.github.com", "@example.com", "@example.org")
+EMAIL_OK = ("noreply@anthropic.com", "users.noreply.github.com", "noreply@github.com", "@example.com", "@example.org")
 PHONE_RE = re.compile(r"(?<![\w.])(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)")
 BINARY = (".png", ".jpg", ".jpeg", ".webp", ".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".mp3",
           ".import", ".svg", ".uid", ".res", ".tres", ".scn", ".jar", ".zip", ".apk", ".keystore", ".jks")

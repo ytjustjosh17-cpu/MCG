@@ -27,8 +27,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Project rules (see CLAUDE.md)
         run: python3 tools/check_rules.py
+      - name: "History check (R16): no private details, secrets or key files in any commit"
+        run: python3 tools/check_history.py --all
 
   find:
     # On a release: was this exact commit already tested and built?
