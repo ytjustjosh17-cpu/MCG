@@ -63,7 +63,11 @@ func build() -> void:
 	# Under the title: ticker and sector (shares) or ticker (coins).
 	var info: String = ("%s · %s" % [sym, a[4]]) if kind == "share" else ("Crypto" if String(a[1]) == sym else sym + " · Crypto")
 	info += " · %s risk" % InvestPage.risk_name(kind, sym)   # how much it swings, as plain words
-	body.add_child(UI.label(info, 15, UI.SUB))
+	if kind == "coin":
+		info += " · moves about %d%% a day" % int(round(Game.coin_day_swing(sym)))   # 1.4: the risk in a number
+	var il := UI.label(info, 15, UI.SUB)
+	il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(il)
 	# Header: the badge beside the price and how it moved.
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
@@ -279,7 +283,8 @@ static func lock_earn_text(la: Dictionary, who := "Earns") -> String:
 
 static func lock_limit_text() -> String:
 	## Why a lock can pay less than the coin's own rate, in plain words.
-	return "All locks together pay at most %d%% of your income." % int(round(Data.STAKE_CAP * 100.0))
+	## 1.4: measured against company income and rent (Game.cap_income()).
+	return "All locks together pay at most %d%% of your company and rent income (%s now)." % [int(round(Data.STAKE_CAP * 100.0)), Plain.per_h(maxf(Game.cap_income(), 200.0) * Data.STAKE_CAP)]
 
 
 static func change_text(pct: float) -> String:
@@ -355,10 +360,13 @@ func refresh() -> void:
 		# or, before any lock, for locking all you hold.
 		var la := lock_after(sym, 0.0 if locked > 0.0 else free)
 		var rate := "%s a day" % pct_text(float(la["day"]))
+		var pd := Game.stake_payback_days(sym)
+		if pd != INF and pd < 1000.0 and not Kit.narrow():
+			rate += " · back in %dd" % int(ceil(pd))   # days a lock takes to earn its value again in coins
 		if locked <= 0.0:
-			_lock_row.set_texts("Lock to earn", "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
+			_lock_row.set_texts("Lock to earn", rate if rate.contains("back in") else "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
 		elif left > 0.0:
-			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Free %s · %s" % [InvestPage.qty_short(free), rate], Plain.dur(left))
+			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate, Plain.dur(left))
 		else:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · can unlock", "Unlock")
 		_convert.modulate.a = 1.0 if free > 0.0 else 0.55
@@ -372,6 +380,12 @@ func refresh() -> void:
 	var why := ""
 	if total <= 0.0:
 		why = div_line if div_line != "" else "Buy some to sell later"
+	elif kind == "share":
+		# 1.4: dividends grow the longer you keep a holding (the pay shown includes it).
+		var hd := int(Game.share_held_days(sym))
+		why = "Held %s · dividends +%d%%" % ["under a day" if hd < 1 else "%d day%s" % [hd, "" if hd == 1 else "s"], int(round(Game.hold_bonus(sym) * 100.0))]
+		if Game.portfolio_bonus() > 0.0:
+			why += " · sectors +%d%%" % int(round(Game.portfolio_bonus() * 100.0))
 	_why.text = why
 	_why.visible = why != ""
 	var news_n := int(Game.counters.get("news_total", 0))
@@ -520,7 +534,7 @@ func _build_desk() -> void:
 		refresh())
 	head.add_child(_seg)
 	var info: String = ("%s · %s" % [sym, a[4]]) if kind == "share" else (sym + " · Crypto")
-	_dk_info = UI.label(info + " · %s risk" % InvestPage.risk_name(kind, sym), Kit.fs_caption(), Plain.sub_col())
+	_dk_info = UI.label(info + " · %s risk" % InvestPage.risk_name(kind, sym) + (" · moves about %d%% a day" % int(round(Game.coin_day_swing(sym))) if kind == "coin" else ""), Kit.fs_caption(), Plain.sub_col())
 	q.body.add_child(_dk_info)
 	_chart = PriceChart.new(sym, RANGES[r], true)
 	_chart.line_col = UI.TEXT
@@ -660,6 +674,10 @@ func _refresh_desk() -> void:
 	if kind == "share":
 		_dk_pays_cap.text = "Pays"
 		_dk_pays.text = "%s a share/h · %s a day" % [price_text(Game.dividend_rate(sym)), AssetDetail.pct_text(div_pct_day(sym))]
+		var tip := "Bonuses included: hold +%d%%, sectors +%d%%." % [int(round(Game.hold_bonus(sym) * 100.0)), int(round(Game.portfolio_bonus() * 100.0))]
+		if total > 0.0:
+			tip += "\nHeld %s. Each day kept adds +%d%%, up to +%d%%." % [UI.dur(Game.share_held_days(sym) * 86400.0), int(round(Data.SHARE_HOLD_STEP * 100.0)), int(round(Data.SHARE_HOLD_STEP * Data.SHARE_HOLD_DAYS * 100.0))]
+		(_dk_pays.get_parent() as Control).tooltip_text = tip
 	else:
 		# The lock's time shows here only: the buttons say what they do and
 		# their tooltips say why not.

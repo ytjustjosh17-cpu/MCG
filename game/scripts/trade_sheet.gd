@@ -371,11 +371,13 @@ func _update() -> void:
 		_after.text = "After: %s saved · %s cash" % [Game.money_short(Game.savings() + (amount if dep else -amount)), Game.money_short(Game.cash + (-amount if dep else amount))]
 		_go.text = ("Deposit · " if dep else "Withdraw · ") + Game.money_short(amount)
 	elif mode == "loan":
-		var pay := amount * (1.0 + Data.LOAN_FEE) / float(Data.LOAN_PAYMENTS)
+		var q := Game.loan_quote(amount)
 		_have.text = "You can borrow up to %s" % Game.money_short(Game.loan_limit())
 		_big.text = Game.money_short(amount)
-		_sub.text = "Pay back %d × %s, one every %s" % [Data.LOAN_PAYMENTS, Game.money_short(pay), Plain.hours(Data.LOAN_EVERY_H)]
-		_after.text = "Total %s (%d%% fee). Short on a payment? Your cash goes into the minus." % [Game.money_short(amount * (1.0 + Data.LOAN_FEE)), int(round(Data.LOAN_FEE * 100.0))]
+		_sub.text = "Pay back %d × %s, one every %s" % [int(q["count"]), Game.money_short(float(q["payment"])), Plain.hours(float(q["every_h"]))]
+		_after.text = "Total %s (%d%% fee). Short on a payment? Your cash goes into the minus." % [Game.money_short(float(q["total"])), int(round(Data.LOAN_FEE * 100.0))]
+		if Game.savings() >= 0.01:
+			_after.text += " Savings earn nothing while you owe."
 		_go.text = "Borrow · " + Game.money_short(amount)
 	elif mode == "chips_in" or mode == "chips_out":
 		var inn := mode == "chips_in"

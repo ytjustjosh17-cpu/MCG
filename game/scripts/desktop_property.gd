@@ -16,7 +16,7 @@ extends InvestPage
 ## Game functions only when the game has them (Game.has_method).
 
 var _sum_p: DeskPanel
-var _extra_box: HBoxContainer
+var _extra_nodes: Array = []
 var _split: BoxContainer
 var _left: VBoxContainer
 var _right: VBoxContainer
@@ -71,9 +71,6 @@ func _build_desk() -> void:
 	var sb := VBoxContainer.new()
 	_sum_p.body.add_child(sb)
 	_dk_stats = Plain.desk_stats(sb, [["", "", true], ["", ""], ["", ""], ["", ""], ["", ""]], 5)
-	_extra_box = Plain.desk_row(24)
-	_extra_box.visible = false
-	_sum_p.body.add_child(_extra_box)
 	_dk_hint = UI.label("Homes and offices pay rent every hour. Upgrades raise the rent.", Kit.fs_caption(), Plain.sub_col())
 	_dk_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sum_p.body.add_child(_dk_hint)
@@ -372,35 +369,39 @@ func refresh() -> void:
 func _extra_stats() -> Array:
 	## E1 slot: more figures for the summary, [[caption, value, tip], ...].
 	var out: Array = []
-	if Game.has_method("props_value_growth"):
-		var g := float(Game.call("props_value_growth"))
-		if g > 0.0:
-			out.append(["Value growth", Plain.per_h(g, true), "How much your property gains in worth an hour"])
+	if Game.props_owned() > 0:
+		var g := Game.props_value_growth()
+		out.append(["Value growth", Plain.per_h(g, true) if g > 0.0 else "Fully grown", "What your homes gain in worth an hour: +%d%% a day for %s after you buy, up to +%d%%" % [int(round(Data.PROP_VALUE_GROW * 100.0)), UI.dur(Data.PROP_GROW_DAYS * 86400.0), int(round(Data.PROP_VALUE_GROW * Data.PROP_GROW_DAYS * 100.0))]])
+		var growing := 0
+		for i in range(Game.property_count()):
+			if Game.prop_owned(i) and Game.property_rent_growth(i) < Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS - 0.0001:
+				growing += 1
+		out.append(["Rent still growing", "%d of %d homes" % [growing, Game.props_owned()], "Tenants settle in: rent grows +%d%% a day, up to %s" % [int(round(Data.PROP_RENT_GROW * 100.0)), HomeCard.grow_word()]])
 	return out
 
 
 func _refresh_extra() -> void:
+	## E1's figures join the summary's own grid, so they line up with the rest.
 	var ex := _extra_stats()
-	_extra_box.visible = not ex.is_empty()
-	while _extra_box.get_child_count() < ex.size():
-		var s := DeskPanel.Stat.new("", "")
-		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_extra_box.add_child(s)
-	for i in _extra_box.get_child_count():
-		var s: DeskPanel.Stat = _extra_box.get_child(i)
-		s.visible = i < ex.size()
+	var grid: Control = _dk_stats[0].get_parent()
+	while _extra_nodes.size() < ex.size():
+		var st := DeskPanel.Stat.new("", "")
+		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(st)
+		_extra_nodes.append(st)
+	for i in _extra_nodes.size():
+		var st: DeskPanel.Stat = _extra_nodes[i]
+		st.visible = i < ex.size()
 		if i < ex.size():
-			s.cap.text = String(ex[i][0])
-			s.set_value(String(ex[i][1]))
-			s.tooltip_text = String(ex[i][2])
+			st.cap.text = String(ex[i][0])
+			st.set_value(String(ex[i][1]))
+			st.tooltip_text = String(ex[i][2])
 
 
 func _card_line(_i: int) -> String:
 	## E1 slot: one more line on a home's card (its tenants, how its worth
 	## grows). Empty until the game has it.
-	if Game.has_method("prop_tenant_text"):
-		return String(Game.call("prop_tenant_text", _i))
-	return ""
+	return Game.prop_tenant_text(_i)
 
 
 func _refresh_cards() -> void:
@@ -446,7 +447,7 @@ func _refresh_next() -> void:
 	var can := Game.cash >= price
 	_n_figs[0].set_value(Plain.money(price), Plain.afford_col(can))
 	_n_figs[1].set_value(Plain.per_h(rent))
-	_n_figs[2].set_value(UI.dur(price / maxf(rent, 0.0001) * 3600.0))
+	_n_figs[2].set_value(UI.dur(Game.prop_payback_h(_n_i) * 3600.0))
 	var bt := ("Buy · " + Plain.money(price)) if can else ("Need " + Plain.money(price - Game.cash))
 	if _n_buy.text != bt:
 		_n_buy.text = bt
@@ -455,6 +456,7 @@ func _refresh_next() -> void:
 	var note := "Pays rent every hour. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0))
 	if not can:
 		note = ("Afford it in " + wait + ".") if wait != "" else "Out of reach for now."
+	note = Game.prop_tenant_text(_n_i) + ". " + note
 	if _n_pinned:
 		note += " Picked from the list."
 	_n_note.text = note
@@ -473,7 +475,7 @@ func _refresh_list() -> void:
 		var can := Game.cash >= Game.prop_price(i)
 		if not own and not (_prop_filter == 0 or (_prop_filter == 1 and can) or (_prop_filter == 2 and not can)):
 			continue
-		var back_h := Game.prop_price(i) / maxf(rent, 0.0001)
+		var back_h := Game.prop_payback_h(i)
 		var state := "Owned" if own else ("Can buy" if can else Plain.money(Game.prop_price(i) - Game.cash) + " to go")
 		var tip := "%s, %s\n%s for %s rent: pays for itself in about %s" % [p[0], p[1], Plain.money(Game.prop_price(i)), Plain.per_h(rent), UI.dur(back_h * 3600.0)]
 		tip += "\nClick to open it" if own else "\nClick to show it above, double click for its page"
@@ -496,6 +498,8 @@ class HomeCard extends PanelContainer:
 	var _pips: Control
 	var _ups: Label
 	var _line: Label
+	var _grow: Control
+	var _grow_f := -1.0
 	var _btn: Button
 	var _done := 0
 	var _base: StyleBoxFlat
@@ -579,10 +583,22 @@ class HomeCard extends PanelContainer:
 		uh.add_child(_pips)
 		_ups = UI.label("", Kit.fs_caption(), UI.sub())
 		uh.add_child(_ups)
+		# Rent growth: a thin bar from bought to fully grown, and its words.
+		var gh := HBoxContainer.new()
+		gh.add_theme_constant_override("separation", 10)
+		gh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.add_child(gh)
+		_grow = Control.new()
+		_grow.custom_minimum_size = Vector2(48, 4)
+		_grow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_grow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_grow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_grow.draw.connect(_draw_grow)
+		_grow.resized.connect(_grow.queue_redraw)
+		gh.add_child(_grow)
 		_line = UI.label("", Kit.fs_caption(), UI.sub())
-		_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_line.visible = false
-		tv.add_child(_line)
+		_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		gh.add_child(_line)
 		_btn = DeskUI.button("", "secondary")
 		_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_btn.clip_text = true
@@ -609,8 +625,17 @@ class HomeCard extends PanelContainer:
 			_done = done
 			_pips.queue_redraw()
 		_ups.text = "%d of %d upgrades" % [done, Data.IMPROVEMENTS.size()]
-		_line.text = extra
-		_line.visible = extra != ""
+		var g := Game.property_rent_growth(index)
+		var gmax := Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS
+		var f := clampf(g / maxf(gmax, 0.0001), 0.0, 1.0)
+		if absf(f - _grow_f) >= 0.002:
+			_grow_f = f
+			_grow.queue_redraw()
+		var lt := ("Rent +%d%% · grows to %s" % [int(round(g * 100.0)), grow_word()]) if f < 0.999 else "Rent +%d%% · fully grown" % int(round(g * 100.0))
+		if _line.text != lt:
+			_line.text = lt
+		_line.get_parent().tooltip_text = "%s\nWorth +%d%% since you bought it. Pays back in %s." % [extra, int(round(Game.property_value_growth(index) * 100.0)), UI.dur(Game.prop_payback_h(index) * 3600.0)]
+		(_line.get_parent() as Control).mouse_filter = Control.MOUSE_FILTER_PASS
 		var nu := DeskProperty.next_upgrade(index)
 		if nu.is_empty():
 			_btn.text = "Every upgrade done"
@@ -638,6 +663,17 @@ class HomeCard extends PanelContainer:
 			Kit.tick(20)
 			Kit.toast(String(nu["name"]) + " done", true)
 			Game.flush_changes()
+
+	static func grow_word() -> String:
+		## Where rent growth stops: "double" at +100%, else "+X%".
+		var m := Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS
+		return "double" if absf(m - 1.0) < 0.01 else "+%d%%" % int(round(m * 100.0))
+
+	func _draw_grow() -> void:
+		var w := _grow.size.x
+		var h := _grow.size.y
+		_grow.draw_rect(Rect2(0, 0, w, h), UI.track())
+		_grow.draw_rect(Rect2(0, 0, w * maxf(0.0, _grow_f), h), UI.UP if _grow_f >= 0.999 else UI.TEXT)
 
 	func _draw_pips() -> void:
 		var n := Data.IMPROVEMENTS.size()

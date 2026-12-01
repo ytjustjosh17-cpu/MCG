@@ -7,6 +7,7 @@ var _place: Label
 var _rent: Label
 var _sell: Button
 var _imps: Array = []
+var _tenant: Label
 
 
 func _init(i := 0) -> void:
@@ -37,6 +38,10 @@ func build() -> void:
 	var ph := UI.label("rent an hour", 15, UI.SUB)
 	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ph)
+	# 1.4: how the tenants have settled (rent and worth grow after you buy).
+	_tenant = UI.label("", 13, UI.SUB)
+	_tenant.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tc.left.add_child(_tenant)
 	var uh := UI.label("Upgrades", 17, UI.TEXT, true)
 	tc.right.add_child(uh)
 	var c := card(tc.right)
@@ -73,6 +78,7 @@ func refresh() -> void:
 	if _rent == null or not Game.prop_owned(index):
 		return
 	_rent.text = Game.money_short(Game.prop_rent(index))
+	_tenant.text = "%s · pays back in %s" % [Game.prop_tenant_text(index), Plain.dur(Game.prop_payback_h(index) * 3600.0)]
 	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
 	if _sell.text != st:
 		_sell.text = st
@@ -145,6 +151,9 @@ func _build_desk() -> void:
 	fig.body.add_child(DeskUI.caption(String(p[1])))
 	_dk_stats = Plain.desk_stats(fig.body, [["Rent", "", true], ["Worth", ""], ["Pays back", ""]])
 	_rent = _dk_stats[0].val
+	_tenant = DeskUI.caption("")
+	_tenant.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fig.body.add_child(_tenant)
 	_sell = DeskUI.button("Sell", "plain")
 	_sell.pressed.connect(_on_sell)
 	header_right.add_child(_sell)
@@ -209,8 +218,9 @@ func _refresh_desk() -> void:
 		_dk_stats[0].set_value(Plain.per_h(rent))
 		_dk_stats[1].cap.text = "Price"
 		_dk_stats[1].set_value(Game.money_short(price))
-		_dk_stats[2].set_value(Plain.dur(price / maxf(rent, 0.0001) * 3600.0))
+		_dk_stats[2].set_value(Plain.dur(Game.prop_payback_h(index) * 3600.0))
 		_dk_stats[2].tooltip_text = "Price divided by rent, before upgrades"
+		_tenant.text = Game.prop_tenant_text(index)
 		var can := Game.cash >= price
 		var bt := ("Buy · " + Game.money_short(price)) if can else ("Need " + Game.money_short(price - Game.cash))
 		if _dk_buy.text != bt:
@@ -226,8 +236,9 @@ func _refresh_desk() -> void:
 	_dk_stats[1].cap.text = "Worth"
 	_dk_stats[1].set_value(Game.money_short(Game.prop_value(index)))
 	_dk_stats[1].tooltip_text = "Sells for %s after %d%% tax" % [Game.money_short(Game.sell_property_value(index)), int(round(Data.SELL_TAX * 100.0))]
-	_dk_stats[2].set_value(Plain.dur(price / maxf(rent_now, 0.0001) * 3600.0))
-	_dk_stats[2].tooltip_text = "Price divided by rent"
+	_dk_stats[2].set_value(Plain.dur(Game.prop_payback_h(index) * 3600.0))
+	_dk_stats[2].tooltip_text = "Price divided by today's rent"
+	_tenant.text = "%s. Worth +%d%% since you bought it." % [Game.prop_tenant_text(index), int(round(Game.property_value_growth(index) * 100.0))]
 	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
 	if _sell.text != st:
 		_sell.text = st

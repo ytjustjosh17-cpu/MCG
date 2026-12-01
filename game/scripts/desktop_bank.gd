@@ -33,7 +33,7 @@ static func loan_quote(amount: float) -> Dictionary:
 		var q = Game.call("loan_quote", amount)
 		if q is Dictionary and (q as Dictionary).has("payment"):
 			return q
-	var total := amount * (1.0 + Data.LOAN_FEE)
+	var total := Game.loan_total(amount)
 	return {"payment": total / float(Data.LOAN_PAYMENTS), "count": Data.LOAN_PAYMENTS, "every_h": Data.LOAN_EVERY_H, "total": total}
 
 
@@ -245,7 +245,7 @@ class LoanLine extends Control:
 		var l := Game.loan()
 		var now := Game.now()
 		var pts: Array = []
-		var every := Data.LOAN_EVERY_H * 3600.0
+		var every := Game.loan_every_h() * 3600.0
 		if l.is_empty():
 			var q := DeskBank.loan_quote(Game.loan_limit())
 			every = float(q["every_h"]) * 3600.0
@@ -254,7 +254,7 @@ class LoanLine extends Control:
 			_t0 = now
 		else:
 			var left := int(l["left"])
-			var count := Data.LOAN_PAYMENTS
+			var count := Game.loan_payments()
 			var paid := count - left
 			var first := float(l["next"]) - float(paid) * every
 			for k in count:
@@ -301,7 +301,7 @@ class LoanLine extends Control:
 					draw_arc(Vector2(x, y), 5.0, 0.0, TAU, 20, UI.sub() if st == "later" else UI.faint(), 1.5, true)
 			var a := Plain.money(float(p["amount"]))
 			var when := "Paid" if st == "paid" else ("in " + UI.dur(maxf(0.0, float(p["t"]) - _now)))
-			var show := gap >= 64.0 or st == "next"
+			var show := gap >= 50.0 or st == "next"
 			if not show:
 				continue
 			var col := UI.TEXT if st == "next" else UI.sub()
