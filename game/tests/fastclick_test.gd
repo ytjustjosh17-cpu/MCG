@@ -235,7 +235,7 @@ func _run() -> void:
 	var card1 := _subtree(card)
 	var nodes1 := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var orph1 := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
-	_ok(card1 == card0, "%s: the tower card is back to its nodes afterwards (%d, was %d)" % [tag, card1, card0])
+	_ok(card1 <= card0, "%s: the tower card is back to its nodes or fewer afterwards (%d, was %d; a passing effect may have been live at the start)" % [tag, card1, card0])
 	_ok(orph1 <= orph0, "%s: no orphan nodes (%d, was %d)" % [tag, orph1, orph0])
 	_ok(nodes1 <= nodes0 + NODES_SLACK, "%s: the tree does not grow with the clicks (%d nodes, was %d)" % [tag, nodes1, nodes0])
 	_ok(get_processed_tweens().size() <= tweens0 + 2, "%s: tweens are back afterwards (%d, was %d)" % [tag, get_processed_tweens().size(), tweens0])
