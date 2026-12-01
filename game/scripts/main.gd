@@ -281,6 +281,8 @@ func push(p: Control, from_tab := false) -> void:
 			q.queue_free()
 		_stack.clear()
 	(_pane if in_pane else _content).add_child(p)
+	if in_pane:
+		_reserve_bar(p)
 	GameLog.info("ui", "Open %s" % (p.title if "title" in p else p.name))
 	Game.note_screen(_screen_name(p))
 	p.push_page.connect(push)
@@ -289,7 +291,7 @@ func push(p: Control, from_tab := false) -> void:
 	var under: Control = _stack.back() if not _stack.is_empty() else _pages[_current]
 	_stack.append(p)
 	if Kit.desktop:
-		var from := _tab_name(_current)   # a section's own name ("Shares", not "Invest")
+		var from := _home_name(p)   # a section's own name ("Shares", not "Invest")
 		if under != _pages[_current] and under.get("title") != null and String(under.get("title")) != "":
 			from = String(under.get("title"))
 		_crumb(p, from, "close" if in_pane and _stack.size() == 1 else "back")
@@ -1083,9 +1085,28 @@ func _layout_desk() -> void:
 	# The first page in the inspector closes it; under it, Back.
 	for i in _stack.size():
 		var p: Control = _stack[i]
-		var from := _tab_name(_current) if i == 0 else String(_stack[i - 1].get("title"))
+		var from := _home_name(p) if i == 0 else String(_stack[i - 1].get("title"))
 		_crumb(p, from, "close" if Kit.pane_open and i == 0 else "back")
 	_sync_back()
+
+
+static func _reserve_bar(p: Control) -> void:
+	## The inspector keeps the scroll bar's room whether it shows or not, so
+	## a page that scrolls and one that doesn't end at the same right edge.
+	var sc = p.get("scroll")
+	if sc is ScrollContainer and (sc as ScrollContainer).vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO:
+		(sc as ScrollContainer).vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+
+
+func _home_name(p: Control) -> String:
+	## The crumb for a page opened straight from a section: the section it
+	## belongs to. A coin opened from Earn's mining reads "Crypto", a share
+	## "Shares", a property "Property"; anything else names the section on show.
+	if p is AssetDetail:
+		return _tab_name(SEC_SHARES + (2 if (p as AssetDetail).kind == "coin" else 0))
+	if p is PropertyDetail:
+		return _tab_name(SEC_SHARES + 1)
+	return _tab_name(_current)
 
 
 func _crumb(p: Control, from: String, back: String) -> void:

@@ -194,7 +194,9 @@ func _fix_slots() -> void:
 	for u in Game.BIG_UNITS:
 		shorts.append(c + "888.8" + String(u[1]))
 	shorts.append(c + "8.88e88")
-	var penny := c + "8,888,888.88"   # cash to the penny, under ten million
+	var penny := c + "888,888.88"   # cash to the penny, under a million (bar_cash)
+	for u in Game.BIG_UNITS:
+		shorts.append(c + "8.88" + String(u[1]))   # three figures, zeros kept
 	var cs := cash.val.get_theme_font_size("font_size")
 	var w := _widest([penny], cs, true)
 	w = maxf(w, _widest(shorts, cs, true))
@@ -238,8 +240,27 @@ func cash_center() -> Vector2:
 	return cash.val.get_global_rect().get_center()
 
 
+static func bar_cash(v: float) -> String:
+	## The status bar's cash, one rule: to the penny under £1M
+	## (£240,036.26), then three figures with their zeros (£3.66B, £5.00B,
+	## £12.3M, £240M), so the figure never changes shape between shots.
+	## Scientific numbers keep their own form.
+	var a := absf(v)
+	if a < 999999.995:
+		return Game.cash_text(v)
+	var sign := "-" if v < 0.0 else ""
+	if Game.sci:
+		return Game.money_short(v)
+	for u in Game.BIG_UNITS:
+		if a >= float(u[0]) * 0.9995:
+			var x: float = a / float(u[0])
+			var dec := 0 if x >= 99.95 else (1 if x >= 9.995 else 2)
+			return sign + Game.CUR + (("%." + str(dec) + "f") % x) + String(u[1])
+	return Game.cash_text(v)
+
+
 func refresh() -> void:
-	cash.set_value(Game.cash_text(Game.cash))
+	cash.set_value(bar_cash(Game.cash))
 	income.set_value(UI.per_h(Game.income_per_hour))
 	income.tooltip_text = _income_tip()
 	worth.set_value(Game.money_short(Game.net_worth()))
