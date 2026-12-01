@@ -740,7 +740,7 @@ func _node_look(i: int) -> Array:
 			return [UI.RAISED, UI.TEXT, UI.TEXT]
 		0:
 			return [UI.PANEL, Color(bc, 0.75), UI.sub()]
-	return [UI.WINDOW, Color(bc, 0.28), Color(bc, 0.38)]
+	return [UI.WINDOW, Color(bc, 0.4), Color(bc, 0.5)]
 
 
 func _paint_tile(t: Tile) -> void:
