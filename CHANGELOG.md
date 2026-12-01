@@ -13,6 +13,11 @@ On a computer
 On a phone
 - A new version downloads by itself in the background. When it's ready, one tap on Install in Profile opens Android's install screen.
 
+## Auto deposit
+
+- Bank: a new Auto deposit switch (phone and PC). About once a minute, and when you come back after time away, it puts spare cash in savings, always keeping enough for your next company buy. It stops when savings are full (more would earn nothing), while you owe the bank and during a casino round, and says why. Off at first; a rebirth keeps the setting.
+- PC: the Deposit, Withdraw, Borrow and Lock windows now always open at their normal size (one sometimes filled the whole window).
+
 ## Sol 1.4
 
 Released as v1.4.165.

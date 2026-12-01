@@ -143,6 +143,7 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.4).timeout
 	await _shown_is_paid()
+	await _auto_switch()
 	await _toast_stays()
 	g.sim_time = -1.0
 	print("Failures: ", fails)
@@ -216,6 +217,30 @@ func _shown_is_paid() -> void:
 	g.buy_asset("share", "NRV", 1000.0)
 	var q: float = g.holding(g.shares, "NRV")
 	_ok(absf(q * g.price("NRV") * ad_s.div_pct_day("NRV") / 2400.0 - q * g.dividend_rate("NRV")) <= 1e-6 * maxf(1.0, q * g.dividend_rate("NRV")), "a share's % a day matches its dividend")
+
+
+func _auto_switch() -> void:
+	## Phone: the Auto deposit switch on the Bank page sets the saved field,
+	## and the line under it is the game's own status.
+	var bp = load("res://scripts/bank_page.gd").new()
+	main.push(bp)
+	await create_timer(0.8).timeout
+	var sw = bp.find_child("AutoDepositSwitch", true, false)
+	_ok(sw is Switch and (sw as Control).is_visible_in_tree(), "phone: the Bank page has the auto deposit switch")
+	_ok(bp._auto_l.text == bp.AUTO_LINE, "phone: off, it says what it does (%s)" % bp._auto_l.text)
+	if sw is Switch:
+		var was: bool = g.auto_deposit
+		(sw as Switch).pressed.emit()
+		await create_timer(0.2).timeout
+		var saved = JSON.parse_string(JSON.stringify(g.to_dict()))
+		_ok(g.auto_deposit == (not was) and bool(saved["auto_deposit"]) == (not was), "phone: tapping the switch sets the saved auto deposit field")
+		bp.refresh()
+		_ok(bp._auto_l.text == bp.auto_text(g.auto_deposit_status()), "phone: the line under it reads the game's status (%s)" % bp._auto_l.text)
+		(sw as Switch).pressed.emit()
+		await create_timer(0.2).timeout
+		_ok(g.auto_deposit == was, "phone: tapping again turns it back")
+	main.pop()
+	await create_timer(0.4).timeout
 
 
 func _toast_stays() -> void:

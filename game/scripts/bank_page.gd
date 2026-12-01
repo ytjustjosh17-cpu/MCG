@@ -22,6 +22,8 @@ var _run_sig := "-"
 var _repaid_ms := -100000   # a quick second tap after paying off must not open Borrow
 var _cols: TwoColMove
 var _deposit: Button   # off (with the reason) while you owe: savings earn nothing then
+var _auto_sw: Switch   # auto deposit (1.4.x)
+var _auto_l: Label     # what auto deposit keeps and has moved, or why it waits
 
 
 func _init(pushed := true) -> void:
@@ -66,6 +68,22 @@ func build() -> void:
 		b.pressed.connect(func(): _on_move(m))
 		Kit.press_fx(b)
 		row.add_child(b)
+	# Auto deposit: a switch, with what it keeps (or why it waits) under it.
+	var ab := HBoxContainer.new()
+	ab.name = "AutoDeposit"
+	ab.add_theme_constant_override("separation", 12)
+	sp.add_child(ab)
+	var av := VBoxContainer.new()
+	av.add_theme_constant_override("separation", 0)
+	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ab.add_child(av)
+	av.add_child(UI.label("Auto deposit", 15, UI.TEXT))
+	_auto_l = UI.label("", 13, UI.SUB)
+	_auto_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	av.add_child(_auto_l)
+	_auto_sw = _make_auto_switch()
+	ab.add_child(_auto_sw)
 
 	# Fixed terms: lock cash for a set time at a set rate; the return is shown
 	# before you commit.
@@ -176,6 +194,7 @@ func refresh() -> void:
 		else:
 			Page.set_enabled(_loan_btn, why == "", false)
 	_paint_deposit()
+	_paint_auto()
 	_refresh_terms()
 	_minus.visible = Game.in_minus()
 	_minus.text = "You're %s in the minus. Buying waits until your income covers it." % Game.money_short(-Game.cash)
@@ -184,6 +203,48 @@ func refresh() -> void:
 
 
 const OWE_DEPOSIT := "Savings earn nothing while you owe. Pay the loan off first."
+const AUTO_LINE := "Puts spare cash in savings, keeping enough for your next buy"
+
+
+func _make_auto_switch() -> Switch:
+	var sw := Switch.new(Game.auto_deposit)
+	sw.name = "AutoDepositSwitch"
+	if Kit.desktop:
+		sw.custom_minimum_size = Vector2(56, 32)
+		sw.flat = false   # a faint wash under the mouse, like every desktop control
+		sw.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 16))
+		sw.set_meta("own_hover", true)
+	sw.toggled_on.connect(func(on: bool):
+		Game.set_auto_deposit(on)
+		_paint_auto()
+		Kit.toast("Auto deposit on" if on else "Auto deposit off"))
+	return sw
+
+
+static func auto_text(st: Dictionary) -> String:
+	## The line under the switch: what it does, what it keeps and has moved,
+	## or why it can't move anything now (from Game.auto_deposit_status()).
+	if not bool(st["on"]):
+		return AUTO_LINE
+	var t := "Keeps %s for your next buy" % Game.money_short(float(st["reserve"]))
+	if String(st["why"]) != "":
+		t = String(st["why"])
+	if float(st["moved"]) >= 1.0:
+		t += " · %s moved so far" % Game.money_short(float(st["moved"]))
+	return t
+
+
+func _paint_auto() -> void:
+	if _auto_l == null:
+		return
+	var st := Game.auto_deposit_status()
+	var t := auto_text(st)
+	if _auto_l.text != t:
+		_auto_l.text = t
+	if Kit.desktop:
+		_auto_l.tooltip_text = t   # the row may trim it; the whole line on hover
+	if _auto_sw != null and _auto_sw.on != Game.auto_deposit:
+		_auto_sw.set_on(Game.auto_deposit)   # set elsewhere (a restore, a rebirth)
 
 
 func _on_move(m: String) -> void:
@@ -523,6 +584,23 @@ func _build_desk() -> void:
 			_deposit = b
 		b.pressed.connect(func(): _on_move(m))
 		row.add_child(b)
+	# Auto deposit: the switch, the reserve it keeps and what it has moved.
+	var ar := Plain.desk_row(10)
+	ar.name = "AutoDeposit"
+	sv.body.add_child(ar)
+	var al := UI.label("Auto deposit", Kit.fs_secondary(), UI.TEXT)
+	al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ar.add_child(DeskUI.tip(al, AUTO_LINE))
+	_auto_l = UI.label("", Kit.fs_caption(), Plain.sub_col())
+	_auto_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_auto_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_auto_l.clip_text = true
+	_auto_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_auto_l.mouse_filter = Control.MOUSE_FILTER_PASS
+	ar.add_child(_auto_l)
+	_auto_sw = _make_auto_switch()
+	_auto_sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ar.add_child(_auto_sw)
 	# The loan and its payments.
 	var lp := DeskPanel.new("Loan")
 	lp.name = "LoanPanel"

@@ -1143,8 +1143,21 @@ func _present_sheet(root: Control, panel: Control, col: Control, dim: ColorRect,
 	await get_tree().process_frame
 	if not is_instance_valid(root):
 		return
-	var scr := screen()
 	var inner := col.get_combined_minimum_size().y
+	if desktop:
+		# New content is laid out by deferred calls. A frame that starts before
+		# they run (a click on a fast PC, in a frame with no physics step)
+		# measures wrapped labels at width 0, one word a line, and the card
+		# came out as tall as the window. Wait until the height holds still.
+		for i in 4:
+			await get_tree().process_frame
+			if not is_instance_valid(root):
+				return
+			var again := col.get_combined_minimum_size().y
+			if absf(again - inner) < 0.5:
+				break
+			inner = again
+	var scr := screen()
 	col.size = Vector2(col.size.x, inner)
 	var h := inner + 22.0 + 20.0
 	# Taller than the screen (landscape is only 390 high): the card's content

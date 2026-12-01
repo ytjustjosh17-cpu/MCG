@@ -112,6 +112,9 @@ Where the money comes from (normal, seed 1, after): day 11 companies £174M an h
 | Clock forward or a long time away | a week away ages a holding by the away cap only; a month away the same for property (smoke); a year away stays within the limits (stress) |
 | Staking timing | the lock cap reads base income, so the x2 boost can't double it (smoke); a lock stays a day |
 | Edited backup | a non-number "held" is refused; a huge one is read at the limit (smoke) |
+| Auto deposit (smoke `_autodep`) | a withdraw and re-deposit loop gains nothing; borrowed cash is never swept into savings; nothing past the full-rate line; nothing during a casino round; time away pays the same with it on or off (the deposit happens after); rebirth keeps the switch and empties the bank; a backup code carries it |
+
+Auto deposit and the pacing robot: not measured, on the owner's call (no robot persona, no before and after run). It only moves cash the player could deposit by hand, keeps the next company buy's price, and stops at the full-rate line, so it can't add income beyond 1.4's savings rules; the smoke checks above are its guard.
 
 ### Open questions for the owner
 
@@ -171,6 +174,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Selling a company | half its value (value = 60% of what was spent), so always a loss; not while expanding | `sell_business()` |
 | Managers | can be switched off (no expanding, no cut) and on again | `set_manager_on()` |
 | Bank savings | 1.4: 0.8% an hour (was 0.2%), capped at 10% of base income (floor £100/h), so the first 12.5 hours of base income saved earn the full rate; nothing while you owe the bank; reset by rebirth | `BANK_*`, `savings_per_hour()`, `savings_rate_now()` |
+| Auto deposit | 1.4.x, a switch on the Bank page (off at first, saved, kept by a rebirth). Every `AUTO_DEP_EVERY_S` (60 s) of game time, and once when time away is paid (after the Away card is counted and managers have started their expansions), cash above the reserve goes into savings, up to the full-rate line and no further. Reserve = `AUTO_DEP_RESERVE_X` (1) x the price of the best company buy (`best_buy()`, the same buy the loan hint reads), at least a manager's waiting expansion; with no company or nothing to buy, the next company's price. Never while you owe, never during a casino round (`casino_round_live()`: a Tower climb or Crash round saved with its stake, or an open slot machine or Sun Forge spinning or on autospin; other tables play from chips and are not checked), never a withdrawal, nothing under `AUTO_DEP_MIN` (£1). Moving money is free and pays nothing by itself, so it gives no more than depositing by hand. Total moved: `counters.auto_deposited` | `AUTO_DEP_*`, `auto_deposit_now()`, `auto_deposit_status()` |
 | Loans | 1.4: up to 12 h of base income (min £5K), 120% back in 6 payments every 8 h (was 6 h, 125%, 5 every 4 h); pays for itself when the best company buy pays back within 40 h (`loan_worth_it()`); not while a fixed term runs; cash can go below zero (nothing can be bought then); owing counts against net worth; reset by rebirth | `LOAN_*`, `take_loan()`, `loan_payback_days()` |
 | Daily wheel | once a day with the casino open: 5 to 180 minutes of income in cash or chips, about 26 on average (2,610 weighted minutes / 100); a rebirth keeps the day's spin used | `WHEEL`, `spin_wheel()` |
 | Golden sun | cash, Frenzy (taps ×5 for 20 s, not on top of ×3) or Rush (×2 income for 10 min, only while open) | `SUN_*`, `FRENZY_*`, `RUSH_S` |

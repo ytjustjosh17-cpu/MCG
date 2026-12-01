@@ -162,6 +162,66 @@ func _mouse_button(p: Vector2, idx: MouseButton, down: bool) -> void:
 	root.push_input(e, true)
 
 
+func _sheet_panel_size() -> Vector2:
+	var st: Array = kit._stack
+	if st.is_empty() or not is_instance_valid(st.back().get("panel")):
+		return Vector2.ZERO
+	return (st.back()["panel"] as Control).size
+
+
+func _bank_dialogs(bank) -> void:
+	## Owner: "the Deposit window is sometimes really big and sometimes
+	## normal". A frame that started before the new card was laid out (a click
+	## on a fast PC, in a frame with no physics step: simulated here by a
+	## process_frame with no layout pass before it) measured wrapped labels at
+	## width 0 and the card filled the window. Deposit opens the same size
+	## every time: in a row, after other dialogs, with the inspector open.
+	var sizes: Array = []
+	var want := Vector2(kit.sheet_width(true), 0.0)
+	for step in ["in", "in", "in", "out", "term", "in", "loan", "in", "insp", "in", "in"]:
+		match step:
+			"in":
+				bank._on_move("bank_in")
+				process_frame.emit()   # a frame before the layout pass
+			"out":
+				bank._on_move("bank_out")
+			"term":
+				bank._open_term_sheet(1, float(Data.TERMS[0][1]))
+			"loan":
+				TradeSheet.open("loan", "", "loan")
+			"insp":
+				main.set("_last_push_ms", -100000)
+				(bank as Page).push_page.emit(BusinessDetail.new("shop"))
+				await _settle(0.5)
+				continue
+		await _settle(0.5)
+		var sz := _sheet_panel_size()
+		if step == "in":
+			sizes.append(sz)
+		while kit.close_top():
+			await _settle(0.3)
+	var same := not sizes.is_empty()
+	for sz in sizes:
+		same = same and (sz as Vector2).is_equal_approx(sizes[0])
+	var first: Vector2 = sizes[0] if not sizes.is_empty() else Vector2.ZERO
+	_ok(same and absf(first.x - want.x) < 1.0 and first.y < _view().y * 0.6, "Deposit opens the same normal size every time (%s; %s)" % [first, ", ".join(sizes.map(func(v): return "%dx%d" % [int(v.x), int(v.y)]))])
+	await _close_all()
+	# Auto deposit: the switch in the Savings panel turns the saved field on and off.
+	var sw = bank.find_child("AutoDepositSwitch", true, false)
+	_ok(sw is Switch and (sw as Control).is_visible_in_tree(), "Bank: the auto deposit switch is in the Savings panel")
+	if sw is Switch:
+		var was: bool = g.auto_deposit
+		(sw as Switch).pressed.emit()
+		await _settle(0.1)
+		_ok(g.auto_deposit == (not was) and bool(JSON.parse_string(JSON.stringify(g.to_dict()))["auto_deposit"]) == (not was), "Bank: the switch sets the saved auto deposit field")
+		bank.refresh()
+		_ok(bank._auto_l.text == BankPage.auto_text(g.auto_deposit_status()), "Bank: the line by the switch reads the game's own status (%s)" % bank._auto_l.text)
+		(sw as Switch).pressed.emit()
+		await _settle(0.1)
+		_ok(g.auto_deposit == was, "Bank: switched back")
+	await _close_all()
+
+
 func _click(p: Vector2) -> void:
 	_mouse_move(p)
 	await process_frame
@@ -1605,6 +1665,7 @@ func _shell_apis() -> void:
 		await _key(KEY_ESCAPE)
 		await _settle(0.4)
 		_ok(_stack_size() == 0 and bank.is_visible_in_tree(), "Esc closes it, Bank stays (%d pages)" % _stack_size())
+		await _bank_dialogs(bank)
 	await _close_all()
 	# A table with number ids: sorts, selects, hides and shows a column.
 	var t := DeskTable.new([{"key": "name", "title": "Name"}, {"key": "n", "title": "N", "width": 60, "align": "right"}], "n", false)

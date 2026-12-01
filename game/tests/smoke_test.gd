@@ -1815,6 +1815,7 @@ func _test_v13(game) -> void:
 	_comeback(game)
 	_fixwave(game)
 	_eco14(game)
+	_autodep(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
@@ -1830,6 +1831,121 @@ func _eco14_setup(game) -> void:
 		game.biz[id]["stage"] = 6
 		game.biz[id]["units"] = 20
 	game.recalc()
+
+
+func _autodep(game) -> void:
+	## Auto deposit (1.4.x): spare cash above the next buy's price goes into
+	## savings, never past the full-rate line, never while you owe, never in a
+	## casino round. It moves money only; it never pays anything by itself.
+	game.restore_guard = false
+	_eco14_setup(game)
+	_check(not game.auto_deposit, "auto deposit: off by default")
+	game.cash = 1.0e12
+	_check(game.auto_deposit_now() == 0.0 and game.savings() == 0.0, "auto deposit: off moves nothing")
+	var r20: Dictionary = game.to_dict()
+	r20.erase("auto_deposit")
+	r20["version"] = 23
+	var mg: Dictionary = game._migrate(r20)
+	_check(game.SAVE_VERSION == 24 and int(mg["version"]) == 24 and mg.has("auto_deposit") and not bool(mg["auto_deposit"]), "auto deposit: a v23 save migrates to v24 with it off")
+	game.set_auto_deposit(true)
+	# Reserve: the price of the best company buy (the same one the loan hint reads).
+	var bb: Array = game.best_buy()
+	var reserve: float = game.auto_deposit_reserve()
+	_check(not bb.is_empty() and reserve >= float(bb[3]) - 0.01 and float(bb[0]) == game.best_buy_payback_h(), "auto deposit: the reserve covers the best company buy (%s, payback %.1f h)" % [game.money_short(reserve), float(bb[0])])
+	var room: float = game.auto_deposit_room()
+	game.cash = reserve + room * 0.5
+	var moved: float = game.auto_deposit_now()
+	_check(absf(moved - room * 0.5) <= maxf(0.01, room * 1e-9) and absf(game.cash - reserve) <= maxf(0.01, reserve * 1e-9), "auto deposit: moves only cash above the reserve (%s moved, %s kept)" % [game.money_short(moved), game.money_short(game.cash)])
+	_check(absf(float(game.counters.get("auto_deposited", 0.0)) - moved) < 0.01 and absf(float(game.auto_deposit_status()["moved"]) - moved) < 0.01, "auto deposit: counts what it moved")
+	game.cash = reserve * 0.5
+	_check(game.auto_deposit_now() == 0.0, "auto deposit: nothing below the reserve")
+	# The cap: never past the full-rate line (money above it earns nothing).
+	game.cash = 1.0e15
+	game.auto_deposit_now()
+	var full: float = float(game.savings_rate_now()["full_rate_up_to"])
+	_check(game.savings() <= full * (1.0 + 1e-9) + 0.01 and game.savings() >= full * 0.999, "auto deposit: fills savings up to the full-rate line and no further (%s of %s)" % [game.money_short(game.savings()), game.money_short(full)])
+	_check(game.auto_deposit_now() == 0.0 and String(game.auto_deposit_status()["why"]).begins_with("Savings are full"), "auto deposit: full savings move nothing, and say why")
+	# Never while you owe: borrow or save, never both.
+	game.withdraw(game.savings())
+	game.cash = 0.0
+	game.recalc()
+	_check(game.take_loan(game.loan_limit()), "auto deposit: a loan can be taken with it on")
+	var c_l: float = game.cash
+	_check(game.auto_deposit_now() == 0.0 and game.cash == c_l and game.savings() == 0.0 and String(game.auto_deposit_status()["why"]) == "Paused while you owe the bank", "auto deposit: borrowed cash is never swept into savings (no borrow-to-save loop)")
+	game.cash = 1.0e13
+	game.repay_loan()
+	_check(game.auto_deposit_now() > 0.0, "auto deposit: starts again once the loan is paid off")
+	# Never during a casino round.
+	game.withdraw(game.savings())
+	game.ui["crash_round"] = {"stake": 100.0}
+	_check(game.casino_round_live() and game.auto_deposit_now() == 0.0 and String(game.auto_deposit_status()["why"]) == "Paused during a casino round", "auto deposit: nothing moves during a casino round")
+	game.ui.erase("crash_round")
+	game.ui["tower_round"] = {"over": true}
+	_check(not game.casino_round_live(), "auto deposit: a finished Tower round doesn't count")
+	game.ui.erase("tower_round")
+	# About once a minute of game time.
+	game.withdraw(game.savings())
+	game.cash = 1.0e13
+	game._auto_dep_t = 0.0
+	var n0: float = float(game.counters.get("auto_deposited", 0.0))
+	game.advance(30.0)
+	_check(float(game.counters.get("auto_deposited", 0.0)) == n0, "auto deposit: waits a minute of game time")
+	game.advance(31.0)
+	_check(float(game.counters.get("auto_deposited", 0.0)) > n0, "auto deposit: moves after a minute of game time")
+	# A deposit and withdraw loop pays nothing: moving money is free and earns
+	# only by time in savings.
+	var nw0: float = game.net_worth()
+	var int0: float = float(game.counters.get("interest_earned", 0.0))
+	for i in 50:
+		game.withdraw(game.savings())
+		game.auto_deposit_now()
+	_check(absf(game.net_worth() - nw0) <= nw0 * 1e-9 and float(game.counters.get("interest_earned", 0.0)) == int0, "auto deposit: a withdraw and re-deposit loop gains nothing")
+	# No company yet (a fresh game or just after a rebirth): it keeps the price of the first one.
+	game.reset_game(true)
+	game.set_auto_deposit(true)
+	var first_cost: float = float(game.businesses()[0]["cost"])
+	game.cash = first_cost * 0.9
+	_check(game.auto_deposit_reserve() >= first_cost and game.auto_deposit_now() == 0.0, "auto deposit: with no company it keeps the price of the first (%s)" % game.money_short(first_cost))
+	# A manager waiting to expand a full company keeps that expansion's price.
+	_eco14_setup(game)
+	game.set_auto_deposit(true)
+	game.hire_manager("shop")
+	game.biz["shop"]["units"] = game.capacity("shop")
+	game.recalc()
+	_check(game.auto_deposit_reserve() >= game.expansion_cost("shop") - 0.01, "auto deposit: keeps a manager's next expansion (%s)" % game.money_short(game.expansion_cost("shop")))
+	# Time away: one deposit once the away pay is counted; the Away card and
+	# the interest are the same with it on or off.
+	var away := []
+	for on in [false, true]:
+		seed(7)
+		_eco14_setup(game)
+		game.set_auto_deposit(on)
+		game.withdraw(game.savings())
+		game.deposit(5.0e5)   # some savings already in, so interest is paid while away
+		game.cash = 0.0
+		var s_in: float = game.savings()
+		var i0: float = float(game.counters.get("interest_earned", 0.0))
+		game.sim_time += 5.0 * 3600.0
+		game.apply_offline(5.0 * 3600.0)
+		away.append([game.away_earned, float(game.counters.get("interest_earned", 0.0)) - i0, game.cash + game.savings(), game.savings() - s_in - (float(game.counters.get("interest_earned", 0.0)) - i0)])
+	_check(absf(float(away[0][0]) - float(away[1][0])) <= float(away[0][0]) * 1e-6 and absf(float(away[0][1]) - float(away[1][1])) < 0.01 and float(away[1][1]) > 0.0 and absf(float(away[0][2]) - float(away[1][2])) <= float(away[0][2]) * 1e-6, "auto deposit: time away pays the same with it on or off (%s, interest %s)" % [game.money_short(float(away[1][0])), game.money_short(float(away[1][1]))])
+	_check(absf(float(away[0][3])) < 0.01 and float(away[1][3]) > 0.0, "auto deposit: what came in while away is saved on return (%s)" % game.money_short(float(away[1][3])))
+	# A backup code carries the switch.
+	game.set_auto_deposit(true)
+	var code: String = game.backup_code()
+	var gk := str(int(game.started_at))
+	game.reset_game(true)
+	for sfx in ["", "!", "t"]:
+		game._guard.erase(gk + sfx)
+	_check(not game.auto_deposit and game.restore_code(code) and game.auto_deposit, "auto deposit: a backup code round-trips the switch")
+	# Rebirth keeps the setting and empties the bank, as before.
+	game.cash = 1.0e13
+	game.auto_deposit_now()
+	_check(game.savings() > 0.0 and game.can_rebirth() and game.do_rebirth() > 0, "auto deposit: rebirth with savings in the bank")
+	_check(game.auto_deposit and game.savings() == 0.0, "auto deposit: rebirth keeps the switch and empties savings")
+	game.reset_game(true)
+	_check(not game.auto_deposit, "auto deposit: a reset turns it off")
+	game.sim_time = -1.0
 
 
 func _eco14(game) -> void:

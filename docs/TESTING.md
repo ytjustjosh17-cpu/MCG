@@ -114,7 +114,7 @@ The `smoke_windows` CI job (`.github/workflows/android.yml`, on `windows-latest`
 | Desktop casino | `casino_desk_test.gd -- --desktop` | The lobby as a games library, every game over the lobby with its rail, keys (Space plays once, Up raises the bet, Esc back to the lobby), the same money as clicks | 40 s |
 | Casino | `casino_test.gd`, `forge_test.gd` | Game maths: payback over many rounds, jackpot, caps | 30 s |
 | Casino UI (touch) | `tables_ui_test.gd`, `slots_ui_test.gd`, `forge_ui_test.gd`, `casino12_test.gd` | Every game's buttons by touch, the shared layout, fast double taps on every one-shot button (one round, one charge) | 60 s |
-| Bank UI (touch) | `bank_ui_test.gd` | Savings, loans and fixed terms by touch | 15 s |
+| Bank UI (touch) | `bank_ui_test.gd` | Savings, loans, fixed terms and the Auto deposit switch by touch | 15 s |
 | Pacing | see BALANCE.md (`SIM_REBIRTH=rate` for rebirths) | Days to each milestone | 5 min |
 | Screenshots | see below | How every page looks | 1 min |
 

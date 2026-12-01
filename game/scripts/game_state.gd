@@ -17,7 +17,7 @@ signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop wh
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
-const SAVE_VERSION := 23   # 1.4: "held" days on shares and properties
+const SAVE_VERSION := 24   # 1.4.x: the auto deposit switch
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -94,6 +94,8 @@ var payouts: Array = []  # [{amount, at}] money owed later by a deal
 var history: Array = []
 var vibrate := true
 var div_reinvest := false   # 1.3: dividends buy more of the same share
+var auto_deposit := false   # 1.4.x (v24): spare cash goes into savings about once a minute
+var _auto_dep_t := 0.0       # game seconds since the last auto deposit check (not saved)
 var reduce_motion := false
 var started_at := 0.0
 var away_earned := 0.0
@@ -4141,6 +4143,7 @@ func advance(dt: float, earn_income := true) -> void:
 		if flow > 0.0:
 			_earn(flow * dt / 3600.0)
 		_accrue(dt)
+		_auto_dep_tick(dt)
 	_pay_dividends()
 	_market_timer += dt
 	var minutes := int(_market_timer / MARKET_TICK_S)
@@ -4541,6 +4544,12 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if started > 0:
 		away_notes.append("Managers started %d expansion%s" % [started, "" if started == 1 else "s"])
 	away_parts["managers_started"] = started
+	# Auto deposit: once, after what came in is counted (so the Away card is
+	# the same with it on or off) and after managers took what they need.
+	var put := auto_deposit_now()
+	away_parts["auto_deposited"] = put
+	if put >= 1.0:
+		away_notes.append("Auto deposit saved %s" % money_short(put))
 	if s > 60.0:
 		GameLog.info("game", "Away for %s, earned %s (income %s/h)" % [clock(s), money(away_earned), money(income_per_hour)])
 	_ensure_daily()
@@ -4676,11 +4685,125 @@ func best_buy_payback_h() -> float:
 	## Hours the best company buy on offer (a unit, an expansion or an upgrade
 	## step, at any price) takes to earn back its price from the income it
 	## adds. INF when there is nothing to buy.
-	var best := INF
+	var o := best_buy()
+	return INF if o.is_empty() else float(o[0])
+
+
+func best_buy() -> Array:
+	## The best company buy on offer: [payback hours, kind, id, price], or []
+	## when there is nothing to buy. Shared by best_buy_payback_h() (the loan
+	## hint) and the auto deposit reserve, so the two never drift apart.
+	var best: Array = []
 	for o in _smart_options(INF):
-		if String(o[1]) != "office":
-			best = minf(best, float(o[0]))
+		if String(o[1]) != "office" and (best.is_empty() or float(o[0]) < float(best[0])):
+			best = o
 	return best
+
+
+# ---- auto deposit (1.4.x) ---------------------------------------------------
+# While the switch is on, about once a minute of game time (and once when
+# time away is paid) spare cash moves into savings. Spare = cash above the
+# reserve (the price of your next best company buy, see auto_deposit_reserve),
+# and never past the full-rate line (money above it earns nothing). Never
+# while you owe the bank (borrow or save, never both), never during a casino
+# round. It never withdraws. Moving money is free and pays nothing by itself:
+# only time in savings earns, exactly as a deposit by hand.
+
+func auto_deposit_reserve() -> float:
+	## Cash auto deposit always leaves: the price of the best company buy
+	## (best_buy()), and at least the next expansion a manager is waiting to
+	## start, so it never starves growth. With no company yet, or nothing on
+	## offer, the price of the next company to open. x AUTO_DEP_RESERVE_X.
+	var r := 0.0
+	var o := best_buy()
+	if not o.is_empty():
+		r = float(o[3])
+	for id in biz.keys():
+		if manager_on(id) and int(biz[id]["units"]) >= capacity(id) and not expanding(id) and int(biz[id]["stage"]) < Data.MAX_STAGE:
+			r = maxf(r, expansion_cost(id))
+	if o.is_empty():
+		for b in businesses():
+			if not biz.has(b["id"]):
+				r = maxf(r, float(b["cost"]))
+				break
+	return r * Data.AUTO_DEP_RESERVE_X
+
+
+func auto_deposit_room() -> float:
+	## How much more savings can take and still earn the full rate.
+	return maxf(0.0, float(savings_rate_now()["full_rate_up_to"]) - savings())
+
+
+func casino_round_live() -> bool:
+	## True while a casino round is in play: a Tower climb or a Crash round
+	## saved with its stake, or an open casino game that is spinning, dealing
+	## or on autospin.
+	if typeof(ui.get("tower_round")) == TYPE_DICTIONARY and not bool((ui["tower_round"] as Dictionary).get("over", false)):
+		return true
+	if ui.has("crash_round"):
+		return true
+	if not is_inside_tree():
+		return false
+	for n in get_tree().root.find_children("*", "CasinoGame", true, false):
+		if (n as Node).is_inside_tree() and ((n.has_method("is_busy") and n.is_busy()) or (n.has_method("is_auto") and n.is_auto())):
+			return true
+	return false
+
+
+func auto_deposit_block() -> String:
+	## "" when auto deposit can move cash now, else why not, in plain words.
+	if not loan().is_empty():
+		return "Paused while you owe the bank"
+	if auto_deposit_room() < Data.AUTO_DEP_MIN:
+		return "Savings are full: more would earn nothing"
+	if casino_round_live():
+		return "Paused during a casino round"
+	return ""
+
+
+func auto_deposit_status() -> Dictionary:
+	## For the Bank pages: {on, reserve, room, spare (what would move now),
+	## moved (all it has moved), why ("" or the reason it can't move)}.
+	var reserve := auto_deposit_reserve()
+	var room := auto_deposit_room()
+	var why := auto_deposit_block()
+	var spare := 0.0 if why != "" else clampf(cash - reserve, 0.0, room)
+	return {"on": auto_deposit, "reserve": reserve, "room": room, "spare": spare,
+		"moved": float(counters.get("auto_deposited", 0.0)), "why": why}
+
+
+func set_auto_deposit(on: bool) -> void:
+	auto_deposit = on
+	_auto_dep_t = 0.0
+	GameLog.info("bank", "Auto deposit %s" % ("on" if on else "off"))
+	save_game()
+
+
+func auto_deposit_now() -> float:
+	## Moves spare cash into savings if the switch is on and nothing blocks
+	## it. Returns what moved (0 if nothing).
+	if not auto_deposit or not is_finite(cash) or cash <= 0.0:
+		return 0.0
+	if auto_deposit_block() != "":
+		return 0.0
+	var amount := minf(cash - auto_deposit_reserve(), auto_deposit_room())
+	if not is_finite(amount) or amount < Data.AUTO_DEP_MIN:
+		return 0.0
+	cash -= amount
+	bank["saved"] = savings() + amount
+	counters["auto_deposited"] = float(counters.get("auto_deposited", 0.0)) + amount
+	_save_soon = true
+	recalc()
+	return amount
+
+
+func _auto_dep_tick(dt: float) -> void:
+	if not auto_deposit or _in_offline:
+		return
+	_auto_dep_t += dt
+	if _auto_dep_t >= Data.AUTO_DEP_EVERY_S:
+		_auto_dep_t = 0.0
+		auto_deposit_now()
 
 
 func loan_payback_days(amount: float) -> float:
@@ -4977,7 +5100,7 @@ func to_dict() -> Dictionary:
 		"ui": ui, "streak": streak, "streak_day": streak_day,
 		"sun_wait": sun_wait, "sun_day": sun_day, "sun_count": sun_count,
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
-		"div_reinvest": div_reinvest,
+		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit,
 	}
 
 
@@ -5602,6 +5725,10 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 			bk["loan"]["payments"] = int(float(bk["loan"].get("payments", 5)))
 			bk["loan"]["every_h"] = float(bk["loan"].get("every_h", 4.0))
 		v = 23
+	if v < 24:
+		# v24 (1.4.x): the auto deposit switch starts off (nothing moves by itself).
+		d["auto_deposit"] = bool(d.get("auto_deposit", false))
+		v = 24
 	d["version"] = v
 	return d
 
@@ -5659,6 +5786,8 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 
 func _reset_state() -> void:
 	_heavy_cache.clear()
+	auto_deposit = false
+	_auto_dep_t = 0.0
 	sci = false
 	away_unseen = false
 	away_earned = 0.0
@@ -5802,6 +5931,7 @@ func load_game() -> void:
 	history = _field(d, "history", [])
 	vibrate = bool(_field(d, "vibrate", true))
 	div_reinvest = bool(_field(d, "div_reinvest", false))
+	auto_deposit = bool(_field(d, "auto_deposit", false))
 	reduce_motion = bool(_field(d, "reduce_motion", false))
 	sci = bool(ui.get("sci", false))
 	started_at = float(_field(d, "started_at", now()))
@@ -6201,7 +6331,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
-	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest",
+	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit",
 	"reduce_motion", "started_at", "rebirth", "casino"]   # casino: the unlock stays, chips are cleared
 
 
@@ -6349,6 +6479,7 @@ func do_rebirth() -> int:
 	sun_count = int(keep["sun_count"])
 	vibrate = bool(keep["vibrate"])
 	div_reinvest = bool(keep.get("div_reinvest", false))
+	auto_deposit = bool(keep.get("auto_deposit", false))   # the setting stays; the bank itself is emptied
 	reduce_motion = bool(keep["reduce_motion"])
 	started_at = float(keep["started_at"])
 	rebirth = keep["rebirth"]
