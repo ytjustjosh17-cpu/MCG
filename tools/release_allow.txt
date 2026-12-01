@@ -1,0 +1,9 @@
+# R17: known text inside the Godot engine that check_release.py may pass.
+# Each line is a SHA-256 of the text around a match (the matched word blanked),
+# so this file names nobody. Add a line only after reading the hit with
+# --show-new and confirming it is engine or licence text, not ours.
+0a4de509d8b00e95df2a9962649b6de3f64e661bc13f30d7de0d009db17edab0 FreeType licence email
+bba600620672767fbb97ab9bc6c7bc5458a7d6d662e30d6024a7dc3273727fdf FreeType licence email
+5eda0c13794ebdb85b56722d6d63e86b65cab77d2492dd8751fba97e00950303 FreeType licence email
+cdb61e4cf9cda3fd8c768645b1f8173b10ccbc91a174f5624b415b951da53aa3 FreeType licence email
+c74bd87a2498e3d019da94369a7a67371b0380e0f1a52104f5b4600c4a0bd936 FreeType licence email

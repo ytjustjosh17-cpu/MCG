@@ -31,7 +31,12 @@ jobs:
       - name: Project rules (see CLAUDE.md)
         run: python3 tools/check_rules.py
       - name: "History check (R16): no private details, secrets or key files in any commit"
-        run: python3 tools/check_history.py --all
+        env:
+          SOL_PRIVATE_WORDS: ${{ secrets.SOL_PRIVATE_WORDS }}
+        run: |
+          [ -n "$SOL_PRIVATE_WORDS" ] || echo "::warning::Repo Secret SOL_PRIVATE_WORDS is not set: names can't be checked, and a release will refuse to publish."
+          SOL_PRIVATE_WORDS="$SOL_PRIVATE_WORDS" python3 tools/check_rules.py
+          python3 tools/check_history.py --all
 
   find:
     # On a release: was this exact commit already tested and built?
@@ -523,6 +528,12 @@ jobs:
             echo "- Proof they came from this repo: \`gh attestation verify Sol.apk -R ${{ github.repository }}\` (the same for Sol.exe)"
             echo "- Virus scan: [Sol.apk](https://www.virustotal.com/gui/file/$SUM) and [Sol.exe](https://www.virustotal.com/gui/file/$EXE) on VirusTotal (if it says \"not found\", upload the file there to scan it). Sol.exe is not code-signed and carries the game inside it, which a few antivirus tools flag by mistake."
           } >> notes.md
+
+      - name: "Release check (R17): nothing private in the files to publish"
+        env:
+          SOL_PRIVATE_WORDS: ${{ secrets.SOL_PRIVATE_WORDS }}
+          SOL_REQUIRE_WORDS: "1"
+        run: python3 tools/check_release.py out/Sol.apk out/Sol.exe notes.md
 
       - name: Stamp where the apps came from (build provenance)
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2

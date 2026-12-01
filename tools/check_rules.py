@@ -201,10 +201,9 @@ def _git_common_dir():
     except Exception:
         pass
     return os.path.join(ROOT, ".git")
-priv_path = os.path.join(_git_common_dir(), "sol-private.txt")
-private_words = []
-if os.path.exists(priv_path):
-    private_words = [w.strip().lower() for w in read(priv_path).split("\n") if w.strip() and not w.startswith("#")]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import private_words as _pw
+private_words = _pw.load(ROOT)
 for f in tracked_files():
     if f.lower().endswith(BINARY):
         continue

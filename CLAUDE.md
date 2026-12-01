@@ -36,7 +36,7 @@ Read this file first, then the doc for the area you touch:
 - `tools/shots.sh <dir>`: renders every screen. Look at the ones you changed.
 - `tools/shots.sh --devices <dir> --only phone,tablet`: renders every screen on the device list (game/tests/devices.json) with a contact sheet per device. Check big and small sizes for any layout change.
 - `tools/release.sh`: checks (unless these exact files already passed), pushes, waits for the build, prints the version. Never releases.
-- Hooks once: `cp tools/pre-commit tools/pre-push .git/hooks/ && chmod +x .git/hooks/pre-commit .git/hooks/pre-push` (they also cover worktrees). `python3 tools/check_history.py` checks unpushed commits, `--all` the whole history.
+- Hooks: `tools/session_setup.sh` installs them at the start of every session (`.claude/settings.json`); by hand: `cp tools/pre-commit tools/pre-push .git/hooks/ && chmod +x .git/hooks/pre-commit .git/hooks/pre-push` (they also cover worktrees). Without the private word list (`SOL_PRIVATE_WORDS` or `.git/sol-private.txt`) they stop instead of passing. `python3 tools/check_history.py` checks unpushed commits, `--all` the whole history.
 - Follow the `sol-feature` skill (`.claude/skills/sol-feature/SKILL.md`) for every change.
 
 ## Project rules (tools/check_rules.py)
@@ -59,6 +59,7 @@ Read this file first, then the doc for the area you touch:
 | R15 | The Windows save folder is `Sol` (`config/custom_user_dir_name`, with `use_custom_user_dir.desktop`) and never changes, like R6 for the phone |
 | R13 | No private details in git: emails (except no-reply), phone numbers, and any word in the untracked `.git/sol-private.txt` (owner's name, email; one per line, whole words) |
 | R16 | No private details or secrets in git **history** (`tools/check_history.py`; pre-commit, pre-push and CI): every commit's author and committer email is a no-reply one, and no message or added line holds a private word, an email, a phone number or a key, and no key file is ever added. A pushed commit stays public even after a later commit removes it, so this runs before a push, never after. Example names and paths in tests use made-up names (Sam), never the owner's. |
+| R17 | Nothing private in what is published (`tools/check_release.py`, in the publish job): Sol.apk (opened as a zip), Sol.exe and the release notes are scanned for private words, emails, phone numbers and keys before release. Known engine text is in `tools/release_allow.txt` as hashes. The word list comes from the repo Secret `SOL_PRIVATE_WORDS`; without it nothing is published. |
 
 Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 
@@ -73,7 +74,7 @@ Add a rule when a bug class shows up twice. Keep each rule cheap and certain.
 - Big batches: split agents by file, one owner each for `game_state.gd`, `data.gd`, `main.gd`, `ui_kit.gd`, `ui.gd`; cherry-pick their commits.
 - The pacing robot must play like the game. Its shortcuts once gave the tap boost to every tap of a visit and never tired, so tapping looked three times stronger than it is. Any robot shortcut needs a matching smoke check against the real code.
 - A number shown to the player must be the number paid. Labels read their values from `Data` (never typed by hand), and a test compares the two.
-- A test once used the owner's first name as an example path and it was pushed: R13 silently skipped its word list in worktrees. R13 and R16 now find the list through git's common dir. Never put a real name in an example.
+- A test once used the owner's first name as an example path and it was pushed: R13 silently skipped its word list in worktrees. R13 and R16 now find the list through git's common dir, the hooks stop when the list is missing, and CI and the release check read it from a repo Secret. Never put a real name in an example.
 - Helpers report a "Changed from the brief" section. Twice a helper changed a rule of the plan without saying so.
 
 ## Docs stay current
@@ -89,4 +90,4 @@ With every change a player can see, in the same commit:
 2. Commit and push to the working branch (`tools/release.sh`). Every push runs the tests and builds, but publishes nothing.
 3. After a couple of updates (see Working style), or on "release": start the Android APK workflow by hand. If the push build of this exact commit passed, it just publishes that app (about a minute); otherwise it tests (four lanes at once), builds and signs `Sol.apk` (key and password from the repo Secrets `SOL_KEYSTORE_B64` and `SOL_KEYSTORE_PASSWORD`), builds `Sol.exe` and starts it on a Windows runner (`smoke_windows`), and publishes `v1.4.<run number>` with both files, their SHA-256 and notes for every version (`.github/release-notes/`). Then run Tidy releases so only the newest release stays, check the tag, the APK's signing certificate and package, that `Sol.exe` is attached, and add "Released as v1.4.N" under the top CHANGELOG section.
 4. The player taps Update in Profile (the phone installs the new APK; a computer downloads the new `Sol.exe` to Downloads).
-5. After every release: tidy the project folder (remove dead code, stale files and old worktrees, keep the repo small), refresh any `.md` that is out of date (README, CHANGELOG "Released as", docs/), and run `tools/check_all.sh` again. R12 and R13 must pass before any push; never release a build whose push failed them.
+5. After every release: tidy the project folder (remove dead code, stale files and old worktrees, keep the repo small), refresh any `.md` that is out of date (README, CHANGELOG "Released as", docs/), and run `tools/check_all.sh` again. R12, R13, R16 and R17 must pass; never release a build whose push failed them.

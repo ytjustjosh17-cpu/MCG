@@ -46,7 +46,7 @@ PHONE_RES = [
 ]
 FORBIDDEN_PATH = re.compile(r"(?i)(\.keystore|\.jks|\.p12|\.pfx|\.pem|\.key|\.env|\.exe|\.pck|\.apk|/override\.cfg|^override\.cfg|sol-private\.txt|github_secrets)$")
 # Patterns that name these things on purpose (the rules themselves).
-SELF = ("tools/check_rules.py", "tools/check_history.py")
+SELF = ("tools/check_rules.py", "tools/check_history.py", "tools/check_release.py", "tools/private_words.py")
 
 
 def git(*args):
@@ -54,13 +54,9 @@ def git(*args):
 
 
 def private_words():
-    common = git("rev-parse", "--git-common-dir").strip() or ".git"
-    if not os.path.isabs(common):
-        common = os.path.join(ROOT, common)
-    p = os.path.join(common, "sol-private.txt")
-    if not os.path.exists(p):
-        return []
-    return [w.strip().lower() for w in open(p, encoding="utf-8").read().split("\n") if w.strip() and not w.startswith("#")]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import private_words as pw
+    return pw.load(ROOT)
 
 
 def word_res(words):
