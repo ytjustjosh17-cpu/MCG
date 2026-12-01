@@ -197,6 +197,20 @@ here runs, so phones and tablets look exactly as before.
   screen).
 - Size, position, maximised and the window mode are remembered in
   `user://window.cfg`. A saved place on a screen that is gone is centred again.
+- Settings > Display starts with **Monitor** (only with two or more screens:
+  moves the game there, keeping its window mode) and **Resolution**. Godot
+  never changes a screen's own video mode, so in full screen (borderless or
+  exclusive) Resolution reads "Desktop · 2560 x 1440" and offers only that;
+  in a window it lists the 16:9 and 16:10 sizes that fit the screen and are
+  at least the minimum window (`DeskWindow.window_sizes()`). Interface size
+  sets how big things look at any of them. Tests pretend screens with
+  `DeskWindow.test_screens`.
+- Settings > Sound on a computer has three sliders: Master volume
+  (`Game.ui.vol`, the phone's one volume), Effects (`vol_fx`: buys, wins,
+  the sun) and Interface clicks (`vol_ui`: the tap sound). The two new ones
+  default to 100%, so a phone and an old save sound as before. The game has
+  no music. News that touches your holdings only ever shows as a corner
+  toast, so the switch is called News toasts on a computer.
 
 ### Graphics (Settings > Graphics, computer only)
 
