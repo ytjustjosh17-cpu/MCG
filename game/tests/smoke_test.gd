@@ -1875,7 +1875,7 @@ func _eco14(game) -> void:
 	var promise_h: float = game.loan_payback_days(amt) * 24.0
 	_check(absf(promise_h - game.best_buy_payback_h() * (1.0 + Data.LOAN_FEE)) < 1e-6 and game.loan_worth_it(amt) == (promise_h <= game.loan_length_h()), "1.4 bank: loan payback = best buy payback x what you repay (%.1f h)" % promise_h)
 	var wi: Dictionary = game.worth_it()
-	_check(float(wi["best_buy_h"]) == game.best_buy_payback_h() and absf(float(wi["loan_h"]) - promise_h) < 1e-6 and absf(float(wi["savings_h"]) - 1.0 / Data.BANK_RATE_H) < 1e-6 and absf(float(wi["property_h"]) - game.prop_payback_h(0)) < game.prop_payback_h(0) * 1e-9 and float((wi["term_h"] as Dictionary)[7]) < float(wi["savings_h"]), "1.4: the worth-it table reads the game's own figures (best buy %.0f h, savings %.0f h, 7-day term %.0f h)" % [float(wi["best_buy_h"]), float(wi["savings_h"]), float((wi["term_h"] as Dictionary)[7])])
+	_check(float(wi["best_buy_h"]) == game.best_buy_payback_h() and absf(float(wi["loan_h"]) - promise_h) < 1e-6 and absf(float(wi["savings_h"]) - 1.0 / Data.BANK_RATE_H) < 1e-6 and absf(float(wi["property_h"]) - game.prop_payback_h(7)) < game.prop_payback_h(7) * 1e-9 and game.prop_payback_h(7) < game.prop_payback_h(6) * 0.8 and float((wi["term_h"] as Dictionary)[7]) < float(wi["savings_h"]), "1.4: the worth-it table reads the game's own figures (best buy %.0f h, savings %.0f h, 7-day term %.0f h)" % [float(wi["best_buy_h"]), float(wi["savings_h"]), float((wi["term_h"] as Dictionary)[7])])
 	var inc0: float = game.income_per_hour
 	game.take_loan(amt)
 	game.spend_smart(1.0)
@@ -1931,7 +1931,12 @@ func _eco14(game) -> void:
 	for sym in game.shares.keys():
 		base_all += game.holding(game.shares, sym) * game._div_base(sym)
 	var bonus_paid: float = game.dividends_per_hour() - base_all
-	_check(game.share_bonus_capped() and bonus_paid <= Data.DIV_BONUS_CAP * game.business_per_hour() * 1.0001 and game.dividends_per_hour() >= base_all, "1.4 shares: bonuses pay at most %d%% of company income (%s of %s), base dividends in full" % [int(Data.DIV_BONUS_CAP * 100.0), game.money_short(bonus_paid), game.money_short(game.business_per_hour())])
+	var sb_parts: Dictionary = game._share_bonus_parts()
+	var bonus_raw: float = 0.0
+	for sym in game.shares.keys():
+		bonus_raw += game.holding(game.shares, sym) * game._div_base(sym) * (game.share_hold_bonus(sym) + float(sb_parts["sector"]))
+	_check(game.share_bonus_capped() and bonus_raw * float(sb_parts["scale"]) <= Data.DIV_BONUS_CAP * game.business_per_hour() * 1.0001, "1.4 shares: bonuses pay at most %d%% of company income (%s of %s)" % [int(Data.DIV_BONUS_CAP * 100.0), game.money_short(bonus_raw * float(sb_parts["scale"])), game.money_short(game.business_per_hour())])
+	_check(game.dividends_capped() and game.dividends_per_hour() <= maxf(Data.DIV_CAP_FLOOR, Data.DIV_CAP * game.business_per_hour()) * 1.0001 and game.dividends_per_hour() > 0.0, "1.4 fix: all dividends pay at most %d%% of company income (%s)" % [int(Data.DIV_CAP * 100.0), game.money_short(game.dividends_per_hour())])
 	# A backup restore keeps the days as they were (no gain, no loss).
 	var hd: float = game.share_held_days("NRV")
 	_check(game.restore_code(game.backup_code()) and absf(game.share_held_days("NRV") - hd) < 1e-6, "1.4 shares: a backup restore keeps the days kept")

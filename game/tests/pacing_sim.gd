@@ -527,6 +527,12 @@ func _run() -> void:
 	g.sim_time = 1.7e9
 	g.started_at = g.sim_time
 	g.history = []
+	# SIM_TREE=all: every tree node owned from the start (a run that never
+	# ends, as once the tree is complete there is no rebirth).
+	if OS.get_environment("SIM_TREE") == "all":
+		for n in RebirthTree.nodes():
+			g.rebirth["nodes"][String(n["id"])] = true
+		g._rb_cache = {}
 	g.recalc()
 	# Session start times (hours) and active seconds each.
 	var sessions := [[8.0, 240.0], [12.5, 180.0], [18.0, 300.0], [22.5, 180.0]]

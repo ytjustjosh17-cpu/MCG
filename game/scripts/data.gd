@@ -119,11 +119,17 @@ static func div_yield_day(div: float) -> float:
 # Reasons to hold (1.4, owner: "they don't feel worth it"). Days held count
 # the time the game pays for (play, and time away up to the away cap), so a
 # clock set forward can't age a holding.
-const SHARE_HOLD_STEP := 0.10    # +10% dividends for each day you keep a holding...
-const SHARE_HOLD_DAYS := 10.0    # ...up to +100% after 10 days (buying more blends the days down)
-const SHARE_SECTOR_STEP := 0.05  # +5% on all dividends for each sector held after the first (all 7: +30%)
+const SHARE_HOLD_STEP := 0.15    # +15% dividends for each day you keep a holding...
+const SHARE_HOLD_DAYS := 10.0    # ...up to +150% after 10 days (buying more blends the days down)
+const SHARE_SECTOR_STEP := 0.08  # +8% on all dividends for each sector held after the first (all 7: +48%)
 const SHARE_SECTOR_MIN := 0.05   # a sector counts once it is at least 5% of your shares' value
-const DIV_BONUS_CAP := 0.25      # those bonuses together pay at most a quarter of company income
+const DIV_BONUS_CAP := 0.4       # those bonuses together pay at most 40% of company income
+# Taper (1.4 fix): all dividends together pay at most this share of company
+# income. Before it, with the whole tree owned, reinvested dividends grew
+# about 140% a day and net worth overflowed to NaN on day 91 of an endless
+# run. Normal runs reach it only after about day 30, past 90% complete.
+const DIV_CAP := 1.0
+const DIV_CAP_FLOOR := 2000.0    # (never under £2K an hour, so a first holding still pays)
 const SECTORS := ["Energy", "Finance", "Tech", "Transport", "Retail", "Food", "Industry"]
 const SECTOR_VOL := {"Energy": 0.007, "Finance": 0.005, "Tech": 0.009, "Transport": 0.006,
 	"Retail": 0.006, "Food": 0.004, "Industry": 0.005}
@@ -146,6 +152,11 @@ const COIN_RENAME := {"KRV": "SOL", "LMN": "XRP", "ASH": "DOGE", "MRC": "BTC", "
 	"NVA": "ADA", "PBL": "TRX", "GLT": "ETH", "DRF": "PEPE", "VLT": "AVAX", "QRT": "DOT", "HLO": "LTC"}
 
 const STAKE_LOCK_H := 24.0
+# 1.4: a coin's trends and news are sized by its volatility over this middling
+# one (0.02), so BTC really moves less than PEPE (before, news and trends were
+# the same size for every coin and every coin moved about 35% a day).
+const COIN_RISK_MID := 0.02
+const COIN_SWING_X := 16.5    # typical 24 h move = volatility x this (measured: 60 days, every coin, 1.4)
 # Mining (1.1): buy rigs for a coin; they mine that coin all the time.
 # Rig prices climb across ALL coins (spreading out doesn't dodge it).
 const RIG_BASE := 25000.0
@@ -187,6 +198,18 @@ const PROPERTIES := [
 	["The Spire", "Port Ellis", 2.0e10, "spire"], ["Crown Sphere", "Redmoor", 2.8e10, "sphere"],
 ]
 const RENT_PER_H := 0.022  # share of price paid as rent each hour
+# 1.4: rent differs by kind, so the choice matters (owner review: every
+# property paid back in the same 1d 18h). Offices, flats and arenas let best;
+# villas, resorts and islands are for show. Averages about 1.0 over the list.
+const RENT_KIND := {"terrace": 1.1, "cottage": 0.9, "flats": 1.15, "house": 1.0, "loft": 1.05,
+	"granary": 0.95, "villa": 0.85, "offices": 1.2, "hotel": 1.1, "tower": 1.0, "resort": 0.85,
+	"spire": 0.9, "arena": 1.15, "island": 0.8, "sphere": 0.95, "lighthouse": 0.9,
+	"observatory": 1.0, "skyport": 1.2}
+
+
+static func rent_rate(i: int) -> float:
+	## Share of a property's price paid as rent each hour, before bonuses.
+	return RENT_PER_H * float(RENT_KIND.get(String(property(i)[3]), 1.0))
 const IMPROVEMENTS := [
 	["Fresh paint", 0.04, 0.10], ["New kitchens", 0.08, 0.15], ["Fast internet", 0.03, 0.08],
 	["Parking", 0.06, 0.12], ["Rooftop garden", 0.12, 0.20],

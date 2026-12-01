@@ -66,7 +66,7 @@ Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the ra
 - **Fixed terms:** 1, 3 and 7 days at 30%, 95% and 240% (was 20%, 66%, 170%): 1.25% to 1.43% an hour, above savings, capped at a day of income as before.
 - **Loans:** up to 12 hours of income, 120% back in 6 payments over 2 days (was 6 h, 125% over 20 h). Spent on a company buy that pays back within 40 hours, it pays for itself (`loan_worth_it()`).
 - **Borrow or save, never both:** savings earn nothing while you owe; no loan while a fixed term runs; no term while you owe. So a cheap loan can never be parked for interest.
-- **Shares:** +10% dividends for each day you keep a holding (up to +100% at 10 days), +5% on all dividends for each sector you hold after the first (all 7: +30%). The bonuses pay at most a quarter of company income; base dividends are never cut.
+- **Shares:** +15% dividends for each day you keep a holding (up to +150% at 10 days), +8% on all dividends for each sector you hold after the first (all 7: +48%). The bonuses pay at most 40% of company income, and all dividends at most company income (see "Dividend cap").
 - **Property:** rent grows 4% for each day you own it (up to double at 25 days), value 1% a day (up to +25%).
 - **Crypto:** locks pay 1.5 times as much (2% to 22% a day; riskier coins pay more and swing more, `coin_day_swing()`), all locks together up to 15% of base income (was 5% of income). Mining unchanged.
 - **Days kept** (shares and property) count paid time only: play, and time away up to the away cap.
@@ -115,11 +115,28 @@ Where the money comes from (normal, seed 1, after): day 11 companies £174M an h
 
 ### Open questions for the owner
 
-- Dividends still compound late (an open question since 1.3.x): with the faster pace, dividends pass company income around day 30 (they reached it about day 35 before). The new bonuses are capped; the base yield is not, so no save earns less.
+- Dividends compounded late (open since 1.3.x). Fixed in 1.4: all dividends together pay at most company income (`DIV_CAP` 1.0, floor £2K an hour; see "Dividend cap" below).
 - The 50%, 75% and 90% targets: proposed new ranges in the table at the top.
 - Quick players speed up with everyone: the 11-minute boost-chaser reaches £10B on day 3.8 (was 4.9) and six 30-minute visits on 4.8 (was 5.8). The last fix wave slowed the chaser on purpose.
 - Rebirth pace (rate robot, seed 1234, 120 days): first rebirth day 18.5 (+77 RBP), then 32.9, 43.5, 53.9 and 88.5 (+1,770). Before 1.4 the first came on day 58.3 (+1,356). The tree is reached much sooner; the bigger tree in 1.4 should be checked against this.
 - The gambler persona never reaches the casino in 40 days (it opens after a rebirth), so the casino was not re-measured.
+
+## Review fixes (1.4, after the first renders)
+
+- **Property was not dominant in real play.** The 88% rent share was the screenshot save (a few companies, many properties). Robot, normal seed 1: rent is 0.6% of income on day 5, 5% on day 11, 10% on day 17 and 1% on day 20; a property paid back in 31 to 44 h against the best company buy's 15 to 79 h. Now rent differs by kind (`RENT_KIND`, averaging the old 2.2% an hour): offices, flats and arenas let best (1.15 to 1.2), villas, resorts and islands are for show (0.8 to 0.85), so paybacks run from about 1d 14h to 2d 9h. After: rent 0.5% on day 5, 0.4% on day 11, 8% on day 14, 14% on day 17, 1% on day 20.
+- **Shares a little stronger:** +15% a day held (up to +150%), +8% a sector after the first (all 7: +48%), bonuses up to 40% of company income, all under the dividend cap.
+- **Loan hint:** `loan_worth_it()` looks at company buys only, on purpose: a loan is for growing companies; property pays back too slowly to cover a two-day loan.
+- **Coin risk was not real.** Every coin moved about 35% a day: news (15% to 50%) and trends were the same size for every coin and swamped volatility. Now both scale with the coin's volatility over a middling 0.02 (`COIN_RISK_MID`). Measured typical 24-hour move over 60 days: BTC 12%, SOL and ETH 22%, PEPE 49%, SHIB 52% (before 37%, 39%, 33%, 38%, 40%). `coin_day_swing()` now reports volatility x 16.5 (BTC 13%, SOL 20%, PEPE 58%); `stress_test` checks a month of live ticks against it. The 1D figure is the chart's own first and last points.
+- Robot after these (seeds 1 / 2 / 3): £10B 11.52 / 11.75 / 11.52, 50% 11.3 / 10.8 / 10.3, 75% 15.5 / 15.5, 90% 18.5 / 18.5 / 17.9. Old robot 12.52, greedy 12.94, ignorer 13.34, loan 10.94, six 6.55, heavy 4.69, chaser 3.86, once 24.8.
+
+## Dividend cap (1.4 fix)
+
+With the 1.4 economy and the whole 669-node tree owned, a run that never ends (once the tree is complete no rebirth is offered) overflowed: the best share paid about 140% a day, reinvested dividends doubled every day or so, and net worth became NaN on day 91 (robot, `SIM_TREE=all`). Now:
+
+- All dividends together pay at most `DIV_CAP` (1.0) times company income, never less than £2K an hour. The cut is the same share on every dividend, and `dividend_rate()` includes it, so the rate shown is still the rate paid (`dividend_cap_scale()`, `dividends_capped()`).
+- Every money figure is held below `MONEY_MAX` (1e300): `_earn`, cash, income and its parts, holdings value and net worth go through `safe_money()` (NaN becomes 0). A save never holds NaN or inf (NaN becomes 0, inf `MONEY_MAX`), and a save read with a number too big for a float is repaired the same way.
+- Whole tree, no rebirth (`SIM_TREE=all`, seed 1, 400 days): before, NaN from day 91; after, dividends sit at company income (£34.9Qa an hour each) and net worth grows in a straight line (£769Qi on day 30, £3.12Sx on day 90, £91.5Sx on day 400). `stress_test` runs 400 days of the same and checks the save round-trips.
+- Normal play reaches the cap only after 90% complete: every robot milestone above is unchanged to the session (normal seeds 1 / 2 / 3: £10B 11.34 / 11.75 / 11.52, 50% 10.8 / 10.3 / 10.3, 75% 15.5 / 15.8, 90% 18.3 / 18.5 / 18.3). Normal seed 1, day 40: dividends £32.8T an hour against companies £32.8T (capped), net worth £55.7Qa (was £104Qa).
 
 ## Expansion prices (1.2)
 
@@ -144,8 +161,8 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Tapping | `tap_base(level) + 0.12% of income per hour` per tap (base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, ready again after an hour or after 10 minutes of play, whichever comes first (1.3.x: was 10 minutes of clock; see the boost-chaser below) | `tap_value()`, `boost_cooldown_left()` |
 | Companies | units × unit income × stage multiplier × merger × global bonus | `BUSINESSES`, `stage_mult` |
 | Expansions | real-time timers, doubling each stage, max 48 h | `expansion_minutes()` |
-| Property | 2.2% of price per hour, improvements add more; 1.4: rent grows 4% for each day you own it (up to double at 25 days) and value 1% a day (up to +25%); days count paid time only | `RENT_PER_H`, `IMPROVEMENTS`, `PROP_*`, `property_rent_growth()` |
-| Shares | dividends paid once an hour on the hour at a set rate per share (1% to 5% a day, by the company's yield; `Data.div_yield_day()`, plus bonuses) of the base price, or of the live price when that is lower (1.3.x: a share bought in a dip used to pay up to double); `dividend_rate_day()` is the % a day shown; time away pays missed hours up to the away cap; prices drift slowly back to a fair value; news moves them at once. 1.4: +10% for each day you keep a holding (up to +100% at 10 days; buying more blends the days down), +5% on all for each sector held after the first; those bonuses pay at most 25% of company income (base dividends are never cut) | `dividend_rate()`, `share_bonus()`, `SHARE_*`, `DIV_BONUS_CAP` |
+| Property | 2.2% of price per hour on average (1.4: 0.8 to 1.2 times that by kind, `RENT_KIND`), improvements add more; 1.4: rent grows 4% for each day you own it (up to double at 25 days) and value 1% a day (up to +25%); days count paid time only | `RENT_PER_H`, `IMPROVEMENTS`, `PROP_*`, `property_rent_growth()` |
+| Shares | dividends paid once an hour on the hour at a set rate per share (1% to 5% a day, by the company's yield; `Data.div_yield_day()`, plus bonuses) of the base price, or of the live price when that is lower (1.3.x: a share bought in a dip used to pay up to double); `dividend_rate_day()` is the % a day shown; time away pays missed hours up to the away cap; prices drift slowly back to a fair value; news moves them at once. 1.4: +15% for each day you keep a holding (up to +150% at 10 days; buying more blends the days down), +8% on all for each sector held after the first; those bonuses pay at most 40% of company income, and all dividends at most company income (`DIV_CAP`) | `dividend_rate()`, `share_bonus()`, `SHARE_*`, `DIV_BONUS_CAP` |
 | Crypto | random walk with boom and bust phases (no pull home), staking (24 h lock; 1.4: rates x1.5, 2% to 22% a day, riskier coins pay more; all locks together at most 15% of base income, was 5% of income) | `COINS`, `STAKE_CAP`, `STAKE_RATE_X` |
 | Converting coins | sell at the usual 0.5% spread, then buy the other coin; nothing gained, so no loop | `convert_coin()` |
 | Mining | one pool of miners mining one coin you choose (switch free, any time); a miner earns 4% of its price an hour in £ for any coin (pays back in about a day), capped at a quarter of company income (never under £2K/h, 1.2) because a buy-by-payback player let mining outrun companies; each miner costs ×1.7 more, 40 max, which keeps mining to roughly 10 to 25% of income | `RIG_*`, `MINE_*` |
@@ -178,6 +195,7 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 4. Selling a unit to a buyer pays a little under what rebuying costs.
 5. Staking pays at most 15% of base income across all coins together (1.4; was 5% of income, which the x2 boost doubled).
 17. Borrow or save, never both (1.4): savings earn nothing while you owe, a loan can't start while a fixed term runs, a term can't start while you owe.
+19. All dividends pay at most company income (1.4); every money figure stays finite and below 1e300.
 18. Days kept on shares and property (1.4) count only paid time (`_accrue`: play, and time away up to the away cap), so a clock set forward or a week away ages them by the away cap only. Buying more shares blends the days down; selling all, or selling a property, starts again at 0.
 10. Taps: at most 7 paid a second, and tap heat (+1 per paid tap, cools 2 a second) above 1,200 makes taps pay a quarter, so a tapping app can't farm for hours (about 4 minutes non-stop at 7 a second to reach it; the robot's 3 a second never does). Invest goals need a real amount (10 minutes of income or $100).
 11. The clock going backwards never re-rolls goals or the streak. Restoring a backup keeps the live market and deal.
@@ -225,7 +243,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 - Rebirth from £10B net worth. RBP = 10 × cube root of (net worth ÷ £10B), +RBP nodes up to +50%. So £10B gives 10, £10T 100, £10Qa 1,000. Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400.
 - Rebirth clears money and assets (`REBIRTH_RESET`), including rewards not yet claimed, the waiting deal and the daily gift, so nothing is carried into a new run. It keeps the market, achievements, stats, settings, goal and streak timers and the tree (`REBIRTH_KEEP`). An unfinished "Earn £X" goal is set again from the new income (`_redo_earn_goals()`), and the day's wheel spin stays used.
 - Once the whole tree is owned (`tree_complete()`), there is no rebirth (`can_rebirth()` is false): it would wipe the run for nothing. RBP is clamped before it becomes a whole number, so an edited huge net worth can't wrap below zero.
-- The tree: 229 nodes since 1.2 (a 9-node deep path on every branch, ~19,000 RBP in all); before that 157 nodes plus Sol (8 branches, a ring of gates, 8 bridges, 24 notables, 16 keystones, 5 unlocks), 7,509 RBP in all.
+- The tree: 669 nodes since 1.4 (256,189 RBP in all; once the first ring is owned, about 7 more rebirths and 79.5 days buy the rest). 1.2 to 1.3: 229 nodes (a 9-node deep path on every branch, ~19,000 RBP in all); before that 157 nodes plus Sol (8 branches, a ring of gates, 8 bridges, 24 notables, 16 keystones, 5 unlocks), 7,509 RBP in all.
 - Unlock nodes (gold stars, 3 slots still free for future unlocks): Sol Casino 6, High tables 20, Island estates 45 (3 properties £50B to £160B), Relic hunters 50 (a 7th collection, £2B to £2T, +8% when complete), Frontier 60 (Fusion plant £1.5T and Orbital yards £20T, about 2% of price an hour per unit like Space launch). Their content is never counted in completion % or achievements (`businesses()`, `property_count()`, `collections()` are the lists in play; completion uses the base lists). Cost = 3 × 1.32^(depth - 1), notables ×2, keystones ×4. Effects of one stat add up (never multiply each other). The tree is not part of completion %, so the pace targets above are for the first run.
 - Guard rails it moves: away cap up to +7.25 h, one more golden sun a day (so 6 at most with Head office), big taps ×10 with Thunder taps, managers' cut 0 with Loyal staff.
 - Robot (`SIM_REBIRTH=never|asap|patient|rate`, 240 days, seed 1234):
@@ -241,7 +259,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 
 ## Open questions for the owner
 
-- 1.3.x: dividends compound. The robot reinvests and, from about day 35, its dividends pass its company income (day 45: £67T an hour against £27T), growing about 15% a day. Paying on the lower of base and live price cut that from £407T (yield up to 32% a day) but the curve is still a curve. A taper (yield falls once shares are worth more than some hours of company income) would end it; not done, as it is after £10B and after 90%.
+- 1.3.x: dividends compound. The robot reinvests and, from about day 35, its dividends pass its company income (day 45: £67T an hour against £27T), growing about 15% a day. Paying on the lower of base and live price cut that from £407T (yield up to 32% a day) but the curve is still a curve. Ended in 1.4 by the dividend cap (below).
 - Tap levels: from about level 11 a level costs 60,000 times or more what it adds a tap (min-maxer). The owner chose to keep tapping as it is; no hint yet.
 - The auto clicker shares the tired-hands heat (`AUTO_HEAT` 0.25 a tap) since 1.3.x, so long sessions tire it too.
 

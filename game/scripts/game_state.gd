@@ -1755,11 +1755,13 @@ func stake_payback_days(sym: String) -> float:
 
 
 func coin_day_swing(sym: String) -> float:
-	## How far this coin's price typically moves in a day, in percent (one
-	## standard deviation of its random walk). The risk to set against a lock's
-	## pay: SHIB or PEPE swing about 25% a day, BTC about 6%.
+	## How far this coin's price typically moves in a day, in percent: the
+	## root mean square of 24-hour moves, measured over 60 days of the real
+	## market (random walk, trends and news together; about 1,650 x its
+	## volatility). BTC about 13%, SOL and ETH about 20%, SHIB and PEPE 50 to 58%.
+	## The risk to set against a lock's pay.
 	var c := _coin(sym)
-	return float(c[3]) * 0.2 * sqrt(1440.0) * 100.0 if not c.is_empty() else 0.0
+	return float(c[3]) * Data.COIN_SWING_X * 100.0 if not c.is_empty() else 0.0
 
 
 func miner_payback_h() -> float:
@@ -2056,7 +2058,7 @@ func book_value(book: Dictionary) -> float:
 	var v := 0.0
 	for sym in book.keys():
 		v += (float(book[sym]["qty"]) + float(book[sym].get("staked", 0.0))) * price(sym)
-	return v
+	return safe_money(v)
 
 
 func book_cost(book: Dictionary) -> float:
@@ -2070,7 +2072,18 @@ func dividend_rate(sym: String) -> float:
 	## Pay per share per hour for one company, as it is paid to you now: the
 	## base rate (_div_base) plus 1.4's holding and sector bonuses
 	## (share_bonus). A share you don't hold gets the sector bonus only.
-	return _div_base(sym) * (1.0 + share_bonus(sym))
+	return _div_base(sym) * (1.0 + share_bonus(sym)) * dividend_cap_scale()
+
+
+func dividend_cap_scale() -> float:
+	## What the dividend cap (DIV_CAP of company income) leaves of every
+	## dividend now: 1.0 = paid in full.
+	return float(_share_bonus_parts()["total"])
+
+
+func dividends_capped() -> bool:
+	## True when dividends have reached DIV_CAP of company income.
+	return dividend_cap_scale() < 0.999
 
 
 func _div_base(sym: String) -> float:
@@ -2162,15 +2175,26 @@ func share_sector_bonus() -> float:
 
 
 func _share_bonus_parts() -> Dictionary:
-	## {sector: the sector bonus, scale: what the cap leaves of every bonus (0..1)}.
+	## {sector: the sector bonus, scale: what the bonus cap leaves of every
+	## bonus (0..1), total: what the dividend cap leaves of all dividends (0..1)}.
 	if not _sb_live.is_empty():
 		return _sb_live
 	var sec := share_sector_bonus()
 	var raw := 0.0
+	var base := 0.0
 	for sym in shares.keys():
-		raw += float(shares[sym]["qty"]) * _div_base(sym) * (share_hold_bonus(sym) + sec)
-	var cap := Data.DIV_BONUS_CAP * float(_income_parts.get("biz", 0.0))
-	return {"sector": sec, "scale": minf(1.0, cap / raw) if raw > 0.0 else 1.0}
+		var bq := float(shares[sym]["qty"]) * _div_base(sym)
+		base += bq
+		raw += bq * (share_hold_bonus(sym) + sec)
+	var biz_h := float(_income_parts.get("biz", 0.0))
+	var cap := Data.DIV_BONUS_CAP * biz_h
+	var scale := minf(1.0, cap / raw) if raw > 0.0 else 1.0
+	# 1.4 taper: all dividends together pay at most DIV_CAP of company income
+	# (never under DIV_CAP_FLOOR), so reinvesting can't snowball past it.
+	var all_div := base + raw * scale
+	var top := maxf(Data.DIV_CAP_FLOOR, Data.DIV_CAP * biz_h)
+	var total := minf(1.0, top / all_div) if all_div > 0.0 else 1.0
+	return {"sector": sec, "scale": scale, "total": total if is_finite(total) else 0.0}
 
 
 func share_bonus(sym: String) -> float:
@@ -2240,8 +2264,10 @@ func _market_tick(minutes := 1) -> void:
 	for c in Data.COINS:
 		var sym: String = c[0]
 		# Coins wander in boom and bust phases that change every few hours.
+		# 1.4: trends and news scale with the coin's own risk (COIN_RISK_MID is
+		# a middling coin), so a low-risk coin really moves less than a wild one.
 		if not trends.has(sym) or randf() < m / 180.0:
-			trends[sym] = randfn(0.0, 0.0002)
+			trends[sym] = randfn(0.0, 0.0002 * float(c[3]) / Data.COIN_RISK_MID)
 		var f_log := float(fair_log.get(sym, log(float(c[2])))) + float(trends[sym]) * m + randfn(0.0, float(c[3]) * 0.2 * sqrt(m))
 		# No pull back home (1.1): any pull made dips bounce, which the market
 		# test caught. Coins wander freely within wide limits (x20 either way).
@@ -2384,7 +2410,7 @@ func _news_event() -> void:
 	else:
 		var c: Array = Data.COINS[randi() % Data.COINS.size()]
 		var up := randf() < 0.5
-		f = 1.0 + randf_range(0.15, 0.5)
+		f = 1.0 + randf_range(0.15, 0.5) * float(c[3]) / Data.COIN_RISK_MID
 		f = f if up else 1.0 / f
 		sym = c[0]
 		fair_log[sym] = float(fair_log.get(sym, log(float(c[2])))) + log(f)
@@ -2501,7 +2527,7 @@ func collections() -> Array:
 func rent_quote(i: int) -> float:
 	## Rent a property would pay with no improvements: what the shop shows
 	## before you buy it (includes tree bonuses, like prop_rent).
-	return prop_price(i) * Data.RENT_PER_H * global_mult() * (1.0 + rb("rent") + rb("all"))
+	return prop_price(i) * Data.rent_rate(i) * global_mult() * (1.0 + rb("rent") + rb("all"))
 
 
 func prop_rent(i: int) -> float:
@@ -2512,7 +2538,7 @@ func prop_rent(i: int) -> float:
 	for k in range(imps.size()):
 		if imps[k]:
 			extra += float(Data.IMPROVEMENTS[k][2])
-	return prop_price(i) * Data.RENT_PER_H * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all"))
+	return prop_price(i) * Data.rent_rate(i) * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all"))
 
 
 func prop_held_days(i: int) -> float:
@@ -3209,7 +3235,7 @@ func business_value() -> float:
 
 
 func net_worth() -> float:
-	return cash + chips() + savings() + terms_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + props_value() + items_value() + home_value()
+	return safe_money(cash + chips() + savings() + terms_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + props_value() + items_value() + home_value())
 
 
 func business_per_hour() -> float:
@@ -3229,8 +3255,12 @@ func recalc() -> void:
 	_income_parts["biz"] = b   # the share bonus cap reads this company income
 	var d := dividends_per_hour()
 	var r := rent_per_hour()
-	_income_parts = {"biz": b, "div": d, "rent": r, "plain": plain}
-	income_per_hour = b + d + r
+	b = safe_money(b)
+	d = safe_money(d)
+	r = safe_money(r)
+	_income_parts = {"biz": b, "div": d, "rent": r, "plain": safe_money(plain)}
+	income_per_hour = safe_money(b + d + r)
+	cash = safe_money(cash)   # 1.4: never NaN or past MONEY_MAX
 	_gm_live = -1.0
 	_mark()
 
@@ -3983,9 +4013,19 @@ func unclaimed(kind := "") -> int:
 
 # ==== time ===============================================================
 
+const MONEY_MAX := 1.0e300   # 1.4: every money figure stays below this (far past any real run)
+
+
+static func safe_money(v: float) -> float:
+	## A money figure made safe: NaN becomes 0, anything past MONEY_MAX (inf
+	## too) stops there, so sums of them never overflow.
+	return clampf(v, -MONEY_MAX, MONEY_MAX) if not is_nan(v) else 0.0
+
+
 func _earn(v: float) -> void:
-	cash += v
-	total_earned += v
+	v = safe_money(v)
+	cash = safe_money(cash + v)
+	total_earned = safe_money(total_earned + v)
 	_day_add(v)
 	if v > 0.0:
 		_advance(daily, "earn", v, "daily")
@@ -4999,10 +5039,10 @@ static func _json_finite(v) -> String:
 
 static func _finite(v):
 	## Saves never hold inf or NaN (they aren't JSON, and a file with them
-	## fails to load): any such number becomes 0.
+	## fails to load): NaN becomes 0, inf the largest money figure (1.4).
 	match typeof(v):
 		TYPE_FLOAT:
-			return v if is_finite(v) else 0.0
+			return safe_money(v)
 		TYPE_DICTIONARY:
 			var o := {}
 			for k in v.keys():
@@ -5411,7 +5451,8 @@ func _read_save(path: String) -> Dictionary:
 		return {}
 	var parsed = JSON.parse_string(f.get_as_text())
 	f.close()
-	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+	# 1.4: a number too big for a float (1e999 in the text) reads as inf; repair it.
+	return _finite(parsed) if typeof(parsed) == TYPE_DICTIONARY else {}
 
 
 func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
@@ -6238,7 +6279,7 @@ func can_rebirth() -> bool:
 func rebirth_pending() -> int:
 	## RBP a rebirth would give now: 10 at £10B net worth, then the cube root
 	## (100 at £10T, 1,000 at £10Q). Past 1,000 it grows far more slowly, so
-	## waiting months can't buy the whole tree in one go (it costs ~19,000).
+	## waiting months can't buy the whole tree in one go (1.4: it costs 256,189 over 669 nodes).
 	return rbp_for(net_worth())
 
 
