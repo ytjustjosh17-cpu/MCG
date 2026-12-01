@@ -150,7 +150,7 @@ func _header(parent: Control) -> Array:
 func _build_calendar() -> void:
 	var hd := _header(_left)
 	(hd[0] as Label).text = "Daily gift"
-	(hd[1] as Label).text = "A missed day just waits."
+	(hd[1] as Label).visible = false   # no caption: the boxes say it
 	_cal_best = hd[2]
 	var c := card(_left)
 	var p := padded(c, 12, 12)
@@ -295,12 +295,12 @@ func refresh() -> void:
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_title.text = "Season"
 	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
-	_season_hint.text = "%d of %d pts. Goals, golden suns and each day's first tap add points." % [int(Game.season_pts()), top_pts]
+	_season_hint.text = "%d / %d pts · goals, suns, first tap" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
-	_day_note.text = "+%s each · resets in %s" % [Game.money_short(Game.daily_reward()), BusinessPage.clk(left)]
-	_week_note.text = "+%s each · resets in %s" % [Game.money_short(Game.weekly_reward()), BusinessPage.clk(Game.week_left())]
+	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), BusinessPage.clk(left)]
+	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), BusinessPage.clk(Game.week_left())]
 	var days := int(ceil(Game.month_left() / 86400.0))
 	_month_note.text = "+%s each · %s" % [Game.money_short(Game.monthly_reward()), "last day" if days <= 1 else "%d days left" % days]
 	_day_title.text = "Today"
@@ -350,9 +350,9 @@ func _claim_month(i: int) -> void:
 
 func refresh_done_text() -> void:
 	if is_instance_valid(_day_done):
-		_day_done.text = "All done. New goals in %s." % BusinessPage.clk(86400.0 - fmod(Game.now(), 86400.0))
+		_day_done.text = "All done · new in %s" % BusinessPage.clk(86400.0 - fmod(Game.now(), 86400.0))
 	if is_instance_valid(_week_done):
-		_week_done.text = "All done. New goals in %s." % BusinessPage.clk(Game.week_left())
+		_week_done.text = "All done · new in %s" % BusinessPage.clk(Game.week_left())
 
 
 func _fill(box: VBoxContainer, tasks: Array) -> void:
@@ -470,16 +470,16 @@ func _build_desk_season() -> void:
 	_dk_season.body.add_child(pr)
 	_dk_season_pts = UI.label("", Kit.fs_figure(), UI.TEXT, true)
 	pr.add_child(_dk_season_pts)
-	var pc := DeskUI.caption("points this week")
+	var pc := DeskUI.caption("pts")
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pr.add_child(pc)
 	_season_bar = SeasonBar.new()
 	_season_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dk_season.body.add_child(_season_bar)
-	_season_hint = DeskUI.caption("")   # the words live in the tooltip (kept for refresh)
+	_season_hint = DeskUI.caption("")   # hidden: the words live in the tooltip
 	_season_hint.visible = false
 	_dk_season.body.add_child(_season_hint)
-	DeskUI.tip(_dk_season, "Goals, golden suns and each day's first tap add points. Each milestone's reward waits in To claim, on Earn and on this page; the season starts again each week.")
+	DeskUI.tip(_dk_season, "Goals, golden suns and each day's first tap add points. Rewards wait in To claim. Resets each week.")
 
 
 func _build_desk_record() -> void:
@@ -555,7 +555,7 @@ func _build_desk_calendar() -> void:
 	_dk_right.add_child(_dk_cal)
 	_cal_best = DeskUI.caption("")
 	_dk_cal.header_right.add_child(_cal_best)
-	DeskUI.tip(_dk_cal, "A seven-box calendar: a box fills on each day you play and its gift waits here. A missed day just waits: the next box is still there tomorrow.")
+	DeskUI.tip(_dk_cal, "A box fills each day you play. A missed day just waits.")
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 6)
 	_dk_cal.body.add_child(strip)
@@ -684,11 +684,10 @@ func _refresh_desk() -> void:
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
 	_dk_season_pts.text = "%d / %d" % [int(Game.season_pts()), top_pts]
-	_season_hint.text = "Goals, golden suns and each day's first tap add points. Milestone rewards wait in To claim on Earn."
 	_season_bar.refresh()
 	_refresh_calendar()
 	if _cal_claim.visible:
-		_cal_next.text = "Your gift is ready"
+		_cal_next.text = "Ready"
 		_cal_next.visible = true
 	_refresh_desk_record()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)

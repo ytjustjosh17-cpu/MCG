@@ -182,10 +182,10 @@ func _ready() -> void:
 		var n := Game.service_all()
 		if n > 0:
 			Kit.haptic("success")
-			Kit.toast("Serviced %d compan%s: well kept again" % [n, "y" if n == 1 else "ies"])
+			Kit.toast("Serviced %d" % n)
 			Game.flush_changes()
 		else:
-			Kit.toast("Not enough cash to service yet")
+			Kit.toast("Not enough cash")
 		_refresh())
 	Kit.press_fx(_service)
 	add_child(_service)
@@ -461,9 +461,9 @@ func _set_titles() -> void:
 	var bo := _boost_btn as IconButton
 	var au := _auto_btn as IconButton
 	if side:
-		lv.set_title("Level up · bigger taps")
-		bo.set_title("Boost · taps ×%d for %s" % [bx, _dur(Game.BOOST_LEN_S)])
-		au.set_title("Auto · taps for you")
+		lv.set_title("Level up")
+		bo.set_title("Boost ×%d · %s" % [bx, _dur(Game.BOOST_LEN_S)])
+		au.set_title("Auto taps")
 	else:
 		lv.set_title("Level up")
 		bo.set_title("Boost ×%d" % bx)
@@ -585,7 +585,7 @@ func _refresh_next() -> void:
 		# The x2 income boost runs while you're away: worth starting before a
 		# long gap. A quiet line, never a pop-up; a ready step comes first.
 		if kind != "ready" and not Game.biz.is_empty() and Game.ibost_ready() and not Game.ibost_active() and _long_gaps():
-			txt = "Start ×2 before you leave: it runs while away"
+			txt = "Start ×2 before you go"
 			col = UI.SUB
 			target = "business"
 		show = txt != ""
@@ -652,10 +652,10 @@ func _waiting_text(cb: Dictionary) -> String:
 				out.append(String(rw.get("title", "Calendar gift")).get_slice(" · ", 0))
 				break
 	elif cal > 1:
-		out.append(_n(cal, "calendar gift", "calendar gifts"))
+		out.append(_n(cal, "gift", "gifts"))
 	var parts := [["gifts", "gift", "gifts"], ["goals", "goal", "goals"], ["achievements", "medal", "medals"],
 		["terms", "term", "terms"], ["jobs", "contract", "contracts"], ["season", "season prize", "season prizes"],
-		["days", "days played gift", "days played gifts"], ["other", "more", "more"]]
+		["days", "day gift", "day gifts"], ["other", "more", "more"]]
 	for p in parts:
 		var k := int(cb.get(p[0], 0))
 		if k > 0:
@@ -674,11 +674,11 @@ func _away_notes_lines(a: Dictionary) -> String:
 	else:
 		var ex := int(p.get("expansions", 0))
 		if ex > 0:
-			notes.append(_n(ex, "expansion done", "expansions done"))
+			notes.append(_n(ex, "expansion", "expansions"))
 		var ms := int(p.get("managers_started", 0))
 		if ms > 0:
-			notes.append("Managers started %s" % _n(ms, "expansion", "expansions"))
-		for k in [["dividends", "Dividends"], ["mined", "Mined"], ["staking", "Locked coins"], ["interest", "Interest"], ["deals", "Deals paid"], ["loan_repaid", "Loan repaid"]]:
+			notes.append("Managers: %s" % _n(ms, "expansion", "expansions"))
+		for k in [["dividends", "Dividends"], ["mined", "Mined"], ["staking", "Locked"], ["interest", "Interest"], ["deals", "Deals paid"], ["loan_repaid", "Loan repaid"]]:
 			var v := float(p.get(k[0], 0.0))
 			if v >= 1.0:
 				notes.append("%s %s" % [k[1], Game.money_short(v)])
@@ -701,7 +701,7 @@ func _refresh_away() -> void:
 			var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
 			title += ("  ·  paid for %s" % UI.dur(cap_h * 3600.0)) if Kit.desktop else ("  ·  paid for %d h" % int(round(cap_h)))
 		var earned := float(a.get("earned", 0.0))
-		var body := ("Earned %s · already in your cash" % Game.money_short(earned)) if earned >= 1.0 else "Your companies kept going"
+		var body := ("+%s in your cash" % Game.money_short(earned)) if earned >= 1.0 else "Nothing earned"
 		var notes := _away_notes_lines(a)
 		var tip := String(a.get("cap_tip", "")) if capped else ""
 		var cb: Dictionary = a.get("claim", {})
@@ -784,7 +784,7 @@ func _on_spend() -> void:
 		var frac: float = f[0]
 		acts.append({"text": String(f[1]), "value": Game.money_short(Game.cash * frac), "style": "row", "call": func(): _do_spend(frac)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Spend smart", "Buys the best-value company upgrades.", acts)
+	Kit.sheet("Spend smart", "Best buys first.", acts)
 
 
 func _spend_desk() -> void:
@@ -796,8 +796,8 @@ func _spend_desk() -> void:
 	box.add_theme_constant_override("separation", 8)
 	box.custom_minimum_size.x = inner
 	var held: Array = [null]   # the sheet, once open
-	for f in [[0.25, "Spend a quarter", "Keeps three quarters of your cash"], [0.5, "Spend half", "Keeps half of your cash"],
-			[1.0, "Spend on every useful buy", "Only what pays back well; the rest stays"]]:
+	for f in [[0.25, "A quarter", "Keeps 75%"], [0.5, "Half", "Keeps 50%"],
+			[1.0, "Every good buy", "Skips poor payback"]]:
 		var frac: float = f[0]
 		var b := Button.new()
 		b.name = "Spend%d" % int(frac * 100.0)
@@ -814,7 +814,7 @@ func _spend_desk() -> void:
 		b.add_theme_stylebox_override("hover", hv)
 		b.add_theme_stylebox_override("pressed", hv)
 		b.add_theme_stylebox_override("focus", hv)
-		b.tooltip_text = "Spends up to %s of your %s" % [Game.money_short(Game.cash * frac), Game.money_short(Game.cash)]
+		b.tooltip_text = "Up to %s of %s" % [Game.money_short(Game.cash * frac), Game.money_short(Game.cash)]
 		var m := MarginContainer.new()
 		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -847,14 +847,14 @@ func _spend_desk() -> void:
 			Kit.close_top()
 			_do_spend(frac))
 		box.add_child(b)
-	held[0] = Kit.sheet("Spend smart", "Buys the best-value company upgrades, quickest payback first. It stops when nothing left is worth buying, so it can spend less than shown.",
+	held[0] = Kit.sheet("Spend smart", "Quickest payback first. May spend less.",
 		[{"text": "Close", "style": "plain"}], true, box)
 
 
 func _do_spend(frac: float) -> void:
 	var got: Array = Game.spend_smart(frac)
 	if got.is_empty():
-		Kit.toast("Nothing worth buying with that yet")
+		Kit.toast("Nothing worth buying yet")
 		return
 	Kit.haptic("success")
 	Game.flush_changes()
@@ -1031,23 +1031,23 @@ func _on_auto() -> void:
 	Kit.tick()
 	var lv := Game.auto_level
 	var maxed := Game.auto_cost() <= 0.0
-	var body := "Taps for you while you play. Each auto tap is %s a tap. Stops after %s idle." % [share_text(Data.AUTO_TAP_SHARE), UI.dur(Data.AUTO_IDLE_S) if Kit.desktop else "%d minutes" % int(Data.AUTO_IDLE_S / 60.0)]
+	var body := "Each auto tap: %s a tap.\nStops after %s idle." % [share_text(Data.AUTO_TAP_SHARE), UI.dur(Data.AUTO_IDLE_S) if Kit.desktop else "%d min" % int(Data.AUTO_IDLE_S / 60.0)]
 	if lv > 0:
-		body += "\nNow: level %d, %s." % [lv, auto_rate_text(Game.auto_rate(), true)]
+		body += "\nNow: Lv %d, %s" % [lv, auto_rate_text(Game.auto_rate(), true)]
 	var actions: Array = []
 	if not maxed:
 		var nxt: Array = Data.AUTO_LEVELS[lv]
-		body += "\nNext: %s." % auto_rate_text(float(nxt[1]), true)
+		body += "\nNext: %s" % auto_rate_text(float(nxt[1]), true)
 		var can := Game.cash >= float(nxt[0])
 		actions.append({"text": ("Upgrade · " if lv > 0 else "Buy · ") + Game.money_short(float(nxt[0])) if can else "Need " + Game.money_short(float(nxt[0]) - Game.cash), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_auto():
 				Kit.haptic("success")
 				Kit.sound("buy")
-				Kit.toast("Auto clicker · level %d" % Game.auto_level, true)
+				Kit.toast("Auto clicker · Lv %d" % Game.auto_level, true)
 				Game.flush_changes()
 				_tick()})
 	else:
-		body += "\nFully upgraded."
+		body += "\nMax level"
 	actions.append({"text": "Close", "style": "plain"})
 	Kit.sheet("Auto clicker", body, actions)
 
@@ -1141,7 +1141,7 @@ func _build_desk() -> void:
 	_dk_service.pressed.connect(_on_service_desk)
 	_dk_head.add_child(_dk_service)
 	_dk_spend = DeskUI.button("Spend smart", "secondary",
-		"Spends a share of your cash on the company buys that pay back fastest: units, expansions and upgrade steps.")
+		"Spends cash on the company buys that pay back fastest.")
 	_dk_spend.name = "SpendSmart"
 	_dk_spend.focus_mode = Control.FOCUS_NONE
 	_dk_spend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1302,7 +1302,7 @@ func _refresh_desk() -> void:
 	_dk_service.visible = not worn.is_empty()
 	if _dk_service.visible:
 		_dk_service.text = "Service · %s" % Game.money_short(Game.service_all_cost())
-		_dk_service.tooltip_text = "Services the %d compan%s that need it, as far as your cash goes: they run well kept again." % [
+		_dk_service.tooltip_text = "Services %d compan%s, as far as your cash goes" % [
 			worn.size(), "y" if worn.size() == 1 else "ies"]
 	_dk_spend.visible = not Game.biz.is_empty()
 	_refresh_away()
@@ -1379,7 +1379,7 @@ static func level_gain_text(now: float, after: float) -> String:
 func _tick_level(tv: float, best: String) -> void:
 	var lv := Game.level
 	if lv >= Data.MAX_LEVEL:
-		_dk_level.set_state("Level %d, the top level" % lv, 1.0, "Max", "off",
+		_dk_level.set_state("Top level", 1.0, "Max", "off",
 			"Level %d is the top level. Each tap pays %s." % [lv, Game.money_short(tv)])
 		return
 	var cost := Game.level_cost()
@@ -1396,7 +1396,7 @@ func _tick_level(tv: float, best: String) -> void:
 	# paid; before and after are in the tooltip). Not yet:
 	# the line says how much is still to go, so the grey button reads as a
 	# goal, not a dead end.
-	var sub := level_gain_text(tv, nv) if can else ("Level %d · %s to go" % [lv + 1, Game.money_short(maxf(0.0, cost - Game.cash))])
+	var sub := level_gain_text(tv, nv) if can else ("%s to go" % Game.money_short(maxf(0.0, cost - Game.cash)))
 	_dk_level.set_state(sub,
 		Game.level_progress(), Game.money_short(cost), "main" if best == "level" else ("line" if can else "off"), tip)
 
@@ -1429,11 +1429,11 @@ func _tick_auto(tv: float, best: String) -> void:
 	var can := cost > 0.0 and Game.cash >= cost
 	var look := "main" if best == "auto" else ("line" if can else "off")
 	if lv == 0:
-		_dk_auto.set_state("Taps while you play", clampf(Game.cash / cost, 0.0, 1.0) if cost > 0.0 else 0.0,
+		_dk_auto.set_state("Taps for you", clampf(Game.cash / cost, 0.0, 1.0) if cost > 0.0 else 0.0,
 			"Buy · " + Game.money_short(cost), look, tip)
 		return
 	var state := "running" if Game.auto_running() else "paused"
-	var sub := "Level %d · %s · %s" % [lv, auto_rate_text(Game.auto_rate(), false), state]
+	var sub := "Lv %d · %s" % [lv, auto_rate_text(Game.auto_rate(), false) if Game.auto_running() else state]
 	var prog := float(lv) / float(Data.AUTO_LEVELS.size())
 	if cost <= 0.0:
 		_dk_auto.set_state(sub, 1.0, "Max", "off", tip)
@@ -1497,7 +1497,7 @@ func _on_auto_desk() -> void:
 		return
 	var cost := Game.auto_cost()
 	if cost <= 0.0:
-		Kit.toast("The auto clicker is fully upgraded")
+		Kit.toast("Auto clicker at max")
 		return
 	if Game.buy_auto():
 		Kit.sound("buy")
@@ -1517,11 +1517,11 @@ func _on_service_desk() -> void:
 	var cost := Game.service_all_cost()
 	var n := Game.service_all()
 	if n > 0:
-		Kit.toast("Serviced %d compan%s: well kept again" % [n, "y" if n == 1 else "ies"])
+		Kit.toast("Serviced %d" % n)
 		_dk_log.add("service", "Serviced %d compan%s" % [n, "y" if n == 1 else "ies"], -cost)
 		Game.flush_changes()
 	else:
-		Kit.toast("Not enough cash to service yet")
+		Kit.toast("Not enough cash")
 	_refresh()
 
 

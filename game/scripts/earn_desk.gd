@@ -174,7 +174,7 @@ class GiftPanel extends DeskPanel:
 		_claim.focus_mode = Control.FOCUS_NONE
 		_claim.pressed.connect(_on_claim)
 		foot.add_child(_claim)
-		tooltip_text = "A box fills on each day you play. A missed day just waits: the next box is still there tomorrow. Day %d is %s." % [
+		tooltip_text = "A box fills each day you play. A missed day just waits. Day %d is %s." % [
 			Data.CAL_REWARDS.size(), "a Rush (%s)" % GoalsPage.rush_text() if String(Data.CAL_REWARDS[Data.CAL_REWARDS.size() - 1][1]) == "rush" else "the biggest"]
 
 	func refresh() -> void:
@@ -215,7 +215,7 @@ class GiftPanel extends DeskPanel:
 			if bool(wt[1]):
 				parts.append("Rush")
 			_claim.text = "Claim " + " and ".join(parts) if not parts.is_empty() else "Claim"
-			_note.text = "Your gift is ready"
+			_note.text = "Ready"
 		else:
 			_note.text = "Next box tomorrow" if bool(st["today"]) else "Next box when you play today"
 
@@ -270,7 +270,7 @@ class EventLog extends DeskPanel:
 		_box.add_theme_constant_override("separation", 0)
 		_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_scroll.add_child(_box)
-		_empty = UI.label("Taps, income and rewards show here as they happen.", Kit.fs_secondary(), EarnDesk.sub())
+		_empty = UI.label("Nothing yet", Kit.fs_secondary(), EarnDesk.sub())
 		_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var em := MarginContainer.new()
 		em.add_theme_constant_override("margin_left", 16)
@@ -298,7 +298,7 @@ class EventLog extends DeskPanel:
 		_scroll.resized.connect(_fit_keys)
 		_empty.resized.connect(_fit_keys)
 
-	const KEYS := [["Space", "Tap the tower"], ["1 to 9", "Switch sections"], ["Esc", "Go back, or close a dialog"],
+	const KEYS := [["Space", "Tap"], ["1 to 9", "Sections"], ["Esc", "Back"],
 		["Ctrl+,", "Settings"], ["F11", "Full screen"]]
 	const KEY_GAP := 8
 	var _keys: VBoxContainer
@@ -594,12 +594,12 @@ class Pulse extends PanelContainer:
 				top = t
 		_target = "goals"
 		next_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		_cap.text = "Today's goal · %d of %d done" % [done, tasks.size()] if not tasks.is_empty() else "Today's goals"
+		_cap.text = "Goals · %d/%d" % [done, tasks.size()] if not tasks.is_empty() else "Goals"
 		var shown := ""
 		var sub := ""
 		var prog := 1.0
 		if top.is_empty():
-			shown = "Every goal for today is done" if not tasks.is_empty() else "New goals tomorrow"
+			shown = "All done" if not tasks.is_empty() else "New goals tomorrow"
 			sub = "New ones tomorrow" if not tasks.is_empty() else ""
 		else:
 			var g := float(top["goal"])

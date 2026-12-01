@@ -15,7 +15,7 @@ const STEPS := [
 	["company", "Open your first company", "tab1"],
 	["units", "Buy units, expand when full", "tab1"],
 	["invest", "Invest: shares, property, crypto", "tab2"],
-	["profile", "Profile: your stats and settings", "tab4"],
+	["profile", "Profile: stats and settings", "tab4"],
 ]
 
 var main: Control
@@ -97,11 +97,11 @@ func _step_text() -> String:
 				return Game.tap_words()   # "Click the tower or press Space"
 		"level":
 			if Game.level < 2 and Game.cash < Game.level_cost():
-				return "%s until you have %s, then Level up" % [tap, Game.money_short(Game.level_cost())]
+				return "%s to %s, then Level up" % [tap, Game.money_short(Game.level_cost())]
 		"company":
 			var first := _first_company_cost()
 			if Game.biz.is_empty() and first > 0.0 and Game.cash < first:
-				return "%s until you have %s" % [tap, Game.money_short(first)]
+				return "%s to %s" % [tap, Game.money_short(first)]
 	return String(STEPS[_step][1])
 
 
@@ -126,7 +126,7 @@ static func _first_company_cost() -> float:
 
 
 func _show_step() -> void:
-	_count.text = "Guide · %d of %d" % [_step + 1, STEPS.size()]
+	_count.text = "Guide · %d/%d" % [_step + 1, STEPS.size()]
 	_text.text = _step_text()
 	Game.ui["guide_step"] = _step
 	if not Motion.reduced():
