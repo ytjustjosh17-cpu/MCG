@@ -78,7 +78,13 @@ func _c(role: String, a := 1.0) -> Color:
 		_: c = UI.TEXT
 	if not owned:
 		# Light owned colours become light greys, dark ones stay near the panel.
-		c = UI.PANEL.lerp(UI.SUB, 0.1 + 0.68 * clampf(c.get_luminance(), 0.0, 1.0))
+		# Red is dark by luminance but is the picture's subject, so it stays light.
+		var l := c.get_luminance()
+		if role == "red":
+			l = 0.6
+		elif role == "red_sh":
+			l = 0.4
+		c = UI.PANEL.lerp(UI.SUB, 0.1 + 0.68 * clampf(l, 0.0, 1.0))
 	return Color(c, a) if a < 1.0 else c
 
 
@@ -200,8 +206,10 @@ func _watch(k: int) -> void:
 	for top in [true, false]:
 		var y0 := 0.02 if top else 0.72
 		var y1 := 0.28 if top else 0.98
-		var wide0 := 0.15 if top else 0.17
-		var wide1 := 0.17 if top else 0.15
+		# Strap width follows the case: broad on the pilot, slim on the moonphase.
+		var sw: float = [0.15, 0.18, 0.15, 0.11, 0.15, 0.14][k]
+		var wide0 := sw if top else sw + 0.02
+		var wide1 := sw + 0.02 if top else sw
 		if bracelet:
 			fill([[0.5 - wide0, y0], [0.5 + wide0, y0], [0.5 + wide1, y1], [0.5 - wide1, y1]], "metal_sh")
 			var n := 4
@@ -229,7 +237,7 @@ func _watch(k: int) -> void:
 	# The case: a shaded rim, then the lit face of the metal.
 	var cx := 0.5
 	var cy := 0.5
-	var r := 0.3 if k != 1 else 0.31
+	var r: float = [0.28, 0.34, 0.31, 0.25, 0.3, 0.3][k]   # case size: each its own
 	if k == 4:
 		rbox(cx - r, cy - r, r * 2.0, r * 2.0, 0.1, case_sh)
 		rbox(cx - r + 0.012, cy - r, r * 2.0 - 0.03, r * 2.0 - 0.025, 0.1, case_r)
@@ -258,7 +266,8 @@ func _watch(k: int) -> void:
 	elif k == 5:
 		ring(cx, cy, r * 0.86, 0.02, "gold_lt")
 	# The dial.
-	var dial := "dark"
+	# The field watch has a pale dial, so it reads apart from the rest at a glance.
+	var dial := "white_sh" if k == 0 else "dark"
 	if k == 4:
 		rbox(cx - dial_r, cy - dial_r, dial_r * 2.0, dial_r * 2.0, 0.07, "dark")
 	else:
@@ -266,11 +275,11 @@ func _watch(k: int) -> void:
 	if k == 5:
 		# Red Sun No. 1: a red sun rising over a gold horizon at six.
 		var sy := cy + dial_r * 0.38
-		draw_circle(P(cx, sy), dial_r * 0.34 * _s, _c("red" if owned else "gold_sh"), true, -1.0, true)
-		box(cx - dial_r * 0.55, sy, dial_r * 1.1, dial_r * 0.38, "dark")
+		draw_circle(P(cx, sy), dial_r * 0.42 * _s, _c("red" if owned else "gold_sh"), true, -1.0, true)
+		box(cx - dial_r * 0.5, sy, dial_r * 1.0, dial_r * 0.45, "dark")
 		box(cx - dial_r * 0.5, sy, dial_r * 1.0, 0.014, "gold")
 	# Hour marks: bold at 12, 3, 6, 9; fine ones between on big pictures.
-	var mark := "gold_lt" if gold_case or k == 2 else "metal_lt"
+	var mark := "dark" if k == 0 else ("gold_lt" if gold_case or k == 2 else "metal_lt")
 	for m in 12:
 		var a := TAU * float(m) / 12.0 - PI / 2.0
 		var d := Vector2(cos(a), sin(a))
@@ -303,7 +312,7 @@ func _watch(k: int) -> void:
 		# Field: a small seconds dial at six.
 		ring(cx, cy + dial_r * 0.45, dial_r * 0.2, 0.012, "metal_sh")
 	# Hands.
-	var hand := "gold_lt" if gold_case else "metal_lt"
+	var hand := "dark" if k == 0 else ("gold_lt" if gold_case else "metal_lt")
 	var ah := TAU * float(k * 2 + 10) / 12.0 - PI / 2.0
 	var am := TAU * float(k * 7 + 2) / 12.0 - PI / 2.0
 	_hand(cx, cy, ah, dial_r * 0.5, 0.05, hand)
@@ -453,7 +462,15 @@ func _car(k: int) -> void:
 		upper.append([q[0], minf(q[1], 0.615)])
 	fill(upper, "paint")
 	box(tail + 0.03, belt + 0.015, (nose - tail) * 0.75, 0.014, "paint_lt")
-	if open:
+	if open and k == 3:
+		# The Spyder: a racer. A low screen, a roll hoop, a long fairing
+		# behind the driver and a white roundel on the door.
+		fill([[re + 0.03, belt - 0.01], [re - 0.01, belt - 0.07], [re + 0.01, belt - 0.07], [re + 0.05, belt - 0.01]], "glass_lt")
+		fill([[tail + 0.04, belt - 0.01], [rs - 0.06, belt - 0.09], [rs, belt - 0.1], [rs + 0.02, belt - 0.01]], "paint")
+		ring(rs + 0.015, belt - 0.01, 0.05, 0.02, "metal_lt", PI, TAU)
+		circ(0.5, belt + 0.06, 0.05, "white")
+		circ(0.5, belt + 0.06, 0.03, "paint_sh")
+	elif open:
 		# Windscreen, a seat back and the driver's headrest.
 		fill([[re + 0.02, belt - 0.01], [re - 0.04, belt - 0.15], [re - 0.025, belt - 0.15], [re + 0.04, belt - 0.01]], "glass_lt")
 		rbox(rs - 0.03, belt - 0.11, 0.07, 0.1, 0.025, "dark")

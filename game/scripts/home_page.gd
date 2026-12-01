@@ -453,8 +453,11 @@ class Room extends Control:
 				draw_rect(Rect2(r.position + Vector2(rs.randf() * r.size.x, rs.randf() * r.size.y * 0.35), Vector2(1.5, 1.5)), Color(UI.TEXT, 0.35 * n), true)
 		var sun := SkyTime.sun_center(r.size.x, r.size.y, Vector2(r.size.x * 0.68, r.size.y * 0.3))
 		var sr := minf(minf(r.size.x, r.size.y) * 0.2, 26.0 * _u())
-		for piece in Geometry2D.intersect_polygons(UI.circle_poly(r.position + sun, sr, 48), UI.rect_poly(r)):
-			draw_colored_polygon(piece, SkyTime.sun_colour())
+		# Only a sun up in the sky: one sunk behind the skyline reads as a stray
+		# red shard in a small window, so low and at night it is not drawn.
+		if sun.y + sr > 0.0 and sun.y < r.size.y * 0.5:
+			for piece in Geometry2D.intersect_polygons(UI.circle_poly(r.position + sun, sr, 48), UI.rect_poly(r)):
+				draw_colored_polygon(piece, SkyTime.sun_colour())
 		var base := r.end.y
 		var far := UI.FAR.lerp(UI.SKY, 0.35)
 		var near := UI.FAR.lerp(UI.SIDE, 0.5)
