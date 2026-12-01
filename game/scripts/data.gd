@@ -116,6 +116,14 @@ const STOCKS := [
 # day, by its yield in STOCKS (0.0018 lowest, 0.0069 highest).
 static func div_yield_day(div: float) -> float:
 	return 0.01 + clampf((div - 0.0018) / (0.0069 - 0.0018), 0.0, 1.0) * 0.04
+# Reasons to hold (1.4, owner: "they don't feel worth it"). Days held count
+# the time the game pays for (play, and time away up to the away cap), so a
+# clock set forward can't age a holding.
+const SHARE_HOLD_STEP := 0.10    # +10% dividends for each day you keep a holding...
+const SHARE_HOLD_DAYS := 10.0    # ...up to +100% after 10 days (buying more blends the days down)
+const SHARE_SECTOR_STEP := 0.05  # +5% on all dividends for each sector held after the first (all 7: +30%)
+const SHARE_SECTOR_MIN := 0.05   # a sector counts once it is at least 5% of your shares' value
+const DIV_BONUS_CAP := 0.25      # those bonuses together pay at most a quarter of company income
 const SECTORS := ["Energy", "Finance", "Tech", "Transport", "Retail", "Food", "Industry"]
 const SECTOR_VOL := {"Energy": 0.007, "Finance": 0.005, "Tech": 0.009, "Transport": 0.006,
 	"Retail": 0.006, "Food": 0.004, "Industry": 0.005}
@@ -183,6 +191,12 @@ const IMPROVEMENTS := [
 	["Fresh paint", 0.04, 0.10], ["New kitchens", 0.08, 0.15], ["Fast internet", 0.03, 0.08],
 	["Parking", 0.06, 0.12], ["Rooftop garden", 0.12, 0.20],
 ]  # name, cost as share of price, extra rent share
+# Settled tenants (1.4): each day you own a property (counted like share
+# holding days) its rent and value grow, up to a limit. Selling and buying
+# back starts again from nothing, so flipping never pays.
+const PROP_RENT_GROW := 0.04     # rent +4% a day...
+const PROP_GROW_DAYS := 25.0     # ...up to double after 25 days
+const PROP_VALUE_GROW := 0.01    # value +1% a day, up to +25%
 
 # ---- homes -------------------------------------------------------------
 # Where you live. Moving up is a big one-off cost; each home adds a little
@@ -219,7 +233,7 @@ const SYNERGIES := [
 	["launch_fuel", "Rocket fuel", "oil", 6, "space", 1.2, 1.5e12],
 ]
 # One dial for all company income, set so 1.1's new bonuses keep the same pace.
-const INCOME_SCALE := 1.35  # owner targets £10B in 14-16 days for a normal player (1.3: 1.05 gave about 19; history 0.8, 0.85, 1.05)
+const INCOME_SCALE := 1.8  # 1.4: owner targets £10B in 10-12 days for a normal player (1.35 gave 14 to 15; history 0.8, 0.85, 1.05, 1.35)
 const ACH_BONUS := 0.002      # each achievement adds 0.2% to all income (cap lands near the last ones)
 const ACH_BONUS_CAP := 0.15   # but never more than +15% in total
 # ---- head office (1.1): one-off upgrades that change the rules -----------
@@ -424,7 +438,7 @@ const SUN_PRIZES := [[0.5, 10.0], [0.3, 20.0], [0.15, 30.0], [0.05, 60.0]]  # ch
 # ---- deals ---------------------------------------------------------------
 const DEAL_EVERY_MIN := [12.0, 25.0]  # minutes of play (app open) between deals
 const SELL_SPREAD := 0.005  # shares and coins sell for 0.5% under the price
-const STAKE_CAP := 0.05     # all staking together pays at most 15% of hourly income (1.4: was 5%)
+const STAKE_CAP := 0.15     # all staking together pays at most 15% of hourly income (1.4: was 5%)
 const STAKE_RATE_X := 1.5   # 1.4: every coin's lock rate x1.5 (2% to 22% a day)
 
 # ---- rivals --------------------------------------------------------------

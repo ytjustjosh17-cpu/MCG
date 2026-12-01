@@ -801,10 +801,10 @@ func _eco_line(day: int) -> void:
 	var best_y := 0.0
 	for st in Data.STOCKS:
 		best_y = maxf(best_y, g.dividend_rate(st[0]) * 24.0 / maxf(g.price(st[0]), 1e-9))
-	print("ECO day %2d  best buy %5.0f h | savings %.2f%%/h on up to %4.1f h of income, earns %4.1f%% of income | term 7d %.2f%%/h cap %4.1f h | loan %4.1f h of income, fee %.0f%% over %.0f h | shares best %.1f%%/day, div %4.1f%% of income | rent %4.1f%% of income, next property %4.0f h | miner %4.0f h, mining %4.1f%% | stake cap %4.1f%% | cash %4.1f h" % [
+	print("ECO day %2d  best buy %5.0f h | savings %.2f%%/h on up to %4.1f h of income, earns %4.1f%% of income | term 7d %.2f%%/h cap %4.1f h | loan %4.1f h of income, fee %.0f%% over %.0f h | shares best %.1f%%/day, div %4.1f%% of income | rent %4.1f%% of income, next property %4.0f h | miner %4.0f h, mining %4.1f%% | stake %4.1f%% of %4.1f%% | cash %4.1f h" % [
 		day, best, g.savings_rate_now()["rate_h"] * 100.0, g.savings_rate_now()["full_rate_up_to"] / inc,
 		g.savings_per_hour() / inc * 100.0, Data.TERMS[2][1] / (Data.TERMS[2][0] * 24.0) * 100.0, g.term_cap() / inc,
 		g.loan_limit() / inc, Data.LOAN_FEE * 100.0, Data.LOAN_PAYMENTS * Data.LOAN_EVERY_H,
 		best_y * 100.0, float(g._income_parts.get("div", 0.0)) / inc * 100.0,
 		float(g._income_parts.get("rent", 0.0)) / inc * 100.0, next_prop, miner,
-		g.mining_value_per_hour() / inc * 100.0, Data.STAKE_CAP * 100.0, g.cash / inc])
+		g.mining_value_per_hour() / inc * 100.0, g.staking_per_hour() / inc * 100.0, Data.STAKE_CAP * 100.0, g.cash / inc])

@@ -1181,15 +1181,18 @@ func _run() -> void:
 	var bk_lim: float = game.loan_limit()
 	_check(not game.take_loan(bk_lim * 2.0), "can't borrow over the limit")
 	_check(game.take_loan(4000.0) and absf(game.cash - 4000.0) < 0.01 and not game.take_loan(100.0), "a £4K loan, one at a time")
-	_check(absf(game.loan_owed() - 5000.0) < 0.01 and game.net_worth() < game.cash + game.savings() + 0.01 - 999.0, "owing counts against net worth")
+	var bk_tot: float = 4000.0 * (1.0 + Data.LOAN_FEE)
+	var bk_pay: float = bk_tot / float(Data.LOAN_PAYMENTS)
+	_check(absf(game.loan_owed() - bk_tot) < 0.01 and absf(game.loan_total(4000.0) - bk_tot) < 0.01 and game.net_worth() < game.cash + game.savings() + 0.01 - 4000.0 * Data.LOAN_FEE + 1.0, "owing counts against net worth")
+	_check(bk_tot > 4000.0, "repaying always costs more than borrowing gives")
 	game.cash = 0.0
 	game.sim_time += Data.LOAN_EVERY_H * 3600.0 + 1.0
 	game._bank_tick(0.0)
-	_check(absf(game.cash + 1000.0) < 0.01 and int(game.loan()["left"]) == 4, "a payment of £1K falls due and puts cash in the minus")
+	_check(absf(game.cash + bk_pay) < 0.01 and int(game.loan()["left"]) == Data.LOAN_PAYMENTS - 1, "a payment falls due and puts cash in the minus")
 	_check(not game.buy_chips(1.0) and not game.deposit(1.0), "in the minus, nothing can be bought")
-	game.sim_time += Data.LOAN_EVERY_H * 3600.0 * 4.0 + 1.0
+	game.sim_time += Data.LOAN_EVERY_H * 3600.0 * float(Data.LOAN_PAYMENTS - 1) + 1.0
 	game._bank_tick(0.0)
-	_check(game.loan().is_empty() and absf(game.cash + 5000.0) < 0.01, "all five payments taken, loan done")
+	_check(game.loan().is_empty() and absf(game.cash + bk_tot) < 0.01, "all payments taken, loan done")
 	var bk_old: Dictionary = game.to_dict()
 	bk_old["version"] = 16
 	bk_old.erase("bank")
@@ -1279,7 +1282,8 @@ func _run() -> void:
 	_check(game.terms().is_empty() and game.unclaimed("term") == 1, "terms: an ended term waits in the claim list")
 	var c_t: float = game.cash
 	var paid_t: float = game.claim_all("term")
-	_check(is_equal_approx(paid_t, cap * 2.70) and is_equal_approx(game.cash, c_t + cap * 2.70), "terms: 7 days pays 170%")
+	var t7: float = 1.0 + float(Data.TERMS[2][1])
+	_check(int(Data.TERMS[2][0]) == 7 and is_equal_approx(paid_t, cap * t7) and is_equal_approx(game.cash, c_t + cap * t7), "terms: 7 days pays its rate")
 	game.open_term(1, 1000.0)
 	game.restore_guard = false
 	var code_t: String = game.backup_code()
@@ -1810,8 +1814,181 @@ func _test_v13(game) -> void:
 	_check(is_finite(game.condition("shop")) and game.condition("shop") == cond_n and is_finite(game.twist_avg("shop", NAN, 1.0)), "1.3: NaN time never wears or breaks a twist")
 	_comeback(game)
 	_fixwave(game)
+	_eco14(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
+	game.reset_game(true)
+
+
+func _eco14_setup(game) -> void:
+	## A fresh game with a few companies, so caps and paybacks have something to read.
+	game.reset_game(true)
+	game.sim_time = 2.0e9
+	game.cash = 1.0e12
+	for id in ["shop", "food", "taxi", "shipping", "factory"]:
+		game.open_business(id, "Eco " + id)
+		game.biz[id]["stage"] = 6
+		game.biz[id]["units"] = 20
+	game.recalc()
+
+
+func _eco14(game) -> void:
+	## 1.4 economy: the bank, shares, property and crypto are worth using, with
+	## no loops: borrow or save, days kept count only paid time, flipping loses.
+	game.restore_guard = false
+	_eco14_setup(game)
+	var day := 86400.0
+	# --- Bank: borrow or save, never both.
+	game.deposit(1.0e9)
+	var lim: float = game.loan_limit()
+	game.cash = 0.0
+	_check(game.loan_block_reason() == "" and game.take_loan(lim), "1.4 bank: a loan can be taken with savings in the bank")
+	var sv0: float = game.savings()
+	game._bank_tick(3600.0)
+	_check(game.savings() == sv0 and game.savings_per_hour() == 0.0 and bool(game.savings_rate_now()["paused"]), "1.4 bank: savings earn nothing while you owe (no borrow-to-save loop)")
+	game.cash = 1.0e9
+	game.deposit(5.0e8)
+	game._bank_tick(3600.0)
+	_check(game.savings() == sv0 + 5.0e8, "1.4 bank: cash put in while you owe earns nothing either")
+	_check(not game.open_term(1, 1000.0), "1.4 bank: no fixed term while you owe")
+	_check(game.loan_total(lim) > lim and absf(game.loan_owed() - game.loan_total(lim)) < 1.0, "1.4 bank: repaying costs more than you borrowed (%s for %s)" % [game.money_short(game.loan_total(lim)), game.money_short(lim)])
+	game.cash = 1.0e12
+	game.repay_loan()
+	game._bank_tick(3600.0)
+	_check(game.savings() > sv0 + 5.0e8, "1.4 bank: savings earn again once the loan is paid")
+	game.open_term(1, 1000.0)
+	_check(game.loan_block_reason() != "" and not game.take_loan(1000.0), "1.4 bank: no loan while a fixed term runs (no lock-then-borrow loop)")
+	game.break_term(0)
+	_check(game.loan_block_reason() == "", "1.4 bank: a loan is possible again once the term ends")
+	# A loan's payback figure is honest: what it buys really earns it back no
+	# sooner than the figure says (prices rise as you buy, so a little later).
+	game.withdraw(game.savings())
+	game.cash = 0.0
+	game.recalc()
+	var amt: float = game.loan_limit()
+	var promise_h: float = game.loan_payback_days(amt) * 24.0
+	_check(absf(promise_h - game.best_buy_payback_h() * (1.0 + Data.LOAN_FEE)) < 1e-6 and game.loan_worth_it(amt) == (promise_h <= game.loan_length_h()), "1.4 bank: loan payback = best buy payback x what you repay (%.1f h)" % promise_h)
+	var wi: Dictionary = game.worth_it()
+	_check(float(wi["best_buy_h"]) == game.best_buy_payback_h() and absf(float(wi["loan_h"]) - promise_h) < 1e-6 and absf(float(wi["savings_h"]) - 1.0 / Data.BANK_RATE_H) < 1e-6 and absf(float(wi["property_h"]) - game.prop_payback_h(0)) < game.prop_payback_h(0) * 1e-9 and float((wi["term_h"] as Dictionary)[7]) < float(wi["savings_h"]), "1.4: the worth-it table reads the game's own figures (best buy %.0f h, savings %.0f h, 7-day term %.0f h)" % [float(wi["best_buy_h"]), float(wi["savings_h"]), float((wi["term_h"] as Dictionary)[7])])
+	var inc0: float = game.income_per_hour
+	game.take_loan(amt)
+	game.spend_smart(1.0)
+	var gained: float = game.income_per_hour - inc0
+	var real_h: float = game.loan_total(amt) / maxf(1e-9, gained)
+	# (Unit milestones can make it a little quicker than the figure, never much.)
+	_check(gained > 0.0 and real_h >= promise_h * 0.85 and real_h <= promise_h * 2.0, "1.4 bank: spent on companies, the loan pays back in %.1f h (figure %.1f h)" % [real_h, promise_h])
+	game.repay_loan()
+	# --- Shares: days kept, blended on a new buy; counted from paid time only.
+	_eco14_setup(game)
+	game.buy_asset("share", "NRV", 1.0e6)
+	var base_r: float = game._div_base("NRV")
+	_check(game.share_held_days("NRV") == 0.0 and absf(game.dividend_rate("NRV") - base_r) < base_r * 1e-9, "1.4 shares: a new holding starts at 0 days and the base rate")
+	game._accrue(3.0 * day)
+	_check(absf(game.share_held_days("NRV") - 3.0) < 1e-6 and absf(game.share_hold_bonus("NRV") - 3.0 * Data.SHARE_HOLD_STEP) < 1e-6, "1.4 shares: 3 days kept, +%d%%" % int(round(game.share_hold_bonus("NRV") * 100.0)))
+	_check(absf(game.dividend_rate("NRV") - base_r * (1.0 + game.share_bonus("NRV"))) < base_r * 1e-9 and game.share_bonus("NRV") > 0.0, "1.4 shares: the rate shown includes the holding bonus")
+	game._accrue(30.0 * day)
+	_check(absf(game.share_held_days("NRV") - Data.SHARE_HOLD_DAYS) < 1e-6, "1.4 shares: days kept stop at %d" % int(Data.SHARE_HOLD_DAYS))
+	var q_old: float = game.holding(game.shares, "NRV")
+	game.buy_asset("share", "NRV", q_old * game.price("NRV") * 9.0)
+	_check(absf(game.share_held_days("NRV") - Data.SHARE_HOLD_DAYS / 10.0) < 0.01, "1.4 shares: 9 times more bought blends the days down to %.2f (old shares can't lend their days)" % game.share_held_days("NRV"))
+	game.sell_asset("share", "NRV", 0.5)
+	_check(absf(game.share_held_days("NRV") - Data.SHARE_HOLD_DAYS / 10.0) < 0.01, "1.4 shares: selling part keeps the days")
+	game.sell_asset("share", "NRV", 1.0)
+	game.buy_asset("share", "NRV", 1.0e6)
+	_check(game.share_held_days("NRV") == 0.0, "1.4 shares: selling all and buying back starts again at 0 days")
+	# Away time and the clock: a week away (or a clock set a week forward)
+	# ages a holding by the away cap only.
+	var h0: float = game.share_held_days("NRV")
+	game.sim_time += 7.0 * day
+	game.apply_offline(7.0 * day)
+	var aged_h: float = (game.share_held_days("NRV") - h0) * 24.0
+	_check(aged_h <= game.offline_cap_h() + 0.01 and aged_h > 0.0, "1.4 shares: a week away ages a holding by the away cap only (%.1f h)" % aged_h)
+	# Sector bonus: three sectors of at least 5% each; a penny holding doesn't count.
+	game.buy_asset("share", "OSB", 1.0e6)
+	game.buy_asset("share", "BWM", 1.0e6)
+	game.buy_asset("share", "HCF", 100.0)
+	_check(game.share_sectors_held().size() == 3 and absf(game.share_sector_bonus() - 2.0 * Data.SHARE_SECTOR_STEP) < 1e-9, "1.4 shares: 3 sectors held, +%d%% on all (a penny holding doesn't count)" % int(round(game.share_sector_bonus() * 100.0)))
+	var c_d0: float = game.cash
+	game.div_reinvest = false
+	game.div_hour = int(floor(game.now() / 3600.0)) - 1
+	var shown_h: float = 0.0
+	for sym in game.shares.keys():
+		shown_h += game.holding(game.shares, sym) * game.dividend_rate(sym)
+	game._pay_dividends()
+	_check(absf(game.cash - c_d0 - shown_h) < maxf(0.001, shown_h * 1e-6), "1.4 shares: an hour pays what the rates with bonuses show (%s)" % game.money_short(shown_h))
+	# The bonuses are capped against company income; base dividends never are.
+	game.buy_asset("share", "NRV", 5.0e11)
+	game._accrue(20.0 * day)
+	game.recalc()
+	var base_all: float = 0.0
+	for sym in game.shares.keys():
+		base_all += game.holding(game.shares, sym) * game._div_base(sym)
+	var bonus_paid: float = game.dividends_per_hour() - base_all
+	_check(game.share_bonus_capped() and bonus_paid <= Data.DIV_BONUS_CAP * game.business_per_hour() * 1.0001 and game.dividends_per_hour() >= base_all, "1.4 shares: bonuses pay at most %d%% of company income (%s of %s), base dividends in full" % [int(Data.DIV_BONUS_CAP * 100.0), game.money_short(bonus_paid), game.money_short(game.business_per_hour())])
+	# A backup restore keeps the days as they were (no gain, no loss).
+	var hd: float = game.share_held_days("NRV")
+	_check(game.restore_code(game.backup_code()) and absf(game.share_held_days("NRV") - hd) < 1e-6, "1.4 shares: a backup restore keeps the days kept")
+	# --- Property: rent and value grow with days owned; flipping never pays.
+	_eco14_setup(game)
+	var pi := 10
+	game.buy_property(pi)
+	var r0: float = game.prop_rent(pi)
+	var v0: float = game.prop_value(pi)
+	_check(absf(r0 - game.rent_quote(pi)) < r0 * 1e-9 and game.property_rent_growth(pi) == 0.0, "1.4 property: a new property pays the quoted rent")
+	game._accrue(10.0 * day)
+	_check(absf(game.prop_rent(pi) - r0 * (1.0 + 10.0 * Data.PROP_RENT_GROW)) < r0 * 1e-6 and absf(game.prop_value(pi) - v0 * (1.0 + 10.0 * Data.PROP_VALUE_GROW)) < v0 * 1e-6, "1.4 property: 10 days owned, rent +%d%%, value +%d%%" % [int(round(game.property_rent_growth(pi) * 100.0)), int(round(game.property_value_growth(pi) * 100.0))])
+	game._accrue(100.0 * day)
+	var r_full: float = game.prop_rent(pi)
+	_check(absf(game.property_rent_growth(pi) - Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS) < 1e-9 and absf(game.property_rent_full(pi) - r_full) < r_full * 1e-9, "1.4 property: growth stops at +%d%%" % int(round(Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS * 100.0)))
+	_check(is_equal_approx(game.sell_property_value(pi), game.prop_value(pi) * (1.0 - Data.SELL_TAX)), "1.4 property: the sale price includes the grown value, less tax")
+	# Flip at full growth: the cash it frees is less than the rent lost while
+	# a bought-back property grows again (read from the game's own rent).
+	var flip_gain: float = game.sell_property_value(pi) - game.prop_price(pi)
+	var lost := 0.0
+	for d in int(Data.PROP_GROW_DAYS):
+		game.props[str(pi)]["held"] = float(d) * day
+		lost += (r_full - game.prop_rent(pi)) * 24.0
+	game.props[str(pi)]["held"] = Data.PROP_GROW_DAYS * day
+	_check(flip_gain < lost * 0.2, "1.4 property: flipping frees %s but loses %s of rent while it grows back" % [game.money_short(flip_gain), game.money_short(lost)])
+	game.sell_property(pi)
+	game.buy_property(pi)
+	_check(game.prop_held_days(pi) == 0.0 and absf(game.prop_rent(pi) - r0) < r0 * 1e-9, "1.4 property: bought back, it starts again from the quoted rent")
+	game.sim_time += 30.0 * day
+	game.apply_offline(30.0 * day)
+	_check(game.prop_held_days(pi) * 24.0 <= game.offline_cap_h() + 0.01, "1.4 property: a month away (or a clock set forward) ages it by the away cap only")
+	# --- Crypto: locks capped at a share of base income; miner payback is the game's.
+	_eco14_setup(game)
+	game.buy_asset("coin", "PEPE", 1.0e11)
+	game.stake("PEPE", 1.0)
+	_check(game.staking_per_hour() <= Data.STAKE_CAP * maxf(game.base_income(), 200.0) * 1.0001 and game.stake_room_left() < 1.0, "1.4 crypto: all locks pay at most %d%% of base income" % int(Data.STAKE_CAP * 100.0))
+	_check(not game.unstake("PEPE") and game.stake_left("PEPE") > 23.0 * 3600.0, "1.4 crypto: locked coins stay locked for a day")
+	var stk0: float = game.staking_per_hour()
+	game.ibost_until = game.now() + 3600.0
+	game.recalc()
+	var stk_b: float = game.staking_per_hour()
+	game.ibost_until = 0.0
+	game.recalc()
+	_check(absf(stk_b - stk0) < stk0 * 1e-6, "1.4 crypto: the x2 income boost doesn't double what locks may earn (no timing trick)")
+	_check(game.coin_day_swing("PEPE") > game.coin_day_swing("BTC") * 3.0 and game.stake_rate("PEPE") > game.stake_rate("BTC") * 3.0, "1.4 crypto: riskier coins swing more and pay more (PEPE %.0f%% a day, BTC %.0f%%)" % [game.coin_day_swing("PEPE"), game.coin_day_swing("BTC")])
+	game.set_mine_target("BTC")
+	_check(absf(game.miner_payback_h() - game.rig_price() / game.miner_gain()) < 1e-6 and game.miner_payback_h() < 48.0, "1.4 crypto: the first miner pays back in %.0f h" % game.miner_payback_h())
+	# --- Saves: a v22 save loads with 0 days kept and the same value.
+	_eco14_setup(game)
+	game.buy_asset("share", "NRV", 1.0e6)
+	game.buy_property(3)
+	game._accrue(5.0 * day)
+	var old: Dictionary = JSON.parse_string(game.save_json())
+	old["version"] = 22
+	for k in ["shares", "props"]:
+		for id in (old[k] as Dictionary).keys():
+			(old[k][id] as Dictionary).erase("held")
+	var mig: Dictionary = game._migrate(old)
+	_check(int(mig["version"]) == game.SAVE_VERSION and float(mig["shares"]["NRV"]["held"]) == 0.0 and float(mig["props"]["3"]["held"]) == 0.0, "1.4 saves: a v22 save gets 0 days kept on what it owns")
+	var bad: Dictionary = JSON.parse_string(game.save_json())
+	bad["shares"]["NRV"]["held"] = "lots"
+	_check(game.save_problem(bad) != "", "1.4 saves: a backup with bad days kept is refused")
+	game.shares["NRV"]["held"] = 1.0e30
+	_check(game.share_held_days("NRV") == Data.SHARE_HOLD_DAYS, "1.4 saves: an edited huge days kept is read at the limit")
 	game.reset_game(true)
 
 

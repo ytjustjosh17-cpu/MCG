@@ -39,12 +39,23 @@ func _run() -> void:
 	g.advance(-50.0)
 	g.apply_offline(-3600.0)
 	_ok(g.staked("SOL") >= st and g.cash >= 0.0 and _sane(), "clock going backwards breaks nothing")
+	# 1.4: days kept on shares and property never pass their limits, and odd
+	# time steps leave them alone.
+	g.cash += 1.0e6
+	g.buy_asset("share", "NRV", 1000.0)
+	g.buy_property(0)
+	var held0: float = g.share_held_days("NRV")
+	g._accrue(NAN)
+	g._accrue(-86400.0)
+	g._accrue(INF)
+	_ok(g.share_held_days("NRV") == held0 and g.prop_held_days(0) == 0.0, "1.4: NaN, negative or endless time ages nothing")
 	# A year away, in weekly chunks.
 	var t := Time.get_ticks_msec()
 	for w in 52:
 		g.sim_time += 7 * 86400.0
 		g.apply_offline(7 * 86400.0)
 	_ok(_sane(), "prices stay sensible after a year away")
+	_ok(g.share_held_days("NRV") <= Data.SHARE_HOLD_DAYS and g.prop_held_days(0) <= Data.PROP_GROW_DAYS and is_finite(g.dividends_per_hour()) and is_finite(g.prop_rent(0)), "1.4: a year away keeps days kept within their limits (%.1f, %.1f)" % [g.share_held_days("NRV"), g.prop_held_days(0)])
 	var took := Time.get_ticks_msec() - t
 	# The 15 s limit is for a quiet machine. A busy one (other test lanes,
 	# helpers rendering) runs everything slower, so scale the limit by a

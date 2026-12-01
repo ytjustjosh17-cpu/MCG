@@ -17,7 +17,7 @@ signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop wh
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
-const SAVE_VERSION := 22
+const SAVE_VERSION := 23   # 1.4: "held" days on shares and properties
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -1671,7 +1671,7 @@ func stake_left(sym: String) -> float:
 
 func stake_rate(sym: String) -> float:
 	var c := _coin(sym)
-	return (float(c[4]) if c.size() > 4 else 0.0) * (1.25 if has_up("lock") else 1.0) * (1.0 + rb("stake"))
+	return (float(c[4]) if c.size() > 4 else 0.0) * Data.STAKE_RATE_X * (1.25 if has_up("lock") else 1.0) * (1.0 + rb("stake"))
 
 
 func stake(sym: String, fraction: float) -> bool:
@@ -1719,7 +1719,8 @@ func _stake_scale(extra_sym := "", extra_qty := 0.0) -> float:
 		raw += extra_qty * stake_rate(extra_sym) * price(extra_sym)
 	if raw <= 0.0:
 		return 1.0
-	return minf(1.0, maxf(income_per_hour, 200.0) * Data.STAKE_CAP / raw)
+	# 1.4: against base income, so the x2 income boost can't double the room.
+	return minf(1.0, maxf(base_income(), 200.0) * Data.STAKE_CAP / raw)
 
 
 func stake_rate_day(sym: String, extra_qty := 0.0) -> float:
@@ -1739,6 +1740,35 @@ func staking_per_hour() -> float:
 		if p > 0.0:
 			v += staked(sym) * stake_rate(sym) * p * sc
 	return v
+
+func stake_room_left() -> float:
+	## £ an hour that more locks could still earn before the cap shared by all
+	## locks (STAKE_CAP of base income) is reached.
+	return maxf(0.0, maxf(base_income(), 200.0) * Data.STAKE_CAP - staking_per_hour())
+
+
+func stake_payback_days(sym: String) -> float:
+	## Days a lock of this coin takes to earn its own value again in coins, at
+	## today's rate after the cap (ignores price moves). INF when it earns nothing.
+	var d := stake_rate_day(sym)
+	return 100.0 / d if d > 0.0 else INF
+
+
+func coin_day_swing(sym: String) -> float:
+	## How far this coin's price typically moves in a day, in percent (one
+	## standard deviation of its random walk). The risk to set against a lock's
+	## pay: SHIB or PEPE swing about 25% a day, BTC about 6%.
+	var c := _coin(sym)
+	return float(c[3]) * 0.2 * sqrt(1440.0) * 100.0 if not c.is_empty() else 0.0
+
+
+func miner_payback_h() -> float:
+	## Hours the next miner takes to earn its price, after the mining cap.
+	## INF when it would add nothing (the cap is reached) or all are bought.
+	if rigs_total() >= Data.RIG_MAX:
+		return INF
+	var g := miner_gain()
+	return rig_price() / g if g > 0.0 else INF
 
 # ---- mining ----------------------------------------------------------------
 
@@ -1965,6 +1995,13 @@ func buy_asset(kind: String, sym: String, amount_cash: float, count_task := true
 	var book: Dictionary = shares if kind == "share" else coins
 	if not book.has(sym):
 		book[sym] = {"qty": 0.0, "cost": 0.0}
+	if kind == "share":
+		# 1.4: new shares join at 0 days, so the holding's days blend down (a
+		# few old shares can't lend their days to a big new buy). Reinvested
+		# dividends (count_task false) keep the days.
+		var q0 := float(book[sym]["qty"])
+		var add := amount_cash / p
+		book[sym]["held"] = _held_s(book[sym], Data.SHARE_HOLD_DAYS) * (q0 / (q0 + add) if count_task else 1.0)
 	book[sym]["qty"] = float(book[sym]["qty"]) + amount_cash / p
 	book[sym]["cost"] = float(book[sym]["cost"]) + amount_cash
 	cash -= amount_cash
@@ -2030,10 +2067,16 @@ func book_cost(book: Dictionary) -> float:
 
 
 func dividend_rate(sym: String) -> float:
-	## Pay per share per hour for one company. Each company has its own rate,
-	## worked on its base price, or on the live price when that is lower: a
-	## share bought in a dip pays its usual yield on what you paid, never
-	## double (1.3.x). Bonuses apply on top.
+	## Pay per share per hour for one company, as it is paid to you now: the
+	## base rate (_div_base) plus 1.4's holding and sector bonuses
+	## (share_bonus). A share you don't hold gets the sector bonus only.
+	return _div_base(sym) * (1.0 + share_bonus(sym))
+
+
+func _div_base(sym: String) -> float:
+	## Each company has its own rate, worked on its base price, or on the live
+	## price when that is lower: a share bought in a dip pays its usual yield
+	## on what you paid, never double (1.3.x). Global and tree bonuses apply.
 	var s := _stock(sym)
 	if s.is_empty():
 		return 0.0
@@ -2049,16 +2092,97 @@ func dividend_rate_day(sym: String) -> float:
 
 func dividends_per_hour() -> float:
 	# The global bonus is the same for every share: work it out once here
-	# (it scans every collection), not once per share.
+	# (it scans every collection), not once per share. Likewise the sector
+	# count and the bonus cap's scale.
 	var own := _gm_live < 0.0
 	if own:
 		_gm_live = global_mult()
+	_sb_live = _share_bonus_parts()
 	var v := 0.0
 	for sym in shares.keys():
 		v += float(shares[sym]["qty"]) * dividend_rate(sym)
+	_sb_live = {}
 	if own:
 		_gm_live = -1.0
 	return v
+
+
+# ---- reasons to hold shares (1.4) --------------------------------------------
+# Each holding counts the days you have kept it ("held", seconds of paid time:
+# play, and time away up to the away cap; see _accrue). +10% dividends a day
+# up to +100% at 10 days. Every sector you hold after the first adds +5% to all
+# dividends. Together the bonuses pay at most DIV_BONUS_CAP of company income
+# (base dividends are never cut, so no save earns less than before).
+
+var _sb_live := {}   # _share_bonus_parts() worked out once while dividends_per_hour runs
+
+
+func _held_s(rec: Dictionary, max_days: float) -> float:
+	var h = rec.get("held", 0.0)
+	if typeof(h) != TYPE_FLOAT and typeof(h) != TYPE_INT:
+		return 0.0
+	return clampf(float(h), 0.0, max_days * 86400.0) if is_finite(float(h)) else 0.0
+
+
+func share_held_days(sym: String) -> float:
+	## Days of paid time you have kept this holding (0 to SHARE_HOLD_DAYS).
+	return _held_s(shares[sym], Data.SHARE_HOLD_DAYS) / 86400.0 if shares.has(sym) else 0.0
+
+
+func share_hold_bonus(sym: String) -> float:
+	## Extra dividends from holding, before the cap: 0.0 to 1.0 (+100%).
+	return Data.SHARE_HOLD_STEP * share_held_days(sym)
+
+
+func share_sectors_held() -> Array:
+	## Sectors that count for the sector bonus: each at least SHARE_SECTOR_MIN
+	## of your shares' value.
+	var by := {}
+	var total := 0.0
+	for sym in shares.keys():
+		var st := _stock(sym)
+		if st.is_empty():
+			continue
+		var v := float(shares[sym]["qty"]) * price(sym)
+		by[st[4]] = float(by.get(st[4], 0.0)) + v
+		total += v
+	var out: Array = []
+	if total <= 0.0:
+		return out
+	for sec in Data.SECTORS:
+		if float(by.get(sec, 0.0)) >= total * Data.SHARE_SECTOR_MIN:
+			out.append(sec)
+	return out
+
+
+func share_sector_bonus() -> float:
+	## Extra dividends on every share from holding several sectors, before
+	## the cap: +5% for each after the first.
+	return Data.SHARE_SECTOR_STEP * float(maxi(0, share_sectors_held().size() - 1))
+
+
+func _share_bonus_parts() -> Dictionary:
+	## {sector: the sector bonus, scale: what the cap leaves of every bonus (0..1)}.
+	if not _sb_live.is_empty():
+		return _sb_live
+	var sec := share_sector_bonus()
+	var raw := 0.0
+	for sym in shares.keys():
+		raw += float(shares[sym]["qty"]) * _div_base(sym) * (share_hold_bonus(sym) + sec)
+	var cap := Data.DIV_BONUS_CAP * float(_income_parts.get("biz", 0.0))
+	return {"sector": sec, "scale": minf(1.0, cap / raw) if raw > 0.0 else 1.0}
+
+
+func share_bonus(sym: String) -> float:
+	## The holding and sector bonuses this share's dividends really get now,
+	## after the cap (0.5 = +50%).
+	var parts := _share_bonus_parts()
+	return (share_hold_bonus(sym) + float(parts["sector"])) * float(parts["scale"])
+
+
+func share_bonus_capped() -> bool:
+	## True when the bonuses are cut back by DIV_BONUS_CAP.
+	return float(_share_bonus_parts()["scale"]) < 0.999
 
 
 func next_dividend_in() -> float:
@@ -2388,7 +2512,31 @@ func prop_rent(i: int) -> float:
 	for k in range(imps.size()):
 		if imps[k]:
 			extra += float(Data.IMPROVEMENTS[k][2])
-	return prop_price(i) * Data.RENT_PER_H * (1.0 + extra) * global_mult() * (1.0 + rb("rent") + rb("all"))
+	return prop_price(i) * Data.RENT_PER_H * (1.0 + extra) * (1.0 + property_rent_growth(i)) * global_mult() * (1.0 + rb("rent") + rb("all"))
+
+
+func prop_held_days(i: int) -> float:
+	## Days of paid time you have owned this property (0 to PROP_GROW_DAYS).
+	return _held_s(props[str(i)], Data.PROP_GROW_DAYS) / 86400.0 if prop_owned(i) else 0.0
+
+
+func property_rent_growth(i: int) -> float:
+	## How much a property's rent has grown since you bought it (1.4, settled
+	## tenants): 0.0 to 0.5 (+50% after 25 days).
+	return Data.PROP_RENT_GROW * prop_held_days(i)
+
+
+func property_value_growth(i: int) -> float:
+	## How much a property's value has grown since you bought it: 0.0 to 0.25.
+	return Data.PROP_VALUE_GROW * prop_held_days(i)
+
+
+func property_rent_full(i: int) -> float:
+	## The rent this property will pay once fully grown, with today's
+	## improvements and bonuses (what it is heading for).
+	if not prop_owned(i):
+		return rent_quote(i) * (1.0 + Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS)
+	return prop_rent(i) / (1.0 + property_rent_growth(i)) * (1.0 + Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS)
 
 
 func prop_payback_h(i: int) -> float:
@@ -2406,7 +2554,7 @@ func prop_value(i: int) -> float:
 	for k in range(imps.size()):
 		if imps[k]:
 			v += prop_price(i) * float(Data.IMPROVEMENTS[k][1])
-	return v
+	return v * (1.0 + property_value_growth(i))
 
 
 func buy_property(i: int) -> bool:
@@ -2414,7 +2562,7 @@ func buy_property(i: int) -> bool:
 	if i < 0 or i >= property_count() or prop_owned(i) or cash < prop_price(i):
 		return false
 	cash -= prop_price(i)
-	props[str(i)] = {"imps": [false, false, false, false, false]}
+	props[str(i)] = {"imps": [false, false, false, false, false], "held": 0.0}
 	GameLog.info("invest", "Bought property %d (%s)" % [i, Data.property(i)[0]])
 	_task_progress("invest", 1)
 	_guard_trade()
@@ -3078,6 +3226,7 @@ func recalc() -> void:
 	for id in biz.keys():
 		b += biz_income(id)
 		plain += biz_income(id, false)
+	_income_parts["biz"] = b   # the share bonus cap reads this company income
 	var d := dividends_per_hour()
 	var r := rent_per_hour()
 	_income_parts = {"biz": b, "div": d, "rent": r, "plain": plain}
@@ -4487,6 +4636,44 @@ func loan_worth_it(amount: float) -> bool:
 	return loan_payback_days(amount) * 24.0 <= loan_length_h()
 
 
+func worth_it() -> Dictionary:
+	## Every way to use money side by side, as hours to earn back what you put
+	## in (lower is better; INF = nothing on offer now). For the Bank and
+	## Invest pages. Keys:
+	##   best_buy_h: the best company buy; savings_h: savings at the full rate;
+	##   term_h: {days: hours} for each fixed term; loan_h: a full loan spent on
+	##   the best buy, earning back what you repay; share_h: the best share's
+	##   dividends today (with bonuses); property_h: the best property you don't
+	##   own yet (day-one rent); miner_h: the next miner; stake_h: the best lock
+	##   now (after the cap). Also loan_worth_it (bool).
+	var terms_h := {}
+	for r in Data.TERMS:
+		terms_h[int(r[0])] = float(r[0]) * 24.0 / float(r[1])
+	var share_h := INF
+	for st in Data.STOCKS:
+		var y := dividend_rate_day(st[0])
+		if y > 0.0:
+			share_h = minf(share_h, 2400.0 / y)
+	var prop_h := INF
+	for i in range(property_count()):
+		if not prop_owned(i):
+			prop_h = minf(prop_h, prop_payback_h(i))
+	var stake_h := INF
+	if stake_room_left() > 0.0:
+		for c in Data.COINS:
+			if stake_rate(c[0]) > 0.0:
+				stake_h = minf(stake_h, 1.0 / stake_rate(c[0]))
+	var lim := loan_limit()
+	return {"best_buy_h": best_buy_payback_h(), "savings_h": INF if savings_paused() else 1.0 / Data.BANK_RATE_H,
+		"term_h": terms_h, "loan_h": loan_payback_days(lim) * 24.0, "loan_worth_it": loan_worth_it(lim),
+		"share_h": share_h, "property_h": prop_h, "miner_h": miner_payback_h(), "stake_h": stake_h}
+
+
+func dividend_base_rate(sym: String) -> float:
+	## A share's pay per share per hour before 1.4's holding and sector bonuses.
+	return _div_base(sym)
+
+
 func repay_loan() -> bool:
 	## Pay off everything left now (no discount).
 	var owed := loan_owed()
@@ -4620,7 +4807,19 @@ func in_minus() -> bool:
 
 
 func _accrue(dt: float) -> void:
-	_bank_tick(dt)
+	if not (dt >= 0.0) or not is_finite(dt):
+		return   # NaN, negative or endless time pays and ages nothing
+	_bank_tick(dt)   # (also with 0: loan payments and terms fall due by the clock)
+	# 1.4: shares and properties count the days you keep them. _accrue only
+	# sees paid time (play, and time away up to the away cap), so moving the
+	# clock forward can't age them.
+	if dt > 0.0:
+		var sh_max := Data.SHARE_HOLD_DAYS * 86400.0
+		for sym in shares.keys():
+			shares[sym]["held"] = minf(sh_max, _held_s(shares[sym], Data.SHARE_HOLD_DAYS) + dt)
+		var pr_max := Data.PROP_GROW_DAYS * 86400.0
+		for k in props.keys():
+			props[k]["held"] = minf(pr_max, _held_s(props[k], Data.PROP_GROW_DAYS) + dt)
 	## Dividends earned so far, staking rewards and mining (both paid in coins).
 	for sym in ([mine_target] if mine_target != "" else []):
 		var got := mine_per_hour(sym) * dt / 3600.0
@@ -5088,6 +5287,11 @@ func save_problem(d: Dictionary) -> String:
 	for vn in d.get("visits", []):
 		if typeof(vn) != TYPE_DICTIONARY or not _num(vn.get("start")) or not _num(vn.get("len")):
 			return "a visit note is damaged"
+	# 1.4: days kept on shares and properties (read clamped, but must be numbers).
+	for k in ["shares", "props"]:
+		for id in (d.get(k, {}) as Dictionary).keys():
+			if (d[k][id] as Dictionary).has("held") and not _num(d[k][id]["held"]):
+				return "%s entry %s has bad days kept" % [k, id]
 	return ""
 
 
@@ -5257,6 +5461,17 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		d["monthly"] = {}
 		d["visits"] = []
 		v = 22
+	if v < 23:
+		# v23 (1.4): shares and properties count the days you keep them
+		# ("held", seconds). What you already own starts at 0 days, so nothing
+		# is worth less than before and nothing jumps up on load.
+		for k in ["shares", "props"]:
+			var book = d.get(k, {})
+			if typeof(book) == TYPE_DICTIONARY:
+				for id in (book as Dictionary).keys():
+					if typeof(book[id]) == TYPE_DICTIONARY:
+						book[id]["held"] = 0.0
+		v = 23
 	d["version"] = v
 	return d
 

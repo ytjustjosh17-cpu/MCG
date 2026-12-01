@@ -7,20 +7,20 @@ All tuning numbers live in `game/scripts/data.gd`. The rules that use them live 
 
 ## Pace targets
 
-Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a day, about 15 minutes of play, tapping 3 times a second, buying sensibly, taking deals and hiring managers.
+Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a day, about 15 minutes of play, tapping 3 times a second, buying sensibly, taking deals and hiring managers. Since 1.4 it also uses the bank, shares, property and crypto as a sensible player would (see "1.4 economy"); `SIM_OLDECO=1` plays as before.
 
 | Milestone | Target day | Last measured |
 |---|---|---|
 | First company | under 0.5 | 0.3 |
-| £10B net worth | 14 to 16 | 15.3 to 15.5 |
-| 25% complete | 6 to 10 | 6.9 to 8.8 |
-| 50% complete | 12 to 16 | 13.3 to 13.8 |
-| 75% complete | 19 to 25 | 20.5 to 21.3 |
-| 90% complete | 23 to 30 | 24.8 to 25.8 |
-| All 6 mergers | 35 to 50 | 24.3 to 25.3 (see below) |
-| All 17 companies | 35 to 45 | 22.8 to 23.5 (see below) |
+| £10B net worth | 10 to 12 | 11.3 to 11.8 |
+| 25% complete | 6 to 10 | 6.5 to 7.5 |
+| 50% complete | 12 to 16 (proposed 9 to 12) | 10.3 to 10.8 |
+| 75% complete | 19 to 25 (proposed 14 to 18) | 15.5 to 15.8 |
+| 90% complete | 23 to 30 (proposed 17 to 22) | 18.3 to 18.5 |
+| All 6 mergers | 35 to 50 | 17.8 to 18.3 (see below) |
+| All 17 companies | 35 to 45 | 16.5 to 17.3 (see below) |
 
-Last measured: the 1.3.x fix wave, seeds 1 and 2, 50 days. All 6 mergers and all 17 companies already came before their ranges before that change (day 24.3 and 22.9 on seed 1): the ranges are from before £10B moved to 14 to 16 days. An open question for the owner.
+Last measured: 1.4 economy (seeds 1, 2 and 3, 40 days; see "1.4 economy" below). The owner moved £10B to 10 to 12 days, so every later milestone came earlier with it. The proposed ranges scale the old ones by the same amount; they wait for the owner's yes. Mergers and companies were already ahead of their ranges before 1.4 (an open question).
 
 A change that moves any milestone outside its range needs a reason, written in the commit message. Earlier than the range is not allowed (the game must never get easier); later is fine with a reason.
 
@@ -35,6 +35,85 @@ A change that moves any milestone outside its range needs a reason, written in t
 Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from what mining makes) and Better cooling (+5 points on the mining cap a level, 3 levels, priced from company income). Kept in `miners`, so they reset on a rebirth. The greedy miner robot stays no faster than normal play (90% day 31.3).
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
+
+## 1.4 economy (owner: "the bank seems pointless", "Crypto, Shares and Property don't feel worth it")
+
+### Why they felt pointless (measured before the change)
+
+`SIM_ECO=1` prints one line a day: the best company buy's payback in hours next to every other use of money. Robot, seed 1, before 1.4:
+
+| | Day 3 | Day 10 | Day 20 | Day 30 |
+|---|---|---|---|---|
+| Best company buy pays back in | 27 h | 42 h | 28 h | 61 h |
+| Savings (0.2% an hour) | 500 h, on at most 25 h of income | same | same | same |
+| 7-day term (170%) | 99 h, money locked a week | same | same | same |
+| Loan (6 h of income, 125% over 20 h) | pays for itself only if the buy pays back in 16 h | | | |
+| Best share | 4.8% a day (500 h) | 5.4% (440 h) | 6.4% (375 h) | 15.9% |
+| Next property | 44 h | 42 h | 35 h | all owned |
+| Next miner | 25 h | 19 h | 62 h | capped |
+| Staking | at most 5% of income | | | |
+| Cash left after a visit | 0.1 h of income | 0.1 h | 0.2 h | 2.9 h |
+
+- Savings and terms only ever see spare cash, and a good player has almost none (0.1 h of income after a visit). At 500 h the interest was invisible.
+- A loan cost 25% for 20 hours: it paid for itself only on a buy that pays back within 16 hours, which happens on day 1 and almost never again.
+- Shares paid 375 to 500 hours: worse than idle cash in the bank of any real game, and only the late runaway made them matter.
+- Property paid back like a company (35 to 45 h) but never grew, so each one shrank to nothing as income rose.
+- Mining was already worth it (16 to 25 h, a fifth of income). Staking was capped at 5% of income, so a lock earned pennies.
+
+### What changed (one line each)
+
+- **Savings:** 0.8% an hour on up to 12.5 hours of income (was 0.2% on 25 h). Nothing while you owe.
+- **Fixed terms:** 1, 3 and 7 days at 30%, 95% and 240% (was 20%, 66%, 170%): 1.25% to 1.43% an hour, above savings, capped at a day of income as before.
+- **Loans:** up to 12 hours of income, 120% back in 6 payments over 2 days (was 6 h, 125% over 20 h). Spent on a company buy that pays back within 40 hours, it pays for itself (`loan_worth_it()`).
+- **Borrow or save, never both:** savings earn nothing while you owe; no loan while a fixed term runs; no term while you owe. So a cheap loan can never be parked for interest.
+- **Shares:** +10% dividends for each day you keep a holding (up to +100% at 10 days), +5% on all dividends for each sector you hold after the first (all 7: +30%). The bonuses pay at most a quarter of company income; base dividends are never cut.
+- **Property:** rent grows 4% for each day you own it (up to double at 25 days), value 1% a day (up to +25%).
+- **Crypto:** locks pay 1.5 times as much (2% to 22% a day; riskier coins pay more and swing more, `coin_day_swing()`), all locks together up to 15% of base income (was 5% of income). Mining unchanged.
+- **Days kept** (shares and property) count paid time only: play, and time away up to the away cap.
+- **Pace dial:** `INCOME_SCALE` 1.35 to 1.8. The new systems alone moved the robot from day 14.5 to about 13.6; the dial brings £10B into the owner's new 10 to 12 days.
+
+### Robot, before and after (£10B day; 90% day)
+
+The robot now plays the six systems as a sensible player: savings come out at the start of a visit and spare cash goes back in at the end; it borrows the full loan when `loan_worth_it()` says so; it buys a property when its payback is within 10% of the best company buy's; it spreads spare cash over the best share of each sector; it locks the coins it holds. `SIM_OLDECO=1` is the old robot ("ignores the new systems"). Seed 1 unless named, 40 days.
+
+| Player | Before | Smarter robot, old rules | After |
+|---|---|---|---|
+| Normal, seed 1 | 14.52 (24.3) | 13.94 (23.5) | 11.34 (18.3) |
+| Normal, seed 2 | 14.75 (24.8) | 14.52 (23.3) | 11.75 (18.5) |
+| Normal, seed 3 | 14.34 (23.3) | 14.34 (22.9) | 11.52 (18.3) |
+| Ignores the new systems (`SIM_OLDECO=1`) | 14.52 (24.3) | 14.52 (24.3) | 12.34 (19.9) |
+| Ignorer (never services) | 15.94 (26.3) | 15.34 (24.3) | 12.52 (20.3) |
+| Greedy miner | 16.34 (25.3) | 16.34 (24.5) | 12.34 (18.5) |
+| Always the biggest loan (`SIM_LOAN=1`) | 14.34 (23.3) | 14.52 (23.8) | 11.75 (18.5) |
+| Six 10-minute visits | 7.55 (12.9) | 7.92 (13.4) | 6.30 (10.4) |
+| Heavy (six 30 min) | 5.81 (10.3) | 5.81 (9.8) | 4.81 (8.7) |
+| Every 4 hours (`alarm`) | 8.59 (14.6) | 7.92 (13.3) | 6.59 (10.9) |
+| Boost-chaser, every 11 min | 4.90 (10.3) | 4.80 (9.8) | 3.77 (8.3) |
+| Once a day | 30.80 | 32.80 | 24.80 |
+
+Steps on the way (normal, seeds 1 / 2 / 3): smarter robot 13.94 / 14.52 / 14.34; plus the bank 13.94 / 13.75 / 13.75; plus shares, property and crypto 13.94 / 13.52 / 13.34; loans of 24 h instead of 12 changed nothing (the brake mid-game is expansion time, not cash), so they stayed at 12 h. `INCOME_SCALE` 1.55 gave 12.9 on all three; 1.8 gives 11.3 to 11.8.
+
+Where the money comes from (normal, seed 1, after): day 11 companies £174M an hour, rent £8.7M (5%), mining 17%, locks about 8%; day 20 companies £1.06T, dividends £85B, rent £10B. Over 40 days it took 14 loans, made 48 deposits and 236 locks.
+
+### Exploits checked (smoke_test `_eco14`, stress_test)
+
+| Loop | Result |
+|---|---|
+| Borrow, then save | savings earn nothing while you owe (smoke) |
+| Lock, then borrow | no loan while a term runs (smoke); no term while you owe (as before) |
+| Free money from a loan | repaying is always 120% (smoke) |
+| Buy-sell cycling of shares | a new buy blends the days down (9 times more bought: 10 days become 1); selling all starts at 0 (smoke) |
+| A few old shares lending days to a big buy | the same blend (smoke) |
+| News, dip and crash traders | lose money now: news -£2.9Qa, dip -£3.2Qa, hold -£1.1B over 40 days (before: +£110T, +£20T, +£320T) |
+| Property flipping | at full growth a flip frees 10% of the price but loses several times the price in rent while it grows back (smoke) |
+| Clock forward or a long time away | a week away ages a holding by the away cap only; a month away the same for property (smoke); a year away stays within the limits (stress) |
+| Staking timing | the lock cap reads base income, so the x2 boost can't double it (smoke); a lock stays a day |
+| Edited backup | a non-number "held" is refused; a huge one is read at the limit (smoke) |
+
+### Open questions for the owner
+
+- Dividends still compound late (an open question since 1.3.x): with the faster pace, dividends pass company income around day 30 (they reached it about day 35 before). The new bonuses are capped; the base yield is not, so no save earns less.
+- The 50%, 75% and 90% targets: proposed new ranges in the table at the top.
 
 ## Expansion prices (1.2)
 
@@ -59,17 +138,17 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 | Tapping | `tap_base(level) + 0.12% of income per hour` per tap (base 2.5 x 1.9 per level, level cost 1,000 x 3.1 per level); ×3 boost for 60 s, ready again after an hour or after 10 minutes of play, whichever comes first (1.3.x: was 10 minutes of clock; see the boost-chaser below) | `tap_value()`, `boost_cooldown_left()` |
 | Companies | units × unit income × stage multiplier × merger × global bonus | `BUSINESSES`, `stage_mult` |
 | Expansions | real-time timers, doubling each stage, max 48 h | `expansion_minutes()` |
-| Property | 2.2% of price per hour, improvements add more | `RENT_PER_H`, `IMPROVEMENTS` |
-| Shares | dividends paid once an hour on the hour at a set rate per share (1% to 5% a day, by the company's yield; `Data.div_yield_day()`, plus bonuses) of the base price, or of the live price when that is lower (1.3.x: a share bought in a dip used to pay up to double); `dividend_rate_day()` is the % a day shown; time away pays missed hours up to the away cap; prices drift slowly back to a fair value; news moves them at once. Robot with 1% to 5% a day: 90% day 37.8 and 36.3 (seeds 1234, 99), was 36.9 and 35.3 | `dividend_rate()`, `_pay_dividends()` |
-| Crypto | random walk with boom and bust phases (no pull home), staking (24 h lock, capped) | `COINS`, `STAKE_CAP` |
+| Property | 2.2% of price per hour, improvements add more; 1.4: rent grows 4% for each day you own it (up to double at 25 days) and value 1% a day (up to +25%); days count paid time only | `RENT_PER_H`, `IMPROVEMENTS`, `PROP_*`, `property_rent_growth()` |
+| Shares | dividends paid once an hour on the hour at a set rate per share (1% to 5% a day, by the company's yield; `Data.div_yield_day()`, plus bonuses) of the base price, or of the live price when that is lower (1.3.x: a share bought in a dip used to pay up to double); `dividend_rate_day()` is the % a day shown; time away pays missed hours up to the away cap; prices drift slowly back to a fair value; news moves them at once. 1.4: +10% for each day you keep a holding (up to +100% at 10 days; buying more blends the days down), +5% on all for each sector held after the first; those bonuses pay at most 25% of company income (base dividends are never cut) | `dividend_rate()`, `share_bonus()`, `SHARE_*`, `DIV_BONUS_CAP` |
+| Crypto | random walk with boom and bust phases (no pull home), staking (24 h lock; 1.4: rates x1.5, 2% to 22% a day, riskier coins pay more; all locks together at most 15% of base income, was 5% of income) | `COINS`, `STAKE_CAP`, `STAKE_RATE_X` |
 | Converting coins | sell at the usual 0.5% spread, then buy the other coin; nothing gained, so no loop | `convert_coin()` |
 | Mining | one pool of miners mining one coin you choose (switch free, any time); a miner earns 4% of its price an hour in £ for any coin (pays back in about a day), capped at a quarter of company income (never under £2K/h, 1.2) because a buy-by-payback player let mining outrun companies; each miner costs ×1.7 more, 40 max, which keeps mining to roughly 10 to 25% of income | `RIG_*`, `MINE_*` |
 | Head office | eight one-off upgrades: taps ×1.5, deals 25% sooner, expansions 15% quicker (twice), +1 golden sun a day, locked coins +25%, miners +25%, managers take 6%; plus Away time, six steps of +1 h on the away cap (£100K, £500K, £50M, £5B, £500B, £50T) | `UPGRADES`, `AWAY_STEP_PRICES` |
 | Auto clicker | 6 levels (1.3.x, owner: "isn't really worth it"): £5K, £60K, £800K, £15M, £500M, £15B for 1, 2, 3, 4, 5, 6 taps a second, each worth half a tap (no big taps or Frenzy); only while playing, pauses 2 min after the last touch; each auto tap adds a quarter of a tap's heat and pays the tired tenth while taps are tired, so a long session tires it; reset by rebirth | `AUTO_LEVELS`, `AUTO_HEAT`, `auto_tick()` |
 | Selling a company | half its value (value = 60% of what was spent), so always a loss; not while expanding | `sell_business()` |
 | Managers | can be switched off (no expanding, no cut) and on again | `set_manager_on()` |
-| Bank savings | 0.2% an hour, capped at 5% of base income (floor £100/h), so only the first 25 hours of base income saved earn the full rate; reset by rebirth | `BANK_*`, `savings_per_hour()`, `savings_rate_now()` |
-| Loans | up to 6 h of base income (min £5K), 125% back in 5 payments every 4 h; cash can go below zero (nothing can be bought then); owing counts against net worth; reset by rebirth. Borrower robot 90% day 36.3 vs 36.9 | `LOAN_*`, `take_loan()`, `_bank_tick()` |
+| Bank savings | 1.4: 0.8% an hour (was 0.2%), capped at 10% of base income (floor £100/h), so the first 12.5 hours of base income saved earn the full rate; nothing while you owe the bank; reset by rebirth | `BANK_*`, `savings_per_hour()`, `savings_rate_now()` |
+| Loans | 1.4: up to 12 h of base income (min £5K), 120% back in 6 payments every 8 h (was 6 h, 125%, 5 every 4 h); pays for itself when the best company buy pays back within 40 h (`loan_worth_it()`); not while a fixed term runs; cash can go below zero (nothing can be bought then); owing counts against net worth; reset by rebirth | `LOAN_*`, `take_loan()`, `loan_payback_days()` |
 | Daily wheel | once a day with the casino open: 5 to 180 minutes of income in cash or chips, about 26 on average (2,610 weighted minutes / 100); a rebirth keeps the day's spin used | `WHEEL`, `spin_wheel()` |
 | Golden sun | cash, Frenzy (taps ×5 for 20 s, not on top of ×3) or Rush (×2 income for 10 min, only while open) | `SUN_*`, `FRENZY_*`, `RUSH_S` |
 | Crits | 4% + 0.2% per level, ×5 | `CRIT_*` |
@@ -91,7 +170,9 @@ Before 1.2 an expansion's price grew ×3.3 a stage while the company's income gr
 2. Restoring a backup never passes time (so it can't re-roll the market), and a backup can't rewind the game it came from (`user://restore_guard.json`, kept through a reset). Otherwise backup-gamble-restore was a free undo worth +40 to 80% a day.
 3. Time away is worked out without the ×2 boost, then only the boosted hours are added back.
 4. Selling a unit to a buyer pays a little under what rebuying costs.
-5. Staking pays at most 5% of hourly income across all coins together.
+5. Staking pays at most 15% of base income across all coins together (1.4; was 5% of income, which the x2 boost doubled).
+17. Borrow or save, never both (1.4): savings earn nothing while you owe, a loan can't start while a fixed term runs, a term can't start while you owe.
+18. Days kept on shares and property (1.4) count only paid time (`_accrue`: play, and time away up to the away cap), so a clock set forward or a week away ages them by the away cap only. Buying more shares blends the days down; selling all, or selling a property, starts again at 0.
 10. Taps: at most 7 paid a second, and tap heat (+1 per paid tap, cools 2 a second) above 1,200 makes taps pay a quarter, so a tapping app can't farm for hours (about 4 minutes non-stop at 7 a second to reach it; the robot's 3 a second never does). Invest goals need a real amount (10 minutes of income or $100).
 11. The clock going backwards never re-rolls goals or the streak. Restoring a backup keeps the live market and deal.
 12. Golden suns: at most 4 a day, only while playing, worth 10 to 60 minutes of income or a short buff. Buffs end when the app closes and never pay while away.
@@ -116,8 +197,9 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
    ```
 2. Make the change and run both again.
 3. One seed can be a day off by chance (markets are random). Two seeds moving the same way is real. The robot starts from a fresh market (`reset_game(true)`), so the same seed gives the same result every time.
-4. To isolate a feature, the robot takes a second argument: `nohome` (skip homes), `nodeals` (skip deals and managers) or `nomine` (no mining rigs). `news`, `dip` and `hold` run trading bots that try to profit from news.
-5. After any money change also run the greedy player, `SIM_GREEDY=1` (buys miners whenever it can and sells what they dig). Its 90% day must not be earlier than the normal robot's; in 1.2 it was 36.3 for both.
+4. `SIM_ECO=1` prints, each day, what every use of money pays back next to the best company buy. `SIM_OLDECO=1` is the player who ignores the bank and markets.
+5. To isolate a feature, the robot takes a second argument: `nohome` (skip homes), `nodeals` (skip deals and managers) or `nomine` (no mining rigs). `news`, `dip` and `hold` run trading bots that try to profit from news.
+6. After any money change also run the greedy player, `SIM_GREEDY=1` (buys miners whenever it can and sells what they dig). Its 90% day must not be earlier than the normal robot's; in 1.2 it was 36.3 for both.
 
 ## Casino
 
