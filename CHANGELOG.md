@@ -1,5 +1,37 @@
 # Changelog
 
+## Sol 1.4
+
+Money (phone and PC)
+- Savings pay four times the interest. A loan spent on a good company pays for itself. You can borrow or save, not both at once, and the bank says so.
+- Fixed terms pay 30%, 95% or 240% back.
+- Shares pay more the longer you keep them (+15% a day, up to +150%), plus +8% for each extra sector you own.
+- Property rent grows each day you own it, up to double, and its value grows too. Each kind of property pays its own rent.
+- Locked coins earn half as much again. Low-risk coins really move less than wild ones, and each coin shows how much it moves in a day.
+- Companies earn more, so £10B comes in about 11 days.
+- Dividends stop growing once they match what your companies earn, so very long games stay stable.
+
+Rebirth
+- The tree is far bigger: 669 upgrades, with an outer ring and new paths in every branch.
+- Calm teal colours: gold shows what you can buy now, and the red sun stays at the centre.
+- The confirm says what waiting would give you and what happens to savings, locked coins and a loan.
+- On PC the map is smooth: the wheel zooms where you point, arrows or WASD move, Home centres, Ctrl+F finds a node, and a minimap lets you jump around.
+
+Items and home
+- New art for every watch, painting, car, jet, yacht, island and relic, and each item shows its own picture before you own it.
+- Every home has a redrawn room, with a window onto your view and the sun, furniture, a fireplace in the big houses, and your car in a garage or parked outside.
+
+PC
+- A new sidebar with Shares, Property, Crypto, Bank, Goals, Achievements, Stats and Rebirth as their own sections. Keys 1 to 9 jump to the first nine, and a Quit button saves and closes the game.
+- Settings: frame rate limit (matches your screen), VSync, window mode, monitor and resolution, an FPS counter, effects level, separate volume sliders, and sliders with a live preview for interface and text size.
+- Cash is the first and biggest number on the top bar.
+- Everything moves at your screen's full frame rate, and the scenes come alive: sunbeams, drifting clouds, birds, traffic, dust and sparks on big taps.
+- Business: buy from each company's row, a Type column and a key, and one tidy units bar. A company page opens on a summary with its best next step.
+- Shares, Property, Crypto and the Bank each have a full page with charts, holdings, a savings growth chart, a fixed-term ladder and a loan timeline.
+- Big screens get a bigger interface: 2560 x 1440 now looks like 1920 x 1080.
+- Switches are drawn smoothly at every size.
+- Fixed: a small memory leak when switching pages, and the problem report's memory line on Windows.
+
 ## Sol on PC
 
 Released as v1.3.156.
