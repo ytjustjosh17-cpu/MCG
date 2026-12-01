@@ -124,19 +124,43 @@ static func _prepare() -> void:
 		_unit[k] = [u, closed]
 
 
-static func branch_colour(b: String) -> Color:
-	## Each branch's colour, from the palette's accents (muted to sit on the teal).
-	match b:
-		"emp": return UI.GOLD
-		"hand": return UI.SECTOR_COL["Retail"]
-		"est": return UI.SECTOR_COL["Food"]
-		"mkt": return UI.SECTOR_COL["Tech"]
-		"dig": return UI.SECTOR_COL["Energy"]
-		"time": return UI.COIN_COL[8]
-		"start": return UI.SLOT_COL["wild"]
-		"soul": return UI.COIN_COL[0].lerp(UI.TEXT, 0.3)
-		"unlock": return UI.GOLD
-	return UI.SUB
+static var OWNED := UI.SUB.lerp(UI.TEXT, 0.4)   # owned: bright but soft on the teal (tokens only, R1)
+
+
+static func look(st: int) -> Array:
+	## [fill, rim, ink] for a node in state st, in the identity's teal tones:
+	## owned bright, can buy a gold rim, open but too dear a soft rim,
+	## locked dim. Red is the centre's alone (the one sun). Branches differ
+	## by icon and name, not colour. The map, the minimap and both keys read
+	## this, so the key always matches what is drawn.
+	match st:
+		2:
+			return [OWNED, UI.TEXT, UI.INK]
+		1:
+			return [UI.RAISED, UI.GOLD, UI.TEXT]
+		0:
+			return [UI.PANEL, Color(UI.SUB, 0.85), UI.SUB]
+	return [UI.WINDOW, UI.DIM, UI.DIM]
+
+
+static func link_look(sa: int, sb: int) -> Array:
+	## [colour, width] for the line between two nodes in states sa and sb.
+	if sa == 2 and sb == 2:
+		return [Color(OWNED, 0.8), 2.5]   # your path
+	if (sa == 2 and sb == 1) or (sb == 2 and sa == 1):
+		return [Color(UI.GOLD, 0.85), 2.0]   # the way on: a node you can buy now
+	if sa == 2 or sb == 2:
+		return [Color(UI.SUB, 0.45), 1.5]
+	return [Color(UI.SUB, 0.16), 1.5]
+
+
+static func swatch(ci: CanvasItem, c: Vector2, st: int, r := 6.0) -> void:
+	## A key's mark for state st, drawn as the map draws a node.
+	var lk := look(st)
+	if st == 1:
+		ci.draw_circle(c, r + 3.0, Color(UI.GOLD, 0.18))
+	ci.draw_circle(c, r, lk[0])
+	ci.draw_arc(c, r, 0.0, TAU, 24, lk[1], 1.5, true)
 
 
 func _init(on_desk := false) -> void:
@@ -730,17 +754,8 @@ func _draw() -> void:
 
 
 func _node_look(i: int) -> Array:
-	## [fill, ring, ink] for node i in its state, in its branch's colour.
-	var st := _st[i]
-	var bc := branch_colour(_br[i])
-	match st:
-		2:
-			return [bc, bc.lerp(UI.TEXT, 0.35), UI.INK]
-		1:
-			return [UI.RAISED, UI.TEXT, UI.TEXT]
-		0:
-			return [UI.PANEL, Color(bc, 0.75), UI.sub()]
-	return [UI.WINDOW, Color(bc, 0.4), Color(bc, 0.5)]
+	## [fill, ring, ink] for node i in its state.
+	return look(_st[i])
 
 
 func _paint_tile(t: Tile) -> void:
@@ -754,19 +769,8 @@ func _paint_tile(t: Tile) -> void:
 			var b: int = _links[li][1]
 			var sa := _st[a]
 			var sb := _st[b]
-			# The outer end's branch colours the line (bridges keep it neutral).
-			var bc := branch_colour(_br[b] if _pos[b].length() >= _pos[a].length() else _br[a])
-			var col := Color(bc, 0.16)
-			var w := 1.5
-			if sa == 2 and sb == 2:
-				col = bc.lerp(UI.TEXT, 0.2)   # your path, in its branch's colour
-				w = 2.5
-			elif (sa == 2 and sb == 1) or (sb == 2 and sa == 1):
-				col = Color(UI.RED, 0.85)   # the way on: a node you can buy now
-				w = 2.0
-			elif sa == 2 or sb == 2:
-				col = Color(bc, 0.45)
-			t.draw_line(_pos[a], _pos[b], col, w / z, true)
+			var ll := link_look(sa, sb)
+			t.draw_line(_pos[a], _pos[b], ll[0], float(ll[1]) / z, true)
 		return
 	for i in _tile_nodes.get(t.cell, []):
 		var p := _pos[i]
@@ -780,20 +784,19 @@ func _paint_tile(t: Tile) -> void:
 		var st := _st[i]
 		var look := _node_look(i)
 		var unit: Array = _unit[kind]
-		var bc := branch_colour(_br[i])
 		if kind == "key":
-			# Keystones stand out: a soft glow in the branch's colour.
-			t.draw_circle(p, r + 12.0 / z, Color(bc, 0.16 if st == 2 else 0.09))
+			# Keystones stand out: a soft glow.
+			t.draw_circle(p, r + 12.0 / z, Color(UI.TEXT, 0.12 if st == 2 else 0.05))
 		if st == 1:
-			t.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, p) * (unit[0] as PackedVector2Array), Color(UI.TEXT, 0.14))
+			t.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, p) * (unit[0] as PackedVector2Array), Color(UI.GOLD, 0.18))
 		var xf := Transform2D(0.0, Vector2(r, r), 0.0, p)
 		t.draw_colored_polygon(xf * (unit[0] as PackedVector2Array), look[0])
 		t.draw_polyline(xf * (unit[1] as PackedVector2Array), look[1], (2.0 if st >= 0 else 1.2) / z, true)
 		if kind == "unlock":
-			t.draw_arc(p, r + 5.0 / z, 0.0, TAU, 40, UI.GOLD if st >= 1 else Color(UI.GOLD, 0.5), 2.0 / z, true)   # unlocks: a gold outer ring
+			t.draw_arc(p, r + 5.0 / z, 0.0, TAU, 40, Color(look[1], 0.6), 2.0 / z, true)   # unlocks: an outer ring in the state's rim
 		elif kind == "key":
 			var ro := r + 4.0 / z
-			t.draw_polyline(Transform2D(0.0, Vector2(ro, ro), 0.0, p) * (unit[1] as PackedVector2Array), Color(bc, 0.8 if st >= 0 else 0.4), 1.2 / z, true)   # a second rim
+			t.draw_polyline(Transform2D(0.0, Vector2(ro, ro), 0.0, p) * (unit[1] as PackedVector2Array), Color(look[1], 0.8 if st >= 0 else 0.6), 1.2 / z, true)   # a second rim
 		var screen_r: float = float(BASE_R[kind]) * rs
 		if screen_r >= 9.0:
 			var tex := Icon.texture(Icon.MAP.get(_icon(i), _icon(i)), st == 2)
@@ -807,7 +810,7 @@ func _icon(i: int) -> String:
 
 
 func _paint_rings(c: Node2D, z: float) -> void:
-	## Faint rings for depth, like a star chart; the Rim in its branches' colours.
+	## Faint rings for depth, like a star chart; the Rim a little stronger.
 	for k in RebirthTree.RINGS:
 		var r: float = RebirthTree.STEP * float(k)
 		if is_equal_approx(float(k), RebirthTree.RIM_R):
@@ -815,7 +818,7 @@ func _paint_rings(c: Node2D, z: float) -> void:
 			var wedge := TAU / float(n_b)
 			for bi in n_b:
 				var a0 := -PI / 2.0 + wedge * (float(bi) - 0.5)
-				c.draw_arc(Vector2.ZERO, r, a0 + 0.02, a0 + wedge - 0.02, 48, Color(branch_colour(String(RebirthTree.BRANCHES[bi][0])), 0.12), 3.0 / z, true)
+				c.draw_arc(Vector2.ZERO, r, a0 + 0.02, a0 + wedge - 0.02, 48, Color(UI.TEXT, 0.07), 3.0 / z, true)
 		else:
 			c.draw_arc(Vector2.ZERO, r, 0.0, TAU, 160, Color(UI.TEXT, 0.05), 1.0 / z, true)
 
@@ -890,7 +893,7 @@ func _paint_over(c: Control) -> void:
 		if desk and (id == selected or id == _hover_id):
 			c.draw_arc(p, r + 8.0, 0.0, TAU, 40, Color(UI.TEXT, 0.9 if id == selected else 0.35), 2.0, true)
 		if id == _flash_id and _flash_t > 0.0:
-			c.draw_arc(p, r + 4.0 + (1.0 - _flash_t) * 18.0, 0.0, TAU, 40, Color(UI.RED, _flash_t), 3.0, true)
+			c.draw_arc(p, r + 4.0 + (1.0 - _flash_t) * 18.0, 0.0, TAU, 40, Color(UI.TEXT, _flash_t), 3.0, true)
 	_edge_fade(c)
 	var taken: Array = []
 	if desk:
@@ -971,9 +974,7 @@ func _names(c: Control, vis: Array, clear: Clear, taken: Array) -> void:
 				continue
 			taken.append(box)
 			var st := _st[i]
-			var col: Color = UI.TEXT if (is_price or st >= 1 or st == 2) else UI.sub()
-			if not is_price and st == 2:
-				col = branch_colour(_br[i]).lerp(UI.TEXT, 0.5)
+			var col: Color = UI.GOLD if (is_price and st == 1) else (UI.TEXT if st >= 1 else UI.sub())
 			var tp := Vector2(box.position.x, box.end.y - 3.0)
 			c.draw_string_outline(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(UI.WINDOW, 0.95))
 			c.draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
@@ -1019,7 +1020,7 @@ func _paint_card(c: Control, id: String) -> void:
 	var rect := Rect2(at, Vector2(w, h))
 	c.draw_colored_polygon(UI.rounded_rect_poly(rect.grow(1.0), 11.0), UI.DESK_EDGE)
 	c.draw_colored_polygon(UI.rounded_rect_poly(rect, 10.0), Color(UI.PANEL, 0.97))
-	c.draw_rect(Rect2(at + Vector2(0, 10), Vector2(3, h - 20)), branch_colour(String(n["branch"])))
+	c.draw_rect(Rect2(at + Vector2(0, 10), Vector2(3, h - 20)), UI.RED if id == "core" else look(st)[1])
 	var y := at.y + pad + 14.0
 	c.draw_string(tf, Vector2(at.x + pad, y), title, HORIZONTAL_ALIGNMENT_LEFT, w - pad * 2.0, 15, UI.TEXT)
 	y += 8.0
@@ -1029,7 +1030,8 @@ func _paint_card(c: Control, id: String) -> void:
 
 
 func _paint_mini(c: Control) -> void:
-	## The minimap: the whole tree as dots, owned ones in their branch's colour.
+	## The minimap: the whole tree as dots, owned ones bright, the ones you
+	## can buy in gold, the centre red.
 	_sync_state()
 	var side := c.size.x
 	var rect := Rect2(Vector2.ZERO, c.size)
@@ -1041,8 +1043,7 @@ func _paint_mini(c: Control) -> void:
 	for i in _pos.size():
 		var st := _st[i]
 		var q := o + _pos[i] * k
-		var bc := branch_colour(_br[i])
-		var col: Color = UI.RED if i == 0 else (bc if st == 2 else (UI.TEXT if st == 1 else Color(bc, 0.3)))
+		var col: Color = UI.RED if i == 0 else (OWNED if st == 2 else (UI.GOLD if st == 1 else Color(UI.SUB, 0.45 if st == 0 else 0.3)))
 		var r := 2.2 if (_kind[i] == "key" or i == 0) else (1.6 if st >= 1 else 1.1)
 		c.draw_rect(Rect2(q - Vector2(r, r), Vector2(r, r) * 2.0), col)
 	if side > 0.0:
@@ -1076,15 +1077,17 @@ func _edge_fade(c: Control) -> void:
 
 
 func _legend_rect() -> Rect2:
-	var w := Legend.width() + 20.0
-	return Rect2(Vector2(8.0, size.y - 36.0), Vector2(w, 28.0))
+	## Bottom left; two rows when one would not fit the map's width.
+	var s := Legend.size_for(maxf(120.0, size.x - 36.0))
+	var h := s.y + 6.0
+	return Rect2(Vector2(8.0, size.y - 8.0 - h), Vector2(s.x + 20.0, h))
 
 
 func _draw_legend(c: Control) -> void:
-	## What the three node looks mean, on a small panel in the bottom left.
+	## What the node looks mean, on a small panel in the bottom left.
 	var lr := _legend_rect()
 	c.draw_colored_polygon(UI.rounded_rect_poly(lr, 14.0), Color(UI.PANEL, 0.92))
-	Legend.paint(c, lr.position + Vector2(10.0, lr.size.y * 0.5))
+	Legend.paint(c, lr.position + Vector2(10.0, 3.0 + Legend.ROW * 0.5), maxf(120.0, size.x - 36.0))
 
 
 func _round_corners(c: Control, r: float) -> void:
@@ -1143,7 +1146,7 @@ func _labels_phone(c: Control, clear: Clear) -> void:
 		var tp := Vector2(best.position.x, best.end.y - 2.0)
 		# A dark halo keeps the name readable over lines and nodes.
 		c.draw_string_outline(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(UI.WINDOW, 0.95))
-		c.draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, branch_colour(String(br[0])).lerp(UI.SUB, 0.35))
+		c.draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
 
 
 func _labels_desk(c: Control, clear: Clear) -> void:
@@ -1199,7 +1202,7 @@ func _labels_desk(c: Control, clear: Clear) -> void:
 		label_rects.append(found)
 		var tp := Vector2(found.position.x, found.end.y - 2.0)
 		c.draw_string_outline(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(UI.WINDOW, 0.95))
-		c.draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, branch_colour(String(br[0])).lerp(UI.SUB_DESK, 0.3))
+		c.draw_string(f, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB_DESK)
 
 
 static func _shape(kind: String, p: Vector2, r: float) -> PackedVector2Array:
@@ -1270,27 +1273,51 @@ class Layer extends Control:
 
 
 class Legend:
-	## What the three node looks mean, drawn on the map's bottom-left panel.
-	const ITEMS := [["Owned", 2], ["Can buy", 1], ["Locked", -1]]
+	## What the node looks mean, drawn on the map's bottom-left panel (and
+	## in one line on a computer's narrow panel). Every state the map draws.
+	const ITEMS := [["Owned", 2], ["Can buy", 1], ["Too dear", 0], ["Locked", -1]]
 	const GAP := 12.0
 	const FS := 13
+	const ROW := 22.0
 
-	static func width() -> float:
+	static func _w(it: Array) -> float:
+		return 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x
+
+	static func rows(max_w := INF) -> Array:
+		## The items in rows no wider than max_w (one row when they fit).
+		var out: Array = [[]]
 		var x := 0.0
 		for it in ITEMS:
-			x += 13.0 + UI.REG.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + GAP
-		return x - GAP
+			var w := _w(it)
+			if not (out[-1] as Array).is_empty() and x + GAP + w > max_w:
+				out.append([])
+				x = 0.0
+			x += (GAP if not (out[-1] as Array).is_empty() else 0.0) + w
+			(out[-1] as Array).append(it)
+		return out
 
-	static func paint(ci: CanvasItem, at: Vector2) -> void:
+	static func size_for(max_w := INF) -> Vector2:
+		var wide := 0.0
+		var rs := rows(max_w)
+		for row in rs:
+			var x := 0.0
+			for it in row:
+				x += _w(it) + GAP
+			wide = maxf(wide, x - GAP)
+		return Vector2(wide, ROW * float(rs.size()))
+
+	static func width() -> float:
+		return size_for().x
+
+	static func paint(ci: CanvasItem, at: Vector2, max_w := INF) -> void:
+		## at: the left end of the first row's middle line.
 		var f: Font = UI.REG
-		var cx := at.x + 6.0
 		var cy := at.y
-		for it in ITEMS:
-			var st: int = it[1]
-			var c := Vector2(cx, cy)
-			if st == 1:
-				ci.draw_circle(c, 9.0, Color(UI.TEXT, 0.14))
-			ci.draw_circle(c, 6.0, UI.TEXT if st == 2 else (UI.RAISED if st == 1 else UI.WINDOW))
-			ci.draw_arc(c, 6.0, 0.0, TAU, 24, UI.TEXT if st >= 1 else Color(UI.TRACK, 0.6), 1.5, true)
-			ci.draw_string(f, Vector2(cx + 11.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS, UI.sub())
-			cx += 13.0 + f.get_string_size(String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS).x + GAP
+		for row in rows(max_w):
+			var cx := at.x + 6.0
+			for it in row:
+				var st: int = it[1]
+				RebirthMap.swatch(ci, Vector2(cx, cy), st)
+				ci.draw_string(f, Vector2(cx + 11.0, cy + 5.0), String(it[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, FS, UI.sub())
+				cx += _w(it) + GAP
+			cy += ROW

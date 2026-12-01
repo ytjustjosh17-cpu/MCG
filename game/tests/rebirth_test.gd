@@ -237,6 +237,57 @@ func _map() -> void:
 	tv._gui_input(mm)
 	await process_frame
 	_ok(tv._hover_id == "dig_d4", "hovering a node picks it for the card")
+	# Colour: every state the map draws is in the key, drawn from the same
+	# look; red is the centre's alone; a locked rim can be seen.
+	var drawn := {}
+	for s in tv._st:
+		drawn[int(s)] = true
+	var keyed := {}
+	for it in tv.get_script().Legend.ITEMS:
+		keyed[int(it[1])] = true
+	var missing: Array = []
+	for s in [2, 1, 0, -1]:
+		if not keyed.has(s):
+			missing.append(s)
+	_ok(missing.is_empty() and drawn.size() >= 3, "the key lists every node state the map draws (missing %s, drawn %s)" % [str(missing), str(drawn.keys())])
+	var red := false
+	for s in [2, 1, 0, -1]:
+		for col in tv.look(s):
+			if (col as Color).is_equal_approx(load("res://scripts/ui.gd").RED):
+				red = true
+	for pair in [[2, 2], [2, 1], [2, 0], [0, -1]]:
+		if (tv.link_look(pair[0], pair[1])[0] as Color).r > 0.9 and (tv.link_look(pair[0], pair[1])[0] as Color).g < 0.3:
+			red = true
+	_ok(not red, "red is the centre's alone: no node state or path is red")
+	var lk: Color = tv.look(-1)[1]
+	_ok(absf(lk.get_luminance() - load("res://scripts/ui.gd").WINDOW.get_luminance()) > 0.15, "a locked node's rim stands out from the map (%.2f vs %.2f)" % [lk.get_luminance(), load("res://scripts/ui.gd").WINDOW.get_luminance()])
+	# The legend fits a 320-wide phone map (two rows when it must).
+	tv.desk = false
+	tv.size = Vector2(288, 500)
+	var lr: Rect2 = tv._legend_rect()
+	_ok(lr.end.x <= 288.0 - 8.0 and lr.position.y >= 0.0, "the phone key fits a 288 px map (%s)" % str(lr))
+	tv.desk = true
+	tv.size = Vector2(1600, 1000)
+	# The side panel's rows add up to the total (branches plus the links and unlocks).
+	var page_script = load("res://scripts/rebirth_page.gd")
+	var sum := 0
+	for br in RebirthTree.BRANCHES:
+		for n in RebirthTree.nodes():
+			if String(n["branch"]) == String(br[0]):
+				sum += 1
+	for r in page_script.link_rows():
+		sum += int(String(r["cells"]["own"]).split("/")[1].strip_edges())
+	_ok(sum == RebirthTree.nodes().size() - 1, "the branch rows add up to the whole tree (%d of %d)" % [sum, RebirthTree.nodes().size() - 1])
+	# The confirm's words: "N points instead of M", read from the game.
+	var keep_cash: float = g.cash
+	g.cash = load("res://scripts/data.gd").REBIRTH_MIN * 3.0
+	var pend: int = g.rebirth_pending()
+	var later: int = g.rbp_for(maxf(g.net_worth(), load("res://scripts/data.gd").REBIRTH_MIN) * 10.0)
+	var line: String = page_script.later_line()
+	_ok(pend > 0 and line.contains("%s points instead of %s" % [g.group(later), g.group(pend)]), "waiting is worded as points instead of today's (%s)" % line)
+	g.cash = keep_cash
+	var lost: String = page_script.LOST
+	_ok(lost.contains("savings") and lost.contains("loan") and lost.contains("locked"), "the Lost list says what happens to savings, a loan and locked coins")
 	tv.queue_free()
 	g.rebirth = keep
 	g._rb_cache = {}

@@ -181,7 +181,7 @@ func refresh() -> void:
 	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
 	_wait.visible = first
 	if first:
-		_wait.text = _later_line()
+		_wait.text = later_line()
 	if _view:
 		_view.queue_redraw()
 
@@ -196,17 +196,28 @@ static func tree_complete() -> bool:
 	return true
 
 
-func _later_line() -> String:
-	## Waiting pays: what ten times today's net worth would give.
+static func later_line() -> String:
+	## Waiting pays: what ten times today's net worth would give, against
+	## what a rebirth gives now (both from Game.rbp_for, the number paid).
 	var nw := maxf(Game.net_worth(), Data.REBIRTH_MIN)
-	return "Waiting pays more: at %s net worth, +%s points." % [Game.money_short(nw * 10.0), Game.group(Game.rbp_for(nw * 10.0))]
+	var later := Game.rbp_for(nw * 10.0)
+	var now_pts := Game.rebirth_pending()
+	if now_pts > 0 and later > now_pts:
+		return "Waiting pays more: at %s net worth, %s points instead of %s." % [Game.money_short(nw * 10.0), Game.group(later), Game.group(now_pts)]
+	return "Waiting pays more: at %s net worth, a rebirth pays %s points." % [Game.money_short(nw * 10.0), Game.group(later)]
 
 
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("How rebirth works",
-		"Rebirth: start again, from %s net worth.\nYou earn rebirth points (RBP). Richer means more.\n%s\nSpend points on nodes. Nodes stay forever.\nDrag to move. Pinch or + and − to zoom." % [Game.money_short(Data.REBIRTH_MIN), _later_line()],
+		"Rebirth: start again, from %s net worth.\nYou earn rebirth points (RBP). Richer means more.\n%s\nSpend points on nodes. Nodes stay forever.\nDrag to move. Pinch or + and − to zoom." % [Game.money_short(Data.REBIRTH_MIN), later_line()],
 		[{"text": "Got it", "style": "plain"}])
+
+
+# What a rebirth takes, as Game.do_rebirth() does it: the bank is reset
+# (savings and fixed terms go, an open loan is wiped), locked coins go with
+# the coins, and unclaimed rewards (finished terms among them) are cleared.
+const LOST := "Lost: money, savings and fixed terms, companies, property, shares, coins (locked ones too), chips, items, level and unclaimed rewards. An open loan is wiped: you owe nothing."
 
 
 func _confirm() -> void:
@@ -222,7 +233,7 @@ func _confirm() -> void:
 		return
 	Kit.tick()
 	Kit.sheet("Rebirth for %s points?" % Game.group(pend),
-		_later_line() + "\n\nLost: money, companies, property, shares, coins, chips, items, level, waiting rewards and finished terms.\nKept: tree, points, medals, settings.",
+		later_line() + "\n\n" + LOST + "\nKept: tree, points, medals, settings.",
 		[{"text": "Rebirth · +%s RBP" % Game.group(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}])
 
@@ -300,9 +311,8 @@ class KeyBar extends Control:
 
 class KeyStrip extends Control:
 	## Desktop: the map's key, drawn as on the map, in a grid that fits the
-	## panel: the three states (Owned, Can buy, Locked), then the four shapes.
-	const ITEMS := [["Owned", "s", 2], ["Can buy", "s", 1], ["Locked", "s", -1],
-		["Node", "small", 0], ["Notable", "notable", 0], ["Keystone", "key", 0], ["Unlock", "unlock", 0]]
+	## panel: every state the map draws (Legend.ITEMS), then the four shapes.
+	const SHAPES := [["Node", "small"], ["Notable", "notable"], ["Keystone", "key"], ["Unlock", "unlock"]]
 	const ROW := 26.0
 	const COL_W := 80.0
 
@@ -317,7 +327,7 @@ class KeyStrip extends Control:
 	func _fit() -> void:
 		## The states fill the first row(s), the shapes start a new one.
 		var c := _cols()
-		var rows := int(ceil(3.0 / float(c))) + int(ceil(4.0 / float(c)))
+		var rows := int(ceil(float(Legend.ITEMS.size()) / float(c))) + int(ceil(float(SHAPES.size()) / float(c)))
 		custom_minimum_size.y = ROW * float(rows)
 		queue_redraw()
 
@@ -325,19 +335,16 @@ class KeyStrip extends Control:
 		var f: Font = UI.REG
 		var c := _cols()
 		var cw := size.x / float(c)
-		for i in range(ITEMS.size()):
-			var it: Array = ITEMS[i]
-			var k := i if i < 3 else i - 3
-			var row := k / c + (0 if i < 3 else int(ceil(3.0 / float(c))))
+		var ns: int = Legend.ITEMS.size()
+		for i in range(ns + SHAPES.size()):
+			var it: Array = Legend.ITEMS[i] if i < ns else SHAPES[i - ns]
+			var k := i if i < ns else i - ns
+			var row := k / c + (0 if i < ns else int(ceil(float(ns) / float(c))))
 			var x := float(k % c) * cw + 7.0
 			var cy := float(row) * ROW + ROW * 0.5
 			var mark := Vector2(x, cy)
-			if String(it[1]) == "s":
-				var st: int = it[2]
-				if st == 1:
-					draw_circle(mark, 9.0, Color(UI.TEXT, 0.14))
-				draw_circle(mark, 6.0, UI.TEXT if st == 2 else (UI.RAISED if st == 1 else UI.WINDOW))
-				draw_arc(mark, 6.0, 0.0, TAU, 24, UI.TEXT if st >= 1 else Color(UI.TRACK, 0.9), 1.5, true)
+			if i < ns:
+				TreeView.swatch(self, mark, int(it[1]))
 			else:
 				var pts := TreeView._shape(String(it[1]), mark, 5.0 if String(it[1]) == "notable" else 6.5)
 				var closed := pts.duplicate()
@@ -375,6 +382,10 @@ var _d_branches: DeskTable
 var _d_key: Control      # the key panel (wide)
 var _d_keybar: Control   # the key in one line (narrow)
 var _d_hosted := false   # inside Profile, under its header (no gutters of its own)
+var _d_sm: MarginContainer   # the side panel's margins
+var _d_pad: MarginContainer  # inside its scroll: keeps the cards off the right edge
+var _d_bar: VScrollBar
+var _d_right := 16.0         # the cards' distance from the page's (or host's) right edge
 
 
 func _build_desk() -> void:
@@ -424,18 +435,26 @@ func _build_desk() -> void:
 	_view.node_tapped.connect(_on_node)
 	_d_root.add_child(_view)
 	_d_root.add_child(DeskUI.hairline(true))
+	# The panel's scroll bar sits out in the page's right gutter (as on every
+	# other page), so the cards end on the same line as the header's button.
 	var sm := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
+	for side in ["left", "top", "bottom"]:
 		sm.add_theme_constant_override("margin_" + side, 16)
+	_d_sm = sm
 	_d_root.add_child(sm)
 	var ss := ScrollContainer.new()
 	ss.scroll_deadzone = 10   # (rule R2)
 	ss.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sm.add_child(ss)
+	_d_bar = ss.get_v_scroll_bar()
+	_d_bar.visibility_changed.connect(_desk_pad)
+	_d_pad = MarginContainer.new()
+	_d_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ss.add_child(_d_pad)
 	_d_side = VBoxContainer.new()
 	_d_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_d_side.add_theme_constant_override("separation", 16)
-	ss.add_child(_d_side)
+	_d_pad.add_child(_d_side)
 	# Points and the next rebirth.
 	var pp := DeskPanel.new("Rebirth")
 	_d_side.add_child(pp)
@@ -455,7 +474,7 @@ func _build_desk() -> void:
 	var hp := DeskPanel.new("How it works")
 	_d_side.add_child(hp)
 	_d_help = hp.body
-	var how := UI.label("Rebirth starts a new run from %s net worth and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag or use the arrow keys to move; the wheel or + and - zoom; Home centres. Find a node with the box on the map (Ctrl+F)." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
+	var how := UI.label("Rebirth starts a new run from %s net worth and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag or use the arrow keys to move.\nPress + or − to zoom, or use the wheel. Home centres.\nFind a node with the box on the map (Ctrl+F)." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_help.add_child(how)
 	# What the looks mean (on a computer the key sits here, not on the map).
@@ -474,7 +493,8 @@ func _build_desk() -> void:
 	_d_branches.selectable = false
 	_d_branches.row_clicked.connect(func(id):
 		Kit.tick()
-		_view.centre_on("%s_t3" % String(id)))
+		var target := String(id)
+		_view.centre_on(target if not RebirthTree.node(target).is_empty() else "%s_t3" % target))
 	bp.body.add_child(_d_branches)
 	# The picked node.
 	var np := DeskPanel.new("")
@@ -517,6 +537,7 @@ func desk_hosted() -> void:
 		_d_root.offset_top = 0.0
 		_d_root.offset_left = 0.0
 		_d_root.offset_right = 0.0
+		_desk_fit()
 
 
 func _desk_fit() -> void:
@@ -525,16 +546,23 @@ func _desk_fit() -> void:
 	if _d_root == null:
 		return
 	var narrow := size.x > 0.0 and size.x < 820.0
+	var reach := 0.0   # how far the panel's scroll reaches past _d_root, into the gutter
 	if not _d_hosted and size.x > 0.0:
 		# Its own section: the map starts at the shared gutter like every other page.
 		var sides: Vector2 = Kit.desk_sides(size.x, in_inspector())
 		_d_root.offset_left = sides.x
 		_d_root.offset_right = -sides.y
+		reach = sides.y
+		_d_right = sides.y
+	else:
+		_d_right = 16.0
+	_d_sm.add_theme_constant_override("margin_right", -int(reach))
+	_desk_pad()
 	if _d_keybar != null:
 		_d_keybar.visible = narrow
 		_d_key.visible = not narrow
 	_d_root.vertical = narrow
-	var sm := _d_side.get_parent().get_parent() as Control
+	var sm := _d_sm
 	sm.custom_minimum_size = Vector2(0.0, minf(300.0, size.y * 0.42)) if narrow else Vector2(DESK_SIDE_W, 0.0)
 	(_d_root.get_child(1) as Control).custom_minimum_size = Vector2(0, 1) if narrow else Vector2(1, 0)
 	_d_pts_box.visible = size.x >= 640.0
@@ -542,6 +570,15 @@ func _desk_fit() -> void:
 	if is_inside_tree():
 		refresh()
 	(_d_pts_box.get_parent().get_child(_d_pts_box.get_index() + 1) as Control).visible = _d_pts_box.visible
+
+
+func _desk_pad() -> void:
+	## The cards end _d_right in from the edge whether or not the scroll bar
+	## shows (it takes its width out of the gutter, not the cards).
+	if _d_pad == null:
+		return
+	var bw := _d_bar.get_combined_minimum_size().x if _d_bar.visible else 0.0
+	_d_pad.add_theme_constant_override("margin_right", maxi(0, int(round(_d_right - bw))))
 
 
 func _refresh_desk() -> void:
@@ -562,13 +599,17 @@ func _refresh_desk() -> void:
 	else:
 		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Data.REBIRTH_MIN)
 		Page.set_enabled(_go, false)
-	_go.tooltip_text = "Start a new run for points. Kept: tree, points, medals, settings" if pend > 0 else ("Every node is owned" if tree_complete() else "Opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
-	_d_pend.set_value(("+%s RBP" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
+	var done := tree_complete()
+	_go.tooltip_text = "Every node is owned" if done else ("Start a new run for points. Kept: tree, points, medals, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
+	if done:
+		_d_pend.set_value("None needed", UI.sub())   # nothing left to buy, so no rebirth
+	else:
+		_d_pend.set_value(("+%s RBP" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
 	_d_owned.set_value("%d / %d" % [owned, total])
 	_d_count.set_value(Game.group(Game.rebirths()))
 	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
 	_wait.visible = first or pend <= 0
-	_wait.text = _later_line() if first else ("%s of free points to spend." % Game.group(free) if pend <= 0 and free > 0 else ("Rebirth opens at %s net worth." % Game.money_short(Data.REBIRTH_MIN) if pend <= 0 else ""))
+	_wait.text = later_line() if first else ("%s of free points to spend." % Game.group(free) if pend <= 0 and free > 0 else ("Rebirth opens at %s net worth." % Game.money_short(Data.REBIRTH_MIN) if pend <= 0 else ""))
 	var rows: Array = []
 	for br in RebirthTree.BRANCHES:
 		var have := 0
@@ -580,9 +621,27 @@ func _refresh_desk() -> void:
 					have += 1
 		rows.append({"id": String(br[0]), "dim": have == 0, "tip": "Show %s on the map" % String(br[1]),
 			"cells": {"name": String(br[1]), "own": "%d / %d" % [have, all]}})
+	rows.append_array(link_rows())
 	_d_branches.set_rows(rows)
 	_desk_node_panel()
 	_view.queue_redraw()
+
+
+static func link_rows() -> Array:
+	## The nodes outside the eight branches, so the rows add up to the
+	## total: the crossroads and side roads between branches, and the unlocks.
+	var out: Array = []
+	for spec in [["bridge", "Links between", "bridge_0", "crossroads and side roads"], ["unlock", "Unlocks", "u_casino", "unlocks"]]:
+		var have := 0
+		var all := 0
+		for n in RebirthTree.nodes():
+			if String(n["branch"]) == String(spec[0]):
+				all += 1
+				if Game.node_owned(String(n["id"])):
+					have += 1
+		out.append({"id": String(spec[2]), "dim": have == 0, "tip": "Show the %s on the map" % String(spec[3]),
+			"cells": {"name": String(spec[1]), "own": "%d / %d" % [have, all]}})
+	return out
 
 
 func _desk_select(id: String) -> void:
