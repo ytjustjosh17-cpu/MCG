@@ -188,7 +188,20 @@ EMAIL_OK = ("noreply@anthropic.com", "users.noreply.github.com", "@example.com",
 PHONE_RE = re.compile(r"(?<![\w.])(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)")
 BINARY = (".png", ".jpg", ".jpeg", ".webp", ".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".mp3",
           ".import", ".svg", ".uid", ".res", ".tres", ".scn", ".jar", ".zip", ".apk", ".keystore", ".jks")
-priv_path = os.path.join(ROOT, ".git", "sol-private.txt")
+def _git_common_dir():
+    # A worktree (or a helper's checkout) has a .git FILE, not a folder: the
+    # private word list lives in the main repository's .git, so ask git where
+    # that is. Without this, R13 silently skipped its word list in worktrees.
+    try:
+        import subprocess
+        out = subprocess.run(["git", "-C", ROOT, "rev-parse", "--git-common-dir"], capture_output=True, text=True, timeout=10)
+        d = out.stdout.strip()
+        if out.returncode == 0 and d:
+            return d if os.path.isabs(d) else os.path.join(ROOT, d)
+    except Exception:
+        pass
+    return os.path.join(ROOT, ".git")
+priv_path = os.path.join(_git_common_dir(), "sol-private.txt")
 private_words = []
 if os.path.exists(priv_path):
     private_words = [w.strip().lower() for w in read(priv_path).split("\n") if w.strip() and not w.startswith("#")]
