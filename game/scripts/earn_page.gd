@@ -770,19 +770,81 @@ func _on_spend() -> void:
 	if Game.cash < 1.0:
 		Kit.toast("No cash to spend yet")
 		return
+	if Kit.desktop:
+		_spend_desk()
+		return
 	var acts: Array = []
 	# Three lines, the amount each would spend on the right (no stack of pills).
-	# A computer says what each line is: a budget of your cash, of which only
-	# the buys worth making are spent (so "all" may spend less than you have).
-	var words := [[0.25, "A quarter of your cash"], [0.5, "Half of your cash"], [1.0, "All the useful buys"]] if Kit.desktop \
-		else [[0.25, "A quarter"], [0.5, "Half"], [1.0, "All of it"]]
+	var words := [[0.25, "A quarter"], [0.5, "Half"], [1.0, "All of it"]]   # a computer has _spend_desk
 	for f in words:
 		var frac: float = f[0]
-		var amt := Game.money_short(Game.cash * frac)
-		acts.append({"text": String(f[1]), "value": ("up to " + amt) if Kit.desktop else amt, "style": "row", "call": func(): _do_spend(frac)})
+		acts.append({"text": String(f[1]), "value": Game.money_short(Game.cash * frac), "style": "row", "call": func(): _do_spend(frac)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Spend smart", "Buys the best-value company upgrades, quickest payback first. It stops when nothing left is worth buying, so it can spend less than shown." if Kit.desktop
-		else "Buys the best-value company upgrades.", acts)
+	Kit.sheet("Spend smart", "Buys the best-value company upgrades.", acts)
+
+
+func _spend_desk() -> void:
+	## Computer: three clear choices, each a button with what it spends at
+	## most; Close is the only other way out.
+	var inner: float = Kit.sheet_width() - 48.0
+	var box := VBoxContainer.new()
+	box.name = "SpendChoices"
+	box.add_theme_constant_override("separation", 8)
+	box.custom_minimum_size.x = inner
+	var held: Array = [null]   # the sheet, once open
+	for f in [[0.25, "Spend a quarter", "Keeps three quarters of your cash"], [0.5, "Spend half", "Keeps half of your cash"],
+			[1.0, "Spend on every useful buy", "Only what pays back well; the rest stays"]]:
+		var frac: float = f[0]
+		var b := Button.new()
+		b.name = "Spend%d" % int(frac * 100.0)
+		b.focus_mode = Control.FOCUS_ALL
+		b.custom_minimum_size = Vector2(inner, 56)
+		b.set_meta("own_hover", true)
+		var sb := UI.box(Color(0, 0, 0, 0), 8, 16, 8)
+		sb.set_border_width_all(1)
+		sb.border_color = UI.TRACK
+		var hv := sb.duplicate() as StyleBoxFlat
+		hv.bg_color = UI.HOVER
+		hv.border_color = UI.TEXT
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", hv)
+		b.add_theme_stylebox_override("pressed", hv)
+		b.add_theme_stylebox_override("focus", hv)
+		b.tooltip_text = "Spends up to %s of your %s" % [Game.money_short(Game.cash * frac), Game.money_short(Game.cash)]
+		var m := MarginContainer.new()
+		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for side in ["left", "right"]:
+			m.add_theme_constant_override("margin_" + side, 16)
+		b.add_child(m)
+		var h := HBoxContainer.new()
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_theme_constant_override("separation", 12)
+		m.add_child(h)
+		var v := VBoxContainer.new()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 2)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		var t := UI.label(String(f[1]), Kit.fs_body(), UI.TEXT, true)
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(t)
+		var sub := UI.label(String(f[2]), Kit.fs_caption(), UI.sub())
+		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(sub)
+		var amt := UI.label("up to " + Game.money_short(Game.cash * frac), Kit.fs_body(), UI.TEXT, true)
+		amt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		amt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(amt)
+		b.pressed.connect(func():
+			if held[0] != null and Kit.just_opened(held[0]):
+				return   # the second click of the double click that opened it
+			Kit.close_top()
+			_do_spend(frac))
+		box.add_child(b)
+	held[0] = Kit.sheet("Spend smart", "Buys the best-value company upgrades, quickest payback first. It stops when nothing left is worth buying, so it can spend less than shown.",
+		[{"text": "Close", "style": "plain"}], true, box)
 
 
 func _do_spend(frac: float) -> void:
@@ -1003,7 +1065,7 @@ func _on_boost() -> void:
 # ---- desktop (Kit.desktop) -------------------------------------------------------
 # A dashboard instead of the phone's stack: the page header (Earn, Service,
 # Spend smart); on the left the tower with a strip of figures under it
-# (a meter toward the next step and this session; income an hour is the
+# (today's top goal with its meter, and this session; income an hour is the
 # status bar's); on the
 # right one column of panels that ends where the tower does (the away card,
 # Tapping with Level up, Boost and the Auto clicker, the daily gift, rewards
@@ -1147,7 +1209,7 @@ func _build_desk() -> void:
 	_dk_log = EarnDesk.EventLog.new()
 	_dk_log.name = "RecentLog"
 	_dk_rbox.add_child(_dk_log)
-	# Under the tower: income, the next step's meter, this session.
+	# Under the tower: today's top goal and this session (the status bar has the next step).
 	_dk_pulse = EarnDesk.Pulse.new()
 	add_child(_dk_pulse)
 	_dk_hooks()

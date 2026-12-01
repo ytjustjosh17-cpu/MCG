@@ -2,8 +2,8 @@ class_name EarnDesk
 extends RefCounted
 ## Parts of the desktop Earn dashboard (Kit.desktop only; earn_page.gd lays
 ## them out): an action row (Level up, Boost, Auto clicker), a thin bar, the
-## daily gift panel, the figures strip under the tower (income, the next
-## step's meter, this session), today's goals in brief and the recent events
+## daily gift panel, the figures strip under the tower (today's top goal
+## and this session), today's goals in brief and the recent events
 ## log. Phones never make these.
 
 
@@ -455,10 +455,10 @@ class EventLog extends DeskPanel:
 
 
 class Pulse extends PanelContainer:
-	## The figures under the tower: a meter toward the next step
-	## (Game.next_step(), the status bar's Next; a click goes there) and what
-	## this session earned. Income an hour is the status bar's, so its cell
-	## here stays hidden.
+	## The figures under the tower: today's top goal with its meter (the
+	## first of Game.daily_tasks() not done yet; a click opens Goals) and what
+	## this session earned. Income an hour and the next step are the status
+	## bar's, so they are not repeated here (the income cell stays hidden).
 	const H := 84
 	const FIG := 26
 	var income: DeskPanel.Stat
@@ -472,6 +472,7 @@ class Pulse extends PanelContainer:
 	var _line2: Control
 	var _target := ""
 	var _start := -1.0
+	var _cap: Label
 
 	func _init() -> void:
 		name = "EarnFigures"
@@ -516,7 +517,8 @@ class Pulse extends PanelContainer:
 		top.add_theme_constant_override("separation", 12)
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nv.add_child(top)
-		var cap := UI.label("Next", Kit.fs_caption(), EarnDesk.sub())
+		_cap = UI.label("Today's goal", Kit.fs_caption(), EarnDesk.sub())
+		var cap := _cap
 		cap.size_flags_horizontal = Control.SIZE_FILL   # the words on the right take the rest
 		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(cap)
@@ -569,35 +571,37 @@ class Pulse extends PanelContainer:
 			_start = Game.total_earned   # a new session, or a rebirth started the count again
 		var got := Game.total_earned - _start
 		session.set_value(("+" + Game.money_short(got)) if got >= 0.01 else Game.money_short(0.0))
-		var st: Dictionary = Game.next_step()
-		var kind := String(st.get("kind", ""))
-		var txt := String(st.get("text", ""))
-		var tg := String(st.get("target", ""))
-		var cost := float(st.get("cost", 0.0))
-		var wait_s := float(st.get("wait_s", 0.0))
-		if kind == "wait" and is_inf(wait_s):
-			tg = ""   # no income yet ("Tap the tower to earn"): nothing to open
-		_target = tg
-		next_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if tg != "" else Control.CURSOR_ARROW
-		var shown := txt if txt != "" else "Nothing waiting"
+		# Today's top goal: the first not done yet. All done: say so, and
+		# that their rewards wait in To claim until claimed.
+		var tasks: Array = Game.daily_tasks()
+		var done := 0
+		var top: Dictionary = {}
+		for t in tasks:
+			if bool(t.get("done", false)):
+				done += 1
+			elif top.is_empty():
+				top = t
+		_target = "goals"
+		next_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_cap.text = "Today's goal · %d of %d done" % [done, tasks.size()] if not tasks.is_empty() else "Today's goals"
+		var shown := ""
+		var sub := ""
+		var prog := 1.0
+		if top.is_empty():
+			shown = "Every goal for today is done" if not tasks.is_empty() else "New goals tomorrow"
+			sub = "New ones tomorrow" if not tasks.is_empty() else ""
+		else:
+			var g := float(top["goal"])
+			var have := minf(float(top["progress"]), g)
+			var money := bool(top.get("money", false))
+			shown = String(top["text"])
+			sub = "%s / %s" % [GoalsPage.GoalRow._n(have, money), GoalsPage.GoalRow._n(g, money)]
+			prog = clampf(have / g, 0.0, 1.0) if g > 0.0 else 0.0
 		if _next_l.text != shown:
 			_next_l.text = shown
-		var prog := 0.0
-		var sub := ""
-		# The words already name the price: the right side says how far off it is.
-		if kind == "ready" or (cost > 0.0 and Game.cash >= cost):
-			prog = 1.0
-			sub = "Ready now"
-		elif cost > 0.0:
-			prog = clampf(Game.cash / cost, 0.0, 1.0)
-			var wait := BusinessPage.eta(cost) if kind != "wait" else ""   # a "wait" step's words already say how long
-			sub = Game.money_short(cost - Game.cash) + " to go" + ((" · " + wait) if wait != "" else "")
 		_next_sub.text = sub
 		_bar.set_value(prog, UI.TEXT)
-		var tip := shown + ("\n" + sub if sub != "" and sub != "Ready now" else "")
-		if cost > 0.0:
-			tip += "\nCosts %s. You have %s." % [Game.money_short(cost), Game.money_short(Game.cash)]
-		next_btn.tooltip_text = tip + ("" if tg == "" else "\nClick to go there")
+		next_btn.tooltip_text = "%s\n%s\nEach goal done pays %s, waiting in To claim\nClick for Goals" % [shown, sub, Game.money_short(Game.daily_reward())]
 
 	func next_text() -> String:
 		## The next step as shown (tests).

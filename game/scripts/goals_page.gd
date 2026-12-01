@@ -145,11 +145,11 @@ func _header(parent: Control) -> Array:
 	return [t, n, right]
 
 
-# ---- rewards calendar --------------------------------------------------------
+# ---- daily gift (the rewards calendar) --------------------------------------------------------
 
 func _build_calendar() -> void:
 	var hd := _header(_left)
-	(hd[0] as Label).text = "Rewards calendar"
+	(hd[0] as Label).text = "Daily gift"
 	(hd[1] as Label).text = "A missed day just waits."
 	_cal_best = hd[2]
 	var c := card(_left)
@@ -550,12 +550,12 @@ func _desk_unstick() -> void:
 
 
 func _build_desk_calendar() -> void:
-	_dk_cal = DeskPanel.new("Rewards calendar")
+	_dk_cal = DeskPanel.new("Daily gift")
 	_dk_cal.name = "CalendarPanel"
 	_dk_right.add_child(_dk_cal)
 	_cal_best = DeskUI.caption("")
 	_dk_cal.header_right.add_child(_cal_best)
-	DeskUI.tip(_dk_cal, "A box fills on each day you play and its gift waits here. A missed day just waits: the next box is still there tomorrow.")
+	DeskUI.tip(_dk_cal, "A seven-box calendar: a box fills on each day you play and its gift waits here. A missed day just waits: the next box is still there tomorrow.")
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 6)
 	_dk_cal.body.add_child(strip)

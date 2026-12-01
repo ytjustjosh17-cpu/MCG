@@ -612,6 +612,8 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 		# width at every stage (the unused ones are just empty).
 		sq.visible = i < maxi(cap, _slots.columns)
 		sq.color = (UI.TEXT if i < units else UI.TRACK) if i < cap else Color(UI.TRACK, 0.0)   # red stays for the sun
+	if _d_units_bar != null:
+		_d_units_bar.set_units(units, cap)
 	var nm := Game.next_milestone(id)
 	var mile_txt := "" if nm.is_empty() else "×%s at %d" % [str(nm[1]), int(nm[0])]
 	_model_pill.text = Game.model_name(id, Game.model_of(id)) + "  ▾"
@@ -1090,6 +1092,7 @@ var _d_main_bar: ProgressBar        # an expansion's build
 var _d_tabs: Array = []             # [Button, underline] per group
 var _d_groups: Array = []           # the three group columns
 var _d_has_extras := false
+var _d_units_bar: UnitBar           # the units filled, in one row
 
 
 func _d_build() -> void:
@@ -1404,17 +1407,12 @@ func _d_build_units(b: Dictionary) -> void:
 	_units_title = up.title_l
 	_units_value = UI.label("", Kit.fs_body(), UI.TEXT, true)
 	up.header_right.add_child(_units_value)
+	# One row however many units: segments while they stay readable, a
+	# solid bar with a tick every five beyond that (UnitBar). The phone's
+	# squares stay an empty grid here, so the shared refresh skips them.
 	_slots = GridContainer.new()
-	_slots.columns = 10
-	_slots.add_theme_constant_override("h_separation", 3)
-	_slots.add_theme_constant_override("v_separation", 3)
-	up.body.add_child(_slots)
-	for i in range(Data.MAX_STAGE * Data.UNITS_PER_STAGE):
-		var sq := ColorRect.new()
-		sq.custom_minimum_size = Vector2(12, 6)
-		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_slots.add_child(sq)
+	_d_units_bar = UnitBar.new()
+	up.body.add_child(_d_units_bar)
 	_unit_note = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
 	_unit_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	up.body.add_child(_unit_note)
@@ -1753,3 +1751,44 @@ func _d_refresh_stats() -> void:
 		for i in 3:
 			(_d_exp_flow.get_child(i) as Label).text = facts[i]
 		_exp_btn.tooltip_text = "What it adds now, and once the new room is filled"
+
+
+class UnitBar extends Control:
+	## Computer: the units filled of the room this stage has, in one row.
+	## Up to SEG_MAX units each is a segment; past that one solid bar with a
+	## tick every five (a long row of slivers reads as noise). Filled in
+	## TEXT, room in TRACK; red stays for the sun.
+	const SEG_MAX := 15
+	const H := 6.0
+	var _units := 0
+	var _cap := 0
+
+	func _init() -> void:
+		custom_minimum_size.y = H
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	func set_units(units: int, cap: int) -> void:
+		if units == _units and cap == _cap:
+			return
+		_units = units
+		_cap = cap
+		queue_redraw()
+
+	func _draw() -> void:
+		if _cap <= 0 or size.x < 10.0:
+			return
+		var w := size.x
+		if _cap <= SEG_MAX:
+			var gap := 3.0
+			var seg := (w - gap * float(_cap - 1)) / float(_cap)
+			for i in _cap:
+				draw_rect(Rect2(float(i) * (seg + gap), 0.0, seg, H), UI.TEXT if i < _units else UI.TRACK)
+			return
+		draw_rect(Rect2(0.0, 0.0, w, H), UI.TRACK)
+		var fw := w * clampf(float(_units) / float(_cap), 0.0, 1.0)
+		if fw > 0.0:
+			draw_rect(Rect2(0.0, 0.0, fw, H), UI.TEXT)
+		for k in range(5, _cap, 5):
+			var x := roundf(w * float(k) / float(_cap))
+			draw_rect(Rect2(x - 1.0, 0.0, 2.0, H), UI.PANEL)

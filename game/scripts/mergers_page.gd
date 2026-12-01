@@ -338,11 +338,11 @@ class DeskView extends VBoxContainer:
 	var _set := ""
 	var _chosen := ""           # merger id in the panel ("" = the next one not merged)
 	var _detail: DeskPanel
-	var _hero: MergersPage.Stack
+	var _hero: Art.Scene        # one picture, one sun, the card's full width
 	var _hero_id := "-"
 	var _lifts: Label
 	var _needs: VBoxContainer
-	var _need_rows: Array = []  # [need, Tick, Label, Label]
+	var _need_rows: Array = []  # [need or null, Tick or null, Label, Label]: one list, the needs then the companies only lifted
 	var _need_sig := ""
 	var _btn: Button
 	var _reason: Label
@@ -364,8 +364,9 @@ class DeskView extends VBoxContainer:
 		_detail = DeskPanel.new("")
 		_detail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		_detail.custom_minimum_size.x = PANEL_W
-		_hero = MergersPage.Stack.new()
-		_hero.custom_minimum_size.y = 88
+		_hero = Art.Scene.new("shop", float(Kit.radius()))
+		_hero.custom_minimum_size.y = 112
+		_hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_detail.body.add_child(_hero)
 		_lifts = UI.label("", Kit.fs_body(), BusinessPage.dsub())
 		_lifts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -482,38 +483,47 @@ class DeskView extends VBoxContainer:
 		_detail.set_title("%s  ×%s" % [String(m["name"]), str(snappedf(float(m["mult"]), 0.1))])
 		if id != _hero_id:
 			_hero_id = id
-			_hero.set_kinds(MergersPage._hero_kinds(id))
-		_lifts.text = MergersPage.lifts_text(m)
+			var kinds := MergersPage._hero_kinds(id)
+			if not kinds.is_empty():
+				_hero.kind = String(kinds[0][0])
+				_hero.seed_id = String(kinds[0][1])
+				_hero.muted = bool(kinds[0][2])
+				_hero.queue_redraw()
+		var x := "×" + str(snappedf(float(m["mult"]), 0.1))
+		var nn := (m["needs"] as Array).size()
+		_lifts.text = ("Tick all %d to merge. Then every company earns %s." % [nn, x]) if (m["boost"] as Array).is_empty() \
+			else ("Tick all %d to merge. The companies marked %s then earn %s their income." % [nn, x, x])
 		var sig := id
 		if sig != _need_sig:
 			_need_sig = sig
 			for ch in _needs.get_children():
 				ch.queue_free()
 			_need_rows.clear()
+			# One list: what it needs (a tick each), then the companies it
+			# lifts without needing them. A company it needs and lifts says
+			# both on one row.
+			var needed := {}
 			for n in m["needs"]:
-				var r := HBoxContainer.new()
-				r.custom_minimum_size.y = 32
-				r.add_theme_constant_override("separation", 10)
-				_needs.add_child(r)
-				var tick := MergersPage.Tick.new()
-				tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				r.add_child(tick)
-				var l := UI.label("", Kit.fs_body())
-				l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				r.add_child(l)
-				var have := UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
-				have.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				r.add_child(have)
-				_need_rows.append([n, tick, l, have])
+				if n[0] == "biz":
+					needed[String(n[1])] = true
+				_need_rows.append(_list_row(n, "biz" == String(n[0]) and (m["boost"] as Array).has(n[1]), x))
+			for bid in m["boost"]:
+				if not needed.has(String(bid)):
+					_need_rows.append(_list_row(["lift", String(bid)], true, x))
 		for r in _need_rows:
-			var ok: bool = done or Game.need_status(r[0])[0]
-			var txt := MergersPage._need(r[0])
+			var n: Array = r[0]
+			if String(n[0]) == "lift":
+				(r[2] as Label).text = String(Data.business(n[1])["name"])
+				(r[3] as Label).text = "Not needed"
+				DeskUI.tip(r[2] as Label, "Not needed to merge; earns %s once merged" % x)
+				continue
+			var ok: bool = done or Game.need_status(n)[0]
+			var txt := MergersPage._need(n)
 			(r[1] as MergersPage.Tick).set_done(ok)
 			(r[2] as Label).text = txt[0]
 			(r[2] as Label).add_theme_color_override("font_color", UI.TEXT if ok else BusinessPage.dsub())
 			(r[3] as Label).text = "Done" if done else txt[1]
-			DeskUI.tip(r[2] as Label, "" if ok else MergersPage._todo(r[0]))
+			DeskUI.tip(r[2] as Label, "" if ok else MergersPage._todo(n))
 		_btn.visible = not done
 		_btn.text = "Merge · " + Game.money_short(float(m["cost"]))
 		var can := Game.merger_ready(m) and Game.cash >= float(m["cost"])
@@ -522,6 +532,38 @@ class DeskView extends VBoxContainer:
 		_reason.text = "Merged: the bonus is on until you rebirth." if done else MergersPage._reason_text(m)
 		_reason.add_theme_color_override("font_color", BusinessPage.dsub() if done else UI.TEXT)
 		_reason.visible = _reason.text != ""
+
+	func _list_row(n: Array, lifted: bool, x: String) -> Array:
+		## One line of the merger's list: a tick (needs only), the name, how
+		## far along, and the bonus mark when it lifts that company.
+		var r := HBoxContainer.new()
+		r.custom_minimum_size.y = 32
+		r.add_theme_constant_override("separation", 10)
+		_needs.add_child(r)
+		var tick: MergersPage.Tick = null
+		if String(n[0]) == "lift":
+			var gap := Control.new()   # lifted only: no tick, the names still line up
+			gap.custom_minimum_size = Vector2(20, 20)
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			r.add_child(gap)
+		else:
+			tick = MergersPage.Tick.new()
+			tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			r.add_child(tick)
+		var l := UI.label("", Kit.fs_body(), UI.TEXT if String(n[0]) != "lift" else BusinessPage.dsub())
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
+		r.add_child(l)
+		var have := UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+		have.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(have)
+		var mark := UI.label(x if lifted else "", Kit.fs_secondary(), UI.TEXT, true)
+		mark.custom_minimum_size.x = 40
+		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		r.add_child(mark)
+		return [n, tick, l, have]
 
 	func _on_merge() -> void:
 		var id := _current()

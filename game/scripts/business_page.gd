@@ -416,19 +416,17 @@ static func unit_gain(id: String, n: int) -> float:
 # (the boost folds into More when the page is narrow, beside the inspector).
 # Under it a strip: company income, how many companies, and the best next
 # step as the page's one pale button (the quickest payback of all the next
-# buys, the top of Best buys). Then tabs: Companies (a sortable table),
-# Mergers and Head office (their desktop views). Under the table, side by
-# side: Best buys (each with its buy) and Mergers and head office (how far
-# along, and what's next). A row opens the company in the inspector;
-# right-click offers Open, Buy, Service and Expand.
+# buys). Then tabs: Companies (a sortable table whose rows each have their
+# own buy), Mergers and Head office (their desktop views). Under the table,
+# side by side: Income split (each company's share) and Key (what the
+# columns and marks mean); neither sells anything. A row opens the company
+# in the inspector; right-click offers Open, Buy, Service and Expand.
 
 const DESK_TABS := ["Companies", "Mergers", "Head office"]
 const MEDAL := 16.0        # the stage medal before a company's name
-const BEST_N := 5          # rows in Best buys
-const SHARE_N := 6         # companies with their own bar in Income by company
+const SPLIT_N := 6         # companies with their own line in Income split
 const NARROW_HEAD := 820.0 # page width under which the boost button folds into More
-const BEST_BTN_W := 144.0  # Best buys' button: "Expand · £243K"
-const SIDE_AT := 1100.0    # Companies view width from which the right column stands beside the table
+const ACT_W := 84.0        # a row's buy button: "Expand"
 
 var _desk := false
 var _d_boost_btn: Button
@@ -449,10 +447,8 @@ var _d_tab_btns: Array = []    # [Button, underline]
 var _d_view := 0
 var _d_views: Array = [null, null, null]
 var _d_panel: DeskPanel        # the companies table
-var _d_home: HBoxContainer     # the Companies view: _d_left and, when wide, _d_right
+var _d_home: HBoxContainer     # the Companies view
 var _d_left: VBoxContainer
-var _d_right: VBoxContainer
-var _d_wide := false           # the side column is on
 var _d_table: DeskTable
 var _d_set := ""               # the table's column set: "full", "mid" or "small"
 var _d_medals := {}            # id -> the stage medal before its name (the table reuses them)
@@ -461,13 +457,13 @@ var _d_empty: VBoxContainer
 var _d_first_btn: Button
 # Under the table.
 var _d_extras: GridContainer
-var _d_best_panel: DeskPanel
-var _d_best: DeskTable
-var _d_best_btns := {}         # id -> its buy button (reused)
-var _d_best_order: Array = []  # the ids as last ranked (held while the mouse is over the list)
-var _d_grow_panel: DeskPanel
-var _d_grow: DeskTable
-var _d_mgr_next := ""          # the company the Managers line opens
+var _d_split_panel: DeskPanel
+var _d_split_cap: Label
+var _d_split_bar: SplitBar
+var _d_split_rows: VBoxContainer
+var _d_key_panel: DeskPanel
+var _d_act_btns := {}          # id -> its row's buy button (reused)
+var _d_held_sort := {}         # id -> its row's sort values, kept while the mouse is over the table
 var _d_worn: Array = []        # Game.needs_service(), once per refresh
 
 
@@ -488,8 +484,7 @@ func _build_desk() -> void:
 	header_right.add_child(_d_new)
 	resized.connect(_d_fit_head)
 	# The strip: company income and how many, then the best next step (the
-	# page's one pale button). Managers and the boost live in the header
-	# and in Mergers and head office, so they are not repeated here.
+	# page's one pale button). The boost lives in the header.
 	_d_strip_panel = DeskPanel.new()
 	body.add_child(_d_strip_panel)
 	_d_strip = HBoxContainer.new()
@@ -539,9 +534,7 @@ func _build_desk() -> void:
 	body.add_child(_d_tabs)
 	for i in DESK_TABS.size():
 		_d_tabs.add_child(_d_tab(i))
-	# The Companies view: the table with Best buys under it on the left,
-	# Income by company and Mergers and head office in a column on the right
-	# (wide); or the table, then the three panels in a grid (narrow).
+	# The Companies view: the table, then Income split and Key under it.
 	_d_home = HBoxContainer.new()
 	_d_home.add_theme_constant_override("separation", 16)
 	_d_home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -551,10 +544,6 @@ func _build_desk() -> void:
 	_d_left.add_theme_constant_override("separation", 16)
 	_d_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_d_home.add_child(_d_left)
-	_d_right = VBoxContainer.new()
-	_d_right.add_theme_constant_override("separation", 16)
-	_d_right.visible = false
-	_d_home.add_child(_d_right)
 	_d_panel = DeskPanel.new("", true)
 	_d_left.add_child(_d_panel)
 	_d_panel.resized.connect(_d_fit_table)
@@ -576,7 +565,7 @@ func _build_desk() -> void:
 	_d_first_btn.pressed.connect(func(): push_page.emit(StartBusinessPage.new()))
 	_d_empty.add_child(_d_first_btn)
 	_d_build_extras()
-	_d_make_table("mid")
+	_d_make_table("small")
 
 
 func _d_stat(cap: String, big := false) -> DeskPanel.Stat:
@@ -665,10 +654,9 @@ func _d_make_table(set_name: String) -> void:
 		key = _d_table.sort_key
 		asc = _d_table.sort_asc
 		sel = _d_table.selected
-		for id in _d_medals.keys():   # the medals move to the new table
-			var md: Control = _d_medals[id]
-			if md.get_parent() != null:
-				md.get_parent().remove_child(md)
+		for md in _d_medals.values() + _d_act_btns.values():   # the medals and buy buttons move to the new table
+			if (md as Control).get_parent() != null:
+				(md as Control).get_parent().remove_child(md)
 		_d_table.queue_free()
 	_d_set = set_name
 	var cols := _desk_columns(set_name)
@@ -689,31 +677,51 @@ func _d_make_table(set_name: String) -> void:
 
 
 static func _desk_columns(set_name: String) -> Array:
-	## Company, then the numbers; narrower pages drop Stage, then Payback
-	## (the mid set, to make room for Condition), then Condition (each is
-	## still in the row's tooltip). Condition shows on every wider set, the
-	## same way at every size. Every column shares
+	## Company, then the numbers, then the row's own buy. Narrower pages drop
+	## Stage and Payback (the full set only), then Type and Condition (the
+	## small set; each is still in the row's tooltip). Every column shares
 	## the spare room (the name a little more), so on a wide page the numbers
 	## spread evenly instead of leaving a gap after the name.
 	var small := set_name == "small"
-	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 110 if small else 170, "ratio": 1.3,
+	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 110 if small else 150, "ratio": 1.3,
 		"tip": "Click to open a company · right-click for more"}]
+	if not small:
+		cols.append({"key": "type", "title": "Type", "min": 128, "ratio": 1.0,
+			"tip": "The kind of company. Mergers and New company use these names"})
 	if set_name == "full":
-		cols.append({"key": "stage", "title": "Stage", "min": 56, "ratio": 0.7, "align": "right", "tip": "Stage of %d. A medal at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
-	cols.append({"key": "units", "title": "Units", "min": 76 if small else 96, "align": "right", "tip": "Units filled of the room this stage has"})
-	if set_name != "small":
-		cols.append({"key": "cond", "title": "Condition", "min": 96, "align": "right",
-			"tip": "A service lifts pay up to +%d%%, fading over a few days. Marked ▼ in amber when a company you've serviced is losing it; at %d%% it simply earns its normal pay" % [int(round(Data.WELL_KEPT * 100.0)), int(round(Data.SERVICE_AT * 100.0))]})
-	cols.append({"key": "inc", "title": "Income/h", "min": 92, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
-	cols.append({"key": "next", "title": "Next buy", "min": 96 if small else 116, "ratio": 1.2, "align": "right", "tip": "The next unit, or the expansion once it's full"})
+		cols.append({"key": "stage", "title": "Stage", "min": 52, "ratio": 0.6, "align": "right", "tip": "Stage of %d. A medal at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
+	cols.append({"key": "units", "title": "Units", "min": 70 if small else 84, "align": "right", "tip": "Units filled of the room this stage has"})
+	if not small:
+		cols.append({"key": "cond", "title": "Condition", "min": 90, "align": "right",
+			"tip": "%d%% is normal pay. A service takes it to 100%% for up to +%d%% pay, fading over a few days. Amber ▼: a serviced company is losing that bonus" % [int(round(Data.SERVICE_AT * 100.0)), int(round(Data.WELL_KEPT * 100.0))]})
+	cols.append({"key": "inc", "title": "Income/h", "min": 84, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
+	cols.append({"key": "next", "title": "Next buy", "min": 90 if small else 112, "ratio": 1.1, "align": "right", "tip": "The next unit, or the expansion once it's full"})
+	cols.append({"key": "act", "title": "", "width": ACT_W, "align": "right", "sortable": false, "tip": "Buy it here"})
 	if set_name == "full":
-		cols.append({"key": "pay", "title": "Payback", "min": 76, "align": "right", "tip": "How long the next buy takes to earn back its price"})
+		cols.append({"key": "pay", "title": "Payback", "min": 72, "align": "right", "tip": "How long the next buy takes to earn back its price"})
 	return cols
 
 
+static func _set_min(set_name: String) -> float:
+	## The narrowest a column set lays out: its columns, the gaps, the row
+	## padding and the medal before the name.
+	var cols := _desk_columns(set_name)
+	var w := 12.0 * float(cols.size() - 1) + 32.0 + MEDAL + 12.0
+	for c in cols:
+		w += float(c.get("width", c.get("min", 80)))
+	return w
+
+
 func _d_fit_table() -> void:
+	## The widest set the panel has room for. Each set needs its own
+	## minimum and some room to spare, so a set never holds the panel open
+	## at its own width (the page beside the inspector steps down a set).
 	var w := _d_panel.size.x
-	var want := "full" if w >= 860.0 else ("mid" if w >= 680.0 else "small")
+	var want := "small"
+	for set_name in ["full", "mid"]:
+		if w >= _set_min(set_name) + 40.0:
+			want = set_name
+			break
 	if want != _d_set:
 		_d_set = want
 		_d_make_table.call_deferred(want)
@@ -858,8 +866,19 @@ func _d_refresh() -> void:
 			if _d_medals.has(id):   # sold: its medal goes too
 				(_d_medals[id] as Control).queue_free()
 				_d_medals.erase(id)
+			if _d_act_btns.has(id):
+				(_d_act_btns[id] as Control).queue_free()
+				_d_act_btns.erase(id)
 			continue
 		rows.append(_d_row(id))
+	# The rows hold their order while the mouse is over the table: a buy
+	# changes the numbers, and the next click must land on the same company.
+	var over := _d_table.is_visible_in_tree() and _d_table.get_global_rect().has_point(_d_table.get_global_mouse_position())
+	for r in rows:
+		if over and _d_held_sort.has(r["id"]):
+			r["sort"] = _d_held_sort[r["id"]]
+		else:
+			_d_held_sort[r["id"]] = r["sort"]
 	_d_table.set_rows(rows)
 	if has:
 		_d_refresh_extras()
@@ -935,17 +954,56 @@ func _d_row(id: String) -> Dictionary:
 	var cond_line := "condition %d%%" % int(round(cond * 100.0)) + ((" (+%d%% pay)" % bonus) if bonus > 0 else "") + (", bonus fading: service it" if fading else "")
 	var all := Game.business_per_hour()
 	var share_t := (" (%d%% of company income)" % int(round(inc / all * 100.0))) if all > 0.0 else ""
-	var tip := "%s · stage %d of %d%s · %d/%d %s\n%s%s · %s\n%s" % [String(s["name"]), stage, Data.MAX_STAGE, medal_t, units, cap, unit_word,
+	var tip := "%s (%s) · stage %d of %d%s · %d/%d %s\n%s%s · %s\n%s" % [String(s["name"]), String(b["name"]), stage, Data.MAX_STAGE, medal_t, units, cap, unit_word,
 		per_h(inc), share_t, cond_line, tip_next]
 	if not notes.is_empty():
 		tip += "\n" + " · ".join(notes)
 	tip += "\nRight-click to buy, service or expand"
+	var kind := String(b["name"])
 	return {"id": id, "lead": md, "tip": tip,
-		"cells": {"name": String(s["name"]), "stage": str(stage), "units": units_t, "cond": cond_t,
-			"inc": Game.money_short(inc), "next": next_t, "pay": pay_t},
+		"cells": {"name": String(s["name"]), "type": kind, "stage": str(stage), "units": units_t, "cond": cond_t,
+			"inc": Game.money_short(inc), "next": next_t, "act": _d_act(id, nb, can), "pay": pay_t},
 		"sort": {"stage": stage, "units": float(stage) + float(units) / float(maxi(cap, 1)), "cond": cond, "inc": inc, "next": next_sort, "pay": pay_sort},
-		"colors": {"cond": cond_col, "next": UI.TEXT if can else dsub(), "pay": dsub(),
+		"colors": {"type": dsub(), "cond": cond_col, "next": UI.TEXT if can else dsub(), "pay": dsub(),
 			"units": dsub() if String(nb["what"]) == "building" else UI.TEXT}}
+
+
+func _d_act(id: String, nb: Dictionary, can: bool):
+	## The row's own buy: "Buy" for the next unit, "Expand" once it's full
+	## (the price is the Next buy beside it). Building or fully expanded:
+	## no button, the Next buy cell says why.
+	var what := String(nb["what"])
+	if not what in ["unit", "expand"]:
+		if _d_act_btns.has(id):
+			var gone: Button = _d_act_btns[id]
+			if gone.get_parent() != null:
+				gone.get_parent().remove_child(gone)
+			gone.queue_free()
+			_d_act_btns.erase(id)
+		return ""
+	var btn: Button = _d_act_btns.get(id)
+	if btn == null:
+		btn = DeskUI.button("", "secondary")
+		btn.name = "RowBuy"
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		btn.custom_minimum_size = Vector2(ACT_W, 30)
+		btn.pressed.connect(func(): _d_buy_next(id))
+		_d_act_btns[id] = btn
+	var t := "Buy" if what == "unit" else "Expand"
+	if btn.text != t:
+		btn.text = t
+	if btn.get_meta("can", null) != can:
+		btn.set_meta("can", can)
+		if can:
+			UI.paint_outline(btn, UI.TEXT, 8)
+		else:
+			UI.paint_off(btn, 8)
+	var cost := float(nb["cost"])
+	var does := ("Buy 1 %s for %s: +%s" % [String(Data.business(id).get("unit", "unit")), Game.money_short(cost), per_h(float(nb["gain"]))]) if what == "unit" \
+		else ("Expand to stage %d for %s: +%s once built" % [int(Game.biz[id]["stage"]) + 1, Game.money_short(cost), per_h(float(nb["gain"]))])
+	btn.tooltip_text = does + ("" if can else "\n" + _need_text(cost))
+	return btn
 
 
 func _d_income_parts() -> String:
@@ -961,13 +1019,13 @@ func _d_income_parts() -> String:
 	return "\n".join(lines)
 
 
-# ---- under the table: Best buys, Income by company, Mergers and head office --
+# ---- under the table: where the income comes from, and the key ------------------
 
 func _d_build_extras() -> void:
-	## Under the table, side by side when there is room: Best buys (what to
-	## buy next, quickest payback first) and Mergers and head office (what
-	## comes after). Each company's income is the table's own column, so it
-	## is not drawn again here.
+	## Under the table, side by side when there is room: Income split (one
+	## bar, each company's share of company income) and Key (what Condition,
+	## the medals and the units mean). Neither sells anything: the table's
+	## rows and the strip's best next step are the only buys on the page.
 	_d_extras = GridContainer.new()
 	_d_extras.columns = 2
 	_d_extras.add_theme_constant_override("h_separation", 16)
@@ -975,131 +1033,152 @@ func _d_build_extras() -> void:
 	_d_extras.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_d_left.add_child(_d_extras)
 	_d_home.resized.connect(_d_fit_extras, CONNECT_DEFERRED)   # never move children mid-sort
-	# Best buys: the quickest payback first, each with its own buy.
-	_d_best_panel = DeskPanel.new("Best buys", true)
-	_d_best_panel.header_right.add_child(UI.label("Quickest payback first", Kit.fs_caption(), dsub()))
-	_d_best = DeskTable.new([
-		{"key": "name", "title": "Company", "semibold": true, "min": 100, "sortable": false, "tip": "Click to open the company"},
-		{"key": "pay", "title": "Payback", "width": 64, "align": "right", "sortable": false, "tip": "How long it takes to earn back its price"},
-		{"key": "act", "title": "Next buy", "width": BEST_BTN_W, "align": "right", "sortable": false, "tip": "The next unit, or the next stage once it's full"},
-	], "")
-	_d_best.selectable = false
-	_d_best.set_empty_text("Every company is building or fully expanded.")
-	_d_best.row_clicked.connect(func(id): _d_open(String(id)))
-	_d_best.row_context.connect(func(id, at: Vector2): _d_context(String(id), at))
-	_d_best_panel.body.add_child(_d_best)
-	# Mergers, head office and managers: how far along, and what's next.
-	_d_grow_panel = DeskPanel.new("Mergers and head office", true)
-	_d_grow = DeskTable.new([
-		{"key": "what", "title": "Have", "semibold": true, "width": 124, "sortable": false},
-		{"key": "next", "title": "Next", "min": 120, "sortable": false},
-		{"key": "cost", "title": "Cost", "width": 64, "align": "right", "sortable": false},
-	], "")
-	_d_grow.selectable = false
-	_d_grow.row_clicked.connect(_d_on_grow)
-	_d_grow_panel.body.add_child(_d_grow)
-	for p in [_d_best_panel, _d_grow_panel]:
+	# Income split: one bar, then a line per company (the biggest first).
+	_d_split_panel = DeskPanel.new("Income split", true)
+	_d_split_cap = DeskUI.caption("")
+	_d_split_panel.header_right.add_child(_d_split_cap)
+	var sm := MarginContainer.new()
+	for side in ["left", "right"]:
+		sm.add_theme_constant_override("margin_" + side, 16)
+	sm.add_theme_constant_override("margin_bottom", 14)
+	_d_split_panel.body.add_child(sm)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 14)
+	sm.add_child(sv)
+	_d_split_bar = SplitBar.new()
+	sv.add_child(_d_split_bar)
+	_d_split_rows = VBoxContainer.new()
+	_d_split_rows.add_theme_constant_override("separation", 10)
+	sv.add_child(_d_split_rows)
+	# Key: the table's words and marks, in plain words.
+	_d_key_panel = DeskPanel.new("Key", true)
+	var km := MarginContainer.new()
+	for side in ["left", "right"]:
+		km.add_theme_constant_override("margin_" + side, 16)
+	km.add_theme_constant_override("margin_bottom", 14)
+	_d_key_panel.body.add_child(km)
+	var kv := VBoxContainer.new()
+	kv.add_theme_constant_override("separation", 10)
+	km.add_child(kv)
+	var bonus := int(round(Data.WELL_KEPT * 100.0))
+	var base := int(round(Data.SERVICE_AT * 100.0))
+	kv.add_child(_d_key_line(null, "Type", "What kind of company it is. Mergers and New company use these names."))
+	kv.add_child(_d_key_line(null, "Units", "Units filled of the room this stage has. Full means expand for more."))
+	kv.add_child(_d_key_line(null, "Condition", "%d%% is normal pay. A service lifts it to 100%% for up to +%d%% pay, which fades over a few days." % [base, bonus]))
+	var warn := UI.label("▼ amber", Kit.fs_secondary(), UI.WARN, true)
+	kv.add_child(_d_key_line(warn, "", "Amber: a serviced company is losing its bonus. Service it from Earn or its page."))
+	var medals := HBoxContainer.new()
+	medals.add_theme_constant_override("separation", 4)
+	for i in CompanyBadge.STAGES.size():
+		var bd := CompanyBadge.new(16.0)
+		bd.set_stage(int(CompanyBadge.STAGES[i]))
+		bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		medals.add_child(bd)
+	var tiers: Array = []
+	for i in CompanyBadge.STAGES.size():
+		tiers.append("%s at stage %d" % [String(CompanyBadge.NAMES[i]).to_lower(), int(CompanyBadge.STAGES[i])])
+	kv.add_child(_d_key_line(medals, "", "Medals before a name: " + ", ".join(tiers) + "."))
+	for p in [_d_split_panel, _d_key_panel]:
 		(p as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(p as Control).size_flags_vertical = Control.SIZE_FILL
 		_d_extras.add_child(p)
 
 
-func _d_on_grow(id) -> void:
-	if String(id) == "mergers":
-		_d_show(1)
-	elif String(id) == "office":
-		_d_show(2)
-	elif _d_mgr_next != "":
-		_d_open(_d_mgr_next)
+func _d_key_line(mark: Control, word: String, text: String) -> Control:
+	## One line of the key: a mark or a word in a fixed slot, then what it means.
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	var slot := HBoxContainer.new()
+	slot.custom_minimum_size = Vector2(84, 20)
+	slot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN   # level with the first line of a wrapped meaning
+	h.add_child(slot)
+	if mark != null:
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slot.add_child(mark)
+	else:
+		slot.add_child(UI.label(word, Kit.fs_secondary(), UI.TEXT, true))
+	var l := UI.label(text, Kit.fs_secondary(), dsub())
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(l)
+	return h
 
 
 func _d_fit_extras() -> void:
-	## Two across from 800 wide (Best buys a little wider), else one above
-	## the other (beside the inspector on a small window).
+	## Two across from 800 wide, else one above the other (beside the
+	## inspector on a small window).
 	var w := _d_home.size.x
-	_d_wide = w >= 800.0
-	var cols := 2 if _d_wide else 1
+	var cols := 2 if w >= 800.0 else 1
 	if _d_extras.columns != cols:
 		_d_extras.columns = cols
 	_d_fit_shown()
 
 
 func _d_fit_shown() -> void:
-	var has := Game.companies() > 0
-	_d_extras.visible = has
-	_d_right.visible = false
-	_d_best_panel.visible = has
+	_d_extras.visible = Game.companies() > 0
 
 
 func _d_refresh_extras() -> void:
-	_d_refresh_best()
-	_d_refresh_grow()
+	_d_refresh_hero()
+	_d_refresh_split()
 
 
-func _d_refresh_best() -> void:
-	var picks: Array = []   # [hours to pay back, id, next buy]
+func _d_picks() -> Array:
+	## Every company's next buy, quickest payback first: [hours, id, next buy].
+	var picks: Array = []
 	for id in Game.biz.keys():
 		var nb := next_buy(String(id))
 		if String(nb["what"]) in ["unit", "expand"] and float(nb["gain"]) > 0.0 and float(nb["cost"]) > 0.0:
 			picks.append([float(nb["cost"]) / float(nb["gain"]), String(id), nb])
 	picks.sort_custom(func(a, b): return float(a[0]) < float(b[0]) if float(a[0]) != float(b[0]) else String(a[1]) < String(b[1]))
-	_d_refresh_next(picks)
-	# The list holds still while the mouse is over it (a buy re-ranks it, and
-	# the next click must not land on a different company); it re-ranks when
-	# the mouse leaves.
-	var over := _d_best_panel.is_visible_in_tree() and _d_best_panel.get_global_rect().has_point(_d_best_panel.get_global_mouse_position())
-	if over and not _d_best_order.is_empty():
-		var by_id := {}
-		for pk in picks:
-			by_id[pk[1]] = pk
-		var held: Array = []
-		for id in _d_best_order:
-			if by_id.has(id):
-				held.append(by_id[id])
-		picks = held
-	else:
-		_d_best_order = picks.slice(0, BEST_N).map(func(pk): return pk[1])
-	var rows: Array = []
-	var keep := {}
-	for i in mini(BEST_N, picks.size()):
-		var id: String = picks[i][1]
-		var nb: Dictionary = picks[i][2]
-		var cost := float(nb["cost"])
-		var unit := String(nb["what"]) == "unit"
-		var stage := int(Game.biz[id]["stage"])
-		var can := Game.cash >= cost
-		var btn: Button = _d_best_btns.get(id)
-		if btn == null:
-			btn = DeskUI.button("", "secondary")
-			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			btn.custom_minimum_size.x = BEST_BTN_W
-			btn.pressed.connect(func(): _d_buy_next(id))
-			_d_best_btns[id] = btn
-		keep[id] = true
-		btn.text = ("Buy · " if unit else "Expand · ") + Game.money_short(cost)
-		if can:
-			UI.paint_outline(btn, UI.TEXT, 8)
+	return picks
+
+
+func _d_refresh_hero() -> void:
+	_d_refresh_next(_d_picks())
+
+
+func _d_refresh_split() -> void:
+	## Each company's share of company income, biggest first. The bar's
+	## shades are TEXT at falling strengths (red stays for the sun).
+	var all := Game.business_per_hour()
+	var parts: Array = []   # [income, id]
+	for id in Game.biz.keys():
+		parts.append([Game.biz_income(String(id)), String(id)])
+	parts.sort_custom(func(a, b): return float(a[0]) > float(b[0]) if float(a[0]) != float(b[0]) else String(a[1]) < String(b[1]))
+	var n := mini(parts.size(), SPLIT_N)
+	var segs: Array = []   # [share, colour]
+	var rest := 0.0
+	for i in parts.size():
+		if i < n:
+			segs.append([float(parts[i][0]) / all if all > 0.0 else 0.0, split_col(i)])
 		else:
-			UI.paint_off(btn, 8)
-		var does := ("Buy 1 %s: +%s" % [String(Data.business(id).get("unit", "unit")), per_h(float(nb["gain"]))]) if unit \
-			else ("Expand to stage %d: +%s once built" % [stage + 1, per_h(float(nb["gain"]))])
-		btn.tooltip_text = does + ("" if can else "\n" + _need_text(cost))
-		rows.append({"id": id, "tip": "%s\n%s for %s, paid back in %s\nClick to open it" % [String(Game.biz[id]["name"]), does, Game.money_short(cost), payback_text(cost, float(nb["gain"]))],
-			"cells": {"name": String(Game.biz[id]["name"]), "pay": payback_text(cost, float(nb["gain"])), "act": btn},
-			"colors": {"pay": UI.TEXT if can else dsub()}})
-	for id in _d_best_btns.keys():   # companies that left the list: their buttons go
-		if not keep.has(id):
-			var old: Button = _d_best_btns[id]
-			if old.get_parent() != null:
-				old.get_parent().remove_child(old)
-			old.queue_free()
-			_d_best_btns.erase(id)
-	_d_best.set_rows(rows)
+			rest += float(parts[i][0])
+	if rest > 0.0 and all > 0.0:
+		segs.append([rest / all, split_col(SPLIT_N)])
+	_d_split_bar.set_parts(segs)
+	_d_split_cap.text = per_h(all)
+	var lines := n + (1 if rest > 0.0 else 0)
+	while _d_split_rows.get_child_count() < lines:
+		_d_split_rows.add_child(SplitRow.new())
+	for i in _d_split_rows.get_child_count():
+		var r: SplitRow = _d_split_rows.get_child(i)
+		r.visible = i < lines
+		if not r.visible:
+			continue
+		if i < n:
+			var id: String = parts[i][1]
+			var v := float(parts[i][0])
+			r.fill(split_col(i), String(Game.biz[id]["name"]), String(Data.business(id)["name"]),
+				"%d%%" % int(round(v / all * 100.0)) if all > 0.0 else "0%", per_h(v))
+		else:
+			r.fill(split_col(SPLIT_N), "%d more" % (parts.size() - n), "", "%d%%" % int(round(rest / all * 100.0)), per_h(rest))
+	_d_split_panel.tooltip_text = "How company income splits between your companies, every bonus in"
 
 
 func _d_refresh_next(picks: Array) -> void:
 	## The strip's best next step: the quickest payback of every company's
-	## next buy (the same sum as Best buys and the table's Next buy). It holds
+	## next buy (the same sum as the table's Next buy). It holds
 	## still while the mouse is on it, so a click never buys for another company.
 	var held := _d_next_btn.is_visible_in_tree() and _d_next_btn.get_global_rect().has_point(_d_next_btn.get_global_mouse_position())
 	var pick: Array = []
@@ -1132,8 +1211,8 @@ func _d_refresh_next(picks: Array) -> void:
 
 
 func _d_buy_next(id: String) -> void:
-	## Best buys' button: whatever the company's next buy is now.
-	if not Game.owns(id) or not once(_d_best):   # one guard for the list: a double click never buys twice
+	## A row's buy button and the strip's: whatever the company's next buy is now.
+	if not Game.owns(id) or not once(_d_table):   # one guard for the table: a double click never buys twice
 		return
 	var nb := next_buy(id)
 	var cost := float(nb["cost"])
@@ -1147,58 +1226,84 @@ func _d_buy_next(id: String) -> void:
 			_d_expand(id)
 
 
-func _d_refresh_grow() -> void:
-	var rows: Array = []
-	# Mergers: the first one not merged yet.
-	var m_next := ""
-	var m_cost := ""
-	var m_tip := "Every merger done"
-	var m_ready := false
-	for m in Data.MERGERS:
-		if Game.mergers.has(m["id"]):
-			continue
-		var met := 0
-		for nd in m["needs"]:
-			if Game.need_status(nd)[0]:
-				met += 1
-		var nn := (m["needs"] as Array).size()
-		m_ready = met == nn and Game.cash >= float(m["cost"])
-		m_next = String(m["name"])
-		m_cost = Game.money_short(float(m["cost"]))
-		m_tip = "%s: %d of %d needs met\n%s\n%s" % [String(m["name"]), met, nn, MergersPage.lifts_text(m), "Ready to merge" if met == nn else "\n".join(MergersPage._reasons(m))]
-		break
-	rows.append({"id": "mergers", "tip": m_tip + "\nClick for Mergers",
-		"cells": {"what": "Mergers  %d/%d" % [Game.mergers.size(), Data.MERGERS.size()], "next": m_next if m_next != "" else "All done", "cost": m_cost},
-		"colors": {"next": UI.TEXT if m_ready else dsub(), "cost": UI.TEXT if m_ready else dsub()}})
-	# Head office: the cheapest upgrade not owned.
-	var u_best: Array = []
-	for u in Data.UPGRADES:
-		if not Game.has_up(String(u[0])) and (u_best.is_empty() or float(u[3]) < float(u_best[3])):
-			u_best = u
-	var u_can := not u_best.is_empty() and Game.cash >= float(u_best[3])
-	rows.append({"id": "office", "tip": ((String(u_best[2]) + ".\n" + (("Need %s more" % Game.money_short(float(u_best[3]) - Game.cash)) if not u_can else "Affordable now")) if not u_best.is_empty() else "Every upgrade bought") + "\nClick for Head office",
-		"cells": {"what": "Head office  %d/%d" % [Game.upgrades.size(), Data.UPGRADES.size()], "next": String(u_best[1]) if not u_best.is_empty() else "All bought",
-			"cost": Game.money_short(float(u_best[3])) if not u_best.is_empty() else ""},
-		"colors": {"next": UI.TEXT if u_can else dsub(), "cost": UI.TEXT if u_can else dsub()}})
-	# Managers: the company a manager would help most (the biggest earner
-	# without one that can still expand).
-	var mgrs := 0
-	var room := 0
-	_d_mgr_next = ""
-	for id in Game.biz.keys():
-		if Game.has_manager(id):
-			mgrs += 1
-		elif int(Game.biz[id]["stage"]) < Data.MAX_STAGE:
-			room += 1
-			if _d_mgr_next == "" or Game.biz_income(id) > Game.biz_income(_d_mgr_next):
-				_d_mgr_next = String(id)
-	var mc := Game.manager_cost(_d_mgr_next) if _d_mgr_next != "" else 0.0
-	var m_can := _d_mgr_next != "" and Game.cash >= mc
-	rows.append({"id": "managers", "tip": ("A manager expands a full company for you, even while away.\nClick to open %s and hire one" % String(Game.biz[_d_mgr_next]["name"])) if _d_mgr_next != "" else "Every company that can still grow has one",
-		"cells": {"what": "Managers  %d/%d" % [mgrs, mgrs + room], "next": String(Game.biz[_d_mgr_next]["name"]) if _d_mgr_next != "" else "None needed",
-			"cost": Game.money_short(mc) if _d_mgr_next != "" else ""},
-		"colors": {"next": UI.TEXT if m_can else dsub(), "cost": UI.TEXT if m_can else dsub()}})
-	_d_grow.set_rows(rows)
+static func split_col(i: int) -> Color:
+	## The i-th company's shade in Income split: TEXT, then fainter steps.
+	return Color(UI.TEXT, clampf(0.92 - 0.14 * float(i), 0.2, 0.92))
+
+
+class SplitBar extends Control:
+	## One bar cut into each company's share (2 px gaps, rounded ends).
+	var _parts: Array = []   # [share, colour]
+
+	func _init() -> void:
+		custom_minimum_size.y = 14
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	func set_parts(p: Array) -> void:
+		if p == _parts:
+			return
+		_parts = p
+		queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		var bg := StyleBoxFlat.new()
+		bg.bg_color = UI.TRACK
+		bg.set_corner_radius_all(4)
+		draw_style_box(bg, r)
+		var x := 0.0
+		for i in _parts.size():
+			var w := floorf(size.x * float(_parts[i][0]))
+			if w < 1.0:
+				continue
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = _parts[i][1]
+			sb.corner_radius_top_left = 4 if i == 0 else 0
+			sb.corner_radius_bottom_left = 4 if i == 0 else 0
+			var last := i == _parts.size() - 1
+			sb.corner_radius_top_right = 4 if last else 0
+			sb.corner_radius_bottom_right = 4 if last else 0
+			draw_style_box(sb, Rect2(x, 0.0, maxf(1.0, w - (0.0 if last else 2.0)), size.y))
+			x += w
+
+
+class SplitRow extends HBoxContainer:
+	## One company in Income split: its shade, name and type, share, income.
+	var _dot: ColorRect
+	var _name: Label
+	var _type: Label
+	var _pct: Label
+	var _inc: Label
+
+	func _init() -> void:
+		add_theme_constant_override("separation", 10)
+		_dot = ColorRect.new()
+		_dot.custom_minimum_size = Vector2(10, 10)
+		_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_child(_dot)
+		_name = UI.label("", Kit.fs_secondary(), UI.TEXT, true)
+		add_child(_name)
+		_type = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+		_type.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_type.clip_text = true
+		_type.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		add_child(_type)
+		_pct = UI.label("", Kit.fs_secondary(), BusinessPage.dsub())
+		_pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_pct.custom_minimum_size.x = 44
+		add_child(_pct)
+		_inc = UI.label("", Kit.fs_secondary(), UI.TEXT)
+		_inc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_inc.custom_minimum_size.x = 76
+		add_child(_inc)
+
+	func fill(c: Color, nm: String, kind: String, pct: String, inc: String) -> void:
+		_dot.color = c
+		_name.text = nm
+		_type.text = kind
+		_pct.text = pct
+		_inc.text = inc
 
 
 func _d_open(id: String) -> void:
