@@ -1118,16 +1118,10 @@ static func draw_scene(ci: CanvasItem, rect: Rect2, kind: String, radius := 16.0
 	var red := MUTED_RED if muted else UI.RED
 	var clip := UI.rounded_rect_poly(rect, radius)
 	var opt: Dictionary = SCENES.get(kind, SCENES["shop"])
-	var sun: Array = opt["sun"]
 	var sd := hash(seed_key if seed_key != "" else kind)
-	var nudge := RandomNumberGenerator.new()
-	nudge.seed = sd
-	# The seed moves the sun a little, so two flats or two towers still differ.
-	var sx := clampf(float(sun[0]) + (nudge.randf() - 0.5) * 0.16, 0.08, 0.92) if seed_key != "" else float(sun[0])
-	var sy := clampf(float(sun[1]) + (nudge.randf() - 0.5) * 0.12, 0.08, 0.7) if seed_key != "" else float(sun[1])
-	var sz := float(sun[2]) * (nudge.randf_range(0.88, 1.12) if seed_key != "" else 1.0)
-	var r := sun_r if sun_r > 0.0 else rect.size.y * sz
-	var sc := rect.position + Vector2(rect.size.x * sx, rect.size.y * sy)
+	var sun_at := scene_sun(rect, kind, seed_key, sun_r)
+	var sc: Vector2 = sun_at[0]
+	var r: float = sun_at[1]
 	# Pylon on the left, clear of the building.
 	var o2 := opt.duplicate()
 	o2["pylon_x"] = 0.13   # left: the building always stands on the right
@@ -1151,6 +1145,20 @@ static func draw_scene(ci: CanvasItem, rect: Rect2, kind: String, radius := 16.0
 		if s >= 0.9:
 			# A kerb catching the light along the top of the ground.
 			_fill(ci, UI.rect_poly(Rect2(ground.position, Vector2(ground.size.x, 1.0))), clip, Color(UI.HAZE, 0.9))
+
+
+static func scene_sun(rect: Rect2, kind: String, seed_key := "", sun_r := 0.0) -> Array:
+	## Where draw_scene puts the sun: [centre, radius].
+	var opt: Dictionary = SCENES.get(kind, SCENES["shop"])
+	var sun: Array = opt["sun"]
+	var nudge := RandomNumberGenerator.new()
+	nudge.seed = hash(seed_key if seed_key != "" else kind)
+	# The seed moves the sun a little, so two flats or two towers still differ.
+	var sx := clampf(float(sun[0]) + (nudge.randf() - 0.5) * 0.16, 0.08, 0.92) if seed_key != "" else float(sun[0])
+	var sy := clampf(float(sun[1]) + (nudge.randf() - 0.5) * 0.12, 0.08, 0.7) if seed_key != "" else float(sun[1])
+	var sz := float(sun[2]) * (nudge.randf_range(0.88, 1.12) if seed_key != "" else 1.0)
+	var r := sun_r if sun_r > 0.0 else rect.size.y * sz
+	return [rect.position + Vector2(rect.size.x * sx, rect.size.y * sy), r]
 
 
 # The sun in small list pictures: red sunk into the teal sky.
@@ -1179,6 +1187,7 @@ class Scene extends Control:
 				queue_redraw()
 
 	var _life: Control
+	var _fx: SceneFx
 
 	func _init(k := "shop", r := 16.0) -> void:
 		kind = k
@@ -1192,6 +1201,20 @@ class Scene extends Control:
 		if size.x >= 240.0 and size.y >= 100.0 and _life == null:
 			_life = Art.Life.new(self)
 			add_child(_life)
+			if SceneFx.desktop():
+				# 1.4, computer only: light, cloud, birds, dust and more
+				# traffic over the picture (Effects Normal or High).
+				_fx = SceneFx.new(self, SceneFx.FRONT, radius)
+				_fx.sky_on_top = true
+				var g := String(Art.SCENES.get(kind, Art.SCENES["shop"]).get("ground", ""))
+				_fx.traffic = g == "street" or g == "runway"
+				add_child(_fx)
+
+	func fx_sun() -> Array:
+		## For SceneFx: the sun, no night tint here, and the street line.
+		var at := Art.scene_sun(Rect2(Vector2.ZERO, size), kind, seed_id)
+		var s := minf(size.x / 150.0, (size.y - 10.0) / 78.0)
+		return [at[0], at[1], Art.MUTED_RED if muted else UI.RED, 0.0, size.y - 4.0 * s, clampf(s * 0.45, 0.45, 0.9)]
 
 	func _draw() -> void:
 		if size.x < 20.0 or size.y < 20.0:
@@ -1217,6 +1240,13 @@ class Life extends Control:
 		clip_contents = true
 		_t = float(hash(String(sc.seed_id) + String(sc.kind)) % 1000)
 
+	var _desk_v := -1
+
+	func _desk() -> bool:
+		if _desk_v < 0:
+			_desk_v = 1 if SceneFx.desktop() else 0
+		return _desk_v == 1
+
 	func _still() -> bool:
 		## Less motion on? Looked up at run time: this file must not name the
 		## Game autoload (tests load Art before autoloads exist).
@@ -1228,7 +1258,9 @@ class Life extends Control:
 			return
 		_t += delta
 		_acc += delta
-		if _acc >= 1.0 / FPS:
+		# 8 frames a second on a phone; every frame on a computer (1.4), and
+		# only while the picture is on screen.
+		if _acc >= 1.0 / FPS or (_desk() and get_global_rect().intersects(get_viewport_rect())):
 			_acc = 0.0
 			queue_redraw()
 

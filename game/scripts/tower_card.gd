@@ -29,6 +29,9 @@ const TIERS := [1.0e6, 1.0e8, 1.0e10, 1.0e12, 1.0e14]
 
 
 var _sky: Control
+var _fx_back: SceneFx
+var _fx_front: SceneFx
+var _swap_t := 2.0
 var _sky_boost := false
 var _sky_t := 0.0
 var _sky_key := ""
@@ -41,10 +44,20 @@ func _ready() -> void:
 	_sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_sky)
+	if Kit.desktop:
+		# 1.4: a computer's card comes alive (Settings > Effects, Normal or
+		# High): light, clouds and birds behind the tower; traffic, dust and
+		# sparks in front. Phones never get these layers.
+		_fx_back = SceneFx.new(self, SceneFx.BACK, radius())
+		_fx_back.traffic = false
+		add_child(_fx_back)
 	add_child(SkyTime.Layer.new())   # rain or fog on top, when the weather turns
 	var street := StreetLife.new()
 	street.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(street)   # a car now and then; its own layer, so the tower isn't redrawn
+	if Kit.desktop:
+		_fx_front = SceneFx.new(self, SceneFx.FRONT, radius())
+		add_child(_fx_front)
 	tier = _tier_now()
 	Game.changed.connect(_on_game_changed)
 	resized.connect(_reshape)
@@ -60,6 +73,18 @@ func _on_game_changed() -> void:
 	if k != _lit_key:
 		_lit_key = k
 		queue_redraw()
+
+
+func fx_sun() -> Array:
+	## For SceneFx: the sun as TowerSky draws it, the night and the street line.
+	var w := size.x
+	var h := size.y
+	return [SkyTime.sun_center(w, h, Vector2(w * 0.78, h * 0.24)), minf(w * 0.42, h * 0.34), SkyTime.sun_colour(), SkyTime.night(), h - 10.0]
+
+
+func _rich() -> bool:
+	## Computer, effects Normal or High.
+	return _fx_front != null and _fx_front._level >= 1
 
 
 func _reshape() -> void:
@@ -277,7 +302,7 @@ func _process(delta: float) -> void:
 	if not Game.reduce_motion and is_visible_in_tree():
 		_flicker_wait -= delta
 		if _flicker_wait <= 0.0 and _rows > 0:
-			_flicker_wait = randf_range(2.5, 6.0)
+			_flicker_wait = randf_range(0.8, 2.2) if _rich() else randf_range(2.5, 6.0)
 			_flicker_index = randi() % (COLS * _rows)
 			_flicker_time = 0.35
 			queue_redraw()
@@ -285,6 +310,13 @@ func _process(delta: float) -> void:
 			_flicker_time -= delta
 			if _flicker_time <= 0.0:
 				queue_redraw()
+		if _rich():
+			# Lights go on and off around the tower: one lit window swaps with
+			# a dark one now and then, so the count (and the pay) never moves.
+			_swap_t -= delta
+			if _swap_t <= 0.0:
+				_swap_t = randf_range(1.2, 3.0) if _fx_front._level >= 2 else randf_range(2.5, 5.0)
+				_swap_lights()
 	if Game.boost_active() != _sky_boost:
 		_sky_boost = Game.boost_active()
 		_sky.queue_redraw()
@@ -314,6 +346,18 @@ func _process(delta: float) -> void:
 		if _wave > 1.2:
 			_wave = -1.0
 		queue_redraw()
+
+
+func _swap_lights() -> void:
+	var lit := mini(lit_count(), _order.size())
+	if lit <= 0 or lit >= _order.size():
+		return
+	var a := randi() % lit
+	var b := lit + randi() % (_order.size() - lit)
+	var t = _order[a]
+	_order[a] = _order[b]
+	_order[b] = t
+	queue_redraw()
 
 
 func _stage_sum() -> int:
@@ -414,6 +458,8 @@ func _tap_fx(pos: Vector2, v: float) -> void:
 	if v <= 0.0:
 		return   # an unpaid extra tap: no "+£0"
 	tapped.emit(v, Game.last_tap_crit)
+	if _fx_front != null:
+		_fx_front.burst(pos, Game.last_tap_crit)
 	if Game.last_tap_crit:
 		_spawn_crit(pos, v)
 	elif _float_count < 12:
@@ -681,7 +727,9 @@ class StreetLife extends Control:
 		if fmod(_t, CYCLE) > DRIVE + 0.2:
 			return   # nothing on the street: no redraws
 		_acc += delta
-		if _acc >= 0.1:
+		# Phones step the car at 10 frames a second to save the battery; a
+		# computer moves it every frame (1.4).
+		if _acc >= 0.1 or Kit.desktop:
 			_acc = 0.0
 			queue_redraw()
 
