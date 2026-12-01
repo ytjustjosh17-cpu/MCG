@@ -634,7 +634,7 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 		_unit_note.text = ("+%s/h each" if _desk else "+%s /h each") % Game.money_short(Game.biz_income(id) / float(maxi(1, units))) + ("" if mile_txt == "" else " · " + mile_txt)
 	var cost := Game.bulk_cost(id, shown)
 	_buy.text = "+%d · %s" % [shown, Game.money_short(cost)]
-	Page.set_enabled(_buy, n > 0 and Game.cash >= cost)
+	Page.set_enabled(_buy, n > 0 and Game.cash >= cost, not _desk)   # a computer: outlined (the summary holds the pale one)
 
 
 func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool) -> void:
@@ -674,8 +674,8 @@ func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool
 	# The main action only while units are full; otherwise +1 is the main one.
 	_exp_btn.custom_minimum_size.y = UI.BTN_PRIMARY_H if full else UI.BTN_H
 	if _desk:
-		_exp_btn.custom_minimum_size.y = Kit.primary_h() if full else Kit.ctrl_h()
-	if full:
+		_exp_btn.custom_minimum_size.y = Kit.ctrl_h()   # the summary's next step is the main one
+	if full and not _desk:
 		Page.set_enabled(_exp_btn, Game.can_expand(id), true)
 	else:
 		BusinessPage.set_outline(_exp_btn, Game.can_expand(id))
@@ -1003,7 +1003,8 @@ func _milestone_check(before: float) -> void:
 	Kit.haptic("success")
 	Kit.toast("%d %s! Income ×%s" % [int(Game.biz[id]["units"]), b.get("units", "units"), str(snappedf(Game.milestone_mult(id) / before, 0.01))], true)
 	if not Motion.reduced():
-		add_child(Confetti.new(_units_value.global_position - global_position + Vector2(20, 0), 50))
+		var at: Control = _d_main if _desk and not _units_value.is_visible_in_tree() else _units_value   # the Grow tab may be hidden
+		add_child(Confetti.new(at.global_position - global_position + Vector2(20, 0), 50))
 
 
 func _buy_n() -> int:
@@ -1052,31 +1053,66 @@ func _on_expand() -> void:
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
-# The company in the inspector: a picture banner, a grid of figures with the
-# condition bar and Service, a Units panel (buy, how many, the model, then the
-# expansion), the upgrades as a table, the company's extra, the manager and
-# partners. The same fields as the phone layout, so refresh() serves both;
-# tooltips carry the maths.
+# The company in the inspector, calm: the picture, then one summary (income
+# an hour, the stage track and the single best next step as the one pale
+# button), then three groups behind tabs, one shown at a time: Grow (units
+# and the expansion), Improve (upgrades, condition and the manager) and
+# Extras (the company's own twist and partners, when it has any). Sell sits
+# quietly at the foot. Every group is built once and only shown or hidden,
+# so refresh() fills the same fields as on a phone; tooltips carry the maths.
+# Wide (opened over the whole section, from Bank): the summary stands beside
+# the groups.
+
+const D_GROUPS := ["Grow", "Improve", "Extras"]
+const D_SPLIT_AT := 900.0   # page width from which the summary stands beside the groups
+static var _d_group := 0    # the group last chosen, kept from company to company
 
 var _desk := false
-var _d_stats: Dictionary = {}     # key -> DeskPanel.Stat
-var _d_qty: Array = []            # the ×1 / ×10 / ×100 / Max buttons
+var _d_into: VBoxContainer          # where the _d_build_* helpers add their panels
+var _d_qty: Array = []              # the ×1 / ×10 / ×100 / Max buttons
 var _d_up_panel: DeskPanel
 var _d_up_table: DeskTable
 var _d_extra_panel: DeskPanel
 var _d_mgr_panel: DeskPanel
 var _d_exp_flow: HFlowContainer
-var _exp_gain := Vector2.ZERO     # the expansion's gain now (x) and when full (y), per hour
+var _exp_gain := Vector2.ZERO       # the expansion's gain now (x) and when full (y), per hour
+var _d_split: BoxContainer          # the summary column and the groups column
+var _d_top: VBoxContainer
+var _d_rest: VBoxContainer
+var _d_inc: DeskPanel.Stat
+var _d_inc_note: Label
+var _d_stage_t: Label
+var _d_stage_track: HBoxContainer
+var _d_main: Button                 # the best next step: the page's one pale button
+var _d_main_pay: Label              # how fast it pays back, beside its caption
+var _d_main_sub: Label              # what it adds, or what is missing
+var _d_main_bar: ProgressBar        # an expansion's build
+var _d_tabs: Array = []             # [Button, underline] per group
+var _d_groups: Array = []           # the three group columns
+var _d_has_extras := false
 
 
 func _d_build() -> void:
 	_desk = true
 	var b := Data.business(id)
+	_d_split = BoxContainer.new()
+	_d_split.vertical = true
+	_d_split.add_theme_constant_override("separation", 16)
+	body.add_child(_d_split)
+	_d_top = VBoxContainer.new()
+	_d_top.add_theme_constant_override("separation", 12)
+	_d_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_split.add_child(_d_top)
+	_d_rest = VBoxContainer.new()
+	_d_rest.add_theme_constant_override("separation", 12)
+	_d_rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_split.add_child(_d_rest)
+	resized.connect(_d_fit, CONNECT_DEFERRED)
 	# Picture banner with the medal in its corner.
 	var ban := Control.new()
-	ban.custom_minimum_size.y = 128
+	ban.custom_minimum_size.y = 140
 	ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(ban)
+	_d_top.add_child(ban)
 	_scene = Art.Scene.new(b["kind"], float(Kit.radius()))
 	_scene.seed_id = id
 	_scene.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1091,70 +1127,47 @@ func _d_build() -> void:
 	_badge.offset_top = -34
 	_badge.offset_bottom = -12
 	ban.add_child(_badge)
-	# Figures: a 3 x 2 grid, then condition with Service.
-	var sp := DeskPanel.new()
-	body.add_child(sp)
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 12)
-	sp.body.add_child(grid)
-	for k in [["inc", "Income"], ["stage", "Stage"], ["units", String(b["units"]).capitalize()],
-			["each", "Each unit"], ["mult", "Bonuses"], ["mgr", "Manager"]]:
-		var st := DeskPanel.Stat.new(String(k[1]), "", k[0] == "inc", Kit.fs_figure() if k[0] == "inc" else -1)
-		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(st)
-		_d_stats[k[0]] = st
-	# The phone's summary nodes, kept for refresh() (the stats show them).
-	_income = CountLabel.new(Game.money_short)
-	_stage_l = UI.label("", Kit.fs_body())
-	_stage_bar = _thin_bar(Data.MAX_STAGE)
-	_stage_cap = UI.label("", Kit.fs_caption())
-	_boost_note = UI.label("", Kit.fs_caption())
-	for n in [_income, _stage_l, _stage_bar, _stage_cap, _boost_note]:
-		n.visible = false
-		sp.body.add_child(n)
-	sp.body.add_child(DeskUI.hairline())
-	var cr := HBoxContainer.new()
-	cr.add_theme_constant_override("separation", 16)
-	sp.body.add_child(cr)
-	var cl := VBoxContainer.new()
-	cl.add_theme_constant_override("separation", 4)
-	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	cr.add_child(cl)
-	var ch := HBoxContainer.new()
-	ch.add_theme_constant_override("separation", 6)
-	cl.add_child(ch)
-	_cond_val = UI.label("", Kit.fs_body(), UI.TEXT, true)
-	ch.add_child(_cond_val)
-	_cond_cap = UI.label("", Kit.fs_body(), BusinessPage.dsub())
-	ch.add_child(_cond_cap)
-	_cond_bar = _thin_bar(1.0)
-	cl.add_child(_cond_bar)
-	_cond_note = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
-	_cond_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cl.add_child(_cond_note)
-	_service_btn = DeskUI.button("Service", "secondary")
-	_service_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_service_btn.pressed.connect(_on_service)
-	cr.add_child(_service_btn)
+	_d_build_summary()
+	# The groups: tabs, then one group at a time.
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	_d_rest.add_child(tabs)
+	_d_has_extras = EXTRA_TITLE.has(id) or not Game.synergies_for(id).is_empty()
+	for i in D_GROUPS.size():
+		var gi := i
+		var tb: Array = BusinessPage.desk_tab(String(D_GROUPS[i]), func(): show_group(gi, true))
+		tabs.add_child(tb[0])
+		_d_tabs.append([tb[1], tb[2]])
+		(tb[0] as Control).visible = i < 2 or _d_has_extras
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 12)
+		_d_rest.add_child(col)
+		_d_groups.append(col)
+	# Grow: units and the expansion.
+	_d_into = _d_groups[0]
 	_d_build_units(b)
+	# Improve: the upgrade steps, condition with Service, the manager.
+	_d_into = _d_groups[1]
 	_d_build_upgrades()
-	_d_build_extras()
+	_d_build_condition()
 	_d_mgr_panel = DeskPanel.new("Manager", true)
-	body.add_child(_d_mgr_panel)
+	_d_into.add_child(_d_mgr_panel)
 	_mgr_sep = Control.new()
 	_d_mgr_panel.body.add_child(_mgr_sep)
 	_mgr = Row.new("profile")
 	_mgr.pressed.connect(_on_hire)
 	_d_mgr_panel.body.add_child(_mgr)
+	# Extras: the company's own twist, and partners.
+	_d_into = _d_groups[2]
+	_d_build_extras()
 	_d_build_partners()
+	# Sell: quiet, at the foot whatever group shows (it asks first).
 	var sell := UI.text_btn("Sell company")
 	sell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	sell.tooltip_text = "Sell for half its value; it asks first"
 	sell.pressed.connect(_on_sell)
-	body.add_child(sell)
+	_d_rest.add_child(sell)
+	show_group(_d_group)
 	var t := Timer.new()
 	t.wait_time = 0.5
 	t.autostart = true
@@ -1162,6 +1175,213 @@ func _d_build() -> void:
 		if is_visible_in_tree():
 			refresh())
 	add_child(t)
+
+
+func _d_build_summary() -> void:
+	## Income an hour, the stage, and the one best next step.
+	var sp := DeskPanel.new()
+	sp.name = "CompanySummary"
+	_d_top.add_child(sp)
+	sp.body.add_theme_constant_override("separation", 12)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 16)
+	sp.body.add_child(top)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 2)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(lv)
+	_d_inc = DeskPanel.Stat.new("Income", "", true, 32)
+	lv.add_child(_d_inc)
+	_d_inc_note = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	lv.add_child(_d_inc_note)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 6)
+	rv.custom_minimum_size.x = 180
+	rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rv.mouse_filter = Control.MOUSE_FILTER_PASS
+	top.add_child(rv)
+	_d_stage_t = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	_d_stage_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rv.add_child(_d_stage_t)
+	_d_stage_track = HBoxContainer.new()
+	_d_stage_track.add_theme_constant_override("separation", 3)
+	_d_stage_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rv.add_child(_d_stage_track)
+	for i in Data.MAX_STAGE:
+		var sq := ColorRect.new()
+		sq.custom_minimum_size = Vector2(12, 6)
+		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_d_stage_track.add_child(sq)
+	_stage_cap = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_stage_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rv.add_child(_stage_cap)
+	_d_stage_t.set_meta("box", rv)
+	# The phone's summary nodes, kept for refresh() (the figures above show them).
+	_income = CountLabel.new(Game.money_short)
+	_stage_l = UI.label("", Kit.fs_body())
+	_stage_bar = _thin_bar(Data.MAX_STAGE)
+	_boost_note = UI.label("", Kit.fs_caption())
+	for n in [_income, _stage_l, _stage_bar, _boost_note]:
+		n.visible = false
+		sp.body.add_child(n)
+	sp.body.add_child(DeskUI.hairline())
+	# The best next step: a caption and its payback, the button, one line.
+	var nv := VBoxContainer.new()
+	nv.add_theme_constant_override("separation", 6)
+	sp.body.add_child(nv)
+	var nh := HBoxContainer.new()
+	nh.add_theme_constant_override("separation", 8)
+	nv.add_child(nh)
+	var why := UI.label("Best next step", Kit.fs_caption(), BusinessPage.dsub())
+	why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nh.add_child(why)
+	_d_main_pay = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	nh.add_child(_d_main_pay)
+	_d_main = DeskUI.button("", "primary")
+	_d_main.name = "NextStep"
+	_d_main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_d_main.pressed.connect(_d_on_main)
+	nv.add_child(_d_main)
+	_d_main_bar = _thin_bar(1.0)
+	nv.add_child(_d_main_bar)
+	_d_main_sub = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_d_main_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nv.add_child(_d_main_sub)
+
+
+func _d_build_condition() -> void:
+	## Condition with Service in the header (in Improve).
+	var cp := DeskPanel.new("Condition")
+	_d_into.add_child(cp)
+	_service_btn = DeskUI.button("Service", "secondary")
+	_service_btn.pressed.connect(_on_service)
+	cp.header_right.add_child(_service_btn)
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 6)
+	cp.body.add_child(ch)
+	_cond_val = UI.label("", Kit.fs_body(), UI.TEXT, true)
+	ch.add_child(_cond_val)
+	_cond_cap = UI.label("", Kit.fs_body(), BusinessPage.dsub())
+	ch.add_child(_cond_cap)
+	_cond_bar = _thin_bar(1.0)
+	cp.body.add_child(_cond_bar)
+	_cond_note = UI.label("", Kit.fs_caption(), BusinessPage.dsub())
+	_cond_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cp.body.add_child(_cond_note)
+
+
+func show_group(i: int, tick := false) -> void:
+	## Shows one group (Grow, Improve or Extras) and remembers the choice.
+	if not _desk:
+		return
+	if i == 2 and not _d_has_extras:
+		i = 0
+	if tick and i != _d_group:
+		Kit.tick()
+	_d_group = i
+	for k in _d_groups.size():
+		(_d_groups[k] as Control).visible = k == i
+	refresh()
+
+
+func _d_fit() -> void:
+	## Wide (over the whole section): the summary stands beside the groups.
+	if _d_split == null:
+		return
+	var wide := size.x >= D_SPLIT_AT and not in_inspector()
+	if _d_split.vertical == (not wide):
+		return
+	_d_split.vertical = not wide
+	_d_top.custom_minimum_size.x = 400.0 if wide else 0.0
+	_d_top.size_flags_horizontal = Control.SIZE_FILL if wide else Control.SIZE_EXPAND_FILL
+
+
+func _d_next() -> Dictionary:
+	## The single best next step, from the same sum as Business's Next buy
+	## (BusinessPage.next_buy), so the table and this page name one step.
+	## Fully expanded and full: the next upgrade step instead.
+	## {what, text, cost, gain}
+	var nb := BusinessPage.next_buy(id)
+	var stage := int(Game.biz[id]["stage"])
+	var cost := float(nb["cost"])
+	var gain := float(nb["gain"])
+	match String(nb["what"]):
+		"unit":
+			return {"what": "unit", "cost": cost, "gain": gain,
+				"text": "Buy 1 %s · %s" % [String(Data.business(id).get("unit", "unit")), Game.money_short(cost)]}
+		"expand":
+			return {"what": "expand", "cost": cost, "gain": gain,
+				"text": "Expand to stage %d · %s" % [stage + 1, Game.money_short(cost)]}
+		"building":
+			return {"what": "building", "cost": 0.0, "gain": 0.0,
+				"text": "Expanding to stage %d · %s left" % [stage + 1, BusinessPage.clk(float(nb["left"]))]}
+	var nx: Dictionary = Game.biz_up_next(id)
+	if not nx.is_empty() and bool(nx["ready"]):
+		return {"what": "upgrade", "cost": float(nx["cost"]), "gain": Game.biz_income_after_up(id) - Game.biz_income(id),
+			"text": "Buy %s · %s" % [String(nx["name"]), Game.money_short(float(nx["cost"]))]}
+	return {"what": "none", "cost": 0.0, "gain": 0.0, "text": "Fully built"}
+
+
+func _d_refresh_main() -> void:
+	var nx := _d_next()
+	var what := String(nx["what"])
+	var cost := float(nx["cost"])
+	var gain := float(nx["gain"])
+	var can := cost > 0.0 and Game.cash >= cost
+	if _d_main.text != String(nx["text"]):
+		_d_main.text = String(nx["text"])
+	_d_main_bar.visible = what == "building"
+	var pay := BusinessPage.payback_text(cost, gain)
+	_d_main_pay.text = ("Pays back in " + pay) if pay != "" else ""
+	var sub := ""
+	match what:
+		"unit", "upgrade":
+			sub = "Adds %s" % UI.per_h(gain)
+		"expand":
+			sub = "Adds %s at once, %s when full" % [UI.per_h(_exp_gain.x), UI.per_h(_exp_gain.y)]
+		"building":
+			var total := Game.expansion_seconds(id)
+			_d_main_bar.max_value = total
+			_d_main_bar.value = total - Game.expansion_left(id)
+			sub = "It builds while you're away too"
+		_:
+			sub = "Every stage and upgrade is done"
+	if cost > 0.0 and not can:
+		sub = BusinessPage._need_text(cost)
+	_d_main_sub.text = sub
+	Plain.desk_enabled(_d_main, can, true)
+	_d_main.tooltip_text = "The quickest way to grow this company now: the same step as Next buy on Business"
+
+
+func _d_on_main() -> void:
+	## The best next step: the same calls the groups use, so it is the same buy.
+	if not BusinessPage.once(_d_main):
+		return
+	var nx := _d_next()
+	var what := String(nx["what"])
+	var cost := float(nx["cost"])
+	if what in ["building", "none"]:
+		Kit.toast(String(nx["text"]) if what == "building" else "Nothing left to build here")
+		return
+	if Game.cash < cost:
+		Kit.haptic("error")
+		Motion.shake(_d_main)
+		Kit.toast(BusinessPage._need_text(cost))
+		return
+	match what:
+		"unit":
+			var m0 := Game.milestone_mult(id)
+			if Game.buy_units(id, 1) > 0:
+				_milestone_check(m0)
+				Kit.haptic("light")
+				Motion.pop(_d_main, 1.04)
+				Game.flush_changes()
+		"expand":
+			_on_expand()
+		"upgrade":
+			_on_upgrade()
+	refresh()
 
 
 func _on_service() -> void:
@@ -1179,7 +1399,7 @@ func _on_service() -> void:
 
 func _d_build_units(b: Dictionary) -> void:
 	var up := DeskPanel.new(String(b["units"]).capitalize())
-	body.add_child(up)
+	_d_into.add_child(up)
 	_units_card = up.body
 	_units_title = up.title_l
 	_units_value = UI.label("", Kit.fs_body(), UI.TEXT, true)
@@ -1202,7 +1422,7 @@ func _d_build_units(b: Dictionary) -> void:
 	_buy_row = HBoxContainer.new()
 	_buy_row.add_theme_constant_override("separation", 8)
 	up.body.add_child(_buy_row)
-	_buy = button("+1", true, _on_buy)
+	_buy = button("+1", false, _on_buy)   # the summary's next step is the one pale button
 	_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_buy.tooltip_text = "Hold on ×1 to keep buying"
 	_hold = Timer.new()
@@ -1292,7 +1512,7 @@ func _d_build_upgrades() -> void:
 	## The five named steps as a table: done, the next with its price (a
 	## click buys it), and the ones still to come.
 	_d_up_panel = DeskPanel.new("Upgrades", true)
-	body.add_child(_d_up_panel)
+	_d_into.add_child(_d_up_panel)
 	_up_btn = DeskUI.button("", "secondary")
 	_up_btn.pressed.connect(_on_upgrade)
 	_d_up_panel.header_right.add_child(_up_btn)
@@ -1401,7 +1621,7 @@ func _d_build_extras() -> void:
 	if not EXTRA_TITLE.has(id):
 		return
 	_d_extra_panel = DeskPanel.new(String(EXTRA_TITLE[id]), true)
-	body.add_child(_d_extra_panel)
+	_d_into.add_child(_d_extra_panel)
 	if Data.TWISTS.has(id):
 		_tw_pill = Kit.drop_pill("Normal")
 		UI.paint_outline(_tw_pill, UI.TEXT, 8)
@@ -1457,7 +1677,7 @@ func _d_build_partners() -> void:
 	if syns.is_empty():
 		return
 	var p := DeskPanel.new("Partners", true)
-	body.add_child(p)
+	_d_into.add_child(p)
 	p.header_right.add_child(UI.label("Pay once, until you rebirth", Kit.fs_caption(), BusinessPage.dsub()))
 	for i in range(syns.size()):
 		if i > 0:
@@ -1473,22 +1693,15 @@ func _d_build_partners() -> void:
 
 
 func _d_refresh_stats() -> void:
-	## The figure grid, each with its working in the tooltip.
+	## The summary (income, stage, the next step) and the group tabs; the
+	## working of each figure is in its tooltip.
 	var s: Dictionary = Game.biz[id]
 	var stage := int(s["stage"])
 	var units := int(s["units"])
 	var cap := Game.capacity(id)
 	var inc := Game.biz_income(id)
 	var plain := Game.biz_income(id, false)
-	_d_stats["inc"].set_value(Game.money_short(inc) + "/h")
-	_d_stats["inc"].tooltip_text = "%s a day\nBefore bonuses %s/h" % [Game.money_short(inc * 24.0), Game.money_short(plain)]
-	_d_stats["stage"].set_value("%d of %d" % [stage, Data.MAX_STAGE])
-	_d_stats["stage"].tooltip_text = _stage_cap.text + ("\n" + _exp_title.text if _exp_title != null else "")
-	_d_stats["units"].set_value("%d / %d" % [units, cap])
-	var nm := Game.next_milestone(id)
-	_d_stats["units"].tooltip_text = "Room for %d at this stage" % cap + ("" if nm.is_empty() else "\nIncome ×%s at %d" % [str(nm[1]), int(nm[0])])
-	_d_stats["each"].set_value(Game.money_short(inc / float(maxi(1, units))) + "/h")
-	_d_stats["each"].tooltip_text = "Income an hour per unit, on average"
+	_d_inc.set_value(UI.per_h(inc))
 	var notes: Array = []
 	if Game.merger_mult(id) > 1.0:
 		notes.append("Merger ×%s" % str(snappedf(Game.merger_mult(id), 0.1)))
@@ -1497,18 +1710,38 @@ func _d_refresh_stats() -> void:
 	var bonus := int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))
 	if bonus > 0:
 		notes.append("Well kept +%d%%" % bonus)
-	_d_stats["mult"].set_value(" · ".join(notes) if not notes.is_empty() else "None", UI.TEXT if not notes.is_empty() else BusinessPage.dsub())
-	_d_stats["mult"].tooltip_text = "\n".join(notes) if not notes.is_empty() else "Mergers, the ×2 boost and good condition lift income"
-	var m_t := "None"
+	# Two facts at most on the line; all of them in the tooltip.
+	_d_inc_note.text = " · ".join(notes.slice(0, 2))
+	_d_inc_note.visible = not notes.is_empty()
+	var tip := "%s a day · %s each %s\nBefore bonuses %s" % [Game.money_short(inc * 24.0), UI.per_h(inc / float(maxi(1, units))),
+		String(Data.business(id).get("unit", "unit")), UI.per_h(plain)]
+	if not notes.is_empty():
+		tip += "\n" + "\n".join(notes)
 	if Game.has_manager(id):
-		m_t = "On" if Game.manager_on(id) else "Off"
-	_d_stats["mgr"].set_value(m_t, UI.TEXT if m_t == "On" else BusinessPage.dsub())
-	_d_stats["mgr"].tooltip_text = _manager_text()
+		tip += "\nManager " + ("on" if Game.manager_on(id) else "off")
+	_d_inc.tooltip_text = tip
+	_d_stage_t.text = "Stage %d of %d" % [stage, Data.MAX_STAGE]
+	(_d_stage_t.get_meta("box") as Control).tooltip_text = "Each stage adds room for %d more and lifts income. %s" % [Data.UNITS_PER_STAGE, _stage_cap.text]
+	var building := Game.expanding(id)
+	for i in _d_stage_track.get_child_count():
+		var sq := _d_stage_track.get_child(i) as ColorRect
+		sq.color = UI.TEXT if i < stage else (UI.sub() if building and i == stage else UI.track())
+	_d_refresh_main()
+	# The tabs say where each group stands, so nothing waits unseen behind one.
+	var ups := Data.biz_ups(id).size()
+	var tab_t := ["Grow  %d/%d" % [units, cap] if not building else "Grow  building",
+		"Improve  %d/%d" % [Game.biz_up_level(id), ups], "Extras"]
+	for i in _d_tabs.size():
+		var bt: Button = _d_tabs[i][0]
+		var on := i == _d_group
+		if bt.text != tab_t[i]:
+			bt.text = tab_t[i]
+		BusinessPage.paint_tab(bt, _d_tabs[i][1], on)
 	_scene.lit = 1 + stage / 4
 	_badge.set_stage(stage)
-	_boost_note.visible = false            # the Bonuses figure says it
+	_boost_note.visible = false            # the income line says it
 	_d_mgr_panel.visible = _mgr.visible    # a fully expanded company has no manager's job
-	_exp_bar.visible = Game.expanding(id)
+	_exp_bar.visible = building
 	_d_up_panel.visible = true
 	_d_exp_flow.visible = _exp_btn.visible
 	if _exp_btn.visible:
