@@ -1,5 +1,6 @@
 class_name CasinoPage
 extends Page
+static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")   # PC: animate every frame
 ## Sol Casino: the cage (buy chips, cash out), the table limits and the games.
 ## Opened by unlock nodes in the RBP tree: Sol Casino (slots) and High
 ## tables (roulette and blackjack). Tree nodes last through every rebirth.
@@ -696,7 +697,7 @@ class CasinoArt extends Control:
 		# The marquee lights chase at 15 frames a second: plenty, and it saves battery.
 		_t += delta
 		_acc += delta
-		if _acc >= 1.0 / 15.0:
+		if _acc >= 1.0 / 15.0 or CasinoPage._DESK:
 			_acc = 0.0
 			queue_redraw()
 

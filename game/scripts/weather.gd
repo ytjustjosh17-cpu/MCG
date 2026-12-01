@@ -1,5 +1,6 @@
 class_name SkyTime
 extends RefCounted
+static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")   # PC: animate every frame
 ## Time of day and weather for the scenes (1.2).
 ## Day and night follow the phone's own clock; the weather changes every few
 ## hours from a fixed schedule (the same for everyone at the same hour), so it
@@ -131,7 +132,7 @@ class Layer extends Control:
 			return
 		_t += delta
 		_acc += delta
-		if _acc >= 1.0 / 15.0:
+		if _acc >= 1.0 / 15.0 or SkyTime._DESK:
 			_acc = 0.0
 			queue_redraw()
 

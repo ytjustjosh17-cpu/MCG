@@ -1,5 +1,6 @@
 class_name MinerRack
 extends Control
+static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")   # PC: animate every frame
 ## A little live view of your miners: a shelf of machines (10 to a row) with
 ## spinning fans and blinking lights, and coins of the mined coin floating up.
 ## Owned machines are lit; the rest of the row is drawn as thin outlines.
@@ -72,7 +73,7 @@ func _process(delta: float) -> void:
 			_coins.remove_at(i)
 		i -= 1
 	_acc += delta
-	if _acc >= 1.0 / FPS:
+	if _acc >= 1.0 / FPS or MinerRack._DESK:
 		_acc = 0.0
 		queue_redraw()
 

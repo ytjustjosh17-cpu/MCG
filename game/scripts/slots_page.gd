@@ -1,5 +1,6 @@
 class_name SlotsPage
 extends CasinoGame
+static var _DESK: bool = OS.has_feature("desktop") or OS.get_cmdline_user_args().has("--desktop")   # PC: animate every frame
 ## One slot machine (theme: classic, neon or vault). 5 reels, 3 rows, 20
 ## lines. Each spin is settled first (stake taken, result worked out by
 ## SlotMath, win paid and saved), then the reels play it out, so closing the
@@ -731,11 +732,11 @@ class SlotMachine extends Control:
 		_acc += delta
 		if _show_line != -1:
 			# Win lines pulse until the next spin: 20 frames a second is smooth enough.
-			if _acc >= 1.0 / 20.0:
+			if _acc >= 1.0 / 20.0 or SlotsPage._DESK:
 				_acc = 0.0
 				_redraw()
 			return
-		if not Game.reduce_motion and _acc >= 1.0 / 15.0:
+		if not Game.reduce_motion and (_acc >= 1.0 / 15.0 or SlotsPage._DESK):
 			_acc = 0.0
 			queue_redraw()
 
