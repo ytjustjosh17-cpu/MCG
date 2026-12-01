@@ -225,10 +225,12 @@ func _session(active_s: float) -> void:
 		g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * maxf(0.0, g.frenzy_until - g.now()) * 3.0)
 		g.frenzy_until = 0.0
 	_v13()
+	_eco_start()
 	var cash_pre: float = g.cash
 	var d1: Dictionary = _snap() if diary else {}
 	_spend()
 	g.claim_all()
+	_eco_end()
 	g._check_achievements()
 	g.daily_tasks()
 	if diary:
@@ -287,7 +289,8 @@ func _spend() -> void:
 				g.buy_miner_up(mk); bought = true
 		# Fixed terms: a careful saver locks spare cash for 7 days when cash
 		# is well above what's left under the cap.
-		if g.term_cap_left() > 1000.0 and g.cash > g.term_cap_left() * 4.0:
+		# 1.4: a term blocks borrowing, so not while a loan would pay for itself.
+		if g.term_cap_left() > 1000.0 and g.cash > g.term_cap_left() * 4.0 and not (smart_eco and g.loan_worth_it(g.loan_limit())):
 			g.open_term(7, g.term_cap_left())
 		# Company upgrade steps when ready and under a fifth of cash (they are
 		# priced to pay back no faster than units, so this is a fair buy).
@@ -317,6 +320,12 @@ func _spend() -> void:
 			var id: String = b["id"]
 			if g.owns(id) and g.biz[id]["units"] >= g.capacity(id) and g.can_expand(id):
 				g.start_expansion(id); bought = true
+		# 1.4: a property that pays back as fast as the best company buy (the
+		# game's own figures) comes first, like a sensible player would see it.
+		if smart_eco:
+			var pi: int = _best_property()
+			if pi >= 0 and g.prop_price(pi) <= g.cash and g.prop_payback_h(pi) <= g.best_buy_payback_h() * 1.1:
+				g.buy_property(pi); bought = true; continue
 		# Best value unit.
 		var best := ""
 		var best_roi := 0.0
@@ -358,7 +367,21 @@ func _spend() -> void:
 			g.buy_item(cheapest[0], cheapest[1]); bought = true
 		# Investing leftovers for the mergers that need shares and crypto.
 		if not bought and g.cash > 50000.0:
-			g.buy_asset("share", "NRV", g.cash * 0.25)
+			if smart_eco:
+				# 1.4: spread over the best-paying share of each sector (the
+				# sector bonus), so the holding bonus can build up.
+				var part: float = g.cash * 0.25 / float(Data.SECTORS.size())
+				for sec in Data.SECTORS:
+					var bs := ""
+					var by := -1.0
+					for st in Data.STOCKS:
+						if st[4] == sec and g.dividend_rate_day(st[0]) > by:
+							by = g.dividend_rate_day(st[0])
+							bs = st[0]
+					if bs != "":
+						g.buy_asset("share", bs, part)
+			else:
+				g.buy_asset("share", "NRV", g.cash * 0.25)
 			g.buy_asset("coin", "SOL", g.cash * 0.05)
 
 
@@ -584,6 +607,8 @@ func _run() -> void:
 			print("PARTS day %2d  biz %s  div %s  rent %s  shares %s  best yield %.1f%% a day" % [day + 1,
 				g.money_short(float(g._income_parts.get("biz", 0.0))), g.money_short(float(g._income_parts.get("div", 0.0))),
 				g.money_short(float(g._income_parts.get("rent", 0.0))), g.money_short(g.book_value(g.shares)), best_y * 100.0])
+		if OS.get_environment("SIM_ECO") == "1":
+			_eco_line(day + 1)
 	if OS.get_environment("SIM_GAMBLE") == "1":
 		print("Gambler net from the casino: %s" % g.money_short(gamble_net))
 		print("Gambler jackpots: %d, worth %s, %d bets counted" % [gamble_jackpots, g.money_short(gamble_jp_total), int(g.counters.get("jp_n", 0))])
@@ -591,6 +616,11 @@ func _run() -> void:
 		print("Gambler return: %.2f%% (staked %s, paid %s); pot now %.1f h of income" % [100.0 * gamble_paid / maxf(gamble_staked, 1.0), g.money_short(gamble_staked), g.money_short(gamble_paid), g.jackpot_hours()])
 	if desk != "":
 		print("Desktop: went away %d times" % desk_aways)
+	if smart_eco:
+		print("Bank and markets: %d loans worth %s, %d deposits, %d locks; interest %s, dividends %s, locked coins %s, mined %s" % [
+			int(eco_log["loans"]), g.money_short(float(eco_log["loan_amt"])), int(eco_log["deposits"]), int(eco_log["stakes"]),
+			g.money_short(float(g.counters.get("interest_earned", 0.0))), g.money_short(float(g.counters.get("dividends_earned", 0.0))),
+			g.money_short(float(g.counters.get("stake_earned", 0.0))), g.money_short(float(g.counters.get("mined_value", 0.0)))])
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
 	quit()
@@ -707,3 +737,74 @@ func _v13() -> void:
 	for jid in ["shipping", "construction"]:
 		if g.biz.has(jid) and g.job(jid).is_empty():
 			g.start_job(jid, 2 if jid == "construction" else 1)
+
+
+# ---- 1.4: the bank, shares, property and crypto as a sensible player uses them.
+# SIM_OLDECO=1 plays as before 1.4 (the "ignores the new systems" player): no
+# savings, no loans, property only when cheap next to cash, NRV only, no locks.
+var smart_eco := OS.get_environment("SIM_OLDECO") != "1"
+var eco_log := {"loans": 0, "loan_amt": 0.0, "deposits": 0, "stakes": 0}
+
+
+func _eco_start() -> void:
+	## Start of a visit: savings come out to be spent; borrow when the game
+	## says a loan pays for itself on the best buy; lock spare coins.
+	if not smart_eco:
+		return
+	if g.savings() > 0.0:
+		g.withdraw(g.savings())
+	if OS.get_environment("SIM_LOAN") != "1" and g.loan().is_empty() and g.cash >= 0.0 and g.loan_block_reason() == "":
+		var amt: float = g.loan_limit()
+		if g.loan_worth_it(amt) and g.take_loan(amt):
+			eco_log["loans"] += 1
+			eco_log["loan_amt"] += amt
+	if OS.get_environment("SIM_GREEDY") != "1":
+		for sym in g.coins.keys():
+			if g.holding(g.coins, sym) * g.price(sym) > maxf(100.0, g.base_income() * 0.01) and g.stake(sym, 1.0):
+				eco_log["stakes"] += 1
+
+
+func _eco_end() -> void:
+	## End of a visit: spare cash goes into savings (it earns while away).
+	if not smart_eco or not g.loan().is_empty() or g.cash <= 1.0:
+		return
+	if g.deposit(g.cash):
+		eco_log["deposits"] += 1
+
+
+func _best_property() -> int:
+	## The property not yet owned that pays back fastest.
+	var best := -1
+	var best_h := INF
+	for i in range(g.property_count()):
+		if not g.prop_owned(i) and g.prop_payback_h(i) < best_h:
+			best_h = g.prop_payback_h(i)
+			best = i
+	return best
+
+
+# ---- SIM_ECO=1: is each money system worth it today? -------------------------
+# One line a day: the best company buy's payback in hours next to what the bank,
+# shares, property, mining and staking pay, each as payback hours or a share of
+# income, read from the game's own figures.
+func _eco_line(day: int) -> void:
+	var best := INF
+	for o in g._smart_options(INF):
+		if String(o[1]) != "office":
+			best = minf(best, float(o[0]))
+	var inc: float = maxf(1.0, g.base_income())
+	var next_prop := INF
+	for i in range(g.property_count()):
+		if not g.prop_owned(i):
+			next_prop = minf(next_prop, g.prop_price(i) / maxf(1e-9, g.rent_quote(i)))
+	var miner: float = g.rig_price() / maxf(1e-9, g.miner_gain()) if g.rigs_total() < Data.RIG_MAX else INF
+	var best_y := 0.0
+	for st in Data.STOCKS:
+		best_y = maxf(best_y, g.dividend_rate(st[0]) * 24.0 / maxf(g.price(st[0]), 1e-9))
+	print("ECO day %2d  best buy %5.0f h | savings %.2f%%/h on up to %4.1f h of income, earns %4.1f%% of income | term 7d %.2f%%/h cap %4.1f h | loan %4.1f h of income, fee %.0f%% over %.0f h | shares best %.1f%%/day, div %4.1f%% of income | rent %4.1f%% of income, next property %4.0f h | miner %4.0f h, mining %4.1f%% | stake cap %4.1f%% | cash %4.1f h" % [
+		day, best, g.savings_rate_now()["rate_h"] * 100.0, g.savings_rate_now()["full_rate_up_to"] / inc,
+		g.savings_per_hour() / inc * 100.0, Data.TERMS[2][1] / (Data.TERMS[2][0] * 24.0) * 100.0, g.term_cap() / inc,
+		g.loan_limit() / inc, Data.LOAN_FEE * 100.0, Data.LOAN_PAYMENTS * Data.LOAN_EVERY_H,
+		best_y * 100.0, float(g._income_parts.get("div", 0.0)) / inc * 100.0,
+		float(g._income_parts.get("rent", 0.0)) / inc * 100.0, next_prop, miner,
+		g.mining_value_per_hour() / inc * 100.0, Data.STAKE_CAP * 100.0, g.cash / inc])

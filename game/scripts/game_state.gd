@@ -2391,6 +2391,13 @@ func prop_rent(i: int) -> float:
 	return prop_price(i) * Data.RENT_PER_H * (1.0 + extra) * global_mult() * (1.0 + rb("rent") + rb("all"))
 
 
+func prop_payback_h(i: int) -> float:
+	## Hours a property's rent takes to earn back its price: today's rent if
+	## you own it, else what it would pay the day you buy it.
+	var r := prop_rent(i) if prop_owned(i) else rent_quote(i)
+	return prop_price(i) / r if r > 0.0 else INF
+
+
 func prop_value(i: int) -> float:
 	if not prop_owned(i):
 		return 0.0
@@ -4359,8 +4366,17 @@ func savings() -> float:
 
 
 func savings_per_hour() -> float:
-	## Interest an hour on savings, capped against base income.
+	## Interest an hour on savings, capped against base income. Nothing while
+	## you owe the bank (1.4: borrow or save, never both, so a cheap loan can't
+	## be parked in savings for profit).
+	if savings_paused():
+		return 0.0
 	return minf(savings() * Data.BANK_RATE_H, _savings_cap_h())
+
+
+func savings_paused() -> bool:
+	## True while a loan runs: savings then earn no interest.
+	return not loan().is_empty()
 
 
 func _savings_cap_h() -> float:
@@ -4372,7 +4388,8 @@ func savings_rate_now() -> Dictionary:
 	## the full BANK_RATE_H (above it interest stops growing), rate_h: that
 	## rate, capped: true when savings are past it}.
 	var up_to := _savings_cap_h() / Data.BANK_RATE_H
-	return {"per_h": savings_per_hour(), "full_rate_up_to": up_to, "rate_h": Data.BANK_RATE_H, "capped": savings() > up_to}
+	return {"per_h": savings_per_hour(), "full_rate_up_to": up_to, "rate_h": Data.BANK_RATE_H, "capped": savings() > up_to,
+		"paused": savings_paused()}
 
 
 func deposit(amount: float) -> bool:
@@ -4412,7 +4429,7 @@ func loan_owed() -> float:
 
 func take_loan(amount: float) -> bool:
 	## One loan at a time; paid back in set payments, the first after 4 h.
-	if not is_finite(amount) or not loan().is_empty() or amount < 1.0 or amount > loan_limit() + 0.01:
+	if not is_finite(amount) or loan_block_reason() != "" or amount < 1.0 or amount > loan_limit() + 0.01:
 		return false
 	var total := amount * (1.0 + Data.LOAN_FEE)
 	bank["loan"] = {"amount": amount, "payment": total / float(Data.LOAN_PAYMENTS),
@@ -4423,6 +4440,51 @@ func take_loan(amount: float) -> bool:
 	recalc()
 	save_game()
 	return true
+
+
+func loan_length_h() -> float:
+	## Hours from taking a loan to its last payment.
+	return Data.LOAN_PAYMENTS * Data.LOAN_EVERY_H
+
+
+func loan_total(amount: float) -> float:
+	## What a loan of `amount` costs in all (the fee included).
+	return maxf(0.0, amount) * (1.0 + Data.LOAN_FEE)
+
+
+func loan_block_reason() -> String:
+	## "" when a loan can be taken now, else why not, in plain words.
+	if not loan().is_empty():
+		return "You already have a loan"
+	if not (bank.get("terms", []) as Array).is_empty():
+		return "Not while a fixed term runs"   # borrow or save, never both
+	return ""
+
+
+func best_buy_payback_h() -> float:
+	## Hours the best company buy on offer (a unit, an expansion or an upgrade
+	## step, at any price) takes to earn back its price from the income it
+	## adds. INF when there is nothing to buy.
+	var best := INF
+	for o in _smart_options(INF):
+		if String(o[1]) != "office":
+			best = minf(best, float(o[0]))
+	return best
+
+
+func loan_payback_days(amount: float) -> float:
+	## Days until what a loan of `amount` buys (at the best company buy's
+	## payback) has earned back everything you repay, fee included. INF when
+	## there is nothing to buy.
+	if not (amount > 0.0):
+		return INF
+	return best_buy_payback_h() * (1.0 + Data.LOAN_FEE) / 24.0
+
+
+func loan_worth_it(amount: float) -> bool:
+	## True when a loan spent on the best company buy pays for itself before
+	## the last payment is due.
+	return loan_payback_days(amount) * 24.0 <= loan_length_h()
 
 
 func repay_loan() -> bool:

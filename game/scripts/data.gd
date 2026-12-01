@@ -307,22 +307,27 @@ const WHEEL := [
 	["cash", 5.0, 22], ["chips", 10.0, 18], ["cash", 10.0, 16], ["chips", 20.0, 12],
 	["cash", 20.0, 12], ["chips", 45.0, 8], ["cash", 60.0, 7], ["cash", 180.0, 5],
 ]
-# Bank (1.2). Savings earn interest every hour, capped so they never beat
-# running companies. Loans are paid back in set instalments; if cash is short
-# on a payment, it goes into the minus and income pays it off first.
-const BANK_RATE_H := 0.002        # savings interest per hour (0.2%)
-const BANK_CAP := 0.05            # interest at most 5% of base income an hour
+# Bank (1.2, raised in 1.4). Savings earn interest every hour, capped so they
+# never beat running companies. Loans are paid back in set instalments; if
+# cash is short on a payment, it goes into the minus and income pays it off
+# first. 1.4 (owner: "it seems pointless"): savings pay four times as much on
+# up to 12.5 hours of income, and a loan is twice as big and runs two days, so
+# one spent on a company that pays back within about 40 hours pays for itself.
+# Borrow or save, never both: savings earn nothing while you owe, a loan can't
+# start while a fixed term runs, and a term can't start while you owe.
+const BANK_RATE_H := 0.008        # savings interest per hour (0.8%; 1.2 to 1.3: 0.2%)
+const BANK_CAP := 0.10            # interest at most 10% of base income an hour (was 5%)
 const BANK_CAP_FLOOR := 100.0     # (and at least £100/h of room early on)
-const LOAN_MAX_H := 6.0           # borrow up to 6 hours of base income
+const LOAN_MAX_H := 12.0          # borrow up to 12 hours of base income (was 6)
 const LOAN_MIN := 5000.0          # or at least this much
-const LOAN_FEE := 0.25            # repay 125% of what you borrowed
-const LOAN_PAYMENTS := 5          # in 5 equal payments
-const LOAN_EVERY_H := 4.0         # one every 4 hours
+const LOAN_FEE := 0.20            # repay 120% of what you borrowed (was 125%)
+const LOAN_PAYMENTS := 6          # in 6 equal payments (was 5)...
+const LOAN_EVERY_H := 8.0         # ...one every 8 hours: two days in all (was 4 h)
 # Fixed-term savings (1.2): lock cash for a set time at a set rate. Well
-# above dividends, so locking money away is worth it; you can't open one
-# while a loan is running, so borrowing to lock never pays. The total locked
-# is capped at TERM_CAP_H hours of base income.
-const TERMS := [[1, 0.20], [3, 0.66], [7, 1.70]]   # days, total interest
+# above savings, so locking money away is worth it; borrowing to lock is
+# ruled out (see above). The total locked is capped at TERM_CAP_H hours of
+# base income. 1.4: rates up by about half (1.25% to 1.4% an hour).
+const TERMS := [[1, 0.30], [3, 0.95], [7, 2.40]]   # days, total interest (1.2: 20%, 66%, 170%)
 const TERM_CAP_H := 24.0
 const TERM_CAP_MIN := 1000.0     # 1.3.x: was £10K, which early on let a day of locking pay about half a day of income
 const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you locked
@@ -419,7 +424,8 @@ const SUN_PRIZES := [[0.5, 10.0], [0.3, 20.0], [0.15, 30.0], [0.05, 60.0]]  # ch
 # ---- deals ---------------------------------------------------------------
 const DEAL_EVERY_MIN := [12.0, 25.0]  # minutes of play (app open) between deals
 const SELL_SPREAD := 0.005  # shares and coins sell for 0.5% under the price
-const STAKE_CAP := 0.05     # all staking together pays at most 5% of hourly income
+const STAKE_CAP := 0.05     # all staking together pays at most 15% of hourly income (1.4: was 5%)
+const STAKE_RATE_X := 1.5   # 1.4: every coin's lock rate x1.5 (2% to 22% a day)
 
 # ---- rivals --------------------------------------------------------------
 # Made-up tycoons to overtake. Their fortunes are fixed targets.
