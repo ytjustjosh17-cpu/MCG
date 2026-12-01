@@ -200,6 +200,8 @@ static func _vol_label() -> String:
 
 
 func _on_sound() -> void:
+	if _desk:
+		return   # a computer has a slider for each volume, no sheet
 	Kit.tick()
 	var cur := 0
 	for i in range(VOLUMES.size()):
@@ -355,6 +357,13 @@ var _mode_row: Row
 var _fx_row: Row
 var _vsync_sw: Switch
 var _showfps_sw: Switch
+var _screen_row: Row
+var _res_row: Row
+var _vol_sl := {}   # Game.ui key -> [DeskSlider, its value label]
+## Settings > Sound on a computer: [Game.ui key, name, node name, the sound
+## played to try it]. The master is the phone's one volume.
+const VOL_SLIDERS := [["vol", "Master volume", "VolMaster", "buy"], ["vol_fx", "Effects", "VolEffects", "buy"],
+	["vol_ui", "Interface clicks", "VolInterface", "tap"]]
 
 
 func _build_desk() -> void:
@@ -365,6 +374,13 @@ func _build_desk() -> void:
 	disp.name = "Display"
 	disp.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
 	cols.left.add_child(disp)
+	# Which screen (only with two or more), then the resolution.
+	_screen_row = _row(disp.body, "copy", true)   # two screens
+	_screen_row.name = "Monitor"
+	_screen_row.pressed.connect(_on_screen)
+	_res_row = _row(disp.body, "corners-out", true)
+	_res_row.name = "Resolution"
+	_res_row.pressed.connect(_on_resolution)
 	_auto_sw = _switch_row(disp.body, "magnifying-glass-plus", "Automatic interface size", _scale_pref() <= 0.0, func(on: bool):
 		Kit.set_ui_scale(0.0 if on else snappedf(DeskWindow.auto_scale(), 0.05))
 		refresh())
@@ -389,7 +405,9 @@ func _build_desk() -> void:
 		Game.sci = on
 		Game.ui["sci"] = on
 		Game.flush_changes())
-	_news = _switch_row(disp.body, "news", "News pop-ups", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
+	# News only ever comes as a small note in the corner, never a window
+	# that stops play: say so in its name.
+	_news = _switch_row(disp.body, "news", "News toasts", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
 		Game.ui["news_quiet"] = not on)
 
 	var gfx := DeskPanel.new("Graphics", true)
@@ -415,11 +433,24 @@ func _build_desk() -> void:
 		if is_inside_tree():
 			refresh())
 
+	# Sound: the master and the two kinds of sound (the game has no music).
 	var snd := DeskPanel.new("Sound", true)
+	snd.name = "Sound"
 	snd.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
 	cols.right.add_child(snd)
-	_sound_row = _row(snd.body, "sound", true)
-	_sound_row.pressed.connect(_on_sound_desk)
+	_vol_sl = {}
+	for v in VOL_SLIDERS:
+		var key := String(v[0])
+		var vl := UI.label("", Kit.fs_body(), UI.sub())
+		var sl := _slider_row(snd.body, String(v[1]), vl, 0.0, 1.0, _vol(key))
+		sl.name = String(v[2])
+		sl.moved.connect(func(x: float): vl.text = _vol_pct(x))
+		sl.committed.connect(func(x: float):
+			Game.ui[key] = x
+			Game.save_game()
+			Kit.sound(String(v[3]))
+			refresh())
+		_vol_sl[key] = [sl, vl]
 
 	var data := DeskPanel.new("Game data", true)
 	data.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
@@ -598,9 +629,13 @@ static func fps_label(v: int) -> String:
 
 
 func _refresh_desk() -> void:
-	if _sound_row == null:
+	if _upd_row == null:
 		return
-	_sound_row.set_texts("Volume", "", _vol_label())
+	for key in _vol_sl:
+		var pair: Array = _vol_sl[key]
+		if not (pair[0] as DeskSlider).dragging():
+			(pair[0] as DeskSlider).set_value(_vol(String(key)))
+			(pair[1] as Label).text = _vol_pct(_vol(String(key)))
 	if _scale_sl != null and not _scale_sl.dragging():
 		_scale_sl.set_value(Kit.ui_scale)
 		_text_sl.set_value(Kit.text_scale())
@@ -613,6 +648,12 @@ func _refresh_desk() -> void:
 		_fx_row.set_texts("Effects", "", String(DeskWindow.FX_NAMES[Kit.window.fx()]))
 		_sync(_vsync_sw, Kit.window.vsync())
 		_sync(_showfps_sw, Kit.window.show_fps())
+		var scr: Array = Kit.window.screen_sizes()
+		_screen_row.visible = scr.size() > 1
+		var si: int = Kit.window.screen_now()
+		if si < scr.size():
+			_screen_row.set_texts("Monitor", "", "Screen %d" % (si + 1))
+		_res_row.set_texts("Resolution", "", res_label())
 	_sync(_motion, Game.reduce_motion)
 	_sync(_sci, Game.sci)
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
@@ -749,17 +790,54 @@ class DeskSlider:
 		draw_circle(Vector2(kx, cy), r - 3.0, UI.PANEL if _drag else UI.TEXT, true, -1.0, true)
 
 
-func _on_sound_desk() -> void:
+static func _vol(key: String) -> float:
+	## A volume from the save: the master starts at 50%, the other two at 100%.
+	return clampf(float(Game.ui.get(key, 0.5 if key == "vol" else 1.0)), 0.0, 1.0)
+
+
+static func _vol_pct(v: float) -> String:
+	return "Off" if v <= 0.001 else _pct(v)
+
+
+static func res_label() -> String:
+	## Settings > Display > Resolution: the window's size, or "Desktop" with
+	## the screen's own size in full screen (Sol never changes a screen's mode).
+	if Kit.window == null:
+		return "Desktop"
+	if Kit.window.window_mode() != "windowed":
+		var scr: Array = Kit.window.screen_sizes()
+		var si: int = Kit.window.screen_now()
+		if si < scr.size():
+			return "Desktop · %d x %d" % [scr[si].x, scr[si].y]
+		return "Desktop"
+	var ws: Vector2i = Kit.window.window_size()
+	return "%d x %d" % [ws.x, ws.y]
+
+
+func _on_screen() -> void:
 	Kit.tick()
+	if Kit.window == null:
+		return
 	var opts: Array = []
-	for o in VOLUMES:
-		opts.append([float(o[0]), String(o[1])])
-	var cur := 0.5
-	for o in VOLUMES:
-		if String(o[1]) == _vol_label():
-			cur = float(o[0])
-	Kit.pick("Sound", opts, cur, func(v):
-		Game.ui["vol"] = float(v)
-		Game.save_game()
-		Kit.sound("buy")
-		refresh())
+	var scr: Array = Kit.window.screen_sizes()
+	for i in scr.size():
+		opts.append([i, DeskWindow.screen_name(i, scr[i])])
+	Kit.pick("Monitor", opts, Kit.window.screen_now(), func(v):
+		Kit.window.set_screen(int(v))
+		refresh(), "The screen Sol plays on. It keeps its window or full screen.")
+
+
+func _on_resolution() -> void:
+	Kit.tick()
+	if Kit.window == null:
+		return
+	if Kit.window.window_mode() != "windowed":
+		Kit.pick("Resolution", [["desktop", res_label()]], "desktop", func(_v): pass,
+			"Full screen always runs at your screen's own resolution, so text stays sharp. Interface size sets how big things look. Pick Windowed under Window to choose a size.")
+		return
+	var opts: Array = []
+	for v in Kit.window.window_sizes():
+		opts.append([v, "%d x %d" % [v.x, v.y]])
+	Kit.pick("Resolution", opts, Kit.window.window_size(), func(v):
+		Kit.window.set_window_size(v)
+		refresh(), "The window's size. Interface size sets how big things look in it.")

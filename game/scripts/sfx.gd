@@ -1,8 +1,12 @@
 class_name Sfx
 extends Node
 ## Small sound effects made in code (no audio files): soft taps, a purchase
-## chime, a fanfare, the golden sun alert. Volume lives in Game.ui["vol"]
-## (0 = off). Silent on headless test runs.
+## chime, a fanfare, the golden sun alert. Volume lives in Game.ui: "vol"
+## is the master (0 = off), "vol_fx" the effects (buys, wins, the sun) and
+## "vol_ui" the interface clicks ("tap"), each 0 to 1. Phones set only the
+## master (the other two stay 1, so phones sound as before); a computer has a
+## slider for each (Settings > Sound). The game has no music. Silent on
+## headless test runs.
 
 const RATE := 22050
 const POOL := 4
@@ -31,11 +35,23 @@ func _ready() -> void:
 
 
 func volume() -> float:
+	## The master volume.
 	return clampf(float(Game.ui.get("vol", 0.5)), 0.0, 1.0)
 
 
+static func group_of(name: String) -> String:
+	## "ui" for interface clicks, "fx" for the rest.
+	return "ui" if name == "tap" else "fx"
+
+
+static func level(name: String) -> float:
+	## How loud this sound plays: the master times its group, 0 to 1.
+	var g := clampf(float(Game.ui.get("vol_" + group_of(name), 1.0)), 0.0, 1.0)
+	return clampf(float(Game.ui.get("vol", 0.5)), 0.0, 1.0) * g
+
+
 func play(name: String) -> void:
-	if _players.is_empty() or not _streams.has(name) or volume() <= 0.0:
+	if _players.is_empty() or not _streams.has(name) or level(name) <= 0.0:
 		return
 	# The same sound at most every 45 ms, so fast tapping doesn't turn to buzz.
 	var now := Time.get_ticks_msec()
@@ -45,7 +61,7 @@ func play(name: String) -> void:
 	var p: AudioStreamPlayer = _players[_next]
 	_next = (_next + 1) % _players.size()
 	p.stream = _streams[name]
-	p.volume_db = linear_to_db(volume() * (0.5 if name == "tap" else 1.0))
+	p.volume_db = linear_to_db(level(name) * (0.5 if name == "tap" else 1.0))
 	p.play()
 
 

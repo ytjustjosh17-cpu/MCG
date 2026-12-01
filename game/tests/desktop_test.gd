@@ -2108,6 +2108,112 @@ func _cash_first() -> void:
 	_ok(first and cs > biggest and cs >= 28 and cash.get_global_rect().position.x < inc.get_global_rect().position.x, "cash comes first on the status bar, biggest (%d against %d), income beside it" % [cs, biggest])
 
 
+func _fix_14() -> void:
+	## 1.4 fix round: the status bar's one cash rule; a coin opened from Earn
+	## names Crypto in its crumb; pages in the inspector end at one right
+	## edge, scrolling or not; Settings > Sound has three sliders that set
+	## what plays; News is "News toasts"; Display has Monitor (two or more
+	## screens) and Resolution ("Desktop" in full screen).
+	var cases := [[240036.26, "240,036.26"], [999999.99, "999,999.99"], [999999.996, "1.00M"], [3.664e9, "3.66B"],
+		[5.0e9, "5.00B"], [1.234e7, "12.3M"], [2.4e8, "240M"], [9.996e9, "10.0B"], [-2.5e6, "-£2.50M"]]
+	var bad: Array = []
+	var keep_sci: bool = g.sci
+	g.sci = false
+	for c in cases:
+		var want: String = String(c[1]) if String(c[1]).begins_with("-") else String(g.CUR) + String(c[1])
+		var got := DeskTopBar.bar_cash(float(c[0]))
+		if got != want:
+			bad.append("%s gives %s, not %s" % [str(c[0]), got, want])
+	g.sci = keep_sci
+	_ok(bad.is_empty(), "the status bar's cash: pennies under £1M, then three figures with their zeros %s" % ", ".join(bad))
+	await _close_all()
+	await _set_size(_dev("desk-1366"))
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(0)
+	await _settle(0.3)
+	main.push(AssetDetail.new("coin", "AVAX"))
+	await _settle(0.5)
+	var coin: Control = main._stack[-1] if not main._stack.is_empty() else null
+	var crumb: Label = coin.get("_crumb_l") if coin != null else null
+	_ok(crumb != null and crumb.text.begins_with("Crypto"), "a coin opened from Earn names its section in the crumb (%s)" % (crumb.text if crumb != null else "none"))
+	await _close_all()
+	# One right edge in the inspector: a page that scrolls and one that doesn't.
+	var ends: Array = []
+	var modes: Array = []
+	main.tab_request(1)
+	await _settle(0.3)
+	for mk in [func(): return BusinessDetail.new("shop"), func(): return PropertyDetail.new(0), func(): return AssetDetail.new("coin", "SHIB")]:
+		main.set("_last_push_ms", -100000)
+		main.push(mk.call())
+		await _settle(0.6)
+		var pg: Control = main._stack[-1]
+		var sc: ScrollContainer = pg.get("scroll")
+		var bd: Control = pg.get("body")
+		modes.append(sc.vertical_scroll_mode)
+		ends.append([int(round(bd.get_global_rect().end.x)), sc.get_v_scroll_bar().max_value > sc.size.y + 1.0])
+		await _close_all()
+	var same := true
+	for e in ends:
+		same = same and int(e[0]) == int(ends[0][0])
+	_ok(same and modes.all(func(m): return m == ScrollContainer.SCROLL_MODE_RESERVE), "pages in the inspector keep the scroll bar's room and end at one right edge %s" % str(ends))
+	# Settings.
+	await _set_size(_dev("desk-1440"))
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(7)
+	await _settle(0.3)
+	var sp: Control = main._pages[7]
+	var keep_ui: Dictionary = g.ui.duplicate(true)
+	var sls: Array = []
+	for nm in ["VolMaster", "VolEffects", "VolInterface"]:
+		var n = sp.find_child(nm, true, false)
+		if n != null:
+			sls.append(n)
+	_ok(sls.size() == 3, "Settings > Sound has Master, Effects and Interface sliders (%d)" % sls.size())
+	if sls.size() == 3:
+		g.ui["vol"] = 0.8
+		sls[1].committed.emit(0.0)
+		sls[2].committed.emit(0.5)
+		await _settle(0.1)
+		_ok(is_equal_approx(Sfx.level("buy"), 0.0) and is_equal_approx(Sfx.level("tap"), 0.4) and float(g.ui.get("vol_fx", -1.0)) == 0.0, "the sliders set what plays: effects off, clicks at half of an 80%% master (%.2f, %.2f)" % [Sfx.level("buy"), Sfx.level("tap")])
+		g.ui.erase("vol_fx")
+		g.ui.erase("vol_ui")
+		g.ui["vol"] = 0.5
+		_ok(is_equal_approx(Sfx.level("tap"), 0.5) and is_equal_approx(Sfx.level("buy"), 0.5), "an old save (master only) sounds as before")
+	var words: Array = []
+	for t in _texts([sp]):
+		words.append(String(t))
+	var joined := " | ".join(words)
+	_ok(joined.contains("News toasts") and not joined.contains("News pop-ups"), "News is called News toasts on a computer (a corner note, never a window)")
+	var w = kit.window
+	var mon: Control = sp.find_child("Monitor", true, false)
+	var res: Row = sp.find_child("Resolution", true, false)
+	if w != null and mon != null and res != null:
+		w.test_screens = [Vector2i(2560, 1440)]
+		sp.refresh()
+		var one := not mon.visible
+		w.test_screens = [Vector2i(2560, 1440), Vector2i(1920, 1080)]
+		sp.refresh()
+		_ok(one and mon.visible, "Monitor shows only with two or more screens")
+		w.set_screen(1)
+		sp.refresh()
+		var wsz: Array = w.window_sizes()
+		_ok(w.screen_now() == 1 and not wsz.is_empty() and wsz.all(func(v): return v.x <= 1920 and v.y <= 1080), "a window size list fits the chosen screen (%d sizes)" % wsz.size())
+		w.set_window_mode("borderless")
+		sp.refresh()
+		_ok(res.value_l.text == "Desktop · 1920 x 1080", "full screen's resolution is the screen's own (%s)" % res.value_l.text)
+		w.set_window_mode("windowed")
+		w.set_window_size(Vector2i(1600, 900))
+		sp.refresh()
+		_ok(res.value_l.text == "1600 x 900", "a window's resolution is its size (%s)" % res.value_l.text)
+		w.set_screen(0)
+		w.test_screens = []
+		sp.refresh()
+	else:
+		_ok(false, "Settings > Display has Monitor and Resolution")
+	g.ui = keep_ui
+	await _close_all()
+
+
 func _orphans() -> void:
 	## Switching sections 50 times leaves no node behind outside the tree.
 	await _close_all()
@@ -2253,6 +2359,7 @@ func _run() -> void:
 	await _switch_crisp()
 	await _settings_14()
 	_cash_first()
+	await _fix_14()
 	await _orphans()
 	await _quit_check()   # last: the close ends the visit
 	_ok(checked > 150 * maxi(1, ran), "the audit looked at enough text and buttons (%d on %d sizes)" % [checked, ran])

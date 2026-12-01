@@ -209,6 +209,102 @@ func set_window_mode(m: String) -> void:
 	graphics_changed.emit()
 
 
+# ---- monitor and resolution ---------------------------------------------------
+# Settings > Display. Godot never changes a screen's own video mode: full
+# screen (borderless or exclusive) always runs at the screen's resolution,
+# so the choice there is "Desktop"; a window offers sizes that fit.
+
+const WINDOW_SIZES := [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1440, 900), Vector2i(1600, 900),
+	Vector2i(1680, 1050), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3200, 1800), Vector2i(3840, 2160)]
+
+var test_screens: Array = []   # tests: pretend screen sizes ([Vector2i, ...]); empty = the real ones
+
+
+func screen_sizes() -> Array:
+	## Each screen's size in pixels, in the system's order.
+	if not test_screens.is_empty():
+		return test_screens.duplicate()
+	var out: Array = []
+	for i in DisplayServer.get_screen_count():
+		out.append(DisplayServer.screen_get_size(i))
+	return out
+
+
+func screen_now() -> int:
+	## The screen the window is on (or the one chosen, in tests and renders).
+	if managed:
+		return DisplayServer.window_get_current_screen()
+	return clampi(int(_cfg.get_value("window", "screen", 0)), 0, maxi(0, screen_sizes().size() - 1))
+
+
+static func screen_name(i: int, sz: Vector2i) -> String:
+	return "Screen %d · %d x %d" % [i + 1, sz.x, sz.y]
+
+
+func set_screen(i: int) -> void:
+	## Moves the game to another screen, keeping its window mode.
+	if i < 0 or i >= screen_sizes().size():
+		return
+	_cfg.set_value("window", "screen", i)
+	_save()
+	if managed and i != DisplayServer.window_get_current_screen():
+		var m := window_mode()
+		if m != "windowed":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		var area := DisplayServer.screen_get_usable_rect(i)
+		var sz := DisplayServer.window_get_size()
+		sz = Vector2i(mini(sz.x, area.size.x), mini(sz.y, area.size.y))
+		DisplayServer.window_set_size(sz)
+		DisplayServer.window_set_position(area.position + (area.size - sz) / 2)
+		DisplayServer.window_set_current_screen(i)
+		if m != "windowed":
+			_apply_mode()
+		_apply_min_size()
+		_last = _state()
+	graphics_changed.emit()
+
+
+func window_size() -> Vector2i:
+	## The window's size in pixels (the size kept for the next start in tests).
+	if managed:
+		return DisplayServer.window_get_size()
+	return _cfg.get_value("window", "size", Vector2i(1440, 900))
+
+
+func window_sizes() -> Array:
+	## The window sizes that fit the screen the game is on (less the taskbar).
+	var scr: Vector2i = screen_sizes()[screen_now()] if not screen_sizes().is_empty() else Vector2i(1920, 1080)
+	var room := Vector2i(scr)
+	if managed:
+		room = DisplayServer.screen_get_usable_rect(screen_now()).size
+	var least := Vector2i((MIN_UNITS * scale_now()).round())   # the window's minimum size
+	var out: Array = []
+	for v in WINDOW_SIZES:
+		if v.x <= room.x and v.y <= room.y and v.x >= mini(least.x, room.x) and v.y >= mini(least.y, room.y):
+			out.append(v)
+	if out.is_empty():
+		out.append(Vector2i(mini(room.x, 1280), mini(room.y, 720)))
+	return out
+
+
+func set_window_size(v: Vector2i) -> void:
+	## A window of this size, centred on its screen (out of full screen or
+	## maximised first).
+	_cfg.set_value("window", "size", v)
+	_cfg.set_value("window", "maximised", false)
+	_save()
+	if managed:
+		if window_mode() != "windowed":
+			set_window_mode("windowed")
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		var area := _usable()
+		var sz := Vector2i(mini(v.x, area.size.x), mini(v.y, area.size.y))
+		DisplayServer.window_set_size(sz)
+		DisplayServer.window_set_position(area.position + (area.size - sz) / 2)
+		_last = _state()
+	graphics_changed.emit()
+
+
 func _apply_mode() -> void:
 	var m := window_mode()
 	match m:
