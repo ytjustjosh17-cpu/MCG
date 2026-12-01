@@ -15,6 +15,7 @@ func _init(start_filter := 0) -> void:
 
 func build() -> void:
 	if Kit.desktop:
+		Plain.top_fade(self)   # a soft edge under the header once scrolled
 		_build_desk()
 		return
 	_seg = Segmented.new(["All", "Shares", "Crypto"], "tabs")

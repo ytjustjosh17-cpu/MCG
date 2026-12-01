@@ -57,6 +57,7 @@ func _book() -> Dictionary:
 
 func build() -> void:
 	if Kit.desktop:
+		Plain.top_fade(self)   # a soft edge under the header once scrolled
 		_build_desk()
 		return
 	var a := _asset()
@@ -281,6 +282,60 @@ static func lock_earn_text(la: Dictionary, who := "Earns") -> String:
 	return t + "."
 
 
+const LOCK_LEFT := "Lock earnings left"
+
+
+static func hold_rule() -> String:
+	## The share hold bonus in one plain phrase, from Data.
+	return "+%d%% dividends for each day you keep it, up to +%d%%" % [int(round(Data.SHARE_HOLD_STEP * 100.0)), int(round(Data.SHARE_HOLD_STEP * Data.SHARE_HOLD_DAYS * 100.0))]
+
+
+static func sector_rule() -> String:
+	## The sector bonus in one plain phrase, from Data.
+	return "+%d%% for each extra sector you own, so own shares in more sectors" % int(round(Data.SHARE_SECTOR_STEP * 100.0))
+
+
+static func bonus_text(v: float) -> String:
+	## A dividend bonus in one style everywhere: whole percents, "+0%".
+	return "+%d%%" % int(round(maxf(0.0, v) * 100.0))
+
+
+static func lock_label(s: String) -> String:
+	## One name for the lock button in every place, for the same state:
+	## nothing locked "Lock to earn", a lock running "Lock more", a lock that
+	## has ended "Unlock".
+	var locked := Game.staked(s)
+	if locked <= 0.0:
+		return "Lock to earn"
+	return "Lock more" if Game.stake_left(s) > 0.0 else "Unlock"
+
+
+static func lock_left_tip() -> String:
+	## What "Lock earnings left" means, and why it matters.
+	return "What more locks can still earn an hour. %s Past this, locking more coins earns nothing extra." % lock_limit_text()
+
+
+static func qty_sum(parts: Array) -> String:
+	## A count made of parts shown beside it (free + locked, owned + bought),
+	## so it agrees with them: each part is floored like qty_text does, then
+	## added (9,523 free + 28,571 locked reads 38,094, never 38,095). Negative
+	## parts take away (what is left after a sale).
+	var total := 0.0
+	for v in parts:
+		total += float(v)
+	if total < 1000.0 or total >= 1.0e6:
+		return InvestPage.qty_short(maxf(0.0, total))
+	var n := 0
+	for v in parts:
+		var f := float(v)
+		n += int(f) if f >= 0.0 else -int(-f)
+	return InvestPage.qty_short(float(maxi(0, n)))
+
+
+static func qty_pair(base: float, add: float) -> String:
+	return qty_sum([base, add])
+
+
 static func lock_limit_text() -> String:
 	## Why a lock can pay less than the coin's own rate, in plain words.
 	## 1.4: measured against company income and rent (Game.cap_income()).
@@ -325,7 +380,7 @@ func refresh() -> void:
 	_chart.avg_price = avg
 	_own_card.visible = total > 0.0
 	var earn := free * Game.dividend_rate(sym) if kind == "share" else Game.stake_earn_per_hour(sym) + Game.mine_per_hour(sym) * Game.price(sym)
-	_own_qty.text = InvestPage.qty_short(total)
+	_own_qty.text = qty_sum([free, locked])
 	_own_val.text = Game.money_short(worth)
 	_own_earn.text = "+%s /h" % Game.money_short(earn) if earn > 0.0 else Game.CUR + "0 /h"
 	var gain := worth - paid
@@ -362,9 +417,9 @@ func refresh() -> void:
 		var rate := "%s a day" % pct_text(float(la["day"]))
 		var pd := Game.stake_payback_days(sym)
 		if pd != INF and pd < 1000.0 and not Kit.narrow():
-			rate += " · back in %dd" % int(ceil(pd))   # days a lock takes to earn its value again in coins
+			rate += " · earns back in %dd" % int(ceil(pd))   # days a lock takes to earn its value again in coins
 		if locked <= 0.0:
-			_lock_row.set_texts("Lock to earn", rate if rate.contains("back in") else "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
+			_lock_row.set_texts(lock_label(sym), rate if rate.contains("back in") else "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
 		elif left > 0.0:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate, Plain.dur(left))
 		else:
@@ -383,9 +438,9 @@ func refresh() -> void:
 	elif kind == "share":
 		# 1.4: dividends grow the longer you keep a holding (the pay shown includes it).
 		var hd := int(Game.share_held_days(sym))
-		why = "Held %s · dividends +%d%%" % ["under a day" if hd < 1 else "%d day%s" % [hd, "" if hd == 1 else "s"], int(round(Game.hold_bonus(sym) * 100.0))]
+		why = "Held %s · hold bonus %s" % ["under a day" if hd < 1 else "%d day%s" % [hd, "" if hd == 1 else "s"], bonus_text(Game.hold_bonus(sym))]
 		if Game.portfolio_bonus() > 0.0:
-			why += " · sectors +%d%%" % int(round(Game.portfolio_bonus() * 100.0))
+			why += " · sectors %s" % bonus_text(Game.portfolio_bonus())
 	_why.text = why
 	_why.visible = why != ""
 	var news_n := int(Game.counters.get("news_total", 0))
@@ -503,6 +558,10 @@ var _dk_news: DeskPanel
 var _dk_news_t: DeskTable
 var _dk_heads: Array = []    # the news table's headline labels (two lines, reused)
 var _dk_info: Label
+var _dk_held: DeskPanel.Stat   # shares: how long kept, and the two dividend bonuses
+var _dk_hold: DeskPanel.Stat
+var _dk_sect: DeskPanel.Stat
+var _dk_rules: Label
 const DK_CHART_ROOM := 550.0   # the inspector's height less this is the chart's (the rest of the quote and the trade ticket)
 
 
@@ -580,7 +639,7 @@ func _build_desk() -> void:
 	if kind == "coin":
 		var ch := Plain.desk_row(8)
 		t.body.add_child(ch)
-		_dk_lock = DeskUI.button("Lock to earn", "secondary")
+		_dk_lock = DeskUI.button(lock_label(sym), "secondary")
 		_dk_lock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_dk_lock.pressed.connect(_on_stake)
 		ch.add_child(_dk_lock)
@@ -596,7 +655,11 @@ func _build_desk() -> void:
 	body.add_child(_dk_pos)
 	_own_card = _dk_pos
 	var third := "Dividend" if kind == "share" else "Mines"
-	var st: Array = Plain.desk_stats(_dk_pos.body, [["Shares" if kind == "share" else "Coins"], ["Value"], ["Earns"], ["Profit"], ["Avg buy"], [third]], 3)
+	var specs: Array = [["Shares" if kind == "share" else "Coins"], ["Value"], ["Earns"], ["Profit"], ["Avg buy"], [third]]
+	if kind == "share":
+		# 1.4 fix round: the two dividend bonuses on this holding, with the rules.
+		specs.append_array([["Held", "How long you have kept these shares"], ["Hold bonus", ""], ["Sector bonus", ""]])
+	var st: Array = Plain.desk_stats(_dk_pos.body, specs, 3)
 	_own_qty = st[0].val
 	_own_val = st[1].val
 	_own_earn = st[2].val
@@ -606,6 +669,12 @@ func _build_desk() -> void:
 	_dk_pos.set_meta("avg", avg_l)
 	if kind == "share":
 		_div_pct = st[5].val
+		_dk_held = st[6]
+		_dk_hold = st[7]
+		_dk_sect = st[8]
+		_dk_rules = UI.label("", Kit.fs_caption(), Plain.sub_col())
+		_dk_rules.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_dk_pos.body.add_child(_dk_rules)
 	else:
 		_mine_rate = st[5].val
 	# News for this name.
@@ -674,9 +743,8 @@ func _refresh_desk() -> void:
 	if kind == "share":
 		_dk_pays_cap.text = "Pays"
 		_dk_pays.text = "%s a share/h · %s a day" % [price_text(Game.dividend_rate(sym)), AssetDetail.pct_text(div_pct_day(sym))]
-		var tip := "Bonuses included: hold +%d%%, sectors +%d%%." % [int(round(Game.hold_bonus(sym) * 100.0)), int(round(Game.portfolio_bonus() * 100.0))]
-		if total > 0.0:
-			tip += "\nHeld %s. Each day kept adds +%d%%, up to +%d%%." % [UI.dur(Game.share_held_days(sym) * 86400.0), int(round(Data.SHARE_HOLD_STEP * 100.0)), int(round(Data.SHARE_HOLD_STEP * Data.SHARE_HOLD_DAYS * 100.0))]
+		var tip := "Bonuses included: hold %s, sectors %s." % [bonus_text(Game.hold_bonus(sym)), bonus_text(Game.portfolio_bonus())]
+		tip += "\nHold bonus: %s.\nSector bonus: %s." % [hold_rule(), sector_rule()]
 		(_dk_pays.get_parent() as Control).tooltip_text = tip
 	else:
 		# The lock's time shows here only: the buttons say what they do and
@@ -701,13 +769,11 @@ func _refresh_desk() -> void:
 	Plain.desk_enabled(_dk_buy, Game.cash >= 0.01, true)
 	_dk_buy.tooltip_text = "Buy with your cash" if Game.cash >= 0.01 else "No cash to spend"
 	if kind == "coin":
-		var lt := "Lock to earn"
+		var lt := lock_label(sym)
 		var ltip := "Lock coins for %s to earn more" % Plain.hours(Data.STAKE_LOCK_H)
 		if locked > 0.0 and left <= 0.0:
-			lt = "Unlock " + InvestPage.qty_short(locked)
-			ltip = "Free them to sell or convert"
+			ltip = "Free %s %s to sell or convert" % [InvestPage.qty_short(locked), sym]
 		elif locked > 0.0:
-			lt = "Lock more"
 			ltip = "Add free coins to the lock" if free > 0.0 else "Nothing free to lock"
 		elif free <= 0.0:
 			ltip = "Buy some first"
@@ -724,7 +790,7 @@ func _refresh_desk() -> void:
 	# Your position.
 	_dk_pos.visible = total > 0.0
 	var earn := free * Game.dividend_rate(sym) if kind == "share" else Game.stake_earn_per_hour(sym) + Game.mine_per_hour(sym) * p
-	_own_qty.text = InvestPage.qty_short(total)
+	_own_qty.text = qty_sum([free, locked])
 	_own_val.text = Game.money_short(worth)
 	_own_earn.text = Plain.per_h(earn, true) if earn > 0.0 else Plain.per_h(0.0)
 	var gain := worth - paid
@@ -741,6 +807,15 @@ func _refresh_desk() -> void:
 	(_dk_pos.get_meta("avg") as Label).text = price_text(avg) if paid > 0.0 else "Free (mined)"
 	if kind == "share":
 		_div_pct.text = "%s a day" % pct_text(div_pct_day(sym))
+		var hd := Game.share_held_days(sym)
+		_dk_held.set_value(UI.dur(hd * 86400.0) if hd * 24.0 >= 1.0 else "Under 1h")
+		_dk_hold.set_value(bonus_text(Game.hold_bonus(sym)))
+		_dk_hold.tooltip_text = "Hold bonus: %s." % hold_rule()
+		_dk_sect.set_value(bonus_text(Game.portfolio_bonus()))
+		_dk_sect.tooltip_text = "Sector bonus: %s. It counts for all your shares." % sector_rule()
+		var rt := "Hold bonus: %s. Sector bonus: %s." % [hold_rule(), sector_rule()]
+		if _dk_rules.text != rt:
+			_dk_rules.text = rt
 	else:
 		var mq := Game.mine_per_hour(sym)
 		var mt := Game.money_short(mq).substr(Game.CUR.length()) if mq >= 1000.0 else InvestPage.qty_short(mq)

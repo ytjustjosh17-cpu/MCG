@@ -389,9 +389,9 @@ func _update() -> void:
 	elif mode == "buy":
 		_big.text = Game.money_short(amount)
 		_sub.text = "You get %s %s at %s" % [InvestPage.qty_short(units), sym, AssetDetail.price_text(p)]
-		var owned := free + (Game.staked(sym) if kind == "coin" else 0.0)   # the same count as "you own" above
-		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), InvestPage.qty_short(owned), sym]
-		_after.text = "After: %s %s · %s cash" % [InvestPage.qty_short(owned + units), sym, Game.money_short(Game.cash - amount)]
+		var lk := Game.staked(sym) if kind == "coin" else 0.0
+		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), AssetDetail.qty_sum([free, lk]), sym]
+		_after.text = "After: %s %s · %s cash" % [AssetDetail.qty_sum([free, lk, units]), sym, Game.money_short(Game.cash - amount)]
 		_go.text = "Buy · " + Game.money_short(amount)
 	else:
 		var got := amount * (1.0 - Data.SELL_SPREAD)
@@ -405,22 +405,32 @@ func _update() -> void:
 			# The real rate once these are locked (after the limit on all locks).
 			var la := AssetDetail.lock_after(sym, units)
 			_sub.text = "%s Can't sell for %d hours." % [AssetDetail.lock_earn_text(la, "All your locked %s then earns" % sym), int(Data.STAKE_LOCK_H)]
-			if bool(la["capped"]):
-				_sub.text += "\n" + AssetDetail.lock_limit_text()
+			# Lock earnings left: what more locks can still earn an hour, for all
+			# coins together. Past it, the extra coins earn nothing more.
+			var room := Game.stake_room_left()
+			var adds := units * Game.stake_rate(sym) * p
+			var over := units > 0.0 and adds > room + 0.01
+			_sub.text += "\n%s: %s (all your locks share it)." % [AssetDetail.LOCK_LEFT, Plain.per_h(room) if room > 0.0 else "none"]
+			if bool(la["capped"]) and not over:
+				_sub.text += " " + AssetDetail.lock_limit_text()
+			var warns: Array = []
+			if over:
+				warns.append("This lock would earn %s, more than the %s left, so part of it earns nothing." % [Plain.per_h(adds), Plain.per_h(room)])
 			if Game.staked(sym) > 0.0:
-				_warn.visible = true
-				_warn_l.text = "Adds to your lock. The %d hours start again." % int(Data.STAKE_LOCK_H)
-			_after.text = "After: %s %s free · %s locked" % [InvestPage.qty_short(free - units), sym, InvestPage.qty_short(Game.staked(sym) + units)]
+				warns.append("Adds to your lock. The %d hours start again." % int(Data.STAKE_LOCK_H))
+			_warn.visible = not warns.is_empty()
+			_warn_l.text = "\n".join(warns)
+			_after.text = "After: %s %s free · %s locked" % [AssetDetail.qty_pair(free, -units), sym, AssetDetail.qty_pair(Game.staked(sym), units)]
 			_go.text = "Lock · %s %s" % [InvestPage.qty_short(units), sym]
 		elif mode == "sell":
 			_sub.text = "You get %s (%s%% fee)" % [Game.money(got), str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
-			_after.text = "After: %s %s left · %s cash" % [InvestPage.qty_short(free - units), sym, Game.money_short(Game.cash + got)]
+			_after.text = "After: %s %s left · %s cash" % [AssetDetail.qty_pair(free, -units), sym, Game.money_short(Game.cash + got)]
 			_go.text = "Sell · " + Game.money_short(got)
 		else:
 			var tp := Game.price(to_sym)
 			var to_units := got / tp if tp > 0.0 else 0.0
 			_sub.text = "Becomes %s %s (%s%% fee)" % [InvestPage.qty_short(to_units), to_sym, str(snappedf(Data.SELL_SPREAD * 100.0, 0.1))]
-			_after.text = "After: %s %s left · %s %s" % [InvestPage.qty_short(free - units), sym, InvestPage.qty_short(Game.holding(Game.coins, to_sym) + to_units), to_sym]
+			_after.text = "After: %s %s left · %s %s" % [AssetDetail.qty_pair(free, -units), sym, AssetDetail.qty_pair(Game.holding(Game.coins, to_sym), to_units), to_sym]
 			_go.text = "Convert into %s" % String(Data.coin(to_sym)[1])
 	Page.set_enabled(_go, amount >= 0.01)
 	if not _typing and not _field.has_focus():

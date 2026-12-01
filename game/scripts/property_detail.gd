@@ -18,6 +18,7 @@ func _init(i := 0) -> void:
 
 func build() -> void:
 	if Kit.desktop:
+		Plain.top_fade(self)   # a soft edge under the header once scrolled
 		_build_desk()
 		return
 	var p: Array = Data.property(index)
@@ -78,7 +79,7 @@ func refresh() -> void:
 	if _rent == null or not Game.prop_owned(index):
 		return
 	_rent.text = Game.money_short(Game.prop_rent(index))
-	_tenant.text = "%s · pays back in %s" % [Game.prop_tenant_text(index), Plain.dur(Game.prop_payback_h(index) * 3600.0)]
+	_tenant.text = "%s · pays back in %s" % [_tenant_short(), Plain.dur(Game.prop_payback_h(index) * 3600.0)]
 	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
 	if _sell.text != st:
 		_sell.text = st
@@ -90,13 +91,39 @@ func refresh() -> void:
 		# Every row keeps its sub-line, so done rows don't shrink the rhythm.
 		# Not bought yet: what it does to this home's rent, before -> after.
 		if imps[k]:
-			r.set_texts(imp[0], "+%d%% rent" % int(float(imp[2]) * 100))
+			r.set_texts(imp[0], BusinessPage.change_text(_rent_without(k), Game.prop_rent(index)))
 		else:
 			r.set_texts(imp[0], BusinessPage.change_text(Game.prop_rent(index), _rent_with(k)))
 		if imps[k]:
 			BusinessPage.plain_value(r, "Done")
 		else:
 			BusinessPage.price_pill(r, Game.money_short(cost), Game.cash >= cost)
+
+
+func _tenant_short() -> String:
+	## The phone's tenant line, short enough to sit on one line at 320 units
+	## beside the payback ("Rent +4%, day 2 of 25"); the full sentence is
+	## Game.prop_tenant_text() (the computer shows that one).
+	if not (Game.has_method("prop_held_days") and Game.has_method("property_rent_growth")):
+		return Game.prop_tenant_text(index)
+	var days := int(Data.PROP_GROW_DAYS)
+	var d := float(Game.call("prop_held_days", index))
+	var g := int(round(float(Game.call("property_rent_growth", index)) * 100.0))
+	if d >= Data.PROP_GROW_DAYS - 0.001:
+		return "Rent +%d%%, settled" % g
+	return "Rent +%d%%, day %d of %d" % [g, int(d) + 1, days]
+
+
+func _rent_without(k: int) -> float:
+	## This home's rent per hour without done improvement k (the same sum as
+	## Game.prop_rent), so a done row reads "£248K → £268K /h (+8%)" like the rest.
+	var imps: Array = Game.props[str(index)]["imps"]
+	var extra := 0.0
+	for j in range(imps.size()):
+		if imps[j]:
+			extra += float(Data.IMPROVEMENTS[j][2])
+	var now := Game.prop_rent(index)
+	return now / (1.0 + extra) * (1.0 + extra - float(Data.IMPROVEMENTS[k][2]))
 
 
 func _rent_with(k: int) -> float:
@@ -226,7 +253,7 @@ func _refresh_desk() -> void:
 		if _dk_buy.text != bt:
 			_dk_buy.text = bt
 		Plain.desk_enabled(_dk_buy, can, true)
-		var wait := ItemsPage.wait_text(price)
+		var wait := Plain.wait_fix(ItemsPage.wait_text(price))
 		_dk_need.text = "Rent is paid every hour. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0)) if can else ("Afford in " + wait if wait != "" else "")
 		return
 	var rent_now := Game.prop_rent(index)
@@ -249,7 +276,7 @@ func _refresh_desk() -> void:
 		var cost := price * float(imp[1])
 		var b: Button = _dk_up_btns[k]
 		var cell = b
-		var eff := "+%d%% rent" % int(float(imp[2]) * 100)
+		var eff := BusinessPage.change_text(_rent_without(k), rent_now, "", false)
 		if imps[k]:
 			cell = "Done"
 		else:

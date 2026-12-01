@@ -21,6 +21,7 @@ var _run_card: VBoxContainer
 var _run_sig := "-"
 var _repaid_ms := -100000   # a quick second tap after paying off must not open Borrow
 var _cols: TwoColMove
+var _deposit: Button   # off (with the reason) while you owe: savings earn nothing then
 
 
 func _init(pushed := true) -> void:
@@ -60,12 +61,9 @@ func build() -> void:
 		if not spec[2]:
 			Plain.outline(b)   # Deposit is the filled one; Withdraw is an outline
 		var m: String = spec[1]
-		b.pressed.connect(func():
-			Kit.tick()
-			if (m == "bank_in" and Game.cash < 0.01) or (m == "bank_out" and Game.savings() < 0.01):
-				Kit.toast("Nothing to move")
-				return
-			TradeSheet.open("bank", "", m))
+		if m == "bank_in":
+			_deposit = b
+		b.pressed.connect(func(): _on_move(m))
 		Kit.press_fx(b)
 		row.add_child(b)
 
@@ -177,11 +175,43 @@ func refresh() -> void:
 			Plain.desk_enabled(_loan_btn, why == "")
 		else:
 			Page.set_enabled(_loan_btn, why == "", false)
+	_paint_deposit()
 	_refresh_terms()
 	_minus.visible = Game.in_minus()
 	_minus.text = "You're %s in the minus. Buying waits until your income covers it." % Game.money_short(-Game.cash)
 	if Kit.desktop and not has:
 		_loan_title.text = "No loan running"   # the panel is already called Loan
+
+
+const OWE_DEPOSIT := "Savings earn nothing while you owe. Pay the loan off first."
+
+
+func _on_move(m: String) -> void:
+	Kit.tick()
+	if m == "bank_in" and paused():
+		# Borrow or save, never both: a deposit would sit there earning nothing.
+		Kit.haptic("error")
+		if _deposit != null:
+			Motion.shake(_deposit)
+		Kit.toast(OWE_DEPOSIT)
+		return
+	if (m == "bank_in" and Game.cash < 0.01) or (m == "bank_out" and Game.savings() < 0.01):
+		Kit.toast("Nothing to move")
+		return
+	TradeSheet.open("bank", "", m)
+
+
+func _paint_deposit() -> void:
+	## Deposit is the page's main action; while you owe it is drawn off, with
+	## the reason as its tooltip (a click says it too).
+	if _deposit == null:
+		return
+	var on := not paused()
+	if Kit.desktop:
+		Plain.desk_enabled(_deposit, on, true)
+	else:
+		Page.set_enabled(_deposit, on, true)
+	_deposit.tooltip_text = "Move cash into savings" if on else OWE_DEPOSIT
 
 
 func _on_loan() -> void:
@@ -418,7 +448,13 @@ func _fit_column() -> void:
 
 
 func _build_desk() -> void:
+	# The bank's one rule, in plain words, right under the title.
+	var rule := UI.label("Borrow or save, never both: while you owe, savings pause and terms wait.", Kit.fs_secondary(), Plain.sub_col())
+	rule.name = "BankRule"
+	rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(rule)
 	body.add_child(ClaimList.new(["term"]))   # ended terms wait here for a click
+	Plain.top_fade(self)
 	# What you get, in figures.
 	var gp := DeskPanel.new("")
 	gp.name = "WhatYouGet"
@@ -483,12 +519,9 @@ func _build_desk() -> void:
 		b.custom_minimum_size.y = Kit.primary_h()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var m: String = spec[1]
-		b.pressed.connect(func():
-			Kit.tick()
-			if (m == "bank_in" and Game.cash < 0.01) or (m == "bank_out" and Game.savings() < 0.01):
-				Kit.toast("Nothing to move")
-				return
-			TradeSheet.open("bank", "", m))
+		if m == "bank_in":
+			_deposit = b
+		b.pressed.connect(func(): _on_move(m))
 		row.add_child(b)
 	# The loan and its payments.
 	var lp := DeskPanel.new("Loan")
@@ -569,7 +602,7 @@ func _build_desk() -> void:
 	_minus = UI.label("", Kit.fs_secondary(), UI.DOWN)
 	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_minus)
-	body.move_child(_minus, 1)
+	body.move_child(_minus, 2)
 	resized.connect(_dk_arrange, CONNECT_DEFERRED)
 	Kit.layout_changed.connect(func(_l: bool): _dk_arrange())
 	_dk_arrange.call_deferred()
@@ -646,7 +679,7 @@ func _dk_refresh_terms() -> void:
 		var b: Button = it["btn"]
 		var why := ""
 		if has_loan:
-			why = "Not while you owe the bank"
+			why = "Not while you owe the bank: pay the loan off first"
 		elif room < 1.0:
 			why = "No room left"
 		elif Game.cash < 1.0:
@@ -685,10 +718,15 @@ func _dk_refresh_more() -> void:
 	var full := full_rate_up_to()
 	var cash := maxf(0.0, Game.cash)
 	_dk_get[0].set_value(Game.money(Game.savings()))
-	_dk_growth.update(Game.savings(), 0.0 if paused() else cash, full)
+	_dk_growth.update(Game.savings(), 0.0 if paused() else cash, full, paused())
 	var more := _dk_growth.get_parent().find_child("KeyMore", true, false)
 	if more != null:
-		(more as Control).visible = cash >= 1.0 and not paused()
+		# Paused: the dashed line is what the savings would earn without the loan.
+		(more as Control).visible = paused() or cash >= 1.0
+		var kl := (more as Node).get_child(1) as Label
+		var kt := "Would earn without the loan" if paused() else "With your cash put in too"
+		if kl.text != kt:
+			kl.text = kt
 	var got := float(Game.counters.get("interest_earned", 0.0))
 	_dk_interest.text = ("Paid so far " + Plain.money(got)) if got >= 0.01 else ""
 	var per_h := Game.savings_per_hour()
@@ -698,14 +736,15 @@ func _dk_refresh_more() -> void:
 		_rate.text = "Paused while you owe"
 		_full.text = "Starts again once the loan is paid off"
 	_dk_growth_cap.text = "Flat while you owe" if paused() else "Next 7 days"
-	_dk_get[1].set_value(Plain.per_h(per_h) if per_h > 0.0 else "-")
+	_dk_get[1].set_value(Plain.per_h(per_h))
+	_dk_get[1].tooltip_text = "Paused while you owe: savings earn nothing until the loan is paid off" if paused() else "What your savings earn an hour now"
 	var week := _dk_growth.gain(7 * 24)
-	_dk_get[2].set_value("+" + Plain.money(week) if week >= 0.01 else "-", UI.UP if week >= 0.01 else UI.TEXT)
+	_dk_get[2].set_value("+" + Plain.money(week) if week >= 0.01 else Plain.money(0.0), UI.UP if week >= 0.01 else UI.TEXT)
 	var locked := Game.terms_total()
 	var back := 0.0
 	for t in Game.terms():
 		back += float(t["payout"])
-	_dk_get[3].set_value("%s → %s" % [Plain.money(locked), Plain.money(back)] if locked >= 0.01 else "-")
+	_dk_get[3].set_value("%s → %s" % [Plain.money(locked), Plain.money(back)] if locked >= 0.01 else "None")
 	var l := Game.loan()
 	if l.is_empty():
 		_dk_get[4].cap.text = "Can borrow"

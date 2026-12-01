@@ -452,7 +452,7 @@ func _refresh_next() -> void:
 	if _n_buy.text != bt:
 		_n_buy.text = bt
 	Plain.desk_enabled(_n_buy, can, true)
-	var wait := ItemsPage.wait_text(price)
+	var wait := Plain.wait_fix(ItemsPage.wait_text(price))
 	var note := "Pays rent every hour. Sells back for its worth, less %d%% tax." % int(round(Data.SELL_TAX * 100.0))
 	if not can:
 		note = ("Afford it in " + wait + ".") if wait != "" else "Out of reach for now."

@@ -37,6 +37,19 @@ static func loan_quote(amount: float) -> Dictionary:
 	return {"payment": total / float(Data.LOAN_PAYMENTS), "count": Data.LOAN_PAYMENTS, "every_h": Data.LOAN_EVERY_H, "total": total}
 
 
+static func project_unpaused(start: float, hours: int, full: float) -> Array:
+	## What the savings would do with no loan running: the full rate
+	## (Data.BANK_RATE_H) up to `full` (BankPage.full_rate_up_to()), the
+	## same sum the game pays. Drawn as a faint "would earn" line while paused.
+	var out: Array = [maxf(0.0, start)]
+	var b := maxf(0.0, start)
+	var cap := full * Data.BANK_RATE_H
+	for h in hours:
+		b += minf(b * Data.BANK_RATE_H, cap) if cap > 0.0 else b * Data.BANK_RATE_H
+		out.append(b)
+	return out
+
+
 static func term_payout(amount: float, rate: float) -> float:
 	## What a fixed term pays back at the end (Game.terms() "payout").
 	return amount * (1.0 + rate)
@@ -55,6 +68,7 @@ class GrowthChart extends Control:
 	var _main: Array = []
 	var _more: Array = []
 	var _cap := 0.0
+	var _paused := false     # a loan runs: _more is the "would earn" ghost
 	var _hover := -1.0
 	var _sig := ""
 
@@ -73,17 +87,23 @@ class GrowthChart extends Control:
 			_hover = e.position.x
 			queue_redraw()
 
-	func update(saved: float, cash: float, cap: float) -> void:
+	func update(saved: float, cash: float, cap: float, paused := false) -> void:
 		## Works the lines out again when the inputs moved enough to show
 		## (savings move every second with interest: only when a figure shown
 		## to three places changes).
-		var sig := "%s|%s|%s" % [Game.money_short(saved), Game.money_short(cash), Game.money_short(cap)]
+		var sig := "%s|%s|%s|%s" % [Game.money_short(saved), Game.money_short(cash), Game.money_short(cap), paused]
 		if sig == _sig:
 			return
 		_sig = sig
 		_cap = cap
+		_paused = paused
 		_main = DeskBank.project(saved, days * 24)
-		_more = DeskBank.project(saved + cash, days * 24) if cash >= 1.0 and saved + cash > saved * 1.01 else []
+		if paused:
+			# Savings are flat while you owe: the faint line shows what they
+			# would earn without the loan, so the pause has a price you can see.
+			_more = DeskBank.project_unpaused(saved, days * 24, cap) if saved >= 1.0 else []
+		else:
+			_more = DeskBank.project(saved + cash, days * 24) if cash >= 1.0 and saved + cash > saved * 1.01 else []
 		queue_redraw()
 
 	func gain(hours: int) -> float:
@@ -137,7 +157,13 @@ class GrowthChart extends Control:
 				mp.append(to_xy.call(i, float(_more[i])))
 			for i in range(mp.size() - 1):
 				if i % 2 == 0:
-					draw_line(mp[i], mp[i + 1], UI.sub(), 1.5, true)
+					draw_line(mp[i], mp[i + 1], Color(UI.sub(), 0.6) if _paused else UI.sub(), 1.5, true)
+			if _paused and mp.size() > 1:
+				# Its end value, quiet, so the ghost reads as "would be".
+				var gt := "Would be " + Plain.money(float(_more.back()))
+				var gw := font.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				var gp := mp[mp.size() - 1]
+				draw_string(font, Vector2(clampf(gp.x - gw, 0.0, size.x - gw), maxf(float(fs), gp.y - 8.0)), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
 		# Your savings: a line with a soft fill under it.
 		var pts := PackedVector2Array()
 		for i in range(n):
@@ -162,9 +188,9 @@ class GrowthChart extends Control:
 			draw_line(Vector2(p.x, top), Vector2(p.x, top + h), UI.sub(), 1.0)
 			draw_circle(p, 4.5, UI.TEXT)
 			var lines: Array = ["%s: %s" % ["Now" if i == 0 else "In " + UI.dur(float(i) * 3600.0), Plain.money(float(_main[i]))],
-				"Interest " + ("+" + Plain.money(float(_main[i]) - float(_main[0])) if i > 0 else "-")]
+				"Interest " + ("+" + Plain.money(float(_main[i]) - float(_main[0])) if i > 0 and float(_main[i]) - float(_main[0]) >= 0.01 else Plain.money(0.0))]
 			if not _more.is_empty():
-				lines.append("With your cash: " + Plain.money(float(_more[i])))
+				lines.append(("Without the loan: " if _paused else "With your cash: ") + Plain.money(float(_more[i])))
 			var bw := 0.0
 			for t in lines:
 				bw = maxf(bw, font.get_string_size(String(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
@@ -213,15 +239,23 @@ class TermBar extends Control:
 		var reserve := font.get_string_size("Back Wed 00:00", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0
 		var full := maxf(20.0, size.x - reserve)
 		var w := full * clampf(days / maxf(span, 0.01), 0.0, 1.0)
-		# The shared line (what the longest term spans), faint.
-		draw_rect(Rect2(0, y - 1.0, full, 2.0), Color(UI.DESK_LINE, 1.0))
+		# The shared line (what the longest term spans), faint, with a gap
+		# where the label sits, so the words never sit on the line.
+		var lx := minf(w + 8.0, size.x - tw)
+		if label != "" and lx < full:
+			draw_rect(Rect2(0, y - 1.0, maxf(0.0, lx - 6.0), 2.0), Color(UI.DESK_LINE, 1.0))
+			var after := lx + tw + 6.0
+			if after < full:
+				draw_rect(Rect2(after, y - 1.0, full - after, 2.0), Color(UI.DESK_LINE, 1.0))
+		else:
+			draw_rect(Rect2(0, y - 1.0, full, 2.0), Color(UI.DESK_LINE, 1.0))
 		if progress < 0.0:
 			draw_rect(Rect2(0, y - bh * 0.5, w, bh), Color(UI.TEXT, 0.82))
 		else:
 			draw_rect(Rect2(0, y - bh * 0.5, w, bh), UI.track())
 			draw_rect(Rect2(0, y - bh * 0.5, w * clampf(progress, 0.0, 1.0), bh), UI.TEXT)
 		if label != "":
-			draw_string(font, Vector2(minf(w + 8.0, size.x - tw), y + float(fs) * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
+			draw_string(font, Vector2(lx, y + float(fs) * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
 
 
 class LoanLine extends Control:

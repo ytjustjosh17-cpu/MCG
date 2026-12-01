@@ -87,6 +87,82 @@ static func dur(s: float) -> String:
 	return UI.dur(s) if Kit.desktop else Game.clock(s)
 
 
+static func long_wait(s: float) -> String:
+	## An estimate of a long wait that still reads: up to about 60 days as a
+	## duration ("~12d"), then in months ("~5 months") and years ("~4.5
+	## years"), past a century "over 100 years". `s` in seconds; the caller
+	## adds the "~" for short waits it formats itself.
+	var days := s / 86400.0
+	if days < 60.0:
+		return "~" + dur(s)
+	if days < 365.0:
+		return "~%d months" % int(round(days / 30.44))
+	var y := days / 365.25
+	if y >= 100.0:
+		return "over 100 years"
+	if y < 10.0:
+		var t := str(snappedf(y, 0.5))
+		return "~%s years" % (t.trim_suffix(".0"))
+	return "~%d years" % int(round(y))
+
+
+static func wait_fix(wait: String) -> String:
+	## A wait from ItemsPage.wait_text() ("~1636d") turned into a long-wait
+	## phrase when it runs past about 60 days; anything else comes back as is.
+	var t := wait.strip_edges()
+	if not t.begins_with("~"):
+		return wait
+	var n := t.substr(1).trim_suffix(" days").trim_suffix("d")
+	if n.is_valid_int() and int(n) >= 60:
+		return long_wait(float(int(n)) * 86400.0)
+	return wait
+
+
+static func top_fade(p: Page) -> void:
+	## Desktop: a soft fade under the page header once the page is scrolled,
+	## so a table or a figure cut by the header reads as "more above" instead
+	## of a hard clip (the bottom one is Page._build_fade). Never takes the mouse.
+	if not Kit.desktop or p == null or p.scroll == null or p.has_node("PageTopFade"):
+		return
+	var f := TextureRect.new()
+	f.name = "PageTopFade"
+	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	f.stretch_mode = TextureRect.STRETCH_SCALE
+	f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	f.anchor_left = 0.0
+	f.anchor_right = 1.0
+	f.anchor_top = 0.0
+	f.anchor_bottom = 0.0
+	f.offset_top = p.scroll.offset_top
+	f.offset_bottom = p.scroll.offset_top + 24.0
+	f.offset_right = -12.0   # clear of the scroll bar
+	f.visible = false
+	p.add_child(f)
+	var bar := p.scroll.get_v_scroll_bar()
+	var sync := func(_v = 0.0):
+		if not is_instance_valid(f):
+			return
+		var on := bar.value > 2.0
+		if on:
+			var bg: Color = UI.DESK_INSPECTOR if p.in_inspector() else UI.BG
+			if f.get_meta("bg", Color(0, 0, 0, 0)) != bg:
+				f.set_meta("bg", bg)
+				var gr := Gradient.new()
+				gr.set_color(0, Color(bg, 0.95))
+				gr.set_color(1, Color(bg, 0.0))
+				var tex := GradientTexture2D.new()
+				tex.gradient = gr
+				tex.fill_from = Vector2(0, 0)
+				tex.fill_to = Vector2(0, 1)
+				tex.width = 4
+				tex.height = 32
+				f.texture = tex
+		if f.visible != on:
+			f.visible = on
+	bar.value_changed.connect(sync)
+	bar.changed.connect(sync)
+
+
 static func hours(h: float) -> String:
 	## A set number of hours in a rule ("4h lock", "one every 4h"): UI.dur
 	## on a computer, "4 h" on phones.
@@ -124,7 +200,10 @@ static func desk_enabled(b: Button, on: bool, primary := false) -> void:
 		return
 	b.disabled = false
 	b.set_meta("blocked", true)
-	UI.paint(b, Color(0, 0, 0, 0), sub_col(), 8, UI.DESK_LINE.lerp(UI.DIM, 0.5))
+	# 1.4 fix round: the quietest text that still reads (UI.faint(), 4.5:1)
+	# and the faint line colour for the edge, so it never passes for a live
+	# outline button beside one.
+	UI.paint(b, Color(0, 0, 0, 0), UI.faint(), 8, UI.DESK_LINE.lerp(UI.DIM, 0.25))
 
 
 static func desk_row(sep := 16) -> HBoxContainer:
