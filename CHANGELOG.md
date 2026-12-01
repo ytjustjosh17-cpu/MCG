@@ -2,6 +2,8 @@
 
 ## Sol on PC
 
+Released as v1.3.156.
+
 - Sol now runs on Windows. Download `Sol.exe` from the release page; it is
   one file with nothing to install. It has its own computer layout: a
   sidebar, a status bar along the top, tables you can sort, a panel that
