@@ -298,7 +298,7 @@ class EventLog extends DeskPanel:
 		_scroll.resized.connect(_fit_keys)
 		_empty.resized.connect(_fit_keys)
 
-	const KEYS := [["Space", "Tap the tower"], ["1 to 7", "Switch sections"], ["Esc", "Go back, or close a dialog"],
+	const KEYS := [["Space", "Tap the tower"], ["1 to 9", "Switch sections"], ["Esc", "Go back, or close a dialog"],
 		["Ctrl+,", "Settings"], ["F11", "Full screen"]]
 	const KEY_GAP := 8
 	var _keys: VBoxContainer

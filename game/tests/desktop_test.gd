@@ -1936,7 +1936,7 @@ func _past_edge(where: String, roots: Array, edge: float) -> Array:
 
 
 # ---- 1.4: the new sidebar, settings, crisp switches, cash first, orphans, Quit -----------
-const ORPHAN_PAGES_STRICT := false   # inspector pages too (AssetDetail's spare news list leaks one node until fixed)
+const ORPHAN_PAGES_STRICT := true   # inspector pages too (AssetDetail's spare news list leaks one node until fixed)
 
 
 func _sidebar_14() -> void:

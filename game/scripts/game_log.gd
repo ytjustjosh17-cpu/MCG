@@ -128,11 +128,16 @@ static func os_text() -> String:
 
 static func ram_text() -> String:
 	var m := OS.get_memory_info()
-	var avail := int(m.get("available", -1))
 	var phys := int(m.get("physical", -1))
+	var avail := int(m.get("available", -1))
+	# Windows reports "available" as memory plus the page file, which can be
+	# more than the memory there is: fall back to "free" and never show more
+	# free than the total.
+	if avail < 0 or (phys > 0 and avail > phys):
+		avail = int(m.get("free", -1))
 	if avail < 0 or phys <= 0:
 		return "RAM unknown"
-	return "RAM free %s of %s" % [bytes(avail), bytes(phys)]
+	return "RAM free %s of %s" % [bytes(mini(avail, phys)), bytes(phys)]
 
 
 func perf_line() -> String:

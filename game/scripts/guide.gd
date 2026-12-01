@@ -145,7 +145,7 @@ func _done(key: String) -> bool:
 				if int(Game.biz[id]["units"]) >= 2 or int(Game.biz[id]["stage"]) >= 2:
 					return true
 			return false
-		"invest": return main != null and main._current == 2
+		"invest": return main != null and main._current in [2, 8, 9, 10]
 		"profile": return main != null and main._current == 4
 	return true
 

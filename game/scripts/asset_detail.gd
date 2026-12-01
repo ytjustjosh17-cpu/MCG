@@ -607,6 +607,8 @@ func _build_desk() -> void:
 	_dk_news.body.add_child(_dk_news_t)
 	_news_title = _dk_news
 	_news_box = VBoxContainer.new()   # (the phone's list; unused here)
+	_news_box.visible = false
+	add_child(_news_box)   # owned by the page, so it is freed with it (no orphan per visit)
 
 
 func _dk_fit_chart() -> void:
