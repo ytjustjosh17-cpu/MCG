@@ -218,7 +218,7 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   least 3:1 on a panel on a computer).
 - **Big screens**: the automatic UI scale takes the larger of the screen's
   DPI scale and its size (`DeskWindow.scale_for_screen`: 2560x1440 gives
-  1.25, a 4K screen 2.0), so a big monitor fills up instead of leaving an
+  1.35, the nearest 5%, so it looks like 1920x1080; a 4K screen 2.0), so a big monitor fills up instead of leaving an
   empty band. Settings > UI scale still wins.
 - **Long pages**: while more lies below, a soft 28 px fade sits over the
   page's bottom edge (`Page`), so a cut-off list reads as "scroll for more".
