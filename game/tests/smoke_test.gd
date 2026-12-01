@@ -1856,6 +1856,12 @@ func _eco14(game) -> void:
 	game.repay_loan()
 	game._bank_tick(3600.0)
 	_check(game.savings() > sv0 + 5.0e8, "1.4 bank: savings earn again once the loan is paid")
+	var proj: Array = game.savings_projection(game.savings(), 2)
+	game._bank_tick(3600.0)
+	game._bank_tick(3600.0)
+	_check(proj.size() == 3 and absf(float(proj[2]) - game.savings()) < 0.01, "1.4 pages: the savings projection is what two hours pay (%s)" % game.money_short(float(proj[2])))
+	var lq: Dictionary = game.loan_quote(1000.0)
+	_check(int(lq["count"]) == Data.LOAN_PAYMENTS and absf(float(lq["payment"]) * float(lq["count"]) - float(lq["total"])) < 1e-6 and absf(float(lq["total"]) - game.loan_total(1000.0)) < 1e-9, "1.4 pages: a loan quote adds up")
 	game.open_term(1, 1000.0)
 	_check(game.loan_block_reason() != "" and not game.take_loan(1000.0), "1.4 bank: no loan while a fixed term runs (no lock-then-borrow loop)")
 	game.break_term(0)
@@ -1908,6 +1914,7 @@ func _eco14(game) -> void:
 	game.buy_asset("share", "BWM", 1.0e6)
 	game.buy_asset("share", "HCF", 100.0)
 	_check(game.share_sectors_held().size() == 3 and absf(game.share_sector_bonus() - 2.0 * Data.SHARE_SECTOR_STEP) < 1e-9, "1.4 shares: 3 sectors held, +%d%% on all (a penny holding doesn't count)" % int(round(game.share_sector_bonus() * 100.0)))
+	_check(absf(game.hold_bonus("NRV") + game.portfolio_bonus() - game.share_bonus("NRV")) < 1e-9, "1.4 pages: hold_bonus + portfolio_bonus = the bonus paid")
 	var c_d0: float = game.cash
 	game.div_reinvest = false
 	game.div_hour = int(floor(game.now() / 3600.0)) - 1
@@ -1935,7 +1942,11 @@ func _eco14(game) -> void:
 	var r0: float = game.prop_rent(pi)
 	var v0: float = game.prop_value(pi)
 	_check(absf(r0 - game.rent_quote(pi)) < r0 * 1e-9 and game.property_rent_growth(pi) == 0.0, "1.4 property: a new property pays the quoted rent")
-	game._accrue(10.0 * day)
+	var pvg: float = game.props_value_growth()
+	var pv0: float = game.props_value()
+	game._accrue(3600.0)
+	_check(pvg > 0.0 and absf(game.props_value() - pv0 - pvg) < pvg * 1e-6 and game.prop_tenant_text(pi) != "", "1.4 pages: property value grows %s an hour, as shown" % game.money_short(pvg))
+	game._accrue(10.0 * day - 3600.0)
 	_check(absf(game.prop_rent(pi) - r0 * (1.0 + 10.0 * Data.PROP_RENT_GROW)) < r0 * 1e-6 and absf(game.prop_value(pi) - v0 * (1.0 + 10.0 * Data.PROP_VALUE_GROW)) < v0 * 1e-6, "1.4 property: 10 days owned, rent +%d%%, value +%d%%" % [int(round(game.property_rent_growth(pi) * 100.0)), int(round(game.property_value_growth(pi) * 100.0))])
 	game._accrue(100.0 * day)
 	var r_full: float = game.prop_rent(pi)
@@ -1960,7 +1971,7 @@ func _eco14(game) -> void:
 	_eco14_setup(game)
 	game.buy_asset("coin", "PEPE", 1.0e11)
 	game.stake("PEPE", 1.0)
-	_check(game.staking_per_hour() <= Data.STAKE_CAP * maxf(game.base_income(), 200.0) * 1.0001 and game.stake_room_left() < 1.0, "1.4 crypto: all locks pay at most %d%% of base income" % int(Data.STAKE_CAP * 100.0))
+	_check(game.staking_per_hour() <= Data.STAKE_CAP * maxf(game.cap_income(), 200.0) * 1.0001 and game.stake_room_left() < 1.0 and game.cap_income() <= game.base_income(), "1.4 crypto: all locks pay at most %d%% of company income and rent (never of dividends)" % int(Data.STAKE_CAP * 100.0))
 	_check(not game.unstake("PEPE") and game.stake_left("PEPE") > 23.0 * 3600.0, "1.4 crypto: locked coins stay locked for a day")
 	var stk0: float = game.staking_per_hour()
 	game.ibost_until = game.now() + 3600.0
@@ -1984,6 +1995,19 @@ func _eco14(game) -> void:
 			(old[k][id] as Dictionary).erase("held")
 	var mig: Dictionary = game._migrate(old)
 	_check(int(mig["version"]) == game.SAVE_VERSION and float(mig["shares"]["NRV"]["held"]) == 0.0 and float(mig["props"]["3"]["held"]) == 0.0, "1.4 saves: a v22 save gets 0 days kept on what it owns")
+	# A loan taken before 1.4 keeps its 5 payments, one every 4 hours.
+	var ol: Dictionary = JSON.parse_string(game.save_json())
+	ol["version"] = 22
+	ol["bank"] = {"saved": 0.0, "loan": {"amount": 1000.0, "payment": 250.0, "left": 5, "next": game.now() + 4.0 * 3600.0}}
+	var olm: Dictionary = game._migrate(ol)
+	_check(int(olm["bank"]["loan"]["payments"]) == 5 and float(olm["bank"]["loan"]["every_h"]) == 4.0, "1.4 saves: a running old loan keeps 5 payments, 4 hours apart")
+	game.bank = olm["bank"]
+	game.cash = 1.0e6
+	game.sim_time += 8.0 * 3600.0 + 1.0
+	game._bank_tick(0.0)
+	_check(int(game.loan()["left"]) == 3 and game.loan_payments() == 5 and game.loan_every_h() == 4.0 and absf(game.loan_owed() - 750.0) < 0.01, "1.4 saves: and its payments still fall due every 4 hours")
+	game.bank = {"saved": 0.0, "loan": {}}
+	_check(game.loan_payments() == Data.LOAN_PAYMENTS and game.loan_every_h() == Data.LOAN_EVERY_H, "1.4: a new loan uses today's terms")
 	var bad: Dictionary = JSON.parse_string(game.save_json())
 	bad["shares"]["NRV"]["held"] = "lots"
 	_check(game.save_problem(bad) != "", "1.4 saves: a backup with bad days kept is refused")

@@ -70,7 +70,9 @@ Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the ra
 - **Property:** rent grows 4% for each day you own it (up to double at 25 days), value 1% a day (up to +25%).
 - **Crypto:** locks pay 1.5 times as much (2% to 22% a day; riskier coins pay more and swing more, `coin_day_swing()`), all locks together up to 15% of base income (was 5% of income). Mining unchanged.
 - **Days kept** (shares and property) count paid time only: play, and time away up to the away cap.
-- **Pace dial:** `INCOME_SCALE` 1.35 to 1.8. The new systems alone moved the robot from day 14.5 to about 13.6; the dial brings £10B into the owner's new 10 to 12 days.
+- **Pace dial:** `INCOME_SCALE` 1.35 to 1.8. Most of the speed-up is this dial: with every new rule but the old dial the robot reaches £10B on day 13.9 / 14.3 / 13.3 (seeds 1 / 2 / 3), against 13.9 / 14.5 / 14.3 for the same robot on the old rules. Before £10B spare cash is about 0.1 h of income and dividends about 0.1% of income, so the new rules mostly pay once companies run out of things to buy.
+- **Caps read company income:** the savings cap and the lock cap use `cap_income()` (plain company income plus rent, no dividends, no x2 boost), so they can't ride the late dividend snowball.
+- **A running loan keeps its terms:** the loan record holds its payment count and spacing (`loan_payments()`, `loan_every_h()`); a loan taken before 1.4 keeps 5 payments, 4 hours apart.
 
 ### Robot, before and after (£10B day; 90% day)
 
@@ -104,7 +106,8 @@ Where the money comes from (normal, seed 1, after): day 11 companies £174M an h
 | Free money from a loan | repaying is always 120% (smoke) |
 | Buy-sell cycling of shares | a new buy blends the days down (9 times more bought: 10 days become 1); selling all starts at 0 (smoke) |
 | A few old shares lending days to a big buy | the same blend (smoke) |
-| News, dip and crash traders | lose money now: news -£2.9Qa, dip -£3.2Qa, hold -£1.1B over 40 days (before: +£110T, +£20T, +£320T) |
+| News, dip and crash traders (old robot otherwise, `SIM_OLDECO=1`) | news +£61T, dip +£1.3Qa, hold +£634T over 40 days (before: +£110T, +£20T, +£320T): about 1% of net worth, and none reaches £10B sooner than the normal robot (11.5, 11.5, 12.9). `market_test` (the real guard) passes |
+| Borrow to hold (`SIM_LOANHOLD=1`: every loan into the best share) | £10B day 11.9, 90% day 19.5: slower than the normal robot (11.3, 18.3), so a loan only pays when spent on companies |
 | Property flipping | at full growth a flip frees 10% of the price but loses several times the price in rent while it grows back (smoke) |
 | Clock forward or a long time away | a week away ages a holding by the away cap only; a month away the same for property (smoke); a year away stays within the limits (stress) |
 | Staking timing | the lock cap reads base income, so the x2 boost can't double it (smoke); a lock stays a day |
@@ -114,6 +117,9 @@ Where the money comes from (normal, seed 1, after): day 11 companies £174M an h
 
 - Dividends still compound late (an open question since 1.3.x): with the faster pace, dividends pass company income around day 30 (they reached it about day 35 before). The new bonuses are capped; the base yield is not, so no save earns less.
 - The 50%, 75% and 90% targets: proposed new ranges in the table at the top.
+- Quick players speed up with everyone: the 11-minute boost-chaser reaches £10B on day 3.8 (was 4.9) and six 30-minute visits on 4.8 (was 5.8). The last fix wave slowed the chaser on purpose.
+- Rebirth pace (rate robot, seed 1234, 120 days): first rebirth day 18.5 (+77 RBP), then 32.9, 43.5, 53.9 and 88.5 (+1,770). Before 1.4 the first came on day 58.3 (+1,356). The tree is reached much sooner; the bigger tree in 1.4 should be checked against this.
+- The gambler persona never reaches the casino in 40 days (it opens after a rebirth), so the casino was not re-measured.
 
 ## Expansion prices (1.2)
 

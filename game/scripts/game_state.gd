@@ -1720,7 +1720,7 @@ func _stake_scale(extra_sym := "", extra_qty := 0.0) -> float:
 	if raw <= 0.0:
 		return 1.0
 	# 1.4: against base income, so the x2 income boost can't double the room.
-	return minf(1.0, maxf(base_income(), 200.0) * Data.STAKE_CAP / raw)
+	return minf(1.0, maxf(cap_income(), 200.0) * Data.STAKE_CAP / raw)
 
 
 func stake_rate_day(sym: String, extra_qty := 0.0) -> float:
@@ -1744,7 +1744,7 @@ func staking_per_hour() -> float:
 func stake_room_left() -> float:
 	## £ an hour that more locks could still earn before the cap shared by all
 	## locks (STAKE_CAP of base income) is reached.
-	return maxf(0.0, maxf(base_income(), 200.0) * Data.STAKE_CAP - staking_per_hour())
+	return maxf(0.0, maxf(cap_income(), 200.0) * Data.STAKE_CAP - staking_per_hour())
 
 
 func stake_payback_days(sym: String) -> float:
@@ -4529,7 +4529,14 @@ func savings_paused() -> bool:
 
 
 func _savings_cap_h() -> float:
-	return maxf(base_income(), Data.BANK_CAP_FLOOR) * Data.BANK_CAP
+	return maxf(cap_income(), Data.BANK_CAP_FLOOR) * Data.BANK_CAP
+
+
+func cap_income() -> float:
+	## Income the 1.4 caps on savings interest and coin locks are measured
+	## against: plain company income plus rent, without dividends, so they
+	## can't ride the late dividend snowball (and without the x2 boost).
+	return float(_income_parts.get("plain", 0.0)) + float(_income_parts.get("rent", 0.0))
 
 
 func savings_rate_now() -> Dictionary:
@@ -4582,13 +4589,28 @@ func take_loan(amount: float) -> bool:
 		return false
 	var total := amount * (1.0 + Data.LOAN_FEE)
 	bank["loan"] = {"amount": amount, "payment": total / float(Data.LOAN_PAYMENTS),
-		"left": Data.LOAN_PAYMENTS, "next": now() + Data.LOAN_EVERY_H * 3600.0}
+		"left": Data.LOAN_PAYMENTS, "next": now() + Data.LOAN_EVERY_H * 3600.0,
+		"payments": Data.LOAN_PAYMENTS, "every_h": Data.LOAN_EVERY_H}   # 1.4: kept, so a rule change never alters a running loan
 	cash += amount
 	_bump("loans")
 	GameLog.info("bank", "Loan %s, %d payments of %s" % [money(amount), Data.LOAN_PAYMENTS, money(total / float(Data.LOAN_PAYMENTS))])
 	recalc()
 	save_game()
 	return true
+
+
+func loan_payments() -> int:
+	## Payments in all for the running loan (or a new one): a loan taken before
+	## 1.4 keeps its 5 payments.
+	var l := loan()
+	return int(l.get("payments", 5)) if not l.is_empty() else Data.LOAN_PAYMENTS
+
+
+func loan_every_h() -> float:
+	## Hours between payments for the running loan (or a new one): a loan
+	## taken before 1.4 keeps its 4 hours.
+	var l := loan()
+	return float(l.get("every_h", 4.0)) if not l.is_empty() else Data.LOAN_EVERY_H
 
 
 func loan_length_h() -> float:
@@ -4669,6 +4691,61 @@ func worth_it() -> Dictionary:
 		"share_h": share_h, "property_h": prop_h, "miner_h": miner_payback_h(), "stake_h": stake_h}
 
 
+func savings_projection(start: float, hours: int) -> Array:
+	## The savings balance each hour for `hours` hours from `start` (hours + 1
+	## values, the first is `start`), at today's rate and cap, the same way
+	## _bank_tick pays. Flat while you owe the bank.
+	var out: Array = [maxf(0.0, start)]
+	var b := maxf(0.0, start)
+	var cap := _savings_cap_h()
+	for i in clampi(hours, 0, 24 * 366):
+		if not savings_paused():
+			b += minf(b * Data.BANK_RATE_H, cap)
+		out.append(b)
+	return out
+
+
+func loan_quote(amount: float) -> Dictionary:
+	## A new loan of `amount`: {payment: each payment, count: payments,
+	## every_h: hours between them, total: all you repay}.
+	var total := loan_total(amount)
+	return {"payment": total / float(Data.LOAN_PAYMENTS), "count": Data.LOAN_PAYMENTS,
+		"every_h": Data.LOAN_EVERY_H, "total": total}
+
+
+func portfolio_bonus() -> float:
+	## The sector bonus on all your dividends as it is really paid (after the
+	## cap): 0.10 = +10%.
+	var parts := _share_bonus_parts()
+	return float(parts["sector"]) * float(parts["scale"])
+
+
+func hold_bonus(sym: String) -> float:
+	## This holding's days-kept bonus as it is really paid (after the cap).
+	return share_hold_bonus(sym) * float(_share_bonus_parts()["scale"])
+
+
+func props_value_growth() -> float:
+	## £ an hour your properties' values are growing now (those still growing).
+	var v := 0.0
+	for k in props.keys():
+		var i := int(k)
+		if prop_held_days(i) < Data.PROP_GROW_DAYS:
+			v += prop_value(i) / (1.0 + property_value_growth(i)) * Data.PROP_VALUE_GROW / 24.0
+	return v
+
+
+func prop_tenant_text(i: int) -> String:
+	## One plain line on how a property's tenants have settled.
+	var full := int(round(Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS * 100.0))
+	if not prop_owned(i):
+		return "Rent grows %d%% a day once you own it, up to +%d%%" % [int(round(Data.PROP_RENT_GROW * 100.0)), full]
+	var d := prop_held_days(i)
+	if d >= Data.PROP_GROW_DAYS - 0.001:
+		return "Tenants settled: rent +%d%%, value +%d%%" % [full, int(round(property_value_growth(i) * 100.0))]
+	return "Tenants settling, day %d of %d: rent +%d%%" % [int(d) + 1, int(Data.PROP_GROW_DAYS), int(round(property_rent_growth(i) * 100.0))]
+
+
 func dividend_base_rate(sym: String) -> float:
 	## A share's pay per share per hour before 1.4's holding and sector bonuses.
 	return _div_base(sym)
@@ -4698,7 +4775,7 @@ func _bank_tick(dt: float) -> void:
 	while not l.is_empty() and now() >= float(l["next"]):
 		cash -= float(l["payment"])
 		l["left"] = int(l["left"]) - 1
-		l["next"] = float(l["next"]) + Data.LOAN_EVERY_H * 3600.0
+		l["next"] = float(l["next"]) + loan_every_h() * 3600.0
 		GameLog.info("bank", "Loan payment %s, %d left" % [money(float(l["payment"])), int(l["left"])])
 		if int(l["left"]) <= 0:
 			bank["loan"] = {}
@@ -5287,7 +5364,13 @@ func save_problem(d: Dictionary) -> String:
 	for vn in d.get("visits", []):
 		if typeof(vn) != TYPE_DICTIONARY or not _num(vn.get("start")) or not _num(vn.get("len")):
 			return "a visit note is damaged"
-	# 1.4: days kept on shares and properties (read clamped, but must be numbers).
+	# 1.4: a loan's own payment count and spacing, and days kept on shares and
+	# properties (read clamped, but must be numbers).
+	var ln = (d.get("bank", {}) as Dictionary).get("loan", {}) if typeof(d.get("bank", {})) == TYPE_DICTIONARY else {}
+	if typeof(ln) == TYPE_DICTIONARY:
+		for f in ["payments", "every_h"]:
+			if (ln as Dictionary).has(f) and (not _num(ln[f]) or float(ln[f]) < 1.0 or float(ln[f]) > 100.0):
+				return "the loan has a bad %s" % f
 	for k in ["shares", "props"]:
 		for id in (d.get(k, {}) as Dictionary).keys():
 			if (d[k][id] as Dictionary).has("held") and not _num(d[k][id]["held"]):
@@ -5471,6 +5554,12 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 				for id in (book as Dictionary).keys():
 					if typeof(book[id]) == TYPE_DICTIONARY:
 						book[id]["held"] = 0.0
+		# A loan running across the update keeps its own terms (5 payments,
+		# one every 4 hours, 25% fee already in each payment).
+		var bk = d.get("bank", {})
+		if typeof(bk) == TYPE_DICTIONARY and typeof(bk.get("loan")) == TYPE_DICTIONARY and not (bk["loan"] as Dictionary).is_empty():
+			bk["loan"]["payments"] = int(float(bk["loan"].get("payments", 5)))
+			bk["loan"]["every_h"] = float(bk["loan"].get("every_h", 4.0))
 		v = 23
 	d["version"] = v
 	return d

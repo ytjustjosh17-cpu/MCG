@@ -753,6 +753,18 @@ func _eco_start() -> void:
 		return
 	if g.savings() > 0.0:
 		g.withdraw(g.savings())
+	# SIM_LOANHOLD=1: the borrow-to-hold persona puts every loan it can get
+	# into the best-paying share (looks for a loan that pays by itself).
+	if OS.get_environment("SIM_LOANHOLD") == "1" and g.loan().is_empty() and g.cash >= 0.0 and g.loan_block_reason() == "":
+		var la: float = g.loan_limit()
+		if g.take_loan(la):
+			var bsym := "NRV"
+			for st in Data.STOCKS:
+				if g.dividend_rate_day(st[0]) > g.dividend_rate_day(bsym):
+					bsym = st[0]
+			g.buy_asset("share", bsym, la)
+			eco_log["loans"] += 1
+			eco_log["loan_amt"] += la
 	if OS.get_environment("SIM_LOAN") != "1" and g.loan().is_empty() and g.cash >= 0.0 and g.loan_block_reason() == "":
 		var amt: float = g.loan_limit()
 		if g.loan_worth_it(amt) and g.take_loan(amt):
