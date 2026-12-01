@@ -514,7 +514,7 @@ class DeskView extends VBoxContainer:
 			var n: Array = r[0]
 			if String(n[0]) == "lift":
 				(r[2] as Label).text = String(Data.business(n[1])["name"])
-				(r[3] as Label).text = "Not needed"
+				(r[3] as Label).text = "Not needed · also gets ×1.5"
 				DeskUI.tip(r[2] as Label, "Not needed to merge; earns %s once merged" % x)
 				continue
 			var ok: bool = done or Game.need_status(n)[0]

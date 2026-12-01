@@ -282,7 +282,7 @@ static func lock_earn_text(la: Dictionary, who := "Earns") -> String:
 	return t + "."
 
 
-const LOCK_LEFT := "Lock earnings left"
+const LOCK_LEFT := "Locks can still earn"
 
 
 static func hold_rule() -> String:
