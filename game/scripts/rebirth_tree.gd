@@ -7,6 +7,10 @@ extends RefCounted
 ##
 ## Each branch: gate, a trunk of five, then three paths out: arm a and arm b
 ## (six each, ending in keystones) and the deep path c (nine, 1.2).
+## 1.4 adds the outer tree (OUTER): a spur past each arm keystone, a far
+## path past the deep keystone, an outer ring (the Rim) joining every branch,
+## two forks and a border path out past the Rim, and side roads between
+## neighbouring arms. Old nodes keep their ids, places, costs and effects.
 ##
 ## Node: {id, name, kind ("core", "small", "notable", "key"), branch, x, y,
 ##        fx: {stat: amount}, cost: int, links: [ids], icon}
@@ -73,6 +77,96 @@ const UNLOCKS := [
 	["u_relics", "Relic hunters", 5, 50, "u_relics", "crown"],
 ]
 
+# The outer tree (1.4). Per branch, same order as BRANCHES:
+#   s, n: small and notable effects (whole percents only: describe() rounds)
+#   m: the two side roads from this branch's arm b to the next branch's arm a
+#   x, y: spurs past the arm keystones a6 and b6 (path name, notable, keystone, keystone effect)
+#   d: the far path past the deep keystone c9 (path name, notable)
+#   r: this branch's stretch of the Rim (path name, notable)
+#   e, f: forks out past the Rim; h: the border path out past the Rim
+# Small nodes are named after their path ("Franchise 2"). No new node adds
+# start, level, speed, rbp, sun or casino (each capped or already past its
+# cap), deals stops at its 50% cap and away gains one hour (Lie-in).
+const OUTER := [
+	{"s": {"income": 0.02}, "n": {"income": 0.08}, "m": ["Toll road", "Slip road"],
+		"x": ["Franchise", "Big contract", "Conglomerate", {"income": 0.3}],
+		"y": ["Payroll", "Night shift", "Company town", {"income": 0.2, "all": 0.04}],
+		"d": ["Boardroom", "Annual report"], "r": ["Tower row", "Corner office"],
+		"e": ["Supply chain", "Warehouse", "Global reach", {"income": 0.35}],
+		"f": ["Expansion", "Flagship store", "Market leader", {"income": 0.25, "all": 0.04}],
+		"h": ["Head hunters", "Talent pool", "Old firm", {"income": 0.3}]},
+	{"s": {"tap": 0.03}, "n": {"tap": 0.1}, "m": ["Footbridge", "Underpass"],
+		"x": ["Grip", "Quick wrists", "Drum roll", {"tap": 0.5}],
+		"y": ["Fingertips", "Steady aim", "Lucky streak", {"crit": 0.02, "tap": 0.2}],
+		"d": ["Muscle memory", "Second wind"], "r": ["Handshake", "High five"],
+		"e": ["Rhythm", "Double time", "Hammer blow", {"tap": 0.6}],
+		"f": ["Reflex", "Sharp eye", "Iron grip", {"tap": 0.3, "crit": 0.01}],
+		"h": ["Knuckle", "Firm hand", "Sleight of hand", {"tap": 0.4, "income": 0.05}]},
+	{"s": {"rent": 0.02}, "n": {"rent": 0.08}, "m": ["Ring road", "Bypass"],
+		"x": ["Terrace", "Lettings desk", "Freehold", {"rent": 0.4}],
+		"y": ["Suburb", "Gated close", "New town", {"rent": 0.25, "all": 0.04}],
+		"d": ["Mortgage", "Title deeds"], "r": ["Green belt", "Long lease"],
+		"e": ["Harbour front", "Penthouse", "Riviera", {"rent": 0.4}],
+		"f": ["Garden square", "Country house", "Whole street", {"rent": 0.3, "div": 0.05}],
+		"h": ["Allotment", "Rent review", "Landmark", {"rent": 0.35}]},
+	{"s": {"div": 0.02}, "n": {"div": 0.06, "stake": 0.04}, "m": ["Causeway", "Viaduct"],
+		"x": ["Ledger", "Dividend day", "Compounder", {"div": 0.4}],
+		"y": ["Bond desk", "Cold wallet", "Treasury", {"stake": 0.3, "div": 0.1}],
+		"d": ["Index fund", "Bull run"], "r": ["Ticker tape", "Closing bell"],
+		"e": ["Trading floor", "Rights issue", "Blue ribbon", {"div": 0.4}],
+		"f": ["Safe deposit", "Fixed income", "Long hold", {"stake": 0.35}],
+		"h": ["Broker", "Buyback", "Price setter", {"div": 0.3, "stake": 0.1}]},
+	{"s": {"mine": 0.02}, "n": {"mine": 0.08}, "m": ["Rail link", "Tunnel"],
+		"x": ["Seam", "Ore cart", "Mother lode", {"mine": 0.4}],
+		"y": ["Cooling fan", "Heat sink", "Server farm", {"mine": 0.3, "stake": 0.05}],
+		"d": ["Bore hole", "Bedrock"], "r": ["Pit head", "Rich vein"],
+		"e": ["Hash rate", "Overclock", "Full rack", {"mine": 0.4}],
+		"f": ["Pickaxe", "Lamp room", "Quarry", {"mine": 0.3, "all": 0.04}],
+		"h": ["Smelter", "Crucible", "Bottomless pit", {"mine": 0.35}]},
+	{"s": {"all": 0.01}, "n": {"all": 0.03}, "m": ["Ferry", "Canal"],
+		"x": ["Early bird", "Rush hour", "Overtime", {"all": 0.08, "deals": 0.05}],
+		"y": ["Night owl", "Long lunch", "Lie-in", {"away": 1.0, "all": 0.04}],
+		"d": ["Calendar", "Deadline"], "r": ["Sundial", "Golden hour"],
+		"e": ["Stopwatch", "Fast track", "Clockwork", {"all": 0.06}],
+		"f": ["Hourglass", "Slow burn", "Time served", {"all": 0.06, "deals": 0.05}],
+		"h": ["Timetable", "Leap year", "Long game", {"all": 0.06}]},
+	{"s": {"income": 0.01, "rent": 0.01}, "n": {"income": 0.04, "rent": 0.04}, "m": ["Flyover", "Branch line"],
+		"x": ["Seed money", "Nest egg", "Trust fund", {"all": 0.05}],
+		"y": ["Running start", "Warm-up", "Fast lane", {"tap": 0.3, "income": 0.1}],
+		"d": ["Family firm", "Inheritance"], "r": ["Starting line", "Pole position"],
+		"e": ["Launch pad", "First steps", "Kick-off", {"all": 0.06}],
+		"f": ["Old school", "Know-how", "Veteran", {"income": 0.12, "rent": 0.12}],
+		"h": ["Groundwork", "Blueprint", "Born rich", {"all": 0.06}]},
+	{"s": {"div": 0.01, "mine": 0.01}, "n": {"div": 0.04, "mine": 0.04}, "m": ["Junction", "Crossing"],
+		"x": ["Recall", "Fresh start", "Clean slate", {"all": 0.05, "deals": 0.05}],
+		"y": ["Lucky charm", "Card sharp", "Big spender", {"all": 0.06, "tap": 0.2}],
+		"d": ["Second run", "Hindsight"], "r": ["Long road", "Turning point"],
+		"e": ["Afterglow", "Full circle", "Many lives", {"all": 0.06}],
+		"f": ["Keepsake", "Lessons learnt", "Old hand", {"all": 0.06, "deals": 0.05}],
+		"h": ["Milestone", "Memory lane", "Evergreen", {"all": 0.06}]},
+]
+# Outer layout, in steps (STEP) from the centre.
+const RIM_R := 20.0          # the Rim
+const RIM_N := 13            # Rim nodes per branch (index 6 sits on the branch's line)
+const RIM_ARC := 0.0604      # radians between Rim nodes (13 a branch close the ring)
+const LEG := 0.92            # one step along a path, as on the old arms
+# Prices of the outer tree: each path starts at about its parent's small
+# price and grows outwards; notables x2, keystones x4 (as before). Old nodes
+# keep their own prices (_cost), so no save loses points.
+const OUT_KIND := {"small": 1.0, "notable": 2.0, "key": 4.0}
+const SIDE_COST := 40.0      # side roads (the arm smalls beside them cost 28 to 36)
+const SPUR_COST := 66.0      # first spur node (the arm keystone's small price is 64)
+const SPUR_GROW := 1.12
+const FAR_COST := 195.0      # first far node (the deep keystone's small price is 191)
+const FAR_GROW := 1.06
+const RIM_COST := 140.0      # Rim nodes next to a spur; dearer each step away
+const RIM_GROW := 1.06
+const FORK_COST := 170.0     # first fork or border node past the Rim
+const FORK_GROW := 1.15
+# Faint rings behind the map (in steps): gates, bridges, trunk ends, arm
+# keystones, deep keystones, the Rim and the outer keystones.
+const RINGS := [1.6, 4.9, 6.6, 12.1, 14.9, RIM_R, 27.4]
+
 # "start" amounts: each step of `start` is worth more than the last, so the
 # head start keeps mattering in later runs. start total -> cash.
 static func start_cash(total: float) -> float:
@@ -110,6 +204,20 @@ static func _add(id: String, name: String, kind: String, branch: String, pos: Ve
 		"fx": fx, "cost": 0 if kind == "core" else _cost(depth, kind), "links": [], "icon": icon, "depth": depth}
 	_nodes.append(n)
 	_by_id[id] = n
+
+
+static func _add_out(id: String, name: String, kind: String, branch: String, pos: Vector2, fx: Dictionary, depth: int, icon: String, small_cost: float) -> void:
+	## An outer-tree node (1.4): its price comes from its path, not _cost().
+	_add(id, name, kind, branch, pos, fx, depth, icon)
+	_by_id[id]["cost"] = maxi(1, int(round(small_cost * float(OUT_KIND[kind]))))
+
+
+static func reach() -> float:
+	## How far the tree reaches from the centre, in tree pixels (its outermost node).
+	var r := 0.0
+	for n in nodes():
+		r = maxf(r, Vector2(float(n["x"]), float(n["y"])).length())
+	return r
 
 
 static func _link(a: String, b: String) -> void:
@@ -203,6 +311,86 @@ static func _build() -> void:
 		_add(id, "Crossroads", "small", "bridge", _polar(STEP * 4.9, ang), {"all": 0.03}, 5, "plus")
 		_link(pa + "_t3", id)
 		_link(id, pb + "_t3")
+	_build_outer()
+
+
+static func _path(p: String, letter: String, spec: Array, o: Dictionary, icon: String, from: String, n: int,
+		r0: float, a0: float, da: float, depth0: int, cost0: float, grow: float, notable_at: int, key_at: int) -> String:
+	## One outer path of n nodes on from `from`: k steps out sit at ring
+	## r0 + LEG * k and angle a0 + da * k. Returns the last node's id.
+	var prev := from
+	var num := 0
+	for k in range(1, n + 1):
+		var id := "%s_%s%d" % [p, letter, k]
+		var kind := "key" if k == key_at else ("notable" if k == notable_at else "small")
+		var nm := ""
+		var fx: Dictionary = o["s"]
+		if kind == "key":
+			nm = String(spec[2])
+			fx = spec[3]
+		elif kind == "notable":
+			nm = String(spec[1])
+			fx = o["n"]
+		else:
+			num += 1
+			nm = "%s %d" % [spec[0], num]
+		_add_out(id, nm, kind, p, _polar(STEP * (r0 + LEG * float(k)), a0 + da * float(k)), fx, depth0 + k, icon,
+			cost0 * pow(grow, float(k - 1)))
+		_link(prev, id)
+		prev = id
+	return prev
+
+
+static func _build_outer() -> void:
+	## The outer tree (1.4): 55 nodes a branch past the old tree.
+	var n_b := BRANCHES.size()
+	var wedge := TAU / float(n_b)
+	for bi in range(n_b):
+		var br: Array = BRANCHES[bi]
+		var o: Dictionary = OUTER[bi]
+		var p: String = br[0]
+		var icon: String = br[2]
+		var ang := -PI / 2.0 + wedge * float(bi)
+		# Spurs past the arm keystones, bending back in to meet the Rim.
+		var arm_r := 6.6 + 6.0 * LEG
+		_path(p, "x", o["x"], o, icon, p + "_a6", 7, arm_r, ang - 0.34, 0.014, 12, SPUR_COST, SPUR_GROW, 4, 7)
+		_path(p, "y", o["y"], o, icon, p + "_b6", 7, arm_r, ang + 0.34, -0.014, 12, SPUR_COST, SPUR_GROW, 4, 7)
+		# The far path, straight on past the deep keystone.
+		var deep_r := 6.6 + float(DEEP_LEN) * LEG
+		_path(p, "d", [o["d"][0], o["d"][1], "", {}], o, icon, p + "_c9", 4, deep_r, ang, 0.0, 16, FAR_COST, FAR_GROW, 4, 0)
+		# This branch's stretch of the Rim: 13 nodes, the middle one notable.
+		for j in range(RIM_N):
+			var id := "%s_r%d" % [p, j]
+			var off := j - 6
+			var kind := "notable" if off == 0 else "small"
+			var to_spur := mini(absi(off - 4), absi(off + 4))
+			var nm := String(o["r"][1]) if kind == "notable" else "%s %d" % [o["r"][0], j + 1 if j < 6 else j]
+			_add_out(id, nm, kind, p, _polar(STEP * RIM_R, ang + RIM_ARC * float(off)), o["n"] if kind == "notable" else o["s"],
+				20 + to_spur, icon, RIM_COST * pow(RIM_GROW, float(to_spur)))
+			if j > 0:
+				_link("%s_r%d" % [p, j - 1], id)
+		_link(p + "_x7", p + "_r2")
+		_link(p + "_y7", p + "_r10")
+		_link(p + "_d4", p + "_r6")
+		# Two forks and the border path, out past the Rim.
+		_path(p, "e", o["e"], o, icon, p + "_r4", 8, RIM_R, ang - RIM_ARC * 2.0, -0.012, 22, FORK_COST, FORK_GROW, 4, 8)
+		_path(p, "f", o["f"], o, icon, p + "_r8", 8, RIM_R, ang + RIM_ARC * 2.0, 0.012, 22, FORK_COST, FORK_GROW, 4, 8)
+		_path(p, "h", o["h"], o, icon, p + "_r12", 6, RIM_R, ang + RIM_ARC * 6.0, 0.005, 22, FORK_COST, FORK_GROW, 3, 6)
+	for bi in range(n_b):
+		var o: Dictionary = OUTER[bi]
+		var p: String = BRANCHES[bi][0]
+		var q: String = BRANCHES[(bi + 1) % n_b][0]
+		var ang := -PI / 2.0 + wedge * float(bi)
+		# The Rim runs on into the next branch.
+		_link(p + "_r12", q + "_r0")
+		# Side roads: arm b's notable to the next branch's arm a notable.
+		var id1 := "side_%d_1" % bi
+		var id2 := "side_%d_2" % bi
+		_add_out(id1, String(o["m"][0]), "small", "bridge", _polar(STEP * 9.6, ang + wedge * 0.42), {"all": 0.01}, 10, "plus", SIDE_COST)
+		_add_out(id2, String(o["m"][1]), "small", "bridge", _polar(STEP * 9.6, ang + wedge * 0.58), {"all": 0.01}, 10, "plus", SIDE_COST)
+		_link(p + "_b3", id1)
+		_link(id1, id2)
+		_link(id2, q + "_a3")
 
 
 static func describe(fx: Dictionary) -> String:
