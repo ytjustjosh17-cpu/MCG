@@ -271,15 +271,19 @@ Owner: "how long would a normal player take to buy the whole tree and unlock eve
 | Normal, seed 2 | 11.9 | 18.8 | 146 | 399.5 | 130 | 408.9 |
 | Normal, seed 3 | 11.3 | 21.3 | 155 | 409.3 | 131 | 418.9 |
 | Normal, seed 4 | 11.5 | 18.8 | 149 | 402.5 | 135 | 411.9 |
+| Normal, seed 1, runs from 1 day (`SIM_RATE_MIN=1`; 0.5 the same) | 11.5 | 16.5 | 145 | 369.9 | 142 | 379.9 |
 | Heavy (six 30 min), seed 1 | 4.7 | 20.3 | 72 | 255.8 | 101 | 262.9 |
 | Once a day, seed 1 | 25.8 | 83.8 | 301 | not by day 730 (627 nodes, 159,511 of 256,189 RBP) | 85 | not reached |
 | Normal, `patient` rule, seed 1 | 11.5 | 11.5 | not by 730 | not by day 730 (253 nodes) | 14 | 222.9 (run 14) |
 | Normal, never rebirths, seed 1 | 11.5 | never | never | never | 0 | not by day 150 (99.77%) |
 
 - **100% can't be reached.** The "10 head office upgrades" medal counts `upgrades`, but Head office has 8 (Away time steps are counted apart, and the old Overnight crew and Weekend staff were migrated out). So `completion()` stops at 99.88% and Profile shows 99% for ever. The robot reports the ceiling (`_unreachable()`); the game is not changed here.
-- **The tree is the bottleneck.** Late runs give about 2,100 RBP each (the soft cap) and take about 2.2 days, so the normal player earns about 700 RBP a day and rebirths over 100 times. The last 19 nodes (the dearest outer ones) took the last 75 days. The final run then needs about 9 days to win "Net worth £100Qi", always the last medal.
+- **Rebirth can be repeated on the spot.** From about a third of the tree (day 135 on seed 1) a new run starts with more than £10B cash (£184B, later £728B), so `can_rebirth()` is true at once and each tap of Rebirth gives 39 to 62 RBP with no play. A scratch check with all but the 20 dearest nodes: 4,173 RBP, then 62 every time. So the tree can be bought by tapping; the days above are for honest play only. Not fixed here.
+- **The tree is the bottleneck.** Late runs give about 2,100 RBP each (the soft cap). The `rate` rule waits at least 2 days a run (`SIM_RATE_MIN`, default 2), so late runs take about 2.2 days and the normal player earns about 700 RBP a day and rebirths over 100 times; with 1-day runs it is about 1.5 days a run and the tree a month sooner. The last 19 nodes (the dearest outer ones) took the last 75 days. The final run then needs about 9 days to win "Net worth £100Qi", always the last medal.
 - Once a day earns about 360 RBP a day late on, so the tree would take about 2.7 years.
 - The `patient` rule (rebirth when the run gives as much RBP as all earlier runs) stalls: past the soft cap doubling RBP needs 512 times the net worth, so it waited 97 days for rebirth 14 and never rebirthed again (pending 6,643 against 14,091 earned).
+- A run that never rebirths stops at 99.77%: "Net worth £100Qi" needs about £1Qi more a day for years (£486Qa on day 100, £1.33Qi on day 150), so roughly 12 years.
+- Mining passes its 25% share late on: the tree's miner bonus multiplies after the cap, so mining ran at 38% to 62% of company income on days 60 to 64 of seed 1 (rigs, the cap and the tree all count).
 - No overflow: net worth peaks around £100Qi in the final run and £10Sx on the stalled patient run, all finite.
 
 ## Open questions for the owner
