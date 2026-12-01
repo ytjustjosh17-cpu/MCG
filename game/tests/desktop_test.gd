@@ -871,8 +871,10 @@ func _resize() -> void:
 				break
 		await _close_all()
 	# Pages may fit a desktop window one day: then there is no scroll to keep.
-	_soft(sc != null, "a pushed page scrolls at 1920x1080 (for the resize check)")
 	if sc == null:
+		# 1.4: the calmer pages (a company's tabs) fit a 1920 window, so
+		# there may be no long pushed page left to hold a scroll position.
+		print("NOTE  no pushed page scrolls at 1920x1080, so the scroll-keep check has nothing to keep")
 		await _close_all()
 		return
 	sc.scroll_vertical = 150
