@@ -1,10 +1,13 @@
 class_name CountLabel
 extends Label
-## A money label that glides to new values instead of jumping.
+## A money label that glides to new values instead of jumping. It never
+## restarts: each frame it closes part of the gap to the target and lands
+## exactly on it, however often the target moves (an auto clicker).
 
 var target := 0.0
 var shown := 0.0
 var formatter: Callable
+var source: Callable   # if set, read every frame for the target (the cash on Earn)
 var fit_width := 0.0   # if set, the font shrinks so long numbers stay on one line
 var _base_size := 0
 
@@ -35,10 +38,23 @@ func _show(t: String) -> void:
 	add_theme_font_size_override("font_size", fs)
 
 
+static func step(from: float, to: float, delta: float) -> float:
+	## One frame of the glide: an eased chase that never overshoots and
+	## lands exactly on `to` once close (half a penny, or 0.05%).
+	if from == to:
+		return to
+	var v := lerpf(from, to, minf(1.0, delta * 12.0))
+	if absf(to - v) < maxf(0.005, absf(to) * 0.0005):
+		v = to
+	return v
+
+
 func _process(delta: float) -> void:
-	if is_equal_approx(shown, target):
+	if source.is_valid():
+		if not is_visible_in_tree():
+			return   # out of sight: nothing to show
+		target = float(source.call())
+	if shown == target:
 		return
-	shown = lerpf(shown, target, minf(1.0, delta * 12.0))
-	if absf(target - shown) < maxf(0.005, absf(target) * 0.0005):
-		shown = target
+	shown = step(shown, target, delta)
 	_show(formatter.call(shown))

@@ -18,6 +18,10 @@ On a phone
 - Bank: a new Auto deposit switch (phone and PC). About once a minute, and when you come back after time away, it puts spare cash in savings, always keeping enough for your next company buy. It stops when savings are full (more would earn nothing), while you owe the bank and during a casino round, and says why. Off at first; a rebirth keeps the setting.
 - PC: the Deposit, Withdraw, Borrow and Lock windows now always open at their normal size (one sometimes filled the whole window).
 
+## Fast clicking
+
+- Tapping as fast as you like (even with an auto clicker) stays smooth: the tower, the "+£" numbers and the sounds keep up without slowing the game, and your cash counts up cleanly to the exact amount.
+
 ## Sol 1.4
 
 Released as v1.4.165.

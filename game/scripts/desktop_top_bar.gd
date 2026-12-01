@@ -179,6 +179,7 @@ func _ready() -> void:
 	_chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nh.add_child(_chev)
 	Game.changed.connect(_on_changed)
+	Game.game_reset.connect(func(): _cash_shown = NAN)
 	resized.connect(func():
 		_next_key = ""
 		refresh())
@@ -304,8 +305,22 @@ static func bar_cash(v: float) -> String:
 	return Game.cash_text(v)
 
 
+var _cash_shown := NAN   # the cash figure as it glides (NAN: show the cash at once)
+
+
+func _process(delta: float) -> void:
+	## The cash glides towards Game.cash every frame and lands exactly on
+	## it, so a burst of clicks counts up smoothly instead of in steps.
+	if is_nan(_cash_shown) or not is_visible_in_tree() or _cash_shown == Game.cash:
+		return
+	_cash_shown = CountLabel.step(_cash_shown, Game.cash, delta)
+	cash.set_value(bar_cash(_cash_shown))
+
+
 func refresh() -> void:
-	cash.set_value(bar_cash(Game.cash))
+	if is_nan(_cash_shown) or not is_visible_in_tree():
+		_cash_shown = Game.cash
+		cash.set_value(bar_cash(Game.cash))
 	income.set_value(UI.per_h(Game.income_per_hour))
 	income.tooltip_text = _income_tip()
 	worth.set_value(Game.money_short(Game.net_worth()))

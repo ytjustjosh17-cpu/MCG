@@ -35,6 +35,8 @@ var _swap_t := 2.0
 var _sky_boost := false
 var _sky_t := 0.0
 var _sky_key := ""
+var _flash_layer: Control
+var _fx_top: Control
 
 
 func _ready() -> void:
@@ -51,6 +53,8 @@ func _ready() -> void:
 		_fx_back = SceneFx.new(self, SceneFx.BACK, radius())
 		_fx_back.traffic = false
 		add_child(_fx_back)
+	_flash_layer = TapFlash.new(self)
+	add_child(_flash_layer)   # the tapped window lights here, so a tap never redraws the whole tower
 	add_child(SkyTime.Layer.new())   # rain or fog on top, when the weather turns
 	var street := StreetLife.new()
 	street.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -58,6 +62,14 @@ func _ready() -> void:
 	if Kit.desktop:
 		_fx_front = SceneFx.new(self, SceneFx.FRONT, radius())
 		add_child(_fx_front)
+	# Rising numbers, the combo counter and their confetti live on their own
+	# layer: a child coming or going redraws its parent, and the tower is
+	# the costliest thing on the card to draw.
+	_fx_top = Control.new()
+	_fx_top.name = "TapLayer"
+	_fx_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_top.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_fx_top)
 	tier = _tier_now()
 	Game.changed.connect(_on_game_changed)
 	resized.connect(_reshape)
@@ -259,9 +271,7 @@ func _draw_tower() -> void:
 		var c := UI.WINDOW
 		if lit.has(i):
 			c = UI.RED
-		if i == _flash_index and _flash_time > 0.0:
-			c = UI.FLASH
-		elif i == _flicker_index and _flicker_time > 0.0:
+		if i == _flicker_index and _flicker_time > 0.0:
 			c = UI.WINDOW if lit.has(i) else Color(UI.RED, 0.6)
 		if _wave >= 0.0:
 			var row_pos := float(i / COLS) / float(maxi(1, _rows))
@@ -280,25 +290,43 @@ func _draw_tower() -> void:
 		_fill_clipped(UI.rect_poly(Rect2(sign.position.x + 3.0, my, sign.size.x - 6.0 - (m % 2) * 4.0, 2.0)), clip, UI.INK)
 
 
-func _window(r: Rect2, c: Color) -> void:
+func _window(r: Rect2, c: Color, ci: CanvasItem = null) -> void:
 	## One window: a soft glow when lit, a brighter top pane, a mullion, a sill;
-	## dark windows show a faint reflection of the sky.
+	## dark windows show a faint reflection of the sky. `ci` draws it on
+	## another layer (the tap flash).
+	if ci == null:
+		ci = self
 	if c == UI.RED or c == UI.FLASH:
-		Art.quad(self, r.grow(2.0), Color(c, 0.16))
-		Art.quad(self, r, c)
-		Art.quad(self, Rect2(r.position, Vector2(r.size.x, r.size.y * 0.38)), c.lerp(UI.FLASH, 0.3))
+		Art.quad(ci, r.grow(2.0), Color(c, 0.16))
+		Art.quad(ci, r, c)
+		Art.quad(ci, Rect2(r.position, Vector2(r.size.x, r.size.y * 0.38)), c.lerp(UI.FLASH, 0.3))
 	else:
-		Art.quad(self, r, c)
-		Art.quad(self, Rect2(r.position, Vector2(r.size.x * 0.4, 1.5)), Color(UI.HAZE, 0.6))
-	Art.quad(self, Rect2(r.position.x + r.size.x * 0.5 - 0.5, r.position.y, 1.0, r.size.y), Color(UI.INK, 0.5))
-	Art.quad(self, Rect2(r.position.x - 1.0, r.end.y, r.size.x + 2.0, 1.0), Color(UI.HAZE, 0.75))
+		Art.quad(ci, r, c)
+		Art.quad(ci, Rect2(r.position, Vector2(r.size.x * 0.4, 1.5)), Color(UI.HAZE, 0.6))
+	Art.quad(ci, Rect2(r.position.x + r.size.x * 0.5 - 0.5, r.position.y, 1.0, r.size.y), Color(UI.INK, 0.5))
+	Art.quad(ci, Rect2(r.position.x - 1.0, r.end.y, r.size.x + 2.0, 1.0), Color(UI.HAZE, 0.75))
+
+
+func _draw_flash(ci: CanvasItem) -> void:
+	## The tapped window, lit on its own layer over the tower.
+	if _flash_time <= 0.0 or _flash_index < 0 or _rows == 0 or size.x < 100.0 or size.y < 100.0:
+		return
+	var r := _window_rect(_flash_index, _geo())
+	if r.end.y > size.y - 42.0:
+		return   # the ground floor is the lobby
+	_window(r, UI.FLASH, ci)
 
 
 func _process(delta: float) -> void:
 	if _flash_time > 0.0:
 		_flash_time -= delta
 		if _flash_time <= 0.0:
-			queue_redraw()
+			_flash_layer.queue_redraw()
+	# Taps only count; what they show is done here, once a frame.
+	if _combo != _combo_shown:
+		_show_combo()
+	if _pend_n > 0:
+		_flush_float()
 	# Ambient life: now and then one window flickers. Off with Reduce Motion.
 	if not Game.reduce_motion and is_visible_in_tree():
 		_flicker_wait -= delta
@@ -382,7 +410,7 @@ func celebrate() -> void:
 	if not Game.reduce_motion:
 		_wave = 0.0
 	if not Motion.reduced():
-		add_child(Confetti.new(Vector2(size.x * 0.5, size.y * 0.3), 60, true))
+		_top().add_child(Confetti.new(Vector2(size.x * 0.5, size.y * 0.3), 60, true))
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -408,7 +436,25 @@ func _on_button(pos: Vector2) -> bool:
 	return false
 
 
-var _fx_ms := 0
+# ---- taps: count now, show once a frame ---------------------------------------
+# An auto clicker can send 1,000 clicks a second. Game.tap() pays at most 7 of
+# them; a click itself only counts (the combo, Game.tap, the paid sum), and
+# what it shows is capped: sound and buzz every FX_GAP_MS, a new lit window
+# every FLASH_GAP_MS, one "+£" number per FLOAT_GAP_MS adding up the paid taps
+# in it (at most FLOAT_MAX on the card), one spark burst a frame. Ordinary
+# tapping (under 10 a second) looks exactly as before: every tap gets its own.
+const FX_GAP_MS := 70
+const FLASH_GAP_MS := 50
+const FLOAT_GAP_MS := 120
+const FLOAT_MAX := 8
+const CRIT_MERGE_MS := 300
+var _fx_ms := -10000
+var _flash_ms := -10000
+var _float_ms := -10000
+var _pend_v := 0.0       # paid since the last "+£" number
+var _pend_n := 0
+var _pend_pos := Vector2.ZERO
+var _burst_frame := -1
 
 
 func _do_tap(pos: Vector2) -> void:
@@ -423,12 +469,12 @@ func key_tap(event: InputEvent) -> float:
 	## towards the combo and lights the tower; Game.key_tap pays nothing for
 	## a held key (echo) or a release.
 	var ok := Game.key_tap_ok(event)
+	if not ok:
+		return Game.key_tap(event)   # pays nothing; kept so Game sees every key
 	var pos := _key_pos()
-	if ok:
-		_combo_tick(pos)
+	_combo_tick(pos)
 	var v := Game.key_tap(event, Game.combo_mult(_combo))
-	if ok:
-		_tap_fx(pos, v)
+	_tap_fx(pos, v)
 	return v
 
 
@@ -444,27 +490,57 @@ func _key_pos() -> Vector2:
 
 
 func _tap_fx(pos: Vector2, v: float) -> void:
-	# Very fast tapping (or a tapping app): sound and buzz at most ~14 a second.
 	var ms := Time.get_ticks_msec()
-	var fx_ok := ms - _fx_ms >= 70
-	if fx_ok:
+	# Very fast tapping (or a tapping app): sound and buzz at most ~14 a second.
+	if ms - _fx_ms >= FX_GAP_MS:
 		_fx_ms = ms
 		Kit.sound("tap")
-	if _rows > 0:
-		_flash_index = randi() % (COLS * _rows)
-	_flash_time = 0.12
-	queue_redraw()
-	if fx_ok:
 		Kit.tap_buzz()   # Settings > Tap buzz (off unless chosen)
+	# A lit window: a new one at most 20 times a second, held while taps go on.
+	_flash_time = 0.12
+	if ms - _flash_ms >= FLASH_GAP_MS and _rows > 0:
+		_flash_ms = ms
+		_flash_index = randi() % (COLS * _rows)
+		_flash_layer.queue_redraw()
 	if v <= 0.0:
-		return   # an unpaid extra tap: no "+£0"
+		return   # an unpaid extra tap: no "+£0", nothing more
 	tapped.emit(v, Game.last_tap_crit)
-	if _fx_front != null:
+	var f := Engine.get_process_frames()
+	if _fx_front != null and (f != _burst_frame or Game.last_tap_crit):
+		_burst_frame = f
 		_fx_front.burst(pos, Game.last_tap_crit)
 	if Game.last_tap_crit:
 		_spawn_crit(pos, v)
-	elif _float_count < 12:
-		_spawn_float(pos, v)
+	else:
+		_pend_v += v
+		_pend_n += 1
+		_pend_pos = pos
+		_flush_float()
+
+
+func _top() -> Control:
+	## The tap layer, kept on top of anything added to the card since (its
+	## buttons, a golden sun), as the numbers always were.
+	if _fx_top.get_index() != get_child_count() - 1:
+		move_child(_fx_top, -1)
+	return _fx_top
+
+
+func _flush_float() -> void:
+	## Shows the paid taps waiting as one "+£" number, when the last one is
+	## old enough and there is room on the card (else _process tries again).
+	var ms := Time.get_ticks_msec()
+	if ms - _crit_ms < 400:
+		_pend_v = 0.0   # the big tap number is showing: don't draw over it
+		_pend_n = 0
+		return
+	if ms - _float_ms < FLOAT_GAP_MS or _float_count >= FLOAT_MAX:
+		return
+	_float_ms = ms
+	var v := _pend_v
+	_pend_v = 0.0
+	_pend_n = 0
+	_spawn_float(_pend_pos, v)
 
 
 # ---- tap combo: taps in a row pay more, up to x2.5 (Game.combo_mult) ------------
@@ -474,18 +550,30 @@ const COMBO_MARKS := [50, 100, 250, 500, 1000]
 var _combo := 0
 var _combo_ms := 0
 var _combo_l: Label
+var _combo_shown := 0
+var _combo_mark := false
+var _combo_pos := Vector2.ZERO
 
 
 func _combo_tick(pos: Vector2) -> void:
+	## Every tap counts, paid or not (the count is the pay's combo); the
+	## counter on screen is redrawn once a frame (_show_combo).
 	var t := Time.get_ticks_msec()
 	_combo = _combo + 1 if t - _combo_ms < COMBO_GAP_MS else 1
 	_combo_ms = t
+	if _combo in COMBO_MARKS:
+		_combo_mark = true
+		_combo_pos = pos
+
+
+func _show_combo() -> void:
+	_combo_shown = _combo
 	if _combo_l == null:
 		_combo_l = UI.display("", 30, UI.TEXT)
 		_combo_l.add_theme_color_override("font_outline_color", UI.INK)
 		_combo_l.add_theme_constant_override("outline_size", 8)
 		_combo_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		add_child(_combo_l)
+		_top().add_child(_combo_l)
 		var timer := Timer.new()
 		timer.wait_time = 0.25
 		timer.autostart = true
@@ -497,25 +585,38 @@ func _combo_tick(pos: Vector2) -> void:
 	_combo_l.modulate.a = 1.0
 	var cm := Game.combo_mult(_combo)
 	_combo_l.text = ("%d combo  x%.1f" % [_combo, cm]) if cm > 1.0 else "%d combo" % _combo
-	if _combo in COMBO_MARKS:
+	if _combo_mark:
+		_combo_mark = false
 		# Stays TEXT: red would vanish against the sun behind it.
 		Kit.haptic("medium")
 		Motion.pop(_combo_l, 1.25)
 		if not Motion.reduced():
-			add_child(Confetti.new(pos, 40, true))
+			_top().add_child(Confetti.new(_combo_pos, 40, true))
 
 
 func _combo_fade() -> void:
 	if _combo_l and _combo_l.visible and Time.get_ticks_msec() - _combo_ms > COMBO_GAP_MS:
 		_combo = 0
+		_combo_shown = 0
 		var t := create_tween()
 		t.tween_property(_combo_l, "modulate:a", 0.0, Motion.d(0.4))
 		t.tween_callback(func(): _combo_l.visible = false)
 
 
+var _crit_l: Label
+var _crit_sum := 0.0
+
+
 func _spawn_crit(pos: Vector2, v: float) -> void:
-	## Critical tap: a bigger red number, a burst and a crisp sound.
+	## Critical tap: a bigger red number, a burst and a crisp sound. Big taps
+	## close together (only an auto clicker manages that) add up on the one
+	## number still rising instead of stacking new ones.
 	Kit.sound("crit")
+	var ms := Time.get_ticks_msec()
+	if ms - _crit_ms < CRIT_MERGE_MS and is_instance_valid(_crit_l) and _crit_l.visible:
+		_crit_sum += v
+		_crit_l.text = "BIG TAP +" + Game.money_short(_crit_sum)
+		return
 	Kit.tap_buzz(true)
 	if Motion.reduced():
 		return
@@ -524,11 +625,13 @@ func _spawn_crit(pos: Vector2, v: float) -> void:
 	# Dark outline so it reads on the red sun as well as the dark sky.
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 8)
-	add_child(l)
+	_top().add_child(l)
 	# Clear of the small "+£" numbers: those near the tap fade out at once,
 	# new ones wait a moment, and the big one sits higher, kept on the card.
-	_crit_ms = Time.get_ticks_msec()
-	for f in get_children():
+	_crit_ms = ms
+	_crit_l = l
+	_crit_sum = v
+	for f in _fx_top.get_children():
 		if f is Label and f.has_meta("tap_float"):
 			f.visible = false   # older numbers, the last big one too, step aside
 	l.set_meta("tap_float", true)
@@ -537,7 +640,7 @@ func _spawn_crit(pos: Vector2, v: float) -> void:
 	l.pivot_offset = Vector2(lw * 0.5, 16)
 	l.scale = Vector2(0.6, 0.6)
 	_float_count += 1
-	add_child(Confetti.new(pos, 18, true))
+	_top().add_child(Confetti.new(pos, 18, true))
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)  # reduced-checked
 	tw.tween_property(l, "position:y", l.position.y - 90.0, 1.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)  # reduced-checked
@@ -560,7 +663,7 @@ func _spawn_float(pos: Vector2, v: float) -> void:
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 6)
 	l.set_meta("tap_float", true)
-	add_child(l)
+	_top().add_child(l)
 	l.position = pos + Vector2(-30, -40)
 	_float_count += 1
 	var tw := create_tween().set_parallel(true)
@@ -569,6 +672,20 @@ func _spawn_float(pos: Vector2, v: float) -> void:
 	tw.chain().tween_callback(func():
 		_float_count -= 1
 		l.queue_free())
+
+
+class TapFlash extends Control:
+	## The tapped window's light, on its own layer: a tap redraws this one
+	## window, never the whole tower (an auto clicker taps every frame).
+	var card
+
+	func _init(c) -> void:
+		card = c
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func _draw() -> void:
+		card._draw_flash(self)
 
 
 class TowerSky extends Control:

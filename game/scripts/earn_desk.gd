@@ -319,8 +319,7 @@ class EventLog extends DeskPanel:
 		## merge_ms < 0 merges with a top line of the same kind however old.
 		## Otherwise the same words as the top line count up (rep).
 		var ms := Time.get_ticks_msec()
-		var t := Time.get_time_dict_from_system()
-		var hm := "%02d:%02d" % [int(t["hour"]), int(t["minute"])]
+		var hm := _clock(ms)
 		if not _entries.is_empty():
 			var top: Dictionary = _entries[0]
 			if String(top["kind"]) == kind:
@@ -344,6 +343,18 @@ class EventLog extends DeskPanel:
 		if _entries.size() > KEEP:
 			_entries.resize(KEEP)
 		_dirty = true
+
+	var _hm := ""
+	var _hm_ms := -100000
+
+	func _clock(ms: int) -> String:
+		## The time now, "14:05", worked out at most once a second (a tap
+		## line can be added 7 times a second).
+		if ms - _hm_ms >= 1000 or _hm == "":
+			_hm_ms = ms
+			var t := Time.get_time_dict_from_system()
+			_hm = "%02d:%02d" % [int(t["hour"]), int(t["minute"])]
+		return _hm
 
 	func running(kind: String, fmt: String, n: int, to_top := true) -> void:
 		## One running line of this kind, wherever it is ("7 rewards to

@@ -87,9 +87,19 @@ class Stat:
 		val = UI.label("", _size, UI.TEXT, true)
 		add_child(val)
 
+	var _font: Font
+	var _color := Color(0, 0, 0, 0)
+
 	func set_value(t: String, color: Color = UI.TEXT) -> void:
+		## Cheap to call every frame (the status bar's cash glides): only
+		## what changed is set again.
 		if val.text != t:
 			val.text = t
 			if _big:
-				val.add_theme_font_override("font", UI.caps_font(t))
-		val.add_theme_color_override("font_color", color)
+				var f := UI.caps_font(t)
+				if f != _font:
+					_font = f
+					val.add_theme_font_override("font", f)
+		if color != _color:
+			_color = color
+			val.add_theme_color_override("font_color", color)

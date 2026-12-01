@@ -107,6 +107,10 @@ func _ready() -> void:
 	_worth.add_theme_font_override("font", UI.DISPLAY)
 	_worth.add_theme_color_override("font_color", UI.TEXT)
 	_worth.set_value(Game.cash, true)
+	if not Kit.desktop:
+		# Follows the cash every frame, so fast tapping glides on smoothly
+		# instead of in steps four times a second.
+		_worth.source = func() -> float: return Game.cash
 	add_child(_worth)
 	_rate = UI.label("", 15, UI.SUB)
 	add_child(_rate)

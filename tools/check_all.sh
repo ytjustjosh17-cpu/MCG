@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 16 test suites, 18 runs (5 lanes in parallel)
+#   tools/check_all.sh          rules + all 19 test suites, 22 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
@@ -69,7 +69,7 @@ if [ $QUICK = 1 ]; then
 else
 	LANES=("a|0|smoke_test market_test:20 fit_test:land landscape_test" "b|0|stress_test casino_test forge_test fit_test rebirth_test" \
 		"c|1|scroll_test tables_ui_test bank_ui_test" "d|1|slots_ui_test forge_ui_test casino12_test" \
-		"e|0|devices_test desktop_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop")
+		"e|0|devices_test desktop_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop fastclick_test fastclick_test:--desktop")
 fi
 
 if [ -n "$ONLY" ]; then

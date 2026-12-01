@@ -91,6 +91,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Pages slide in from the right and leave to the right. Sheets rise from the bottom and leave downwards.
 - Press feedback starts on finger-down (`Kit.press_fx`). Buttons never jump on hover.
 - A one-shot button acts once per tap: a fast double tap must not buy the next upgrade or press what appears under the finger. Guard it with `BusinessPage.once()` and redraw the page at once after the action. Buttons meant to repeat (+1 units, the tower) stay fast.
+- The tower takes any click rate (an auto clicker at 1,000 a second). A click only counts (the combo, `Game.tap()`); what it shows runs once a frame and is capped in `TowerCard`: sound and tap buzz every 70 ms, a new lit window every 50 ms, one "+£" number per 120 ms adding up the paid taps in it (at most 8 on the card), one spark burst a frame, big taps within 300 ms adding up on one number. Effects sit on their own layers (`TapFlash`, `TapLayer`), so a tap never redraws the tower. Ordinary tapping looks as before. The cash figures glide to `Game.cash` every frame and land on it exactly (`CountLabel.step()`, also the PC status bar).
 - Animations never hide content. If an animation fails, the content must still be visible.
 - Glass panels can't be scaled cleanly. Move or fade them instead.
 
