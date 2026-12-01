@@ -215,7 +215,7 @@ func _dk_open_row(id) -> void:
 	_open_prop(_dk_prop(id))
 
 
-func p1_open_detail() -> void:
+func open_chosen() -> void:
 	## Renders and tests: the first home's page in the inspector.
 	for i in range(Game.property_count()):
 		if Game.prop_owned(i):

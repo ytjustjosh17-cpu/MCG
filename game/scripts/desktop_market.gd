@@ -209,7 +209,7 @@ func _market_cols(w: float) -> Array:
 	## the day's move, what it pays (or its risk), and what yours are worth.
 	var c: Array = []
 	var lst := _list()
-	c.append({"key": "name", "title": "Coin" if _coins() else "Company", "min": 110, "semibold": true, "width": _dk_name_w(lst) if w >= 760.0 else 0})
+	c.append({"key": "name", "title": "Coin" if _coins() else "Company", "min": 110, "ratio": 2.0, "semibold": true, "width": _dk_name_w(lst) if w >= 760.0 else 0})
 	if w >= 900.0:
 		c.append({"key": "tick", "title": "Ticker", "width": 60})
 	if not _coins() and w >= 1000.0 and _sector == "":
@@ -217,7 +217,7 @@ func _market_cols(w: float) -> Array:
 	if w >= 600.0:
 		c.append({"key": "spark", "title": "7 days", "min": 80, "align": "right", "tip": "The price over the last 7 days. Click to sort by the week's move."})
 	c.append({"key": "price", "title": "Price", "width": 96 if _coins() else 88, "align": "right"})
-	c.append({"key": "ch", "title": "1D", "width": 86, "align": "right", "tip": "How far the price moved in the last day"})
+	c.append({"key": "ch", "title": "1D", "width": 86 if _coins() else 80, "align": "right", "tip": "How far the price moved in the last day"})
 	if w >= 520.0:
 		if _coins():
 			c.append({"key": "risk", "title": "Risk", "width": 68, "align": "right", "tip": "How much the price swings"})
@@ -227,7 +227,7 @@ func _market_cols(w: float) -> Array:
 		c.append({"key": "held", "title": "Holding", "width": 84, "align": "right"})
 	c.append({"key": "val", "title": "Value", "width": 84, "align": "right", "tip": "What yours are worth now"})
 	# Drop the extras until the table fits its room (it never pushes the page wider).
-	for k in ["held", "tick", "sector", "spark", "pays", "risk"]:
+	for k in ["held", "tick", "sector", "pays", "risk", "spark"]:
 		if cols_min(c) <= w:
 			break
 		c = c.filter(func(x): return String(x["key"]) != k)
@@ -237,7 +237,7 @@ func _market_cols(w: float) -> Array:
 static func cols_min(cols: Array, lead := true) -> float:
 	## The narrowest a DeskTable with these columns can be: its cells, the 12
 	## between them, its 16 padding each side and the 24 logo with its gap.
-	var w := 32.0 + (36.0 if lead else 0.0)
+	var w := 32.0 + (36.0 if lead else 0.0) - 8.0   # (n - 1 gaps, and a little for rounding)
 	for c in cols:
 		var cw := float(c.get("width", 0))
 		w += (cw if cw > 0.0 else float(c.get("min", 80))) + 12.0
@@ -399,6 +399,7 @@ func _build_stakes() -> void:
 	_stake_p = DeskPanel.new("Locked to earn", true)
 	_stake_t = DeskTable.new([
 		{"key": "name", "title": "Coin", "min": 72, "semibold": true, "sortable": false},
+		{"key": "amt", "title": "Locked", "width": 68, "align": "right", "sortable": false, "tip": "What the locked coins are worth now"},
 		{"key": "rate", "title": "A day", "width": 52, "align": "right", "sortable": false, "tip": "What the lock pays a day, after the limit on all locks together"},
 		{"key": "earn", "title": "Earns", "width": 68, "align": "right", "sortable": false},
 		{"key": "open", "title": "Opens", "width": 76, "align": "right", "sortable": false},
@@ -479,6 +480,9 @@ func _pick(id) -> void:
 	if Game._stock(s).is_empty() and Game._coin(s).is_empty():
 		return
 	Kit.tick()
+	if Kit.pane_open:
+		_details(s)   # the chart steps aside while a page is open: that page follows the pick
+		return
 	_set_sel(s)
 	refresh()
 
@@ -491,7 +495,7 @@ func _details(sym: String) -> void:
 	push_page.emit(AssetDetail.new(kind, sym))
 
 
-func p1_open_detail() -> void:
+func open_chosen() -> void:
 	## Renders and tests: the chosen name's page in the inspector.
 	_details(_sel)
 
@@ -542,6 +546,8 @@ func _arrange() -> void:
 	var sw := SIDE_WIDE if cw >= 1360.0 else SIDE_W
 	# With a name's page open in the inspector, its chart is there: this one steps aside.
 	_chart_p.visible = not Kit.pane_open
+	if _stake_t != null:
+		_stake_t.set_column_visible("amt", not two or sw >= SIDE_WIDE)
 	_right.custom_minimum_size.x = sw if two else 0.0
 	_right.size_flags_horizontal = Control.SIZE_FILL if two else Control.SIZE_EXPAND_FILL
 	(_sum_stats[0].get_parent() as GridContainer).columns = 5 if cw >= 760.0 else 3
@@ -803,7 +809,7 @@ func _refresh_mine() -> void:
 		var gain := val - paid
 		var pl := "Mined"
 		if paid > 0.0:
-			pl = (("+" if gain >= 0.0 else "−") + Plain.money(absf(gain))) if absf(gain) >= maxf(0.01, val * 0.0005) else "No change"
+			pl = (("+" if gain >= 0.0 else "−") + Plain.money(absf(gain))) if absf(gain) >= maxf(0.01, val * 0.0005) else "-"
 		var cells := {"name": it[1], "val": Plain.money(val), "pl": pl}
 		var sort := {"name": String(it[1]), "val": val, "pl": gain}
 		if _coins():
