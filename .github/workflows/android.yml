@@ -427,7 +427,8 @@ jobs:
   smoke_windows:
     # Starts the built Sol.exe on a real Windows runner: it loads the game,
     # logs the screen, DPI and scale, saves to %APPDATA%\Sol and quits
-    # (tools/windows_smoke.ps1). The runner has no graphics card, so the
+    # (tools/windows_smoke.ps1), then proves the in-place update swaps the
+    # file on quit and on Restart (-SelfUpdate). The runner has no graphics card, so the
     # check that counts runs headless; a windowed start is only logged.
     needs: build_windows
     runs-on: windows-latest
@@ -450,6 +451,10 @@ jobs:
       - name: Start Sol.exe headless (must pass)
         shell: pwsh
         run: ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -Icon game/assets/icon.ico -Version "1.4.${{ github.run_number }}.0"
+
+      - name: Swap in an update in place (must pass)
+        shell: pwsh
+        run: ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -SelfUpdate
 
       - name: Start Sol.exe in a window (logged only)
         continue-on-error: true

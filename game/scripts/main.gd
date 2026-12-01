@@ -238,6 +238,7 @@ func _ready() -> void:
 		Game.ui["seen_new"] = Data.RELEASE
 	Game.note_screen(NavBar.TABS[0][1])
 	Updater.update_available.connect(_on_update)
+	Updater.update_ready.connect(_on_update_ready)
 	Updater.state_changed.connect(_update_badges)
 	if OS.has_feature("android"):
 		get_tree().create_timer(3.0).timeout.connect(func(): Updater.check())
@@ -560,9 +561,25 @@ var _toasted_version := ""
 
 func _on_update(version: String) -> void:
 	_update_badges()
+	# A phone (or a PC set to update by itself) fetches it in the background
+	# first and says so once it is ready (_on_update_ready).
+	if Updater.fetches_alone():
+		return
 	if version != _toasted_version:
 		_toasted_version = version
 		Kit.toast("New version · see Profile", true)
+
+
+func _on_update_ready(version: String) -> void:
+	## Downloaded and checked: one quiet toast, never a pop-up.
+	_update_badges()
+	if version == _toasted_version:
+		return
+	_toasted_version = version
+	if Kit.desktop:
+		Kit.toast("Update ready · it goes in when you close Sol, or click Restart at the top", true)
+	else:
+		Kit.toast("Update ready · tap to install in Profile", true)
 
 
 func _apply_safe_area() -> void:

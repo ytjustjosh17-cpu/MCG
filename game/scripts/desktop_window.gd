@@ -185,6 +185,17 @@ func set_fx(v: int) -> void:
 	_set_graphics("fx", clampi(v, 0, 2))
 
 
+func auto_update() -> bool:
+	## Settings > Update automatically: a new Sol.exe downloads by itself
+	## and goes in when Sol closes. On by default.
+	return bool(_cfg.get_value("update", "auto", true))
+
+
+func set_auto_update(on: bool) -> void:
+	_cfg.set_value("update", "auto", on)
+	_save()
+
+
 func window_mode() -> String:
 	## "windowed", "borderless" (full screen without changing the screen's
 	## mode) or "fullscreen" (exclusive). Before 1.4 only a full screen

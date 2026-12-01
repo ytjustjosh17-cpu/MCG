@@ -15,6 +15,7 @@ var _sound_row: Row
 var _text_row: Row
 var _sci: Switch
 var _upd_row: Row
+var _auto_upd: Switch      # desktop: Update automatically (window.cfg)
 var _report_row: Row
 var _checking := false
 var _storage := ""
@@ -457,6 +458,10 @@ func _build_desk() -> void:
 	cols.right.add_child(data)
 	_upd_row = _row(data.body, "update", true)
 	_upd_row.pressed.connect(_check_updates)
+	# On: a new version downloads by itself and goes in when Sol closes.
+	_auto_upd = _switch_row(data.body, "download", "Update automatically", _win_bool("auto_update", true), func(on: bool):
+		if Kit.window != null:
+			Kit.window.set_auto_update(on))
 	_report_row = _row(data.body, "bug", true)
 	_report_row.pressed.connect(_on_report)
 	var bk := _row(data.body, "copy", true)
@@ -648,6 +653,7 @@ func _refresh_desk() -> void:
 		_fx_row.set_texts("Effects", "", String(DeskWindow.FX_NAMES[Kit.window.fx()]))
 		_sync(_vsync_sw, Kit.window.vsync())
 		_sync(_showfps_sw, Kit.window.show_fps())
+		_sync(_auto_upd, Kit.window.auto_update())
 		var scr: Array = Kit.window.screen_sizes()
 		_screen_row.visible = scr.size() > 1
 		var si: int = Kit.window.screen_now()

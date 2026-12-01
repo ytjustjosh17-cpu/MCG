@@ -6,17 +6,97 @@
 # DPI and scale, saves to %APPDATA%\Sol and quits (game/scripts/exe_smoke.gd).
 # Passes only on exit code 0 with "SMOKE OK" in %APPDATA%\Sol\smoke.txt and
 # no script errors in the log. Never run by players.
+#   ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -SelfUpdate
+# proves the in-place update on real Windows, twice, in a folder with a space
+# in its name: Sol.exe copied as "Sol 1.0.0.exe" with another copy planted as
+# "Sol.exe.new". `-- --smoke-applyonquit` closes the game like the Quit button
+# (the helper swaps the file, no restart); `-- --smoke-selfupdate` is the
+# Restart click (swap, then the new Sol.exe starts with --smoke-relaunched and
+# writes %APPDATA%\Sol\relaunched.txt). Afterwards Sol.exe must be there and
+# match, and "Sol 1.0.0.exe", Sol.exe.new, Sol.exe.old and the helper gone.
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$Icon = "",
     [string]$Version = "",
     [switch]$Windowed,
+    [switch]$SelfUpdate,
     [int]$TimeoutSec = 120
 )
 $ErrorActionPreference = "Stop"
 $Exe = (Resolve-Path $Exe).Path
 $dir = Join-Path $env:APPDATA "Sol"
 $fail = @()
+
+if ($SelfUpdate) {
+    $want = (Get-FileHash $Exe -Algorithm SHA256).Hash
+    $marker = Join-Path $dir "relaunched.txt"
+    foreach ($mode in @("applyonquit", "selfupdate")) {
+        Write-Host "==== $mode"
+        $work = Join-Path $env:RUNNER_TEMP "sol swap $mode"
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Path $work | Out-Null
+        $oldExe = Join-Path $work "Sol 1.0.0.exe"
+        $newExe = Join-Path $work "Sol.exe"
+        $helper = Join-Path $work "Sol-update.ps1"
+        Copy-Item -LiteralPath $Exe -Destination $oldExe
+        Copy-Item -LiteralPath $Exe -Destination (Join-Path $work "Sol.exe.new")
+        Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+        $p = Start-Process -FilePath $oldExe -ArgumentList @("--headless", "--", "--smoke-$mode") -PassThru
+        $null = $p.Handle
+        if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+            $p.Kill()
+            $fail += "${mode}: Sol 1.0.0.exe did not quit within $TimeoutSec s"
+        } elseif ($p.ExitCode -ne 0) {
+            $fail += "${mode}: exit code $($p.ExitCode)"
+        }
+        # The helper runs once the game has gone: give it time to finish.
+        $deadline = (Get-Date).AddSeconds(90)
+        while ((Get-Date) -lt $deadline) {
+            $done = (Test-Path -LiteralPath $newExe) -and -not (Test-Path -LiteralPath $helper) -and -not (Test-Path -LiteralPath $oldExe)
+            if ($mode -eq "selfupdate") { $done = $done -and (Test-Path -LiteralPath $marker) }
+            if ($done) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        Start-Sleep -Seconds 3   # a restart that shouldn't happen would show by now
+        Write-Host "Folder now:"
+        Get-ChildItem -LiteralPath $work | ForEach-Object { Write-Host "  $($_.Name)" }
+        if (-not (Test-Path -LiteralPath $newExe)) { $fail += "${mode}: no Sol.exe after the swap" }
+        elseif ((Get-FileHash -LiteralPath $newExe -Algorithm SHA256).Hash -ne $want) { $fail += "${mode}: Sol.exe is not the new file" }
+        foreach ($gone in @("Sol 1.0.0.exe", "Sol.exe.new", "Sol.exe.old", "Sol-update.ps1")) {
+            if (Test-Path -LiteralPath (Join-Path $work $gone)) { $fail += "${mode}: '$gone' is still there" }
+        }
+        if ($mode -eq "selfupdate") {
+            if (-not (Test-Path -LiteralPath $marker)) {
+                $fail += "selfupdate: the new Sol.exe did not start (no relaunched.txt)"
+            } else {
+                $m = (Get-Content -LiteralPath $marker -Raw).Trim()
+                Write-Host "Marker: $m"
+                if (-not $m.StartsWith("RELAUNCHED") -or -not ($m -replace '/', '\').EndsWith("\Sol.exe")) {
+                    $fail += "selfupdate: the game that started is not Sol.exe ($m)"
+                }
+            }
+        } elseif (Test-Path -LiteralPath $marker) {
+            $fail += "applyonquit: the game started again (it should only swap)"
+        }
+        $gameLog = Join-Path $dir "logs\game.log"
+        if (Test-Path $gameLog) {
+            Write-Host "---- $gameLog"
+            Get-Content $gameLog -Tail 30 | ForEach-Object { Write-Host $_ }
+        }
+        # Wait for any copy still running from the folder, then tidy it.
+        $t = (Get-Date).AddSeconds(30)
+        while ((Get-Process -Name "Sol*" -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($work) }) -and (Get-Date) -lt $t) {
+            Start-Sleep -Milliseconds 500
+        }
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if ($fail.Count -gt 0) {
+        $fail | ForEach-Object { Write-Host "::error::$_" }
+        exit 1
+    }
+    Write-Host "Sol.exe swapped itself in place: on quit, and on Restart with the new one started."
+    exit 0
+}
 
 # Fingerprint from the build job.
 $sumFile = "$Exe.sha256"

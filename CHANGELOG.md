@@ -1,5 +1,18 @@
 # Changelog
 
+## Easier updates
+
+On a computer
+- A new version downloads by itself while you play and is checked first.
+- A small "Update ready · Restart" note shows at the top. Click it and Sol saves, closes and opens the new version.
+- Or just close Sol: the new version goes in, and next time you open Sol it is already up to date.
+- The game stays as one file called Sol.exe. An old copy with a version in its name is removed.
+- Settings > Update automatically turns this off. Then nothing changes until you click.
+- If Sol can't update itself where it is (for example in Program Files), the new version goes to your Downloads folder, as before.
+
+On a phone
+- A new version downloads by itself in the background. When it's ready, one tap on Install in Profile opens Android's install screen.
+
 ## Sol 1.4
 
 Released as v1.4.165.

@@ -25,6 +25,7 @@ var _next_key := ""
 var _chev: Icon
 var cash_block: PanelContainer
 var fps: Label
+var upd: Button   # "Update ready · Restart": quiet, only while an update waits
 const CASH_SIZE := 30   # the cash figure (Tanker): the biggest thing on the bar
 
 
@@ -101,6 +102,36 @@ func _ready() -> void:
 	spring.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spring)
+	# A new version: a quiet chip, never a pop-up. A click restarts into it
+	# (or downloads it first); closing Sol puts it in anyway.
+	upd = Button.new()
+	upd.name = "UpdateChip"
+	upd.focus_mode = Control.FOCUS_NONE
+	upd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	upd.custom_minimum_size = Vector2(0, 32)
+	upd.set_meta("own_hover", true)
+	var chip := UI.box(UI.PANEL, 8, 12, 1)
+	chip.set_border_width_all(1)
+	chip.border_color = UI.DESK_EDGE
+	upd.add_theme_stylebox_override("normal", chip)
+	upd.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 8, 12, 1))
+	upd.add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 8, 12, 1))
+	upd.add_theme_stylebox_override("disabled", chip)
+	upd.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	upd.add_theme_font_override("font", UI.SEMI)
+	upd.add_theme_font_size_override("font_size", 13)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
+		upd.add_theme_color_override(c, UI.TEXT)
+	upd.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	upd.tooltip_text = "A new version of Sol is ready. Click to restart into it now, or it goes in when you close Sol. Your save carries over."
+	upd.visible = false
+	upd.pressed.connect(func():
+		Kit.tick()
+		if Updater.state == Updater.State.FAILED:
+			Updater.state = Updater.State.AVAILABLE
+		Updater.start_update())
+	row.add_child(upd)
+	Updater.state_changed.connect(_on_update_state)
 	# Settings > Graphics > Show FPS: a small counter, off by default.
 	fps = UI.label("", Kit.fs_caption(), UI.faint())
 	fps.name = "Fps"
@@ -165,6 +196,20 @@ func _ready() -> void:
 	add_child(ft)
 	Kit.graphics_changed.connect(_tick_fps)
 	_tick_fps()
+	_on_update_state()
+	refresh()
+
+
+func _on_update_state() -> void:
+	var t: String = Updater.chip_text()
+	var busy := Updater.state in [Updater.State.DOWNLOADING, Updater.State.INSTALLING]
+	if upd.text == t and upd.visible == (t != "") and upd.disabled == busy:
+		return
+	upd.text = t
+	upd.visible = t != ""
+	upd.disabled = busy
+	upd.mouse_default_cursor_shape = Control.CURSOR_ARROW if busy else Control.CURSOR_POINTING_HAND
+	_next_key = ""
 	refresh()
 
 
@@ -316,7 +361,7 @@ func _fit() -> void:
 	if _next == null:
 		return
 	var used := 24.0 + 16.0
-	for c in [cash_block, worth, level, fps]:
+	for c in [cash_block, worth, level, fps, upd]:
 		if (c as Control).visible:
 			used += (c as Control).get_combined_minimum_size().x + 32.0
 	var room := minf(size.x - used - 32.0, 460.0)

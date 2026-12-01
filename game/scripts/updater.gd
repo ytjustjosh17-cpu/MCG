@@ -1,12 +1,20 @@
 extends Node
-## Finds new builds on GitHub, downloads them inside the game and hands the
-## file to Android's installer, so updating is: Profile > Update > Android's "Update".
-## If anything in the in-app route fails, it falls back to the browser download.
-## The Windows build (Kit.desktop) looks for Sol.exe instead, never the APK:
-## it saves the checked Sol.exe to the Downloads folder and shows it there
-## (a running .exe can't replace itself); its fallback is the release page.
+## Finds new builds on GitHub and gets them in with as little fuss as possible.
+## Phone: a newer Sol.apk downloads by itself in the background, is checked
+## against the release's SHA-256, and then one tap (Profile > Install) opens
+## Android's installer (Android always shows its own install screen).
+## PC (Kit.desktop, Windows): a newer Sol.exe downloads by itself beside the
+## running one as Sol.exe.new and is checked the same way. It goes in when
+## the player closes Sol (a small helper swaps the file once the game has
+## gone, so the next start is the new version), or straight away from the
+## top bar's "Restart" (the helper swaps it and starts the new Sol.exe).
+## Settings > Update automatically (window.cfg) off: nothing downloads or
+## swaps until the player clicks. A folder Sol can't write to (Program Files)
+## or any other failure falls back to the old way: the checked file goes to
+## Downloads and is shown there. The last fallback is the release page.
 
 signal update_available(version: String)
+signal update_ready(version: String)   # downloaded and checked: one quiet toast
 signal check_finished(found: bool)
 signal state_changed
 
@@ -24,6 +32,12 @@ const AUTHORITY := "com.redsunholdings.game.fileprovider"
 const MIN_GAP_S := 600.0
 const MIN_APK_BYTES := 5000000
 const MIN_EXE_BYTES := 20000000
+# PC in-place update: file names in the running exe's folder.
+const NEW_EXE := "Sol.exe.new"
+const OLD_EXE := "Sol.exe.old"
+const HELPER := "Sol-update.ps1"
+const WAIT_EXIT_S := 60          # the helper waits this long for the game to close
+const RELAUNCHED := "user://relaunched.txt"   # CI: the restarted game writes this
 
 enum State { IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, INSTALLING, FAILED }
 
@@ -35,10 +49,21 @@ var _dl: HTTPRequest
 var _sha: HTTPRequest
 var _tag := ""          # the release tag the check found, e.g. "v1.3.104"
 var _want_sha := ""     # that release's Sol.apk (or Sol.exe) SHA-256
-var saved_path := ""    # desktop: the checked Sol-<version>.exe in Downloads
+var saved_path := ""    # desktop: the checked file (Sol.exe.new beside the game, or Sol-<version>.exe in Downloads)
 var _part := ""         # desktop: the file being downloaded, renamed once checked
 var _last := -1e9
 var _timer: Timer
+var _asked := false     # the player clicked (not a background download): go on to install
+var _in_place := false  # desktop: this download goes beside the game and swaps in
+var _handed_over := false
+var _told := ""         # the version update_ready was sent for
+# Seams for tests (and the CI smoke): -1 works it out once; the PC can be
+# told where it runs, how to start a process and how to quit.
+var _self_ok := -1
+var exe_path_override := ""
+var spawn_fn: Callable = func(path: String, args: PackedStringArray) -> int: return OS.create_process(path, args)
+var quit_fn: Callable = func(): _quit_for_update()
+var relaunch_args := PackedStringArray()   # CI: what the restarted game is started with
 
 
 func _ready() -> void:
@@ -59,7 +84,19 @@ func _ready() -> void:
 	add_child(_sha)
 	_sha.request_completed.connect(_on_sha)
 	_cleanup_old_download()
-	if OS.get_cmdline_user_args().has("--smoke-exit"):
+	var args := OS.get_cmdline_user_args()
+	if args.has("--smoke-relaunched"):
+		# CI: the game the update helper started. Say where it runs, then quit.
+		_write_text(RELAUNCHED, "RELAUNCHED %s\n" % OS.get_executable_path())
+		GameLog.info("update", "Started again after the update: %s" % OS.get_executable_path())
+		get_tree().quit.call_deferred(0)
+		return
+	if args.has("--smoke-selfupdate") or args.has("--smoke-applyonquit"):
+		# CI: swap in a planted Sol.exe.new (no network).
+		_smoke_swap.call_deferred(args.has("--smoke-selfupdate"))
+		return
+	_cleanup_swap_files()
+	if args.has("--smoke-exit"):
 		# CI's start-up check of the Windows build (no network).
 		add_child(load("res://scripts/exe_smoke.gd").new())
 		return
@@ -74,6 +111,13 @@ func _ready() -> void:
 		_timer.autostart = true
 		_timer.timeout.connect(func(): check())
 		add_child(_timer)
+
+
+func _notification(what: int) -> void:
+	# PC: closing Sol (the window's X or the sidebar's Quit) puts a checked
+	# update in, so the next start is the new version.
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		apply_on_quit()
 
 
 func asset_name() -> String:
@@ -92,20 +136,36 @@ static func release_has(data, file: String) -> bool:
 
 
 func texts() -> PackedStringArray:
-	## Title and button words for the update card in the current state. The
-	## phone words are the ones Profile always showed; the PC saves a file
-	## and shows it instead of opening an installer.
+	## Title and button words for the update card in the current state.
+	## The PC either restarts into the new version or, when it can't replace
+	## itself, saves the file to Downloads and shows it.
 	var pc := Kit.desktop
 	match state:
 		State.DOWNLOADING:
 			return PackedStringArray(["Update", "Downloading %d%%" % int(progress * 100.0)])
 		State.INSTALLING:
-			return PackedStringArray(["Opening installer", "Wait"])
+			return PackedStringArray(["Restarting", "Wait"] if pc else ["Opening installer", "Wait"])
 		State.READY:
-			return PackedStringArray(["Update in Downloads", "Show file"] if pc else ["Update downloaded", "Install"])
+			if pc:
+				return PackedStringArray(["Update ready", "Restart"] if _in_place else ["Update in Downloads", "Show file"])
+			return PackedStringArray(["Update ready", "Install"])
 		State.FAILED:
 			return PackedStringArray(["Update failed", "Try again"])
-	return PackedStringArray(["Update ready", "Download" if pc else "Update"])
+	if pc:
+		return PackedStringArray(["Update ready", "Update" if can_self_update() else "Download"])
+	return PackedStringArray(["Update ready", "Update"])
+
+
+func chip_text() -> String:
+	## PC top bar: one short line, "" when there is nothing to show.
+	if not has_update():
+		return ""
+	var t := texts()
+	if state == State.INSTALLING:
+		return t[0]
+	if state == State.DOWNLOADING:
+		return "Update · %d%%" % int(progress * 100.0)
+	return "%s · %s" % [t[0], t[1]]
 
 
 func current_version() -> String:
@@ -142,9 +202,28 @@ func _set_state(s: State) -> void:
 	state_changed.emit()
 
 
+func auto_on() -> bool:
+	## Settings > Update automatically (PC, window.cfg; on by default).
+	## Phones always fetch by themselves.
+	if Kit.desktop and Kit.window != null:
+		return Kit.window.auto_update()
+	return true
+
+
+func fetches_alone() -> bool:
+	## True when a found update downloads by itself, in the background: a
+	## phone, or a PC that can replace its own Sol.exe with the setting on.
+	if Kit.desktop:
+		return auto_on() and can_self_update()
+	return OS.has_feature("android")
+
+
 # ---- checking ---------------------------------------------------------------
 
 func check(force := false) -> void:
+	if state == State.READY:
+		check_finished.emit(true)   # a checked update is already waiting
+		return
 	if state in [State.CHECKING, State.DOWNLOADING, State.INSTALLING]:
 		return
 	# At most one check every 10 minutes (resuming the app often shouldn't
@@ -175,8 +254,14 @@ func _on_checked(result: int, code: int, _headers: PackedStringArray, body: Pack
 	if found:
 		_tag = tag
 		latest_version = tag.trim_prefix("v")
-		_set_state(State.READY if _downloaded_version() == latest_version else State.AVAILABLE)
+		var have := not Kit.desktop and _downloaded_version() == latest_version
+		_set_state(State.READY if have else State.AVAILABLE)
 		update_available.emit(latest_version)
+		if have:
+			_announce_ready()
+		elif fetches_alone():
+			GameLog.info("update", "Fetching v%s in the background" % latest_version)
+			start_update(true)
 	else:
 		_set_state(State.IDLE)
 	check_finished.emit(found)
@@ -184,29 +269,45 @@ func _on_checked(result: int, code: int, _headers: PackedStringArray, body: Pack
 
 # ---- downloading ------------------------------------------------------------
 
-func start_update() -> void:
-	## One tap: download (if needed) then open Android's installer.
+func start_update(auto := false) -> void:
+	## A click on Update (or, with `auto`, the background fetch): download if
+	## needed, then install. A background fetch stops once the file is checked.
+	if not auto:
+		_asked = true
 	if state == State.READY:
-		install()
+		if not auto:
+			install()
 		return
-	if state in [State.DOWNLOADING, State.INSTALLING]:
+	if state == State.DOWNLOADING:
+		return   # a click mid-download installs once it is checked (_asked)
+	if state == State.INSTALLING:
 		return
+	_asked = not auto
 	if not OS.has_feature("android") and not Kit.desktop:
 		open_download()
 		return
 	if _tag == "":
-		open_download()
+		if not auto:
+			open_download()
 		return
 	progress = 0.0
 	_want_sha = ""
 	if Kit.desktop:
-		var dir := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
-		if dir == "" or not DirAccess.dir_exists_absolute(dir):
-			GameLog.warn("update", "No Downloads folder")
-			open_download()
-			return
-		# A versioned name: the Sol.exe that is running may sit in Downloads.
-		saved_path = dir.path_join("Sol-%s.exe" % latest_version)
+		_in_place = can_self_update()
+		if _in_place:
+			# Beside the running Sol.exe: it swaps in when Sol closes.
+			saved_path = _plan()["new"]
+		else:
+			if auto:
+				return   # the old way needs a click
+			var dir := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+			if dir == "" or not DirAccess.dir_exists_absolute(dir):
+				GameLog.warn("update", "No Downloads folder")
+				open_download()
+				return
+			GameLog.info("update", "Sol can't replace itself where it is; using Downloads")
+			# A versioned name: the Sol.exe that is running may sit in Downloads.
+			saved_path = dir.path_join("Sol-%s.exe" % latest_version)
 		_part = saved_path + ".part"
 		_remove(_part)
 	else:
@@ -231,10 +332,8 @@ func _on_sha(result: int, code: int, _headers: PackedStringArray, body: PackedBy
 		return
 	_want_sha = h
 	if Kit.desktop and FileAccess.file_exists(saved_path) and FileAccess.get_sha256(saved_path).to_lower() == h:
-		GameLog.info("update", "v%s is already in Downloads" % latest_version)
-		progress = 1.0
-		_set_state(State.READY)
-		install()
+		GameLog.info("update", "v%s is already downloaded" % latest_version)
+		_downloaded()
 		return
 	# The PC file is about 100 MB: give it longer than the phone's APK.
 	_dl.timeout = 900.0 if Kit.desktop else 120.0
@@ -280,14 +379,12 @@ func _on_downloaded(result: int, code: int, _headers: PackedStringArray, _body: 
 		f.store_string(latest_version)
 		f.close()
 	GameLog.info("update", "Downloaded v%s (%s)" % [latest_version, GameLog.bytes(size)])
-	progress = 1.0
-	_set_state(State.READY)
-	install()
+	_downloaded()
 
 
 func _on_exe_downloaded(result: int, code: int) -> void:
 	## Desktop: the same size and fingerprint checks as the APK, then the
-	## file gets its real name and the folder opens with it selected.
+	## file gets its real name (Sol.exe.new, or Sol-<version>.exe in Downloads).
 	var size := GameLog.file_size(_part)
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or size < MIN_EXE_BYTES:
 		GameLog.error("update", "Download failed (result %d, HTTP %d, %s)" % [result, code, GameLog.bytes(size)])
@@ -306,22 +403,40 @@ func _on_exe_downloaded(result: int, code: int) -> void:
 		_remove(_part)
 		_fail()
 		return
-	GameLog.info("update", "Saved v%s to Downloads (%s)" % [latest_version, GameLog.bytes(size)])
+	GameLog.info("update", "Checked v%s (%s) at %s" % [latest_version, GameLog.bytes(size), saved_path])
+	_downloaded()
+
+
+func _downloaded() -> void:
+	## A checked file is ready. A click goes straight on to install; a
+	## background fetch waits (the PC puts it in when Sol closes).
 	progress = 1.0
 	_set_state(State.READY)
-	install()
+	if _asked or (Kit.desktop and not _in_place):
+		install()
+	else:
+		_announce_ready()
+
+
+func _announce_ready() -> void:
+	if _told != latest_version:
+		_told = latest_version
+		update_ready.emit(latest_version)
 
 
 # ---- installing -------------------------------------------------------------
 
 func install() -> void:
-	## Hands the downloaded file to Android's package installer. On the PC it
-	## shows the checked Sol-<version>.exe in its folder: the player closes Sol
-	## and runs the new file (the save stays in %APPDATA%\Sol).
+	## Phone: hands the downloaded file to Android's package installer. PC:
+	## restarts into the new Sol.exe, or (the old way) shows the checked
+	## Sol-<version>.exe in Downloads.
 	if Kit.desktop:
 		if saved_path != "" and FileAccess.file_exists(saved_path):
-			OS.shell_show_in_file_manager(saved_path)
-			GameLog.info("update", "Showed v%s in Downloads" % latest_version)
+			if _in_place:
+				restart_now()
+			else:
+				OS.shell_show_in_file_manager(saved_path)
+				GameLog.info("update", "Showed v%s in Downloads" % latest_version)
 		else:
 			_set_state(State.AVAILABLE)
 			start_update()
@@ -377,7 +492,13 @@ func _java_ok(step: String) -> bool:
 
 
 func _fail() -> void:
-	## In-app route failed: fall back to the browser download, which always works.
+	## In-app route failed. A background fetch just tries again at the next
+	## check; a click falls back to the browser download, which always works.
+	_remove(_part)
+	if not _asked:
+		GameLog.warn("update", "Background download failed; trying again later")
+		_set_state(State.AVAILABLE)
+		return
 	GameLog.warn("update", "Falling back to the browser download")
 	_set_state(State.FAILED)
 	open_download()
@@ -387,6 +508,251 @@ func open_download() -> void:
 	## The PC opens the release page (notes, Sol.exe and its SHA-256), never the APK.
 	GameLog.info("update", "Opening download link")
 	OS.shell_open(RELEASE_PAGE if Kit.desktop else DOWNLOAD)
+
+
+# ---- PC: replacing Sol.exe in place ---------------------------------------------
+# A running .exe can't overwrite itself, so a small PowerShell helper does it
+# once the game has gone: wait for this process, move Sol.exe.new to Sol.exe
+# (the old one kept as Sol.exe.old until the new one is in), delete an old
+# odd-named copy (such as "Sol 1.4.165.exe"), start Sol.exe if asked, and
+# delete itself. If the move fails the old exe is put back and started.
+
+func _exe_path() -> String:
+	return exe_path_override if exe_path_override != "" else OS.get_executable_path()
+
+
+static func plan_for(exe: String) -> Dictionary:
+	## Where everything goes for a game running from `exe` (Godot paths).
+	var p := exe.replace("\\", "/")
+	var dir := p.get_base_dir()
+	return {"dir": dir, "running": p, "target": dir.path_join(EXE), "new": dir.path_join(NEW_EXE),
+		"old": dir.path_join(OLD_EXE), "script": dir.path_join(HELPER)}
+
+
+func _plan() -> Dictionary:
+	return plan_for(_exe_path())
+
+
+func can_self_update() -> bool:
+	## Only the exported Windows build, in a folder it may write to (never
+	## Program Files without admin rights). Worked out once.
+	if _self_ok < 0:
+		_self_ok = 1 if _self_update_possible() else 0
+	return _self_ok == 1
+
+
+func _self_update_possible() -> bool:
+	if OS.get_name() != "Windows" or not OS.has_feature("template") or not Kit.desktop:
+		return false
+	var dir := String(_plan()["dir"])
+	var probe := dir.path_join(".sol-write-test")
+	var f := FileAccess.open(probe, FileAccess.WRITE)
+	if f == null:
+		GameLog.info("update", "Can't write beside the game (%s): updates go to Downloads" % dir)
+		return false
+	f.store_string("ok")
+	f.close()
+	DirAccess.remove_absolute(probe)
+	return true
+
+
+static func _win(path: String) -> String:
+	return path.replace("/", "\\")
+
+
+static func ps_quote(s: String) -> String:
+	## A PowerShell literal: single quotes, with every kind of single quote
+	## doubled (PowerShell also reads the curly ones as quotes).
+	var out := ""
+	for ch in s:
+		out += ch + ch if ch in ["'", "‘", "’", "‚", "‛"] else ch
+	return "'" + out + "'"
+
+
+static func helper_script(pid: int, plan: Dictionary, relaunch: bool, args := PackedStringArray()) -> String:
+	## The helper's text (PowerShell 5.1, which every Windows 10 and 11 has).
+	## Every path is a literal, and only .NET file calls touch them, so
+	## spaces, brackets and quotes in a path are safe.
+	var start_args := " ".join(args)
+	var lines := PackedStringArray([
+		"# Sol update helper: swaps in the new Sol.exe once the game has closed, then deletes itself.",
+		"$ErrorActionPreference = 'Stop'",
+		"$gamePid = %d" % pid,
+		"$new = %s" % ps_quote(_win(plan["new"])),
+		"$target = %s" % ps_quote(_win(plan["target"])),
+		"$running = %s" % ps_quote(_win(plan["running"])),
+		"$old = %s" % ps_quote(_win(plan["old"])),
+		"$relaunch = %s" % ("$true" if relaunch else "$false"),
+		"$startArgs = %s" % ps_quote(start_args),
+		"function Start-Sol([string]$exe) {",
+		"  $si = New-Object System.Diagnostics.ProcessStartInfo",
+		"  $si.FileName = $exe",
+		"  $si.Arguments = $startArgs",
+		"  $si.WorkingDirectory = [System.IO.Path]::GetDirectoryName($exe)",
+		"  $si.UseShellExecute = $true",
+		"  try { [void][System.Diagnostics.Process]::Start($si) } catch { }",
+		"}",
+		"# Wait for the game to close (at most %d s)." % WAIT_EXIT_S,
+		"$deadline = (Get-Date).AddSeconds(%d)" % WAIT_EXIT_S,
+		"while ((Get-Process -Id $gamePid -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 250 }",
+		"$ok = $false",
+		"if (-not (Get-Process -Id $gamePid -ErrorAction SilentlyContinue)) {",
+		"  # The exe can stay locked for a moment after it closes: try a few times.",
+		"  for ($i = 0; $i -lt 20 -and -not $ok; $i++) {",
+		"    try {",
+		"      if ([System.IO.File]::Exists($old)) { [System.IO.File]::Delete($old) }",
+		"      if ([System.IO.File]::Exists($target)) { [System.IO.File]::Move($target, $old) }",
+		"      try { [System.IO.File]::Move($new, $target); $ok = $true }",
+		"      catch { if ([System.IO.File]::Exists($old) -and -not [System.IO.File]::Exists($target)) { [System.IO.File]::Move($old, $target) }; throw }",
+		"    } catch { Start-Sleep -Milliseconds 500 }",
+		"  }",
+		"}",
+		"if ($ok) {",
+		"  try { [System.IO.File]::Delete($old) } catch { }",
+		"  # An old copy under another name (such as \"Sol 1.4.165.exe\") goes.",
+		"  if ($running -ine $target) { try { [System.IO.File]::Delete($running) } catch { } }",
+		"  if ($relaunch) { Start-Sol $target }",
+		"} else {",
+		"  # Never lose the game: the old exe stays (put back above) and starts.",
+		"  try { if ([System.IO.File]::Exists($new)) { [System.IO.File]::Delete($new) } } catch { }",
+		"  if ($relaunch -and [System.IO.File]::Exists($running)) { Start-Sol $running }",
+		"}",
+		"try { Remove-Item -LiteralPath $PSCommandPath -Force } catch { }",
+	])
+	return "\r\n".join(lines) + "\r\n"
+
+
+static func helper_command(script: String) -> PackedStringArray:
+	## powershell.exe's arguments: hidden, no profile, this one script.
+	return PackedStringArray(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+		"-WindowStyle", "Hidden", "-File", _win(script)])
+
+
+static func _powershell() -> String:
+	var root := OS.get_environment("SystemRoot")
+	if root != "":
+		var p := root.path_join("System32/WindowsPowerShell/v1.0/powershell.exe")
+		if FileAccess.file_exists(p):
+			return _win(p)
+	return "powershell.exe"
+
+
+func _start_helper(relaunch: bool) -> bool:
+	## Writes the helper beside the game and starts it. False when either fails.
+	var p := _plan()
+	var text := helper_script(OS.get_process_id(), p, relaunch, relaunch_args)
+	var f := FileAccess.open(String(p["script"]), FileAccess.WRITE)
+	if f == null:
+		GameLog.error("update", "Could not write the update helper")
+		return false
+	# A UTF-8 mark first, or PowerShell 5.1 misreads a non-English folder name.
+	f.store_buffer(PackedByteArray([0xEF, 0xBB, 0xBF]))
+	f.store_buffer(text.to_utf8_buffer())
+	f.close()
+	var pid: int = spawn_fn.call(_powershell(), helper_command(String(p["script"])))
+	if pid <= 0:
+		GameLog.error("update", "Could not start the update helper")
+		_remove(String(p["script"]))
+		return false
+	GameLog.info("update", "Update helper started (%s)" % ("restart" if relaunch else "on quit"))
+	return true
+
+
+func restart_now() -> void:
+	## Saves, starts the helper (swap, then start the new Sol.exe) and quits.
+	if _handed_over or not _in_place or not FileAccess.file_exists(saved_path):
+		return
+	if has_node("/root/Game"):
+		get_node("/root/Game").save_game()
+	if not _start_helper(true):
+		_to_downloads()
+		return
+	_handed_over = true
+	_set_state(State.INSTALLING)
+	quit_fn.call()
+
+
+func apply_on_quit() -> bool:
+	## Closing Sol with a checked update waiting (and Update automatically
+	## on): the helper swaps it in once the game has gone, without starting
+	## it, so the next start is the new version.
+	if _handed_over or not Kit.desktop or not _in_place or state != State.READY or not auto_on():
+		return false
+	if not FileAccess.file_exists(saved_path):
+		return false
+	if not _start_helper(false):
+		return false
+	_handed_over = true
+	return true
+
+
+func _quit_for_update() -> void:
+	## The same as the sidebar's Quit: every node hears the close (Game ends
+	## the visit and saves, main quits), then quit in case nothing did.
+	_handed_over = true
+	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	if has_node("/root/Game"):
+		get_node("/root/Game").save_game()
+	get_tree().quit()
+
+
+func _to_downloads() -> void:
+	## The helper couldn't start: the old way. The checked file moves to
+	## Downloads as Sol-<version>.exe and is shown there.
+	var dir := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	var src := saved_path
+	_in_place = false
+	_self_ok = 0
+	if dir == "" or not DirAccess.dir_exists_absolute(dir) or not FileAccess.file_exists(src):
+		_remove(src)
+		_asked = true
+		_fail()
+		return
+	var dest := dir.path_join("Sol-%s.exe" % latest_version)
+	_remove(dest)
+	if DirAccess.copy_absolute(src, dest) != OK:
+		_remove(dest)
+		_remove(src)
+		_asked = true
+		_fail()
+		return
+	_remove(src)
+	saved_path = dest
+	GameLog.warn("update", "Sol couldn't update itself; v%s is in Downloads" % latest_version)
+	_set_state(State.READY)
+	if has_node("/root/Kit") and get_tree().current_scene != null:
+		Kit.toast("Sol couldn't update itself here, so the new version is in your Downloads folder")
+	OS.shell_show_in_file_manager(dest)
+
+
+func _smoke_swap(relaunch: bool) -> void:
+	## CI (tools/windows_smoke.ps1): treat a planted Sol.exe.new beside the
+	## game as a checked update, then restart into it (--smoke-selfupdate) or
+	## close like the Quit button (--smoke-applyonquit). No network.
+	var t0 := Time.get_ticks_msec()
+	while get_tree().current_scene == null and Time.get_ticks_msec() - t0 < 60000:
+		await get_tree().process_frame
+	for i in 10:
+		await get_tree().process_frame
+	var p := _plan()
+	GameLog.info("smoke", "self-update from %s" % p["running"])
+	if not FileAccess.file_exists(String(p["new"])) or GameLog.file_size(String(p["new"])) < MIN_EXE_BYTES:
+		GameLog.error("smoke", "no Sol.exe.new beside the game")
+		get_tree().quit(1)
+		return
+	_in_place = true
+	saved_path = String(p["new"])
+	latest_version = "999.0.0"
+	_set_state(State.READY)
+	if relaunch:
+		relaunch_args = PackedStringArray(["--headless", "--", "--smoke-relaunched"])
+		restart_now()
+		if state != State.INSTALLING:
+			get_tree().quit(1)
+	else:
+		# Closing as the Quit button does: the helper swaps without a restart.
+		get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+		get_tree().quit(0 if _handed_over else 1)
 
 
 # ---- storage ----------------------------------------------------------------
@@ -404,6 +770,24 @@ func _cleanup_old_download() -> void:
 		GameLog.info("update", "Removed old update file (%s)" % GameLog.bytes(GameLog.file_size(APK_PATH)))
 		_remove(APK_PATH)
 		_remove(APK_META)
+
+
+func _cleanup_swap_files() -> void:
+	## PC: anything a past update left beside the game (an unchecked
+	## download, a swap that never ran, the old exe) goes.
+	if not can_self_update():
+		return
+	var p := _plan()
+	for k in ["new", "old", "script"]:
+		_remove(String(p[k]))
+	_remove(String(p["new"]) + ".part")
+
+
+static func _write_text(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()
 
 
 static func _remove(path: String) -> void:

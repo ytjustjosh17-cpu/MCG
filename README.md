@@ -72,15 +72,15 @@ The app asks for three permissions:
 |---|---|
 | Internet | To check this repo's releases for an update. Nothing else. |
 | Vibrate | Small taps of feedback. You can turn them off in Settings. |
-| Install apps | Only for the Update button, which installs a new `Sol.apk` from this repo's releases. |
+| Install apps | Only for Install in Profile, which installs a new `Sol.apk` from this repo's releases. |
 
 Android warns about any app that isn't from the Play Store. That's normal for apps you install yourself. Only install `Sol.apk` from this repo's Releases page.
 
-On Windows, `Sol.exe` is one file with nothing to install; double-click it to play. It isn't signed with a paid certificate, so Windows SmartScreen may say "Windows protected your PC". Choose More info, then Run anyway, but only for a `Sol.exe` from this repo's Releases page. A few antivirus tools flag unsigned game files like this one by mistake; the VirusTotal link on each release shows the full scan. It asks for no special permissions. Its save lives in `%APPDATA%\Sol`. The in-game Update downloads the new `Sol.exe` to your Downloads folder; close the game and run the new file.
+On Windows, `Sol.exe` is one file with nothing to install; double-click it to play. It isn't signed with a paid certificate, so Windows SmartScreen may say "Windows protected your PC". Choose More info, then Run anyway, but only for a `Sol.exe` from this repo's Releases page. A few antivirus tools flag unsigned game files like this one by mistake; the VirusTotal link on each release shows the full scan. It asks for no special permissions. Its save lives in `%APPDATA%\Sol`. Updates come by themselves: a new `Sol.exe` downloads while you play (checked against the release's SHA-256) and goes in when you close the game, or straight away from "Update ready · Restart" at the top. The game stays one file called `Sol.exe`, and an old copy with a version in its name is removed. Settings > Update automatically turns this off. If Sol sits in a folder it can't write to (such as Program Files), the new file goes to your Downloads folder instead.
 
 ## Privacy
 
-Your progress is saved on your phone or computer and nowhere else. The app collects nothing about you and sends nothing. Its only network use is checking this repo's public releases and downloading an update when you tap Update. The problem report stays on your device unless you paste it somewhere, and it doesn't include your device's model.
+Your progress is saved on your phone or computer and nowhere else. The app collects nothing about you and sends nothing. Its only network use is checking this repo's public releases and downloading an update from them. The problem report stays on your device unless you paste it somewhere, and it doesn't include your device's model.
 
 ## Built with
 
