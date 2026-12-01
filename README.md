@@ -1,6 +1,6 @@
 # Sol
 
-An idle tycoon game for Android and Windows that I made for myself. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. A normal run to £10B takes about two weeks.
+An idle tycoon game for Android and Windows that I made for myself. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. A normal run to £10B takes about eleven days.
 
 <p align="center">
   <img src="docs/screenshots/readme/hero.png" width="760" alt="Three screens of Sol: the tower on Earn, a taxi company, and the casino lobby">
@@ -10,9 +10,9 @@ An idle tycoon game for Android and Windows that I made for myself. You tap a to
 
 You start with one shop. Every company has units to buy, a stage to expand to, upgrades, and a choice of Budget, Standard or Premium units. Service a company now and then and it pays a bit more for a few days; leave it alone and it pays the same as ever. Six of the early companies have their own extra, such as a night shift for the taxis or delivery contracts for the lorries.
 
-There are 19 companies in all. Alongside them you can buy shares, property and coins (with miners), and there's a bank with savings, fixed terms and loans. Daily, weekly and monthly goals, a rewards calendar, golden suns, rivals and achievements keep things moving between visits.
+There are 19 companies in all. Alongside them you can buy shares, property and coins (with miners), and there's a bank with savings, fixed terms and loans. Shares pay more the longer you hold them, and rent grows the longer you own a place. Daily, weekly and monthly goals, a daily gift calendar, golden suns, rivals and achievements keep things moving between visits.
 
-Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 229 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 11 games, all played with chips you buy with in-game cash. Nothing in it costs real money.
+Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 11 games, all played with chips you buy with in-game cash. Nothing in it costs real money.
 
 On a phone it works upright or sideways, and there's a home screen widget that shows your income an hour.
 
@@ -27,7 +27,7 @@ On a phone it works upright or sideways, and there's a home screen widget that s
   <tr>
     <td align="center"><img src="docs/screenshots/readme/06_invest_shares.png" width="240" alt="Invest: your shares and the market"><br><sub>Shares, property and coins</sub></td>
     <td align="center"><img src="docs/screenshots/readme/36_casino.png" width="240" alt="The casino lobby with your chips and the games"><br><sub>A casino with in-game chips</sub></td>
-    <td align="center"><img src="docs/screenshots/readme/33_rebirth_tree.png" width="240" alt="The rebirth tree"><br><sub>229 upgrades that stay</sub></td>
+    <td align="center"><img src="docs/screenshots/readme/33_rebirth_tree.png" width="240" alt="The rebirth tree"><br><sub>669 upgrades that stay</sub></td>
   </tr>
 </table>
 
@@ -38,7 +38,7 @@ On a phone it works upright or sideways, and there's a home screen widget that s
 
 ## On a computer
 
-There's a Windows version too, `Sol.exe`, built from the same project, with its own layout for a mouse and keyboard: a sidebar for the sections, a status bar along the top with your cash and income, tables you can sort, a panel that opens beside the page, right-click menus and a key for nearly everything (1 to 7 for the sections, Space taps the tower, Esc goes back). The casino gets full-size tables. Your phone and computer saves are separate, but a backup code moves a save from one to the other.
+There's a Windows version too, `Sol.exe`, built from the same project, with its own layout for a mouse and keyboard: a sidebar with a section each for Shares, Property, Crypto, the Bank, Goals, Achievements, Stats and Rebirth, your cash big on the top bar, tables you can sort, a panel that opens beside the page, right-click menus and a key for nearly everything (1 to 9 for the sections, Space taps the tower, Esc goes back). It runs at your screen's full frame rate, with livelier scenes, and Settings has a frame rate limit, VSync, window mode, monitor and resolution, an FPS counter, an effects level and separate volume sliders. The casino gets full-size tables, and Quit saves and closes the game. Your phone and computer saves are separate, but a backup code moves a save from one to the other.
 
 <p align="center">
   <img src="docs/screenshots/readme/desktop_01_earn.png" width="760" alt="Sol on a computer: the Earn page with the tower, the status bar and the goals column"><br>
