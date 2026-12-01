@@ -260,7 +260,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 | asap (rebirth at £10B) | 10 RBP a run, runs of about 20 days, 21 nodes by day 180. A trap, on purpose |
 | rate (rebirth when RBP per day stops rising) | 1.2 (229 nodes, RBP soft cap): 1st rebirth day 207.9, +5,981 RBP, 185 of 229 nodes. Before 1.2: day 118, +87,446 (the whole tree). Older: day 70, +921 |
 
-- The rebirth card shows what ten times the net worth would give, so waiting is visible.
+- The rebirth card shows what ten times the net worth gained this run would give, so waiting is visible.
 - With the unlock nodes (Frontier raises late net worth a lot): never-rebirth run unchanged; rate robot rebirths on days 70, 115, 136, 159, whole tree day 158.5 (was 163). Gambler + rate: whole tree day 169.8, so the casino slows the tree, never speeds it.
 
 ## Whole game, 100% (1.4.165, measured; fixed in 1.4.x)
@@ -290,7 +290,7 @@ Owner: "how long would a normal player take to buy the whole tree and unlock eve
 | Normal, seed 2, before | 18.8 | 399.5 | never (99.88%) | 130 | 99.88% |
 | Normal, seed 2, after | 18.8 | 406.3 | 415.5 | 132 | 100% |
 
-  The tree is 4 to 7 days later because the tree's mining bonus now stays inside the cap (the rebirth fix takes at most £728B off runs that end near £100Qi, so honest RBP barely move; first rebirths are identical). The table above is from before the fixes.
+  The tree is 4 to 7 days later because the tree's mining bonus now stays inside the cap: the runs part at rebirth 3 (day 71), long before any run starts above £10B (the rebirth fix takes at most £728B off runs that end near £100Qi, so honest RBP barely move; first rebirths are identical). The table above is from before the fixes.
 - **The tree is the bottleneck.** Late runs give about 2,100 RBP each (the soft cap). The `rate` rule waits at least 2 days a run (`SIM_RATE_MIN`, default 2), so late runs take about 2.2 days and the normal player earns about 700 RBP a day and rebirths over 100 times; with 1-day runs it is about 1.5 days a run and the tree a month sooner. The last 19 nodes (the dearest outer ones) took the last 75 days. The final run then needs about 9 days to win "Net worth £100Qi", always the last medal.
 - Once a day earns about 360 RBP a day late on, so the tree would take about 2.7 years.
 - The `patient` rule (rebirth when the run gives as much RBP as all earlier runs) stalls: past the soft cap doubling RBP needs 512 times the net worth, so it waited 97 days for rebirth 14 and never rebirthed again (pending 6,643 against 14,091 earned).

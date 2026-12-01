@@ -476,7 +476,7 @@ func _build_desk() -> void:
 	var hp := DeskPanel.new("How it works")
 	_d_side.add_child(hp)
 	_d_help = hp.body
-	var how := UI.label("Rebirth starts a new run once a run adds %s to your net worth (start cash not counted) and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag or use the arrow keys to move.\nPress + or − to zoom, or use the wheel. Home centres.\nFind a node with the box on the map (Ctrl+F)." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
+	var how := UI.label("Rebirth starts a new run once this run adds %s to your net worth (start cash not counted) and pays rebirth points (RBP); richer pays more.\nSpend points on nodes next to ones you own. Nodes and points stay forever.\nClick a node to see it. Drag or use the arrow keys to move.\nPress + or − to zoom, or use the wheel. Home centres.\nFind a node with the box on the map (Ctrl+F)." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_help.add_child(how)
 	# What the looks mean (on a computer the key sits here, not on the map).
