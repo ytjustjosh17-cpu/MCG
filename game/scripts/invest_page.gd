@@ -548,7 +548,7 @@ func refresh() -> void:
 			_sum_lines(v, _today(Game.shares, false), v - Game.book_cost(Game.shares))
 			_sum_right_sub.text = "Dividends"
 			_sum_right.text = Game.money_short(dph) + " /h"
-			_sum_right_note.text = "next in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
+			_sum_right_note.text = ("capped · " if div_capped() else "") + "next in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
 			_sum_right_note.visible = dph > 0.0
 			_reinvest_box.visible = dph > 0.0
 			# Profit counts prices only; what the shares have paid out so far sits under it.
@@ -656,7 +656,7 @@ func refresh() -> void:
 				if held > 0.0:
 					r.set_texts_change(c[1], "%s %s · %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0], AssetDetail.price_text(cp)], Game.money_short(held * cp), Game.change_pct(c[0], 1440))
 				else:
-					r.set_texts_change(c[1], "%s · %s risk" % [c[0], risk_name("coin", c[0])], AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
+					r.set_texts_change(c[1], ("%s · ~%d%% a day" % [c[0], int(round(Game.coin_day_swing(c[0])))] if Kit.narrow() else "%s · %s risk · ~%d%% a day" % [c[0], risk_name("coin", c[0]), int(round(Game.coin_day_swing(c[0])))]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
 			_refresh_mining()
 
 
@@ -669,9 +669,20 @@ static func risk_name(kind: String, sym: String) -> String:
 				var v: float = Data.SECTOR_VOL.get(s[4], 0.006)
 				return "Low" if v <= 0.005 else ("Medium" if v <= 0.007 else "High")
 		return "Medium"
+	# Coins: from the real typical day's move (Game.coin_day_swing), so the
+	# word never promises less than it moves. Every coin swings a lot: "Low"
+	# means calmer than the others, and the % goes with it (risk_swing).
+	if Game.has_method("coin_day_swing"):
+		var sw := float(Game.call("coin_day_swing", sym))
+		return "Low" if sw <= 21.0 else ("Medium" if sw <= 35.0 else "High")
 	var c := Data.coin(sym)
 	var cv := float(c[3]) if c.size() > 3 else 0.02
 	return "Low" if cv <= 0.012 else ("Medium" if cv <= 0.02 else "High")
+
+
+static func risk_swing(sym: String) -> String:
+	## A coin's risk word with its typical move a day: "Low ~20%".
+	return "%s ~%d%%" % [risk_name("coin", sym), int(round(Game.coin_day_swing(sym)))]
 
 
 func _sort_pill(key: String) -> Button:
@@ -1307,7 +1318,7 @@ func _dk_cols(tab: int, level: int) -> Array:
 			c.append({"key": "price", "title": "Price", "width": 100, "align": "right"})
 			c.append({"key": "ch", "title": "1D", "width": 80, "align": "right", "tip": "How far the price moved in the last day"})
 			if mid:
-				c.append({"key": "risk", "title": "Risk", "width": 68, "align": "right", "tip": "How much the price swings"})
+				c.append({"key": "risk", "title": "Risk", "width": 96, "align": "right", "tip": "How much the price typically moves in a day"})
 			if full:
 				c.append({"key": "held", "title": "Holding", "width": 84, "align": "right", "tip": "Free and locked together"})
 			c.append({"key": "val", "title": "Value", "width": 88, "align": "right"})
@@ -1525,6 +1536,19 @@ static func _dk_move(v: float, today: float) -> String:
 	return ("▲ +" if pct >= 0.0 else "▼ −") + "%.1f%%" % absf(pct)
 
 
+static func div_capped() -> bool:
+	## All dividends together have reached the cap (Game.dividends_capped()).
+	return Game.has_method("dividends_capped") and bool(Game.call("dividends_capped"))
+
+
+static func div_cap_note() -> String:
+	## One plain line for when dividends are capped, with the part still paid.
+	if not div_capped():
+		return ""
+	var sc := float(Game.call("dividend_cap_scale")) if Game.has_method("dividend_cap_scale") else 1.0
+	return "Dividends are capped at your company income: each pays %d%% of its full rate now." % int(round(sc * 100.0))
+
+
 static func gain_moved(v: float, cost: float) -> bool:
 	## One rule for every profit figure (summary, tables, chart, pane): a
 	## gain under 0.05% of what you paid (or a penny) reads as "No change".
@@ -1549,7 +1573,7 @@ func _dk_refresh_shares() -> void:
 	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
 	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %s." % UI.dur(Game.next_dividend_in()))
-	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Plain.money(0.0), "Every dividend your shares have paid")
+	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Game.CUR + "0", "Every dividend your shares have paid")
 	_dk_reinvest.visible = dph > 0.0
 	var rows: Array = []
 	var mine: Array = []
@@ -1728,7 +1752,7 @@ func _dk_refresh_coins() -> void:
 			tip += "\nFree %s · locked %s · worth %s" % [qty_short(free), qty_short(locked), Plain.money(val)]
 		rows.append({"id": sym, "lead": _dk_lead("m", sym), "tip": tip, "pin": held > 0.0,
 			"cells": {"name": c[1], "tick": sym, "spark": _dk_spark(sym), "price": AssetDetail.price_text(p), "ch": AssetDetail.change_text(ch),
-				"risk": risk_name("coin", sym), "held": qty_short(held) if held > 0.0 else "", "val": Plain.money(val) if held > 0.0 else ""},
+				"risk": risk_swing(sym), "held": qty_short(held) if held > 0.0 else "", "val": Plain.money(val) if held > 0.0 else ""},
 			"sort": _dk_sort(sym, {"name": String(c[1]), "tick": sym, "spark": PriceChart.Spark.week_change(sym) if _dk_level >= 3 else 0.0, "price": p, "ch": ch, "risk": ["Low", "Medium", "High"].find(risk_name("coin", sym)), "held": held, "val": val}),
 			"colors": {"ch": UI.change_color(ch)}})
 		if held > 0.0:

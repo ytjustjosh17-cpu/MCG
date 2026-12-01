@@ -188,7 +188,7 @@ class GrowthChart extends Control:
 			draw_line(Vector2(p.x, top), Vector2(p.x, top + h), UI.sub(), 1.0)
 			draw_circle(p, 4.5, UI.TEXT)
 			var lines: Array = ["%s: %s" % ["Now" if i == 0 else "In " + UI.dur(float(i) * 3600.0), Plain.money(float(_main[i]))],
-				"Interest " + ("+" + Plain.money(float(_main[i]) - float(_main[0])) if i > 0 and float(_main[i]) - float(_main[0]) >= 0.01 else Plain.money(0.0))]
+				"Interest " + ("+" + Plain.money(float(_main[i]) - float(_main[0])) if i > 0 and float(_main[i]) - float(_main[0]) >= 0.01 else Game.CUR + "0")]
 			if not _more.is_empty():
 				lines.append(("Without the loan: " if _paused else "With your cash: ") + Plain.money(float(_more[i])))
 			var bw := 0.0

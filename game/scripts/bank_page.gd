@@ -736,10 +736,10 @@ func _dk_refresh_more() -> void:
 		_rate.text = "Paused while you owe"
 		_full.text = "Starts again once the loan is paid off"
 	_dk_growth_cap.text = "Flat while you owe" if paused() else "Next 7 days"
-	_dk_get[1].set_value(Plain.per_h(per_h))
+	_dk_get[1].set_value(Plain.per_h(per_h) if per_h >= 0.01 else Game.CUR + "0/h")
 	_dk_get[1].tooltip_text = "Paused while you owe: savings earn nothing until the loan is paid off" if paused() else "What your savings earn an hour now"
 	var week := _dk_growth.gain(7 * 24)
-	_dk_get[2].set_value("+" + Plain.money(week) if week >= 0.01 else Plain.money(0.0), UI.UP if week >= 0.01 else UI.TEXT)
+	_dk_get[2].set_value("+" + Plain.money(week) if week >= 0.01 else Game.CUR + "0", UI.UP if week >= 0.01 else UI.TEXT)
 	var locked := Game.terms_total()
 	var back := 0.0
 	for t in Game.terms():

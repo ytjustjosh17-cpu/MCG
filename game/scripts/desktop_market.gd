@@ -217,7 +217,7 @@ func _market_cols(w: float) -> Array:
 	c.append({"key": "ch", "title": "1D", "width": 86 if _coins() else 78, "align": "right", "tip": "How far the price moved in the last day"})
 	if w >= 520.0:
 		if _coins():
-			c.append({"key": "risk", "title": "Risk", "width": 68, "align": "right", "tip": "How much the price swings"})
+			c.append({"key": "risk", "title": "Risk", "width": 96, "align": "right", "tip": "How much the price typically moves in a day"})
 		else:
 			c.append({"key": "pays", "title": "Pays/day", "width": 80, "align": "right", "tip": "Dividends a day as a share of today's price, paid every hour"})
 	if w >= 1120.0:
@@ -636,12 +636,15 @@ func _refresh_share_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(0, "My shares", Game.money(v), "What all your shares are worth at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %s." % UI.dur(Game.next_dividend_in()))
-	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Plain.money(0.0), "Every dividend your shares have paid")
+	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %s.%s" % [UI.dur(Game.next_dividend_in()), ("\n" + div_cap_note()) if div_capped() else ""])
+	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Game.CUR + "0", "Every dividend your shares have paid")
 	_dk_reinvest.visible = dph > 0.0
 	# The two dividend bonuses in one plain line (numbers from Data), always
 	# shown: they are the reason to hold on and to spread out.
 	var rules := "Sector bonus: %s. Hold bonus: %s." % [AssetDetail.sector_rule(), AssetDetail.hold_rule()]
+	var cap := div_cap_note()
+	if cap != "":
+		rules += "\n" + cap
 	_dk_hint.text = ("Shares pay you every hour. Pick one in the market, then Buy.\n" + rules) if Game.shares.is_empty() else rules
 	_dk_hint.visible = true
 
@@ -721,7 +724,7 @@ func _refresh_market() -> void:
 		var sort := {"name": String(it[1]), "tick": sym, "spark": PriceChart.Spark.week_change(sym) if _dk_level >= 3 else 0.0, "price": p, "ch": ch, "held": held, "val": val}
 		var tip := ""
 		if _coins():
-			cells["risk"] = risk_name("coin", sym)
+			cells["risk"] = risk_swing(sym)
 			sort["risk"] = ["Low", "Medium", "High"].find(risk_name("coin", sym))
 			tip = "%s (%s), %s risk: moves about %d%% a day" % [it[1], sym, risk_name("coin", sym), int(round(Game.coin_day_swing(sym)))]
 		else:
@@ -825,7 +828,7 @@ func _hold_note(_sym: String) -> String:
 		return "Hold bonus: %s." % AssetDetail.hold_rule()
 	var d := Game.share_held_days(_sym)
 	var hb := Game.hold_bonus(_sym)
-	return "Held %s: hold bonus %s, in the pay above (%s)." % [UI.dur(d * 86400.0) if d * 24.0 >= 1.0 else "under an hour", AssetDetail.bonus_text(hb), AssetDetail.hold_rule()]
+	return "Held %s: hold bonus %s, already in the pay above." % [UI.dur(d * 86400.0) if d * 24.0 >= 1.0 else "under an hour", AssetDetail.bonus_text(hb)]
 
 
 func _refresh_mine() -> void:

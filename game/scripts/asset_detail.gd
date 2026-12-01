@@ -421,7 +421,7 @@ func refresh() -> void:
 		if locked <= 0.0:
 			_lock_row.set_texts(lock_label(sym), rate if rate.contains("back in") else "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
 		elif left > 0.0:
-			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate, Plain.dur(left))
+			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate.get_slice(" · earns back", 0), Plain.dur(left))   # the timer sits beside it: no second time
 		else:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · can unlock", "Unlock")
 		_convert.modulate.a = 1.0 if free > 0.0 else 0.55
@@ -814,6 +814,8 @@ func _refresh_desk() -> void:
 		_dk_sect.set_value(bonus_text(Game.portfolio_bonus()))
 		_dk_sect.tooltip_text = "Sector bonus: %s. It counts for all your shares." % sector_rule()
 		var rt := "Hold bonus: %s. Sector bonus: %s." % [hold_rule(), sector_rule()]
+		if InvestPage.div_capped():
+			rt += "\n" + InvestPage.div_cap_note()
 		if _dk_rules.text != rt:
 			_dk_rules.text = rt
 	else:
