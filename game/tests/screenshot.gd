@@ -193,7 +193,11 @@ func _run() -> void:
 		if g.biz.has(jid):
 			main.push(BusinessDetail.new(jid))
 			await create_timer(0.3).timeout
-			await _aim(_top(), _top()._tw_note)
+			if root.get_node("Kit").desktop:
+				_top().show_group(2)   # PC: the twist lives in the Extras tab
+				await create_timer(0.2).timeout
+			else:
+				await _aim(_top(), _top()._tw_note)
 			await _shot("03d_%s_twist" % jid)
 			main.pop()
 			await create_timer(0.4).timeout
@@ -797,7 +801,10 @@ func _run() -> void:
 	for jid in ["factory", "construction", "shipping", "shop"]:
 		main.push(BusinessDetail.new(jid))
 		await create_timer(0.3).timeout
-		await _aim(_top(), _top()._tw_note)
+		if root.get_node("Kit").desktop:
+			_top().show_group(2)   # PC: the twist lives in the Extras tab
+		else:
+			await _aim(_top(), _top()._tw_note)
 		await create_timer(0.2).timeout
 		await _shot({"factory": "03e_factory_twist", "construction": "03e_construction_twist",
 			"shipping": "03e_shipping_running", "shop": "03e_shop_restock"}[jid])
