@@ -139,8 +139,8 @@ jobs:
           umask 077
           echo "$KEYSTORE_B64" | base64 -d > /tmp/release.keystore
           sed -i "s|^version/code=.*|version/code=$BUILD_NUMBER|" export_presets.cfg
-          sed -i "s|^version/name=.*|version/name=\"1.3.$BUILD_NUMBER\"|" export_presets.cfg
-          sed -i "s|^config/version=.*|config/version=\"1.3.$BUILD_NUMBER\"|" project.godot
+          sed -i "s|^version/name=.*|version/name=\"1.4.$BUILD_NUMBER\"|" export_presets.cfg
+          sed -i "s|^config/version=.*|config/version=\"1.4.$BUILD_NUMBER\"|" project.godot
           grep -E "^config/version" project.godot
 
       - name: Get fonts from Fontshare (not stored in this public repo)
@@ -335,9 +335,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sed -i "s|^config/version=.*|config/version=\"1.3.$BUILD_NUMBER\"|" project.godot
-          sed -i "s|^application/file_version=.*|application/file_version=\"1.3.$BUILD_NUMBER.0\"|" export_presets.cfg
-          sed -i "s|^application/product_version=.*|application/product_version=\"1.3.$BUILD_NUMBER.0\"|" export_presets.cfg
+          sed -i "s|^config/version=.*|config/version=\"1.4.$BUILD_NUMBER\"|" project.godot
+          sed -i "s|^application/file_version=.*|application/file_version=\"1.4.$BUILD_NUMBER.0\"|" export_presets.cfg
+          sed -i "s|^application/product_version=.*|application/product_version=\"1.4.$BUILD_NUMBER.0\"|" export_presets.cfg
           grep -E "^config/version" project.godot
           grep -E "^application/(file|product)_version" export_presets.cfg
           # Saves live in %APPDATA%\Sol from the first PC release on. Like the
@@ -403,7 +403,7 @@ jobs:
           done
           # The file details are stored as UTF-16 inside the exe.
           u16() { printf '%s' "$1" | sed 's/./&\\x00/g'; }
-          for t in "Red Sun Holdings" "1.3.$BUILD_NUMBER.0"; do
+          for t in "Red Sun Holdings" "1.4.$BUILD_NUMBER.0"; do
             LC_ALL=C grep -q -a -P "$(u16 "$t")" build/Sol.exe || { echo "::error::\"$t\" is not in the file details"; exit 1; }
           done
           echo "Sol.exe: one file, fonts inside, details set"
@@ -449,7 +449,7 @@ jobs:
 
       - name: Start Sol.exe headless (must pass)
         shell: pwsh
-        run: ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -Icon game/assets/icon.ico -Version "1.3.${{ github.run_number }}.0"
+        run: ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -Icon game/assets/icon.ico -Version "1.4.${{ github.run_number }}.0"
 
       - name: Start Sol.exe in a window (logged only)
         continue-on-error: true
@@ -498,7 +498,7 @@ jobs:
           echo "n=$N" >> "$GITHUB_OUTPUT"
           test "$(sha256sum out/Sol.apk | cut -d' ' -f1)" = "$SUM" || { echo "::error::Checksum mismatch (Sol.apk)"; exit 1; }
           test "$(sha256sum out/Sol.exe | cut -d' ' -f1)" = "$EXE" || { echo "::error::Checksum mismatch (Sol.exe)"; exit 1; }
-          cat .github/release-notes/1.3.md .github/release-notes/1.2.md .github/release-notes/1.1.md .github/release-notes/1.0.md > notes.md
+          cat .github/release-notes/1.4.md .github/release-notes/1.3.md .github/release-notes/1.2.md .github/release-notes/1.1.md .github/release-notes/1.0.md > notes.md
           {
             echo "---"
             echo
@@ -528,8 +528,8 @@ jobs:
         continue-on-error: true  # GitHub sometimes errors here; the next step retries
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          tag_name: v1.3.${{ steps.v.outputs.n }}
-          name: Sol 1.3.${{ steps.v.outputs.n }}
+          tag_name: v1.4.${{ steps.v.outputs.n }}
+          name: Sol 1.4.${{ steps.v.outputs.n }}
           target_commitish: ${{ github.sha }}
           files: |
             out/Sol.apk
@@ -547,8 +547,8 @@ jobs:
         if: steps.publish.outcome == 'failure'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          tag_name: v1.3.${{ steps.v.outputs.n }}
-          name: Sol 1.3.${{ steps.v.outputs.n }}
+          tag_name: v1.4.${{ steps.v.outputs.n }}
+          name: Sol 1.4.${{ steps.v.outputs.n }}
           target_commitish: ${{ github.sha }}
           files: |
             out/Sol.apk

@@ -667,18 +667,17 @@ static func business(id: String) -> Dictionary:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.3"
+const RELEASE := "1.4"
 const WHATS_NEW := [   # one change a line, in plain sentences
-	"When you buy units you now pick Budget, Standard or Premium.",
-	"Service a company and it pays up to 20% more for a few days.",
-	"Six early companies have a choice of their own, like night cars for taxis.",
-	"Lorries take contracts and builders take projects.",
-	"Spend smart on Earn buys the best-value upgrades in one tap.",
-	"Dividends can go straight back into the same share.",
-	"There's a home screen widget that shows your income an hour.",
-	"A rewards calendar gives a gift each day you play, and a missed day just waits.",
-	"Each month brings three bigger goals.",
-	"Away time in Head office raises how long you earn while away, an hour at a time.",
+	"Savings pay four times the interest, and a loan spent on a good company pays for itself.",
+	"Fixed terms pay 30%, 95% or 240% back.",
+	"Shares pay more the longer you keep them, plus a bonus for each sector you own.",
+	"Property rent grows each day you own it, up to double, and its value grows too.",
+	"Locked coins earn half as much again.",
+	"Companies earn more, so £10B comes sooner.",
+	"The Rebirth tree is far bigger, with new rings and branches to work towards.",
+	"Every watch, painting, car, jet, yacht, island and relic has new art.",
+	"On a computer: new sidebar sections, a Quit button, graphics settings and livelier scenes.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

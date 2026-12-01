@@ -14,9 +14,9 @@ Read this file first, then the doc for the area you touch:
 - British English. Replies short and simple, in small chunks.
 - Look: premium, clean, Apple-meets-brutalist, dark teal with one red sun.
 - Pace: the game takes weeks, not days. It must never become easy by accident.
-- **Push finished, tested work freely** (the owner's call, 1.3): a push only checks and builds; it publishes nothing.
-- **Release on your own after a couple of updates** (the owner's call, 1.3). An update is one finished, tested, player-visible change: one `## ` section in `CHANGELOG.md`. When two or more sections sit above the newest "Released as" line, release, then add "Released as v1.3.N" under the top section. The owner can also just say "release".
-- **A new minor version (1.3 to 1.4) needs a lot more**: many new, updated and improved things, planned in a `docs/PLAN_1.x.md` the owner has seen. Small batches stay patch releases of the current version.
+- **Push finished, tested work freely** (the owner's call): a push only checks and builds; it publishes nothing.
+- **Release on your own after a couple of updates** (the owner's call). An update is one finished, tested, player-visible change: one `## ` section in `CHANGELOG.md`. When two or more sections sit above the newest "Released as" line, release, then add "Released as v1.4.N" under the top section. The owner can also just say "release".
+- **A new minor version (1.4 to 1.5) needs a lot more**: many new, updated and improved things, planned in a `docs/PLAN_1.x.md` the owner has seen. Small batches stay patch releases of the current version.
 
 ## Never
 
@@ -85,6 +85,6 @@ With every change a player can see, in the same commit:
 
 1. All checks pass.
 2. Commit and push to the working branch (`tools/release.sh`). Every push runs the tests and builds, but publishes nothing.
-3. After a couple of updates (see Working style), or on "release": start the Android APK workflow by hand. If the push build of this exact commit passed, it just publishes that app (about a minute); otherwise it tests (four lanes at once), builds and signs `Sol.apk` (key and password from the repo Secrets `SOL_KEYSTORE_B64` and `SOL_KEYSTORE_PASSWORD`), builds `Sol.exe` and starts it on a Windows runner (`smoke_windows`), and publishes `v1.3.<run number>` with both files, their SHA-256 and notes for every version (`.github/release-notes/`). Then run Tidy releases so only the newest release stays, check the tag, the APK's signing certificate and package, that `Sol.exe` is attached, and add "Released as v1.3.N" under the top CHANGELOG section.
+3. After a couple of updates (see Working style), or on "release": start the Android APK workflow by hand. If the push build of this exact commit passed, it just publishes that app (about a minute); otherwise it tests (four lanes at once), builds and signs `Sol.apk` (key and password from the repo Secrets `SOL_KEYSTORE_B64` and `SOL_KEYSTORE_PASSWORD`), builds `Sol.exe` and starts it on a Windows runner (`smoke_windows`), and publishes `v1.4.<run number>` with both files, their SHA-256 and notes for every version (`.github/release-notes/`). Then run Tidy releases so only the newest release stays, check the tag, the APK's signing certificate and package, that `Sol.exe` is attached, and add "Released as v1.4.N" under the top CHANGELOG section.
 4. The player taps Update in Profile (the phone installs the new APK; a computer downloads the new `Sol.exe` to Downloads).
 5. After every release: tidy the project folder (remove dead code, stale files and old worktrees, keep the repo small), refresh any `.md` that is out of date (README, CHANGELOG "Released as", docs/), and run `tools/check_all.sh` again. R12 and R13 must pass before any push; never release a build whose push failed them.
