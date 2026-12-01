@@ -37,6 +37,7 @@ func _ready() -> void:
 		window = DeskWindow.new()
 		window.name = "DeskWindow"
 		add_child(window)
+		window.graphics_changed.connect(func(): graphics_changed.emit())
 		ui_scale = window.scale_now()
 	get_tree().root.size_changed.connect(_sync_orientation)
 	_sync_orientation()
@@ -211,15 +212,58 @@ func _scale_for(win: Vector2) -> float:
 
 
 func text_scale() -> float:
-	## Settings > Text size (kept in Game.ui): 0.9, 1.0, 1.15 or 1.3.
+	## Settings > Text size. Phones: kept in Game.ui, 0.9, 1.0, 1.15 or 1.3.
+	## A computer: a slider from 85% to 150%, kept in user://window.cfg
+	## (it starts from the save's value).
 	if not has_node("/root/Game"):
 		return 1.0
 	var v := float(get_node("/root/Game").ui.get("text_size", 1.0))
+	if desktop and window != null:
+		return window.text_size(v)
 	return clampf(v, 0.8, 1.4)
 
 
+func set_text_scale(v: float) -> void:
+	## Desktop: Text size from the slider (85% to 150%, 5% steps).
+	if window != null:
+		window.set_text_size(v)
+	_sync_orientation()
+
+
+# ---- graphics (desktop) ------------------------------------------------------------
+# Settings > Graphics on a computer (DeskWindow keeps them in window.cfg).
+# Scene code reads these; phones always get the phone's answer.
+signal graphics_changed
+
+
+func fx_level() -> int:
+	## The effects level for scene code: 0 Low, 1 Normal, 2 High. Phones are
+	## always 0, and level 0 must look exactly like today's phone scenes;
+	## 1 and 2 add movement, light and detail on a computer (2 by default).
+	if not desktop or window == null:
+		return 0
+	return window.fx()
+
+
+func frame_rate() -> float:
+	## The frame rate the game aims for now: the limit in Settings > Graphics
+	## (the screen's own rate by default), or 60 on phones and in tests.
+	if desktop and window != null and window.managed:
+		var lim := window.fps_limit()
+		return float(lim if lim > 0 else window.screen_hz())
+	return 60.0
+
+
+func redraw_step(phone_s: float) -> float:
+	## How often a scene that throttles its redraws should redraw: `phone_s`
+	## on phones (and at Low effects), every frame (0) on a computer, so
+	## movement runs at the screen's real rate. Use with an accumulator:
+	##   _acc += delta; if _acc >= Kit.redraw_step(0.1): _acc = 0.0; queue_redraw()
+	return 0.0 if fx_level() >= 1 else phone_s
+
+
 func set_ui_scale(v: float) -> void:
-	## Desktop: 0 = automatic (from the screen), else 1.0 to 2.0. Kept in
+	## Desktop: 0 = automatic (from the screen), else 0.75 to 2.0. Kept in
 	## the window settings on this computer, not in the save.
 	if window != null:
 		window.set_ui_scale(v)

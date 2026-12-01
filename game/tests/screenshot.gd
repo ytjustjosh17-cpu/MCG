@@ -219,10 +219,9 @@ func _run() -> void:
 	g.flush_changes()
 	main.show_page(2)
 	await _shot("06_invest_shares")
-	var inv = main._pages[2]
-	inv._seg.select(1, true)
+	_inv_tab(1)
 	await _shot("07_invest_property")
-	inv._seg.select(2, true)
+	_inv_tab(2)
 	await _shot("08_invest_crypto")
 	main.push(AssetDetail.new("coin", "XRP"))
 	await _shot("09_coin")
@@ -247,7 +246,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	main.pop()
 	await create_timer(0.4).timeout
-	inv._seg.select(0, true)
+	_inv_tab(0)
 	main.push(AssetDetail.new("share", "NRV"))
 	await _shot("09c_share")
 	main.pop()
@@ -257,7 +256,7 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.4).timeout
 	if _desk():
-		inv._seg.select(1, true)   # a computer shows the tab beside the inspector
+		_inv_tab(1)   # a computer shows Property beside the inspector
 		await create_timer(0.3).timeout
 	main.push(PropertyDetail.new(8))
 	await _shot("10_property")
@@ -389,8 +388,9 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	main.show_page(2)
 	g.ui["sort"] = "up"
-	main._pages[2]._seg.select(0, true)
-	main._pages[2]._paint_sort()
+	_inv_tab(0)
+	if _inv().has_method("_paint_sort"):
+		_inv()._paint_sort()
 	await _shot("24_sorted")
 	# 1.1 screens: What's new, pickers, synergies, crit and buffs, mining.
 	main.show_page(4)
@@ -442,12 +442,13 @@ func _run() -> void:
 	for i in 5:
 		g.buy_miner()
 	main.show_page(2)
-	main._pages[2]._seg.select(2, true)
+	_inv_tab(2)
 	await create_timer(0.4).timeout
-	main._pages[2].scroll.scroll_vertical = 300
+	_inv().scroll.scroll_vertical = 300
 	await create_timer(1.6).timeout   # let a few coins rise
 	await _shot("31_crypto_mining")
-	main._pages[2]._on_pick_target()
+	if _inv().has_method("_on_pick_target"):
+		_inv()._on_pick_target()
 	await _shot("32_mine_pick")
 	root.get_node("Kit").close_top()
 	await create_timer(0.4).timeout
@@ -670,9 +671,9 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.5).timeout
 	main.show_page(2)
-	main._pages[2]._seg.select(1, true)
+	_inv_tab(1)
 	await create_timer(0.5).timeout
-	main._pages[2].scroll.scroll_vertical = 5000
+	_inv().scroll.scroll_vertical = 5000
 	await _shot("42_isles")
 	# 1.2 look and feel: night, rain at dusk, fog, and inside your home.
 	g.cash = 5.0e9
@@ -766,14 +767,14 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	# 1.3: dividend reinvest switch on Invest > Shares.
 	main.show_page(2)
-	main._pages[2]._seg.select(0, true)
+	_inv_tab(0)
 	await create_timer(0.4).timeout
-	var rb = main._pages[2]._reinvest_box
+	var rb = _inv().get("_reinvest_box")
 	if rb:
-		main._pages[2].scroll.scroll_vertical = int(maxf(0.0, rb.global_position.y - 300.0))
+		_inv().scroll.scroll_vertical = int(maxf(0.0, rb.global_position.y - 300.0))
 	await create_timer(0.4).timeout
 	await _shot("06b_invest_reinvest")
-	main._pages[2].scroll.scroll_vertical = 0
+	_inv().scroll.scroll_vertical = 0
 	main.show_page(0)
 	await create_timer(0.4).timeout
 	# 1.3.x Earn: the next-step line (next_step() keeps its answer 3 s).
@@ -866,9 +867,24 @@ func _desk() -> bool:
 	return bool(root.get_node("Kit").desktop)
 
 
+func _inv():
+	## Invest's page: the tab on a phone; on a computer the Shares, Property
+	## or Crypto section on show (1.4: they are sections of their own).
+	return main._pages[main._current] if _desk() else main._pages[2]
+
+
+func _inv_tab(k: int) -> void:
+	## Invest's Shares (0), Property (1) or Crypto (2).
+	if _desk():
+		main.show_page(8 + k)
+	else:
+		main._pages[2]._seg.select(k, true)
+
+
 func _view(v: String, make: Callable) -> void:
 	## One of Profile's views as a player sees it: on a computer Profile hosts
-	## it full width (main._open_profile_view); a phone pushes the page.
+	## Rivals and Records, and Achievements, Stats and Rebirth are sections
+	## (main._open_profile_view); a phone pushes the page.
 	if _desk():
 		main._open_profile_view(v)
 		await create_timer(0.6).timeout
@@ -877,8 +893,11 @@ func _view(v: String, make: Callable) -> void:
 
 
 func _view_page():
-	## The view opened by _view().
+	## The view opened by _view(): a Profile view, or (Achievements, Stats,
+	## Rebirth on a computer since 1.4) the section itself.
 	if _desk():
+		if main._current != 4:
+			return main._pages[main._current]
 		var h = main._pages[4].get("_hosted")
 		if h != null:
 			return h
@@ -887,6 +906,8 @@ func _view_page():
 
 func _view_done() -> void:
 	if _desk():
+		if main._current != 4:
+			main.show_page(4)
 		main._pages[4].open_view("overview")
 	else:
 		main.pop()

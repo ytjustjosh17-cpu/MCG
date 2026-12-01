@@ -274,8 +274,8 @@ func _build_desk() -> void:
 
 func _fit_column() -> void:
 	super()
-	if Kit.desktop:
-		ProfilePage.desk_fit(self)
+	if Kit.desktop and has_meta("hosted"):
+		ProfilePage.desk_fit(self)   # under Profile's header; as a section (1.4) the one content rule
 
 
 func _desk_fit() -> void:

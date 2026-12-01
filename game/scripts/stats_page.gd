@@ -322,7 +322,7 @@ class HistoryChart extends Control:
 			cols.append(Color(UI.TEXT, 0.12 * (1.0 - clampf(p.y / h, 0.0, 1.0))))
 		draw_polygon(area, cols)
 		draw_polyline(line, UI.TEXT, 2.0, true)
-		draw_circle(line[line.size() - 1], 4.0, UI.RED)
+		draw_circle(line[line.size() - 1], 4.0, UI.RED, true, -1.0, true)
 		if _hover >= 0.0:
 			_draw_hover(line, series)
 
@@ -445,7 +445,7 @@ class HistoryChart extends Control:
 			cols.append(Color(UI.TEXT, 0.10 * (1.0 - clampf(p.y / h, 0.0, 1.0))))
 		draw_polygon(area, cols)
 		draw_polyline(line, UI.TEXT, 2.0, true)
-		draw_circle(line[line.size() - 1], 4.0, UI.RED)
+		draw_circle(line[line.size() - 1], 4.0, UI.RED, true, -1.0, true)
 		if _hover >= 0.0:
 			_draw_hover(line, series)
 
@@ -466,7 +466,7 @@ class HistoryChart extends Control:
 				i = k
 		var p := line[i]
 		draw_line(Vector2(p.x, 0), Vector2(p.x, size.y), Color(UI.TEXT, 0.18), 1.0)
-		draw_circle(p, 4.0, UI.TEXT)
+		draw_circle(p, 4.0, UI.TEXT, true, -1.0, true)
 		var v := float(series[i][1])
 		var t := _fmt(v)
 		var ago := NewsPage.ago(float(series[i][0]))
@@ -524,7 +524,7 @@ class IncomeMix extends Control:
 			var pt: Array = parts[i]
 			var cx := (w * 0.5) * float(i % 2)
 			var cy := 34.0 + 22.0 * float(i / 2)
-			draw_circle(Vector2(cx + 5.0, cy - 4.0), 4.0, pt[2])
+			draw_circle(Vector2(cx + 5.0, cy - 4.0), 4.0, pt[2], true, -1.0, true)
 			var pct := 0 if total <= 0.0 else int(round(float(pt[1]) / total * 100.0))
 			draw_string(f, Vector2(cx + 14.0, cy), "%s %d%%" % [pt[0], pct], HORIZONTAL_ALIGNMENT_LEFT, w * 0.5 - 16.0, 13, UI.SUB)
 
@@ -637,8 +637,8 @@ func _build_desk() -> void:
 
 func _fit_column() -> void:
 	super()
-	if Kit.desktop:
-		ProfilePage.desk_fit(self)
+	if Kit.desktop and has_meta("hosted"):
+		ProfilePage.desk_fit(self)   # under Profile's header; as a section (1.4) the one content rule
 
 
 func _desk_fit() -> void:

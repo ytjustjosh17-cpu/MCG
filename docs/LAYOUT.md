@@ -167,8 +167,13 @@ here runs, so phones and tablets look exactly as before.
 ### Scale
 
 - One unit is one pixel times the **UI scale** times Text size. The UI scale
-  is automatic or set in Settings > Display > Interface size (Automatic, 100%
-  to 200%; the setting wins). Automatic (`DeskWindow.auto_scale()`) is the
+  is automatic or set in Settings > Display > Interface size (an Automatic
+  switch, or a slider from 75% to 200% in 5% steps; the setting wins). Text
+  size on a computer is a slider from 85% to 150% (`Kit.set_text_scale()`),
+  kept in `user://window.cfg` (it starts from the save's old value); phones
+  keep their four sizes in the save. Both sliders preview on a small sample
+  while you drag and apply when you let go; Reset puts Automatic and 100%
+  back. Automatic (`DeskWindow.auto_scale()`) is the
   larger of the screen's DPI scale (Windows dpi / 96, to a quarter) and its
   size scale (the screen over 1920 x 1080, floored to a quarter), 100% to
   250%: a 1920 x 1080 or 1366 x 768 screen is 1, 2560 x 1440 at 100% is
@@ -186,9 +191,43 @@ here runs, so phones and tablets look exactly as before.
 ### The window (`DeskWindow`, `desktop_window.gd`)
 
 - First start: 80% of the screen, at most 1600 x 1000 units, centred. Minimum
-  1024 x 640 units. Title "Sol". F11 (or Alt+Enter) toggles full screen.
-- Size, position, maximised and full screen are remembered in
+  1024 x 640 units. Title "Sol". F11 (or Alt+Enter) switches between a window
+  and the full screen kind last chosen (borderless unless Graphics says Full
+  screen).
+- Size, position, maximised and the window mode are remembered in
   `user://window.cfg`. A saved place on a screen that is gone is centred again.
+
+### Graphics (Settings > Graphics, computer only)
+
+Kept in `user://window.cfg` with the window, never in the save. Only the real
+PC build (`DeskWindow.managed`) applies them to the engine; tests and renders
+keep them in memory.
+
+| Setting | Choices | Default |
+|---|---|---|
+| Frame rate limit | Screen (the monitor's refresh rate), 30, 60, 120, 144, 240, Unlimited | Screen. Sets `Engine.max_fps` at start (project.godot's 60 is only the phone's) |
+| VSync | On, Off | On |
+| Window | Windowed, Borderless full screen, Full screen (exclusive) | Windowed |
+| Show FPS | A small counter in the status bar, right of the figures | Off |
+| Effects | Low, Normal, High | High |
+
+Away mode still drops the frame rate to 10 (`Game.desk_go_away`) and puts the
+chosen limit back on return. There is no anti-aliasing choice: Godot 4.4's
+Compatibility renderer has no 2D MSAA, so shapes are drawn smooth one by
+one instead (`draw_circle(..., true, -1.0, true)`, `StyleBoxFlat.anti_aliasing`,
+`Switch`, `DeskSlider`).
+
+Scene code reads these through Kit:
+
+- `Kit.fx_level()`: 0 Low, 1 Normal, 2 High. Phones are always 0, and level 0
+  must look exactly like today's phone scenes; 1 and 2 add movement, light
+  and detail on a computer. `Kit.graphics_changed` fires when it changes.
+- `Kit.frame_rate()`: the frame rate aimed for (the limit, or the screen's
+  rate; 60 on phones and in tests).
+- `Kit.redraw_step(phone_s)`: how often a throttled scene redraws: `phone_s`
+  on phones (and at Low), 0 (every frame) on a computer. Animate from
+  `delta` in `_process`, never in fixed steps:
+  `_acc += delta; if _acc >= Kit.redraw_step(0.1): _acc = 0.0; queue_redraw()`.
 - Only the real PC build (feature `desktop`) or `--manage-window` touches the
   window or the file; `--desktop` renders and tests never do.
 
@@ -196,22 +235,35 @@ here runs, so phones and tablets look exactly as before.
 
 | Part | Size | What it holds |
 |---|---|---|
-| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, Earn, Business, Invest, Items, Profile, then Goals and Casino (once open), Settings at the foot, each with its key at the right. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot |
-| Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | Cash (big), income per hour, net worth, level with its bar and how far cash is toward the next (89%), and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
+| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (Shares, Property, Crypto, Bank, Items) and You (Achievements, Stats, Rebirth, Casino once open, Profile); Settings and Quit at the foot. The first nine show their key at the right. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
+| Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | Cash first and biggest (Tanker 30) in its own quiet panel with income per hour beside it, then net worth, level with its bar and how far cash is toward the next (89%); the FPS counter (Settings > Graphics) and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
 | Section page | the rest | The page for the chosen section, with a fixed header (`Page.header`) |
 | Inspector | 400 to 560 wide (40% of the page area) | Pushed pages, on `DESK_INSPECTOR`, when the page area is at least 760 (`Kit.detail_pane`). Else they cover the section page |
 
-- Goals, Casino and Settings are sections (5, 6, 7), made the first time they
-  open. A page that pushes `GoalsPage`, `CasinoPage` or `SettingsPage` opens
-  the section instead. The status bar's next step to Achievements or Rebirth
-  opens Profile with that view (`ProfilePage.open_view()`), not a second copy
-  in the inspector.
+- Sections are numbered in main.gd: 0 to 4 the phone's tabs (2, Invest, is
+  never made on a computer: asking for it opens Shares, Property or Crypto,
+  the market last used), 5 Goals, 6 Casino, 7 Settings, 8 Shares, 9 Property,
+  10 Crypto, 11 Bank, 12 Achievements, 13 Stats, 14 Rebirth (`main.SEC_*`).
+  Sections from 5 up are made the first time they open. The sidebar's order
+  is `DeskSidebar.GROUPS`, apart from the numbers.
+- A page that pushes `GoalsPage`, `CasinoPage` (open), `SettingsPage`,
+  `BankPage`, `AchievementsPage`, `StatsPage` or `RebirthPage` opens that
+  section instead (`main._desk_section_of`), so every link (the claim list,
+  the next step, the casino's unlock, Profile's Stats button) lands there.
+  A page with the meta `hosted` is left alone.
+- Shares, Property and Crypto come from `InvestPage.desk_section(kind)`
+  ("shares", "property", "crypto") when it exists; until then each is an
+  InvestPage held on that market with its tabs hidden.
+- Profile keeps the overview, Rivals, Records and What's new.
 - A page with the meta `desk_full` (set before the push:
   `p.set_meta("desk_full", true)`) opens over the whole section area, with
   Back in its header, instead of in the inspector; pages it pushes stay there
-  too. Bank does this: its savings, loan and terms want the width; any
-  pushed page that needs a whole page (Mergers, Head office) can do the same.
-  Casino games are hosted by the lobby instead (`CasinoPage._on_game`).
+  too. Any pushed page that needs a whole page (Mergers, Head office) can do
+  this. Casino games are hosted by the lobby instead (`CasinoPage._on_game`).
+- Quit (the sidebar's foot) does what closing the window does
+  (`main.desk_quit()`: every node hears the close, Game ends the visit and
+  saves, DeskWindow keeps the window's place) and quits. No question first.
+  `main.quit_fn` is the last step, so a test can stub it.
 - No bottom bar, no cash pill, no floating back button, no fades. Back is the
   arrow in the page header (an X for the first page in the inspector), Esc,
   or the mouse's back button.
@@ -241,7 +293,7 @@ here runs, so phones and tablets look exactly as before.
 
 | Key | Does |
 |---|---|
-| 1 to 7 | Earn, Business, Invest, Items, Profile, Goals, Casino (when open) |
+| 1 to 9 | The sidebar's first nine: Earn, Business, Goals, Shares, Property, Crypto, Bank, Items, Achievements (`DeskSidebar.key_section`) |
 | Ctrl+, | Settings |
 | Esc, mouse back | Close the dialog, else go back a page |
 | Enter | The dialog's focused or main button |
@@ -249,9 +301,9 @@ here runs, so phones and tablets look exactly as before.
 | Space | Taps the tower on Earn: `EarnPage.key_tap(event)` counts the combo when `Game.key_tap_ok(event)` and calls `Game.key_tap(event, Game.combo_mult(combo))`; without it main.gd calls `Game.key_tap(event)`. A held key pays nothing |
 | F11, Alt+Enter | Full screen |
 | In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick; Esc back to the lobby. Games add their own (blackjack H and S; roulette Left and Right for the chip, Backspace undo, C clear, R rebet) and show them under their rail. `CasinoGame.desk_key(code)`; a held key plays nothing |
-| 7 (or Casino) in a game | Back to the lobby |
+| Casino in the sidebar, in a game | Back to the lobby |
 
-Keys are ignored while an amount box has focus, and 1 to 7 while a dialog is open.
+Keys are ignored while an amount box has focus, and 1 to 9 while a dialog is open.
 
 On a computer, roulette shows one whole mat with the wheel above it. With the inspector open beside it, it uses the tabs.
 

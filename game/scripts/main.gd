@@ -17,12 +17,26 @@ var _last_push_ms := -10000
 var _last_tab := -1        # the tab asked for last, and when (tab_request)
 var _last_tab_ms := -10000
 # Desktop (Kit.desktop): a sidebar, a status bar and an inspector replace the
-# tab bar, the cash pill and back. Sections 5 to 7 (Goals, Casino, Settings)
-# are made the first time they open.
+# tab bar, the cash pill and back. Sections 5 and up (Goals, Casino,
+# Settings, then 1.4's Shares, Property, Crypto, Bank, Achievements, Stats
+# and Rebirth) are made the first time they open. Section 2 (Invest) is not
+# made on a computer: asking for it opens Shares, Property or Crypto.
 var sidebar: DeskSidebar
 var topbar: DeskTopBar
 var _pane_bg: ColorRect
-const DESK_SECTIONS := ["Goals", "Casino", "Settings"]   # sections 5, 6, 7
+const DESK_SECTIONS := ["Goals", "Casino", "Settings", "Shares", "Property", "Crypto", "Bank", "Achievements", "Stats", "Rebirth"]   # sections 5 to 14
+const SEC_GOALS := 5
+const SEC_CASINO := 6
+const SEC_SETTINGS := 7
+const SEC_SHARES := 8      # then Property 9 and Crypto 10, in InvestPage's tab order
+const SEC_BANK := 11
+const SEC_ACH := 12
+const SEC_STATS := 13
+const SEC_REBIRTH := 14
+const SEC_LAST := 14
+const INVEST_KINDS := ["shares", "property", "crypto"]
+## Desktop Quit: what ends the game once it is saved. A test swaps it for a stub.
+var quit_fn: Callable = func(): get_tree().quit()
 
 
 func _ready() -> void:
@@ -65,8 +79,11 @@ func _ready() -> void:
 	_pane.add_child(line)
 
 	var earn := EarnPage.new()
-	_pages = [earn, BusinessPage.new(), InvestPage.new(), ItemsPage.new(), ProfilePage.new()]
+	# A computer has no Invest tab: Shares, Property and Crypto are sections.
+	_pages = [earn, BusinessPage.new(), null if Kit.desktop else InvestPage.new(), ItemsPage.new(), ProfilePage.new()]
 	for p in _pages:
+		if p == null:
+			continue
 		_content.add_child(p)
 		p.visible = false
 		if p.has_signal("push_page"):
@@ -236,15 +253,11 @@ func push(p: Control, from_tab := false) -> void:
 	if Kit.desktop:
 		var sec := _desk_section_of(p)
 		if sec >= 0:
-			# Goals, Casino and Settings are sections of their own on a computer.
+			# Goals, Casino, Settings, Bank, Achievements, Stats and Rebirth
+			# are sections of their own on a computer: every link that pushed
+			# one (the claim list, the next step, the casino's unlock) opens it.
 			p.queue_free()
 			tab_request(sec)
-			return
-		if p is RebirthPage and not p.has_meta("hosted") and not _stack.is_empty():
-			# A Rebirth opened from a page in the inspector (the locked casino's
-			# unlock) would get the narrow pane: show Profile's Rebirth view.
-			p.queue_free()
-			_open_profile_view("rebirth")
 			return
 	# Desktop: a "desk_full" page (Bank) covers the section area, and pages
 	# opened from it stay there too. A pick on the section page swaps between
@@ -428,6 +441,8 @@ func tab_request(i: int) -> void:
 
 
 func show_page(i: int) -> void:
+	if Kit.desktop and i == 2:
+		i = SEC_SHARES + clampi(int(Game.ui.get("invest_tab", 0)), 0, 2)   # Invest: the market last used
 	if i >= _pages.size() or _pages[i] == null:
 		if not _ensure_section(i):
 			return
@@ -449,6 +464,7 @@ func show_page(i: int) -> void:
 		# Re-tapping the current tab always leaves it fully shown,
 		# and scrolls it back to the top (like iOS).
 		var cur: Control = _pages[_current]
+		_sync_invest_tab(i)
 		if Kit.desktop and cur.has_method("hosted_game") and cur.call("hosted_game") != null:
 			cur.call("close_game")   # Casino (7) during a game: back to the lobby
 			return
@@ -465,8 +481,9 @@ func show_page(i: int) -> void:
 	var new: Control = _pages[i]
 	GameLog.info("ui", "Tab %s" % _tab_name(i))
 	Game.note_screen(_tab_name(i))
-	var dir := 1.0 if i > _current else -1.0
+	var dir := 1.0 if _order_of(i) > _order_of(_current) else -1.0
 	_current = i
+	_sync_invest_tab(i)
 	_update_cash()
 	if sidebar != null:
 		sidebar.set_active(i)
@@ -507,7 +524,7 @@ func _notification(what: int) -> void:
 			_on_back()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			Game.save_game()
-			get_tree().quit()
+			quit_fn.call()
 		NOTIFICATION_APPLICATION_RESUMED:
 			if OS.has_feature("android"):
 				Updater.check()
@@ -864,7 +881,7 @@ func _update_badges() -> void:
 	## Few dots: only a reward to claim (Earn: goals and the daily gift,
 	## Profile: achievements) or an update. Opening the tab clears its dot
 	## until something new arrives.
-	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 4: Game.unclaimed("ach") + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
+	var counts := {0: Game.unclaimed("goal") + Game.unclaimed("streak"), 4: (0 if Kit.desktop else Game.unclaimed("ach")) + (1 if Updater.has_update() else 0) + (1 if whats_new_unseen() else 0)}
 	var seen: Dictionary = Game.ui.get("dots_seen", {})
 	for i in range(NavBar.TABS.size()):
 		var key := str(i)
@@ -875,12 +892,17 @@ func _update_badges() -> void:
 		if sidebar != null and i != 0:
 			sidebar.set_badge(i, n > int(seen.get(key, 0)) and i != _current, _dot_why(i))
 	if sidebar != null:
-		# A computer: rewards to claim mark Goals, where they are claimed.
-		var g := int(counts.get(0, 0))
-		if _current == 5 or g < int(seen.get("5", 0)):
-			seen["5"] = g
-		sidebar.set_badge(5, g > int(seen.get("5", 0)) and _current != 5, _dot_why(5))
-		sidebar.set_shown(6, Game.casino_open())
+		# A computer: rewards to claim mark Goals, where they are claimed,
+		# and medals to claim mark Achievements (Profile keeps updates and
+		# what's new).
+		var extra := {SEC_GOALS: int(counts.get(0, 0)), SEC_ACH: Game.unclaimed("ach")}
+		for si in extra.keys():
+			var n := int(extra[si])
+			var key := str(si)
+			if _current == si or n < int(seen.get(key, 0)):
+				seen[key] = n
+			sidebar.set_badge(si, n > int(seen.get(key, 0)) and _current != si, _dot_why(si))
+		sidebar.set_shown(SEC_CASINO, Game.casino_open())
 	Game.ui["dots_seen"] = seen
 
 
@@ -889,9 +911,6 @@ static func _dot_why(i: int) -> String:
 	var parts: Array = []
 	match i:
 		4:
-			var a := Game.unclaimed("ach")
-			if a > 0:
-				parts.append("%d %s to claim" % [a, "achievement" if a == 1 else "achievements"])
 			if Updater.has_update():
 				parts.append("a new version")
 			if whats_new_unseen():
@@ -900,6 +919,10 @@ static func _dot_why(i: int) -> String:
 			var n := Game.unclaimed("goal") + Game.unclaimed("streak")
 			if n > 0:
 				parts.append("%d %s to claim" % [n, "reward" if n == 1 else "rewards"])
+		12:
+			var a := Game.unclaimed("ach")
+			if a > 0:
+				parts.append("%d %s to claim" % [a, "achievement" if a == 1 else "achievements"])
 	if parts.is_empty():
 		return ""
 	var t := ", ".join(parts)
@@ -920,6 +943,7 @@ func _build_desk_frame() -> void:
 	sidebar = DeskSidebar.new()
 	sidebar.name = "Sidebar"
 	sidebar.section_selected.connect(tab_request)
+	sidebar.quit_pressed.connect(desk_quit)
 	add_child(sidebar)
 	topbar = DeskTopBar.new()
 	topbar.name = "TopBar"
@@ -929,6 +953,15 @@ func _build_desk_frame() -> void:
 		_crumb(p, "", "none")
 	sidebar.set_shown(6, Game.casino_open())
 	_build_away_cue()
+
+
+func desk_quit() -> void:
+	## The sidebar's Quit: the same as closing the window. Every node hears
+	## the close (Game ends the visit and saves, DeskWindow keeps the
+	## window's place, a blackjack hand settles); this one saves once more
+	## and quits. No question first: nothing is lost.
+	GameLog.info("ui", "Quit from the sidebar")
+	get_tree().root.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
 
 
 var _away_cue: Control
@@ -1058,16 +1091,32 @@ func _crumb(p: Control, from: String, back: String) -> void:
 
 
 func _tab_name(i: int) -> String:
-	## A section's name: the five tabs, then Goals, Casino and Settings.
+	## A section's name: the five tabs, then Goals, Casino, Settings and the
+	## 1.4 sections.
 	if i < NavBar.TABS.size():
 		return String(NavBar.TABS[i][1])
 	return String(DESK_SECTIONS[clampi(i - NavBar.TABS.size(), 0, DESK_SECTIONS.size() - 1)])
 
 
+static func _order_of(i: int) -> int:
+	## Where a section sits (the sidebar's order on a computer), for the
+	## direction of the switch's little slide.
+	if not Kit.desktop:
+		return i
+	var o := DeskSidebar.order().find(i)
+	return o if o >= 0 else 99
+
+
+func current_section() -> int:
+	## The section on show (0 to 4 the tabs; 5 and up the desktop sections).
+	return _current
+
+
 func nav_button(i: int) -> Control:
-	## The button that opens section i (the guide points at it).
+	## The button that opens section i (the guide points at it). On a
+	## computer Invest (2) is the Shares item.
 	if sidebar != null:
-		return sidebar.button(i)
+		return sidebar.button(SEC_SHARES if i == 2 else i)
 	if i < _nav._buttons.size():
 		return _nav._buttons[i]
 	return null
@@ -1081,20 +1130,31 @@ static func _desk_full(p: Control) -> bool:
 
 
 static func _desk_section_of(p: Control) -> int:
+	## The section a pushed page stands for on a computer, or -1.
+	if p.has_meta("hosted"):
+		return -1
 	if p is GoalsPage:
-		return 5
+		return SEC_GOALS
 	if p is CasinoPage and Game.casino_open():
-		return 6   # (a locked casino opens its locked page in the inspector, as on phones)
+		return SEC_CASINO   # (a locked casino opens its locked page in the inspector, as on phones)
 	if p is SettingsPage:
-		return 7
+		return SEC_SETTINGS
+	if p is BankPage:
+		return SEC_BANK
+	if p is AchievementsPage:
+		return SEC_ACH
+	if p is StatsPage:
+		return SEC_STATS
+	if p is RebirthPage:
+		return SEC_REBIRTH
 	return -1
 
 
 func _ensure_section(i: int) -> bool:
-	## Desktop: makes Goals (5), Casino (6) or Settings (7) the first time.
-	if not Kit.desktop or i < NavBar.TABS.size() or i > 7:
+	## Desktop: makes a section from 5 up the first time it opens.
+	if not Kit.desktop or i < NavBar.TABS.size() or i > SEC_LAST:
 		return false
-	if i == 6 and not Game.casino_open():
+	if i == SEC_CASINO and not Game.casino_open():
 		return false
 	while _pages.size() <= i:
 		_pages.append(null)
@@ -1102,34 +1162,82 @@ func _ensure_section(i: int) -> bool:
 		return true
 	var p: Control
 	match i:
-		5:
+		SEC_GOALS:
 			p = GoalsPage.new()
-		6:
+		SEC_CASINO:
 			p = CasinoPage.new()
-		_:
+		SEC_SETTINGS:
 			p = SettingsPage.new()
+		SEC_BANK:
+			p = BankPage.new()
+		SEC_ACH:
+			p = AchievementsPage.new()
+		SEC_STATS:
+			p = StatsPage.new()
+		SEC_REBIRTH:
+			p = RebirthPage.new()
+		_:
+			p = _invest_section(i - SEC_SHARES)
+	p.set_meta("desk_section", i)
 	_pages[i] = p
 	p.visible = false
 	_content.add_child(p)
 	if p.has_signal("push_page"):
 		p.push_page.connect(func(q: Control): push(q, true))
 	_crumb(p, "", "none")
+	_sync_invest_tab(i)
 	return true
+
+
+static func _invest_section(k: int) -> Control:
+	## Shares (0), Property (1) or Crypto (2) as a section of its own:
+	## InvestPage.desk_section(kind) when it has one; until then an
+	## InvestPage held on that market, its own tabs hidden.
+	var ip: Script = load("res://scripts/invest_page.gd")
+	for m in ip.get_script_method_list():
+		if String(m.get("name", "")) == "desk_section":
+			return ip.call("desk_section", INVEST_KINDS[k])
+	Game.ui["invest_tab"] = k
+	var p: Control = ip.new()
+	p.set_meta("invest_tab", k)
+	return p
+
+
+func _sync_invest_tab(i: int) -> void:
+	## The stand-in Shares, Property and Crypto sections share one InvestPage
+	## design: each shows its own market and title, never the tabs.
+	if i < SEC_SHARES or i > SEC_SHARES + 2 or i >= _pages.size() or _pages[i] == null:
+		return
+	var p: Control = _pages[i]
+	if not p.has_meta("invest_tab"):
+		Game.ui["invest_tab"] = i - SEC_SHARES
+		return
+	var k := int(p.get_meta("invest_tab"))
+	var seg = p.get("_seg")
+	if seg != null:
+		(seg as Control).visible = false
+		if int(seg.index) != k:
+			seg.select(k, true)
+	Game.ui["invest_tab"] = k
+	if p.has_method("set_title"):
+		p.call("set_title", String(DESK_SECTIONS[i - NavBar.TABS.size()]))
 
 
 func _open_target(tg: String) -> void:
 	## The status bar's next step: the same places Earn's line opens.
 	match tg:
 		"goals":
-			tab_request(5)
-		"achievements", "rebirth":
-			_open_profile_view(tg)
+			tab_request(SEC_GOALS)
+		"achievements":
+			tab_request(SEC_ACH)
+		"rebirth":
+			tab_request(SEC_REBIRTH)
 		"business":
 			tab_request(1)
 		"office":
 			push(HeadOfficePage.new(), true)
 		"bank":
-			push(BankPage.new(), true)
+			tab_request(SEC_BANK)
 		_:
 			if Game.biz.has(tg):
 				push(BusinessDetail.new(tg), true)
@@ -1138,8 +1246,18 @@ func _open_target(tg: String) -> void:
 
 
 func _open_profile_view(v: String) -> void:
-	## Profile hosts Achievements and Rebirth on a computer: open Profile
-	## with that view, not a second copy in the inspector.
+	## Profile's views on a computer (overview, rivals, records). Achievements,
+	## Stats and Rebirth are sections of their own since 1.4.
+	match v:
+		"achievements":
+			tab_request(SEC_ACH)
+			return
+		"stats":
+			tab_request(SEC_STATS)
+			return
+		"rebirth":
+			tab_request(SEC_REBIRTH)
+			return
 	tab_request(4)
 	var prof: Control = _pages[4]
 	if prof != null and prof.has_method("open_view"):
@@ -1165,7 +1283,8 @@ func _input(e: InputEvent) -> void:
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	## Desktop keys: 1 to 7 sections, Ctrl+, Settings, Esc back or close,
+	## Desktop keys: 1 to 9 the sidebar's first nine sections
+	## (DeskSidebar.key_section), Ctrl+, Settings, Esc back or close,
 	## Enter the dialog's main button, Space taps the tower on Earn.
 	if not Kit.desktop:
 		return
@@ -1184,7 +1303,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		handled = not k.echo and Kit.confirm_top()
 	elif k.keycode == KEY_COMMA and k.is_command_or_control_pressed():
 		if not Kit.has_open():
-			tab_request(7)
+			tab_request(SEC_SETTINGS)
 	elif k.keycode == KEY_SPACE and not k.ctrl_pressed and not k.alt_pressed:
 		handled = false
 		if _current == 0 and _stack.is_empty() and not Kit.has_open():
@@ -1196,9 +1315,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				earn.call("key_tap", k)
 			elif Game.key_tap_ok(k):
 				Game.key_tap(k)
-	elif k.keycode >= KEY_1 and k.keycode <= KEY_7 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed:
-		var i := int(k.keycode - KEY_1)
-		if not k.echo and not Kit.has_open() and (i < 5 or sidebar.is_shown(i)):
+	elif k.keycode >= KEY_1 and k.keycode <= KEY_9 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed:
+		var i := DeskSidebar.key_section(int(k.keycode - KEY_1) + 1)
+		if not k.echo and not Kit.has_open() and i >= 0 and sidebar.is_shown(i):
 			tab_request(i)
 	else:
 		handled = false

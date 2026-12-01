@@ -2,8 +2,9 @@ class_name DeskWindow
 extends Node
 ## The PC window (Kit.desktop only): a sensible first size, a minimum size,
 ## size, place and maximised remembered on this computer, F11 for full
-## screen, and the UI scale (from the screen's DPI and size, or Settings >
-## Display).
+## screen, the UI scale (from the screen's DPI and size, or Settings >
+## Display) and Text size, and the Graphics settings: frame rate limit,
+## VSync, window mode, the FPS counter and the effects level.
 ## Kept in user://window.cfg, never in the save: it belongs to the computer,
 ## not the game.
 ## Tests and renders (`--desktop` without the export feature) leave the
@@ -12,7 +13,19 @@ extends Node
 const CFG := "user://window.cfg"
 const MIN_UNITS := Vector2(1024, 640)    # the smallest window, in units at the UI scale
 const FIRST_MAX := Vector2(1600, 1000)   # a first start never opens bigger than this (units)
-const SCALES := [0.0, 1.0, 1.25, 1.5, 1.75, 2.0]   # Settings > Display > UI scale (0 = automatic)
+const SCALES := [0.0, 1.0, 1.25, 1.5, 1.75, 2.0]   # the old list (0 = automatic); the slider takes any 5% step
+const SCALE_MIN := 0.75   # Settings > Display > Interface size slider, in 5% steps
+const SCALE_MAX := 2.0
+const TEXT_MIN := 0.85    # Settings > Display > Text size slider
+const TEXT_MAX := 1.5
+## Graphics (Settings > Graphics). A frame rate limit of FPS_SCREEN follows
+## the screen's refresh rate (the default); 0 is no limit.
+const FPS_SCREEN := -1
+const FPS_CHOICES := [30, 60, 120, 144, 240, 0]
+const MODES := ["windowed", "borderless", "fullscreen"]   # borderless full screen, or exclusive full screen
+const FX_NAMES := ["Low", "Normal", "High"]
+
+signal graphics_changed   # a Graphics setting changed (Kit passes it on)
 
 var managed := false      # this run owns the real window (not a test or a render)
 var _cfg := ConfigFile.new()
@@ -28,6 +41,7 @@ func _ready() -> void:
 	managed = own and DisplayServer.get_name() != "headless"
 	if managed:
 		_cfg.load(CFG)
+		apply_graphics()
 		_place_window.call_deferred()
 
 
@@ -37,15 +51,17 @@ func scale_pref() -> float:
 	for a in OS.get_cmdline_user_args():
 		if String(a).begins_with("--ui-scale="):
 			return clampf(String(a).get_slice("=", 1).to_float(), 0.0, 3.0)
-	if not managed:
-		return 1.0
+	if not managed and not _cfg.has_section_key("display", "ui_scale"):
+		return 1.0   # tests and renders: 100% unless a test sets it
 	return float(_cfg.get_value("display", "ui_scale", 0.0))
 
 
 func scale_now() -> float:
 	## Pixels per unit before Text size.
 	var v := scale_pref()
-	return v if v > 0.0 else auto_scale()
+	if v > 0.0:
+		return v
+	return auto_scale() if managed else 1.0   # a test's "automatic" is 100%, whatever the machine
 
 
 static func auto_scale() -> float:
@@ -84,20 +100,139 @@ func set_ui_scale(v: float) -> void:
 
 
 func is_fullscreen() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return window_mode() != "windowed"
 	var m := DisplayServer.window_get_mode()
 	return m == DisplayServer.WINDOW_MODE_FULLSCREEN or m == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 
 
 func toggle_fullscreen() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	if is_fullscreen():
-		var back := DisplayServer.WINDOW_MODE_MAXIMIZED if bool(_cfg.get_value("window", "maximised", false)) else DisplayServer.WINDOW_MODE_WINDOWED
-		DisplayServer.window_set_mode(back)
+	## F11 and Alt+Enter: windowed, or the full screen mode last chosen
+	## (borderless unless Settings > Graphics says full screen).
+	if window_mode() != "windowed":
+		set_window_mode("windowed")
 	else:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-	_cfg.set_value("window", "fullscreen", is_fullscreen())
+		set_window_mode(String(_cfg.get_value("graphics", "full_kind", "borderless")))
+
+
+# ---- text size ----------------------------------------------------------------
+
+func text_size(fallback: float) -> float:
+	## Text size on this computer (85% to 150%). Before 1.4 it lived in the
+	## save (Game.ui.text_size, 90% to 130%): that is the start value.
+	return clampf(float(_cfg.get_value("display", "text_size", fallback)), TEXT_MIN, TEXT_MAX)
+
+
+func set_text_size(v: float) -> void:
+	_cfg.set_value("display", "text_size", clampf(snappedf(v, 0.05), TEXT_MIN, TEXT_MAX))
 	_save()
+	if managed:
+		_apply_min_size.call_deferred()
+
+
+# ---- graphics -------------------------------------------------------------------
+# Kept with the window in user://window.cfg, never in the save. Only the real
+# PC build applies them to the engine (`managed`); tests and renders keep the
+# values in memory so the settings page can be driven.
+
+func screen_hz() -> int:
+	## The screen's refresh rate, or 60 when the system won't say.
+	if DisplayServer.get_name() == "headless":
+		return 60
+	var hz := DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+	return int(roundf(hz)) if hz > 1.0 else 60
+
+
+func fps_pref() -> int:
+	## The chosen limit: FPS_SCREEN (the screen's rate), 0 (none) or a number.
+	return int(_cfg.get_value("graphics", "fps", FPS_SCREEN))
+
+
+func fps_limit() -> int:
+	## What Engine.max_fps gets: the chosen limit, the screen's rate by default.
+	var v := fps_pref()
+	return screen_hz() if v == FPS_SCREEN else maxi(v, 0)
+
+
+func set_fps(v: int) -> void:
+	_set_graphics("fps", v)
+
+
+func vsync() -> bool:
+	return bool(_cfg.get_value("graphics", "vsync", true))
+
+
+func set_vsync(on: bool) -> void:
+	_set_graphics("vsync", on)
+
+
+func show_fps() -> bool:
+	return bool(_cfg.get_value("graphics", "show_fps", false))
+
+
+func set_show_fps(on: bool) -> void:
+	_set_graphics("show_fps", on)
+
+
+func fx() -> int:
+	## Effects level: 0 Low, 1 Normal, 2 High (the default on a computer).
+	return clampi(int(_cfg.get_value("graphics", "fx", 2)), 0, 2)
+
+
+func set_fx(v: int) -> void:
+	_set_graphics("fx", clampi(v, 0, 2))
+
+
+func window_mode() -> String:
+	## "windowed", "borderless" (full screen without changing the screen's
+	## mode) or "fullscreen" (exclusive). Before 1.4 only a full screen
+	## yes or no was kept: that reads as borderless.
+	var m := String(_cfg.get_value("window", "mode", ""))
+	if m in MODES:
+		return m
+	return "borderless" if bool(_cfg.get_value("window", "fullscreen", false)) else "windowed"
+
+
+func set_window_mode(m: String) -> void:
+	if not m in MODES:
+		return
+	_cfg.set_value("window", "mode", m)
+	_cfg.set_value("window", "fullscreen", m != "windowed")
+	if m != "windowed":
+		_cfg.set_value("graphics", "full_kind", m)
+	_save()
+	if managed:
+		_apply_mode()
+		_last = _state()
+	graphics_changed.emit()
+
+
+func _apply_mode() -> void:
+	var m := window_mode()
+	match m:
+		"borderless":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		"fullscreen":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		_:
+			var back := DisplayServer.WINDOW_MODE_MAXIMIZED if bool(_cfg.get_value("window", "maximised", false)) else DisplayServer.WINDOW_MODE_WINDOWED
+			DisplayServer.window_set_mode(back)
+
+
+func _set_graphics(key: String, v) -> void:
+	_cfg.set_value("graphics", key, v)
+	_save()
+	apply_graphics()
+	graphics_changed.emit()
+
+
+func apply_graphics() -> void:
+	## The frame rate limit and VSync, on the real PC build only. Away mode
+	## (Game.desk_go_away) drops the rate and puts this value back on return.
+	if not managed:
+		return
+	Engine.max_fps = fps_limit()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync() else DisplayServer.VSYNC_DISABLED)
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -140,8 +275,8 @@ func _place_window() -> void:
 		pos = area.position + (area.size - sz) / 2
 	DisplayServer.window_set_size(sz)
 	DisplayServer.window_set_position(pos)
-	if bool(_cfg.get_value("window", "fullscreen", false)):
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if window_mode() != "windowed":
+		_apply_mode()
 	elif bool(_cfg.get_value("window", "maximised", false)):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 	_last = _state()
@@ -171,6 +306,10 @@ func _remember(st: Dictionary) -> void:
 	var m: int = st["mode"]
 	var full := m == DisplayServer.WINDOW_MODE_FULLSCREEN or m == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 	_cfg.set_value("window", "fullscreen", full)
+	var mode := "windowed"
+	if full:
+		mode = "fullscreen" if m == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN else "borderless"
+	_cfg.set_value("window", "mode", mode)
 	if not full:
 		_cfg.set_value("window", "maximised", m == DisplayServer.WINDOW_MODE_MAXIMIZED)
 	if m == DisplayServer.WINDOW_MODE_WINDOWED:

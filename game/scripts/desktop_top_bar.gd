@@ -1,9 +1,11 @@
 class_name DeskTopBar
 extends Control
 ## The desktop status bar (Kit.desktop): always in view above the page.
-## Cash (big), income per hour, net worth and level on the left; the next
-## step on the right, which opens where you can do it. Every figure has a
-## tooltip with the detail. Redraws at most 4 times a second.
+## Cash first and biggest (a Tanker figure in its own panel, income per hour
+## beside it), then net worth and level; the FPS counter (Settings >
+## Graphics) and the next step on the right, which opens where you can do
+## it. Every figure has a tooltip with the detail and a fixed slot.
+## Redraws at most 4 times a second.
 
 signal next_pressed(target: String)
 
@@ -21,6 +23,9 @@ var _last_ms := -100000
 var _queued := false
 var _next_key := ""
 var _chev: Icon
+var cash_block: PanelContainer
+var fps: Label
+const CASH_SIZE := 30   # the cash figure (Tanker): the biggest thing on the bar
 
 
 func _ready() -> void:
@@ -45,11 +50,27 @@ func _ready() -> void:
 	row.offset_bottom = -1
 	row.add_theme_constant_override("separation", 32)
 	add_child(row)
-	cash = DeskPanel.Stat.new("Cash", "What you can spend now", true, 22)
+	# Cash and income together in one quiet panel, where the eye lands first.
+	cash_block = PanelContainer.new()
+	cash_block.name = "CashBlock"
+	var cb := UI.box(UI.PANEL, 8, 14, 0)
+	cb.set_border_width_all(1)
+	cb.border_color = UI.DESK_EDGE
+	cash_block.add_theme_stylebox_override("panel", cb)
+	cash_block.mouse_filter = Control.MOUSE_FILTER_PASS
+	cash_block.size_flags_vertical = Control.SIZE_FILL
+	row.add_child(cash_block)
+	var cbox := HBoxContainer.new()
+	cbox.add_theme_constant_override("separation", 20)
+	cbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cash_block.add_child(cbox)
+	cash = DeskPanel.Stat.new("Cash", "What you can spend now", true, CASH_SIZE)
 	cash.name = "Cash"
-	row.add_child(cash)
+	cash.add_theme_constant_override("separation", -4)   # Tanker's tall line box: the figure sits close under its name
+	cbox.add_child(cash)
 	income = DeskPanel.Stat.new("Income", "")
-	row.add_child(income)
+	income.name = "Income"
+	cbox.add_child(income)
 	worth = DeskPanel.Stat.new("Net worth", "Cash, chips, savings, companies, shares, coins, property, items and home, less loans")
 	row.add_child(worth)
 	level = DeskPanel.Stat.new("Level", "")
@@ -80,6 +101,15 @@ func _ready() -> void:
 	spring.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spring)
+	# Settings > Graphics > Show FPS: a small counter, off by default.
+	fps = UI.label("", Kit.fs_caption(), UI.faint())
+	fps.name = "Fps"
+	fps.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fps.custom_minimum_size.x = UI.REG.get_string_size("888 FPS", HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x + 2.0
+	fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fps.tooltip_text = "Frames a second (Settings > Graphics)"
+	fps.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(fps)
 	# The next step: quiet words and a chevron; a click goes there.
 	_next = Button.new()
 	_next.name = "NextStep"
@@ -127,7 +157,29 @@ func _ready() -> void:
 	t.autostart = true
 	t.timeout.connect(refresh)
 	add_child(t)
+	var ft := Timer.new()
+	ft.name = "FpsTimer"
+	ft.wait_time = 0.5
+	ft.autostart = true
+	ft.timeout.connect(_tick_fps)
+	add_child(ft)
+	Kit.graphics_changed.connect(_tick_fps)
+	_tick_fps()
 	refresh()
+
+
+func fps_on() -> bool:
+	return Kit.window != null and Kit.window.show_fps()
+
+
+func _tick_fps() -> void:
+	var on := fps_on()
+	if fps.visible != on:
+		fps.visible = on
+		_next_key = ""
+		refresh()
+	if on:
+		fps.text = "%d FPS" % roundi(Engine.get_frames_per_second())
 
 
 func _fix_slots() -> void:
@@ -243,8 +295,9 @@ func _fit() -> void:
 	if _next == null:
 		return
 	var used := 24.0 + 16.0
-	for c in [cash, income, worth, level]:
-		used += (c as Control).get_combined_minimum_size().x + 32.0
+	for c in [cash_block, worth, level, fps]:
+		if (c as Control).visible:
+			used += (c as Control).get_combined_minimum_size().x + 32.0
 	var room := minf(size.x - used - 32.0, 460.0)
 	var words := UI.SEMI.get_string_size(_next_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	var want := 10.0 + UI.REG.get_string_size("Next", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 6.0 + words + 6.0 + 14.0 + 10.0

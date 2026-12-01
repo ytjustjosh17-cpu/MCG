@@ -1,21 +1,31 @@
 class_name DeskSidebar
 extends Control
 ## The desktop navigation (Kit.desktop): the sun and the name at the top,
-## the five sections, then Goals and Casino (once open), and Settings at the
-## foot. Labels show from Kit.SIDEBAR_AT units wide, each with the key that
-## opens it at the right; below that it is a strip of icons with tooltips. Keys 1 to 7 pick the same sections
-## (main.gd), Ctrl+, opens Settings.
+## then every section under three quiet headings (Play, Money, You), and
+## Settings and Quit at the foot. Labels show from Kit.SIDEBAR_AT units wide,
+## the first nine with the number key that opens them at the right; below
+## that it is a strip of icons with tooltips. A short window tightens the
+## rows, and a very short one scrolls the list (Settings and Quit stay put).
+## Keys 1 to 9 pick the same sections (main.gd, key_section()), Ctrl+,
+## opens Settings.
 
 signal section_selected(index: int)
+signal quit_pressed
 
-# index (main.gd's section), icon, label. 0 to 4 are NavBar.TABS.
-const ITEMS := [
-	[0, "earn", "Earn"], [1, "business", "Business"], [2, "invest", "Invest"],
-	[3, "items", "Items"], [4, "profile", "Profile"],
-	[5, "goal", "Goals"], [6, "diamond", "Casino"],
+# [heading, [[index (main.gd's section), icon, label], ...]]. Indices 0 to 4
+# are NavBar.TABS (2, Invest, has no item: Shares, Property and Crypto
+# stand in for it), 5 Goals, 6 Casino, 7 Settings, 8 and up the 1.4 sections.
+const GROUPS := [
+	["Play", [[0, "earn", "Earn"], [1, "business", "Business"], [5, "goal", "Goals"]]],
+	["Money", [[8, "invest", "Shares"], [9, "home", "Property"], [10, "coins", "Crypto"],
+		[11, "bank", "Bank"], [3, "items", "Items"]]],
+	["You", [[12, "trophy", "Achievements"], [13, "stats", "Stats"], [14, "sparkle", "Rebirth"],
+		[6, "diamond", "Casino"], [4, "profile", "Profile"]]],
 ]
 const SETTINGS := [7, "gear", "Settings"]
 const ITEM_H := 36.0
+const ITEM_H_TIGHT := 30.0   # a short window (under TIGHT_AT units high)
+const TIGHT_AT := 760.0
 
 var _btns := {}      # index -> Button
 var _icons := {}     # index -> Icon
@@ -24,10 +34,39 @@ var _dots := {}      # index -> Panel
 var _keys := {}      # index -> Label (the key that opens it)
 var _tips := {}      # index -> the tooltip without a dot's reason
 var _want_dot := {}
+var _heads: Array = []   # [Label, hairline] per heading
 var _active := 0
 var _full := true
+var _row_h := ITEM_H
 var _word: Label
 var _sun: Control
+var _list: ScrollContainer
+var quit_btn: Button
+var _quit_icon: Icon
+var _quit_label: Label
+
+
+static func order() -> Array:
+	## Every section in the order shown (not Settings).
+	var out: Array = []
+	for g in GROUPS:
+		for it in g[1]:
+			out.append(int(it[0]))
+	return out
+
+
+static func key_section(n: int) -> int:
+	## The section number key n (1 to 9) opens, or -1.
+	var o := order()
+	return int(o[n - 1]) if n >= 1 and n <= mini(9, o.size()) else -1
+
+
+static func key_of(i: int) -> String:
+	## The key shown beside a section ("1" to "9", "Ctrl+,"), or "".
+	if i == 7:
+		return "Ctrl+,"
+	var p := order().find(i)
+	return str(p + 1) if p >= 0 and p < 9 else ""
 
 
 func _ready() -> void:
@@ -52,28 +91,58 @@ func _ready() -> void:
 	_word = UI.display("SOL", 22)
 	_word.position = Vector2(52, (Kit.TOPBAR_H - 30.0) * 0.5)
 	add_child(_word)
+	var outer := VBoxContainer.new()
+	outer.name = "Items"
+	outer.add_theme_constant_override("separation", 2)
+	outer.anchor_right = 1.0
+	outer.anchor_bottom = 1.0
+	outer.offset_left = 10
+	outer.offset_right = -11
+	outer.offset_top = Kit.TOPBAR_H + 4.0
+	outer.offset_bottom = -10
+	add_child(outer)
+	_list = ScrollContainer.new()
+	_list.name = "List"
+	_list.scroll_deadzone = 10   # (rule R2; a mouse never drags)
+	_list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_list.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(_list)
 	var col := VBoxContainer.new()
-	col.name = "Items"
 	col.add_theme_constant_override("separation", 2)
-	col.anchor_right = 1.0
-	col.anchor_bottom = 1.0
-	col.offset_left = 10
-	col.offset_right = -11
-	col.offset_top = Kit.TOPBAR_H + 8.0
-	col.offset_bottom = -10
-	add_child(col)
-	for it in ITEMS:
-		if int(it[0]) == 5:
-			var gap := Control.new()
-			gap.custom_minimum_size.y = 14
-			col.add_child(gap)
-		col.add_child(_item(it))
-	var spring := Control.new()
-	spring.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(spring)
-	col.add_child(_item(SETTINGS))
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_child(col)
+	for g in GROUPS:
+		col.add_child(_heading(String(g[0])))
+		for it in g[1]:
+			col.add_child(_item(it))
+	outer.add_child(DeskUI.hairline())
+	outer.add_child(_item(SETTINGS))
+	outer.add_child(_quit())
+	resized.connect(_fit_height)
 	set_active(0)
+
+
+func _heading(text: String) -> Control:
+	## A quiet group name; in the icon strip, a short line instead.
+	var box := Control.new()
+	box.custom_minimum_size = Vector2(0, 24)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := UI.label(text, Kit.fs_caption(), UI.faint(), true)
+	l.name = "Heading"
+	l.position = Vector2(12, 6)
+	l.size = Vector2(160, 16)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(l)
+	var line := ColorRect.new()
+	line.color = UI.DESK_LINE
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.position = Vector2(12, 12)
+	line.size = Vector2(20, 1)
+	line.visible = false
+	box.add_child(line)
+	_heads.append([l, line, box])
+	return box
 
 
 func _item(it: Array) -> Button:
@@ -83,7 +152,8 @@ func _item(it: Array) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, ITEM_H)
 	b.set_meta("own_hover", true)
-	b.tooltip_text = "%s  (%s)" % [String(it[2]), "Ctrl+," if i == 7 else str(i + 1)]
+	var k := key_of(i)
+	b.tooltip_text = String(it[2]) + ("  (%s)" % k if k != "" else "")
 	_tips[i] = b.tooltip_text
 	b.pressed.connect(func(): section_selected.emit(i))
 	var ic := Icon.new(String(it[1]), UI.sub(), 18.0)
@@ -94,9 +164,9 @@ func _item(it: Array) -> Button:
 	l.size = Vector2(140, ITEM_H)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	b.add_child(l)
-	# The key that opens it, quiet at the right ("1" to "7", "Ctrl+,"):
+	# The key that opens it, quiet at the right ("1" to "9", "Ctrl+,"):
 	# shown, not only in the tooltip.
-	var key := UI.label("Ctrl+," if i == 7 else str(i + 1), Kit.fs_caption(), UI.faint())
+	var key := UI.label(k, Kit.fs_caption(), UI.faint())
 	key.name = "Key"
 	key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	key.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -124,16 +194,68 @@ func _item(it: Array) -> Button:
 	return b
 
 
+func _quit() -> Button:
+	## Quit: saves the game at once (the same save as closing the window)
+	## and closes Sol. Quiet, never red, and not a section (not in _btns).
+	var b := Button.new()
+	b.name = "Quit"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, ITEM_H)
+	b.set_meta("own_hover", true)
+	b.tooltip_text = "Quit (saves first)"
+	var empty := StyleBoxEmpty.new()
+	for st in ["normal", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, empty)
+	b.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 8))
+	b.add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 8))
+	_quit_icon = Icon.new("sign-out", UI.faint(), 18.0)
+	_quit_icon.position = Vector2(12, (ITEM_H - 18.0) * 0.5)
+	b.add_child(_quit_icon)
+	_quit_label = UI.label("Quit", 14, UI.faint(), true)
+	_quit_label.position = Vector2(42, 0)
+	_quit_label.size = Vector2(140, ITEM_H)
+	_quit_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	b.add_child(_quit_label)
+	b.mouse_entered.connect(func():
+		_quit_icon.set_style(UI.TEXT)
+		_quit_label.add_theme_color_override("font_color", UI.TEXT))
+	b.mouse_exited.connect(func():
+		_quit_icon.set_style(UI.faint())
+		_quit_label.add_theme_color_override("font_color", UI.faint()))
+	b.pressed.connect(func(): quit_pressed.emit())
+	quit_btn = b
+	return b
+
+
+func _fit_height() -> void:
+	## A short window tightens every row; the list scrolls only if even that
+	## is not enough (Settings and Quit stay at the foot).
+	var h := ITEM_H_TIGHT if size.y > 0.0 and size.y < TIGHT_AT else ITEM_H
+	if absf(h - _row_h) < 0.5:
+		return
+	_row_h = h
+	for b in _btns.values() + [quit_btn]:
+		(b as Button).custom_minimum_size.y = h
+		for c in (b as Button).get_children():
+			if c is Icon:
+				(c as Control).position.y = (h - 18.0) * 0.5
+			elif c is Label and c.name != "Key":
+				(c as Label).size.y = h
+	for hd in _heads:
+		(hd[2] as Control).custom_minimum_size.y = 24.0 if h >= ITEM_H else 20.0
+	for i in _btns.keys():
+		_place_dot(i)
+
+
 func _place_dot(i: int) -> void:
-	var b: Button = _btns[i]
 	var d: Panel = _dots[i]
 	if _full:
 		# Just after the name, so it never sits on the key hint.
 		var l: Label = _labels[i]
 		var w := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
-		d.position = Vector2(l.position.x + w + 8.0, (ITEM_H - 6.0) * 0.5)
+		d.position = Vector2(l.position.x + w + 8.0, (_row_h - 6.0) * 0.5)
 	else:
-		d.position = Vector2(12.0 + 15.0, (ITEM_H - 18.0) * 0.5 - 2.0)
+		d.position = Vector2(12.0 + 15.0, (_row_h - 18.0) * 0.5 - 2.0)
 
 
 func _paint(i: int, hover := false) -> void:
@@ -158,6 +280,12 @@ func set_active(i: int) -> void:
 	_active = i
 	for k in _btns.keys():
 		_paint(k, (_btns[k] as Button).is_hovered())
+	if _btns.has(i) and _list != null and is_inside_tree() and _list.is_ancestor_of(_btns[i]):
+		_list.ensure_control_visible.call_deferred(_btns[i])
+
+
+func active() -> int:
+	return _active
 
 
 func set_badge(i: int, on: bool, why := "") -> void:
@@ -188,11 +316,19 @@ func set_full(on: bool) -> void:
 	_full = on
 	_word.visible = on
 	_sun.position.x = 22.0 if on else (Kit.SIDEBAR_SLIM - 20.0) * 0.5
+	var ix := 12.0 if on else (Kit.SIDEBAR_SLIM - 21.0 - 18.0) * 0.5
 	for i in _btns.keys():
 		(_labels[i] as Label).visible = on
 		(_keys[i] as Label).visible = on
-		(_icons[i] as Icon).position.x = 12.0 if on else (Kit.SIDEBAR_SLIM - 21.0 - 18.0) * 0.5
+		(_icons[i] as Icon).position.x = ix
 		_place_dot(i)
+	for hd in _heads:
+		(hd[0] as Label).visible = on
+		(hd[1] as Control).visible = not on
+		(hd[1] as Control).position.x = ix - 1.0
+	_quit_label.visible = on
+	_quit_icon.position.x = ix
+	quit_btn.tooltip_text = "Quit (saves first)" if on else "Quit"
 
 
 class SunMark:

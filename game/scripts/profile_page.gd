@@ -630,20 +630,17 @@ static func _ring_box() -> StyleBoxFlat:
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
-# Profile on a computer: a list of views down the left (Overview, Achievements,
-# Rivals, Records, Stats, Rebirth, then Bank, What's new and Settings) and the
-# chosen view beside it. Overview is a dashboard of panels; the other views
-# are the pages themselves, hosted here instead of the inspector, with their
-# actions in Profile's header. The same pages still open in the inspector
-# when something else pushes them (the status bar's next step).
+# Profile on a computer: a list of views down the left (Overview, Rivals,
+# Records, then What's new) and the chosen view beside it. Overview is a
+# dashboard of panels; the other views are the pages themselves, hosted here
+# instead of the inspector, with their actions in Profile's header.
+# Achievements, Stats, Rebirth and Bank are sidebar sections of their own
+# since 1.4 (main.gd); a link here to one of them opens that section.
 
 const VIEWS := [
 	["overview", "Overview", "profile"],
-	["achievements", "Achievements", "trophy"],
 	["rivals", "Rivals", "goal"],
 	["records", "Records", "star"],
-	["stats", "Stats", "stats"],
-	["rebirth", "Rebirth", "sparkle"],
 ]
 const SIDE_W := 232.0
 static var desk_view := "overview"   # the view on show (kept while the game runs, not saved)
@@ -716,13 +713,6 @@ func _build_desk() -> void:
 	var gap2 := Control.new()
 	gap2.custom_minimum_size.y = 8
 	side.add_child(gap2)
-	var bank := SideRow.new("home", "Bank")
-	bank.set_tip("Savings and loans (opens beside this page)")
-	bank.pressed.connect(func():
-		Kit.tick()
-		push_page.emit(BankPage.new()))
-	side.add_child(bank)
-	_side_rows["bank"] = bank
 	var news := SideRow.new("info", "What's new")
 	news.pressed.connect(func():
 		_show_whats_new()
@@ -852,16 +842,10 @@ func _show_view(v: String) -> void:
 		return
 	var p: Page
 	match v:
-		"achievements":
-			p = AchievementsPage.new()
 		"rivals":
 			p = RivalsPage.new()
-		"records":
-			p = RecordsPage.new()
-		"stats":
-			p = StatsPage.new()
 		_:
-			p = RebirthPage.new()
+			p = RecordsPage.new()
 	p.set_meta("hosted", true)
 	_host.add_child(p)   # builds it
 	_hosted = p
@@ -884,8 +868,17 @@ func _show_view(v: String) -> void:
 
 
 func open_view(v: String) -> void:
-	## Opens one of Profile's views (for the status bar's next step).
-	_show_view(v)
+	## Opens one of Profile's views. Achievements, Stats and Rebirth are
+	## sections now: asking Profile for one opens that section instead.
+	match v:
+		"achievements":
+			push_page.emit(AchievementsPage.new())
+		"stats":
+			push_page.emit(StatsPage.new())
+		"rebirth":
+			push_page.emit(RebirthPage.new())
+		_:
+			_show_view(v)
 
 
 func _build_dash() -> void:
@@ -1079,7 +1072,7 @@ func _build_dash() -> void:
 	var st := DeskUI.button("Stats", "plain", "Charts and every total")
 	st.pressed.connect(func():
 		Kit.tick()
-		_show_view("stats"))
+		push_page.emit(StatsPage.new()))   # main.gd opens the Stats section
 	ip.header_right.add_child(st)
 	_d_inc = DeskTable.new([
 		{"key": "src", "title": "Source", "min": 90},
@@ -1226,29 +1219,12 @@ func _money_dot(i: int, c: Color) -> Control:
 
 
 func _refresh_side() -> void:
-	var waiting := Game.unclaimed("ach")
-	(_side_rows["achievements"] as SideRow).set_value("%d to claim" % waiting if waiting > 0 else "%d/%d" % [Game.achieved.size(), Game.achievements().size()], waiting > 0)
 	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())
 	(_side_rows["rivals"] as SideRow).set_value(String(rt[1]).get_slice(" ", 0))
-	var pend := Game.rebirth_pending()
-	var free := Game.rbp_free()
-	var rv := ""
-	if RebirthPage.tree_complete():
-		rv = "Done"
-	elif pend > 0:
-		rv = "+%s ready" % Game.group(pend)
-	elif free > 0:
-		rv = "%s RBP" % Game.group(free)
-	(_side_rows["rebirth"] as SideRow).set_value(rv, pend > 0)
-	(_side_rows["bank"] as SideRow).set_value(Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
 	var nr := _side_rows["new"] as SideRow
 	nr.set_value("v" + Updater.current_version())
 	nr.set_dot(whats_new_unseen())
-	var na := next_medal_text(Game.next_achievement())
-	(_side_rows["achievements"] as SideRow).set_tip(na if na != "" else "Every medal done")
 	(_side_rows["rivals"] as SideRow).set_tip(String(rt[0]))
-	var sub := "Tree complete" if RebirthPage.tree_complete() else ("Ready: +%s points" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Data.REBIRTH_MIN))
-	(_side_rows["rebirth"] as SideRow).set_tip(sub)
 
 
 func _refresh_update_desk() -> void:

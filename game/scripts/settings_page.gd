@@ -20,8 +20,6 @@ var _checking := false
 var _storage := ""
 var _about_l := {}           # desktop: the About panel's values
 var _desk := false          # the desktop layout (Kit.desktop)
-var _full_sw: Switch
-var _scale_row: Row
 
 
 func _init() -> void:
@@ -328,11 +326,13 @@ func _on_reset() -> void:
 
 
 # ---- desktop (Kit.desktop) -----------------------------------------------------
-# Four panels in two columns: Display, Sound, Keys, and Game data. Phone-only
-# rows (buzz, keep screen on, auto-rotate) don't show on a computer.
+# Two columns: Display (sizes with a preview) and Graphics on the left;
+# Sound, Game data, Keys and About on the right. Phone-only rows (buzz, keep
+# screen on, auto-rotate) don't show on a computer. Sizes and Graphics are
+# kept on this computer (user://window.cfg), never in the save.
 
 const KEYS := [
-	["1 to 7", "Earn, Business, Invest, Items, Profile, Goals, Casino"],
+	["1 to 9", "Earn, Business, Goals, Shares, Property, Crypto, Bank, Items, Achievements"],
 	["Ctrl+,", "Settings"],
 	["Esc", "Back, or close a window"],
 	["Mouse back", "Back"],
@@ -340,6 +340,21 @@ const KEYS := [
 	["Tab", "Move between a window's buttons"],
 	["F11", "Full screen"],
 ]
+const MODE_NAMES := {"windowed": "Windowed", "borderless": "Borderless full screen", "fullscreen": "Full screen"}
+
+var _auto_sw: Switch
+var _scale_sl: DeskSlider
+var _scale_v: Label
+var _text_sl: DeskSlider
+var _text_v: Label
+var _prev_fig: Label
+var _prev_line: Label
+var _prev_cap: Label
+var _fps_row: Row
+var _mode_row: Row
+var _fx_row: Row
+var _vsync_sw: Switch
+var _showfps_sw: Switch
 
 
 func _build_desk() -> void:
@@ -347,15 +362,27 @@ func _build_desk() -> void:
 	var cols := TwoCol.new(1.0, 1.0, 16)
 	body.add_child(cols)
 	var disp := DeskPanel.new("Display", true)
+	disp.name = "Display"
 	disp.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
 	cols.left.add_child(disp)
-	_full_sw = _switch_row(disp.body, "corners-out", "Full screen  (F11)", _is_full(), func(on: bool):
-		if on != _is_full() and Kit.window != null:
-			Kit.window.toggle_fullscreen())
-	_scale_row = _row(disp.body, "magnifying-glass-plus", true)
-	_scale_row.pressed.connect(_on_ui_scale)
-	_text_row = _row(disp.body, "text-aa", true)
-	_text_row.pressed.connect(_on_text_size_desk)
+	_auto_sw = _switch_row(disp.body, "magnifying-glass-plus", "Automatic interface size", _scale_pref() <= 0.0, func(on: bool):
+		Kit.set_ui_scale(0.0 if on else snappedf(DeskWindow.auto_scale(), 0.05))
+		refresh())
+	_scale_v = UI.label("", Kit.fs_body(), UI.sub())
+	_scale_sl = _slider_row(disp.body, "Interface size", _scale_v, DeskWindow.SCALE_MIN, DeskWindow.SCALE_MAX, Kit.ui_scale)
+	_scale_sl.name = "InterfaceSize"
+	_scale_sl.moved.connect(func(_v: float): _preview())
+	_scale_sl.committed.connect(func(v: float):
+		Kit.set_ui_scale(v)
+		refresh())
+	_text_v = UI.label("", Kit.fs_body(), UI.sub())
+	_text_sl = _slider_row(disp.body, "Text size", _text_v, DeskWindow.TEXT_MIN, DeskWindow.TEXT_MAX, Kit.text_scale())
+	_text_sl.name = "TextSize"
+	_text_sl.moved.connect(func(_v: float): _preview())
+	_text_sl.committed.connect(func(v: float):
+		Kit.set_text_scale(v)
+		refresh())
+	_build_preview(disp.body)
 	_motion = _switch_row(disp.body, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
 		Game.reduce_motion = on)
 	_sci = _switch_row(disp.body, "hash", "Scientific numbers", Game.sci, func(on: bool):
@@ -365,52 +392,34 @@ func _build_desk() -> void:
 	_news = _switch_row(disp.body, "news", "News pop-ups", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
 		Game.ui["news_quiet"] = not on)
 
+	var gfx := DeskPanel.new("Graphics", true)
+	gfx.name = "Graphics"
+	gfx.body.add_theme_constant_override("separation", 0)
+	cols.left.add_child(gfx)
+	_fps_row = _row(gfx.body, "gauge", true)
+	_fps_row.name = "FrameRate"
+	_fps_row.pressed.connect(_on_fps)
+	_vsync_sw = _switch_row(gfx.body, "cpu", "VSync", _win_bool("vsync", true), func(on: bool):
+		if Kit.window != null:
+			Kit.window.set_vsync(on))
+	_mode_row = _row(gfx.body, "corners-out", true)
+	_mode_row.name = "WindowMode"
+	_mode_row.pressed.connect(_on_mode)
+	_showfps_sw = _switch_row(gfx.body, "stats", "Show FPS", _win_bool("show_fps", false), func(on: bool):
+		if Kit.window != null:
+			Kit.window.set_show_fps(on))
+	_fx_row = _row(gfx.body, "fire", true)
+	_fx_row.name = "Effects"
+	_fx_row.pressed.connect(_on_fx)
+	Kit.graphics_changed.connect(func():
+		if is_inside_tree():
+			refresh())
+
 	var snd := DeskPanel.new("Sound", true)
 	snd.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
-	cols.left.add_child(snd)
+	cols.right.add_child(snd)
 	_sound_row = _row(snd.body, "sound", true)
 	_sound_row.pressed.connect(_on_sound_desk)
-
-	# About this copy: the version, where the save lives and how much room
-	# the game takes, so the left column ends level with the right.
-	var about := DeskPanel.new("About")
-	cols.left.add_child(about)
-	var ag := GridContainer.new()
-	ag.columns = 2
-	ag.add_theme_constant_override("h_separation", 24)
-	ag.add_theme_constant_override("v_separation", 10)
-	about.body.add_child(ag)
-	_about_l = {}
-	for k in [["ver", "Version"], ["save", "Your save"], ["room", "Space used"]]:
-		var kl := UI.label(String(k[1]), Kit.fs_body(), UI.TEXT, true)
-		kl.custom_minimum_size.x = 96
-		ag.add_child(kl)
-		var vl := UI.label("", Kit.fs_body(), UI.sub())
-		vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ag.add_child(vl)
-		_about_l[k[0]] = vl
-	_about_l["ver"].text = "v" + Updater.current_version()
-	_about_l["save"].text = "On this computer, in the Sol folder. Backup gives a code that moves it to another device."
-
-	var keys := DeskPanel.new("Keys")
-	cols.right.add_child(keys)
-	var list: Array = KEYS.duplicate()
-	if Game.has_method("key_tap"):
-		list.insert(5, ["Space", "Tap the tower on Earn"])
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 10)
-	keys.body.add_child(grid)
-	for k in list:
-		var kl := UI.label(String(k[0]), Kit.fs_body(), UI.TEXT, true)
-		kl.custom_minimum_size.x = 96
-		grid.add_child(kl)
-		var al := UI.label(String(k[1]), Kit.fs_body(), UI.sub())
-		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(al)
 
 	var data := DeskPanel.new("Game data", true)
 	data.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
@@ -436,9 +445,138 @@ func _build_desk() -> void:
 	_storage = GameLog.bytes(GameLog.storage_used())
 	Updater.state_changed.connect(_on_update_state)
 	Updater.check_finished.connect(_on_check_finished)
+
+	var keys := DeskPanel.new("Keys")
+	cols.right.add_child(keys)
+	var list: Array = KEYS.duplicate()
+	if Game.has_method("key_tap"):
+		list.insert(5, ["Space", "Tap the tower on Earn"])
+	keys.body.add_child(_pairs(list))
+
+	# About this copy: the version, where the save lives and how much room
+	# the game takes.
+	var about := DeskPanel.new("About")
+	cols.right.add_child(about)
+	_about_l = {}
+	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "On this computer, in the Sol folder. Backup gives a code that moves it to another device."], ["Space used", ""]])
+	about.body.add_child(ag)
+	_about_l["ver"] = ag.get_child(1)
+	_about_l["room"] = ag.get_child(5)
 	var rp := DeskPanel.new("", true)
 	cols.right.add_child(rp)
 	_reset_row(rp.body)
+
+
+static func _pairs(list: Array) -> GridContainer:
+	## A name and its words, two columns (Keys, About).
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	grid.add_theme_constant_override("v_separation", 10)
+	for k in list:
+		var kl := UI.label(String(k[0]), Kit.fs_body(), UI.TEXT, true)
+		kl.custom_minimum_size.x = 96
+		grid.add_child(kl)
+		var al := UI.label(String(k[1]), Kit.fs_body(), UI.sub())
+		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(al)
+	return grid
+
+
+func _slider_row(parent: Control, title: String, value_l: Label, lo: float, hi: float, start: float) -> DeskSlider:
+	## A size slider: its name and value on one line, the slider under it.
+	var m := MarginContainer.new()
+	for side in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + side, 16)
+	m.add_theme_constant_override("margin_top", 8)
+	m.add_theme_constant_override("margin_bottom", 6)
+	parent.add_child(m)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	m.add_child(col)
+	var top := HBoxContainer.new()
+	col.add_child(top)
+	var t := UI.label(title, Kit.fs_body(), UI.TEXT, true)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(t)
+	top.add_child(value_l)
+	var sl := DeskSlider.new(lo, hi, 0.05, start)
+	col.add_child(sl)
+	return sl
+
+
+func _build_preview(parent: Control) -> void:
+	## A small sample that follows the sliders while you drag; the whole
+	## game changes size when you let go.
+	var m := MarginContainer.new()
+	for side in ["left", "right"]:
+		m.add_theme_constant_override("margin_" + side, 16)
+	m.add_theme_constant_override("margin_top", 4)
+	m.add_theme_constant_override("margin_bottom", 10)
+	parent.add_child(m)
+	var card := PanelContainer.new()
+	card.name = "SizePreview"
+	var sb := UI.box(UI.BG, 8, 14, 10)
+	sb.set_border_width_all(1)
+	sb.border_color = UI.DESK_LINE
+	card.add_theme_stylebox_override("panel", sb)
+	card.clip_contents = true
+	card.custom_minimum_size.y = 96
+	m.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	card.add_child(row)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(col)
+	_prev_cap = UI.label("Cash", Kit.fs_caption(), UI.sub())
+	col.add_child(_prev_cap)
+	_prev_fig = UI.display("12,345", 24)
+	col.add_child(_prev_fig)
+	_prev_line = UI.label("Preview: the game at this size", Kit.fs_body(), UI.sub())
+	col.add_child(_prev_line)
+	var reset := DeskUI.button("Reset", "secondary", "Automatic interface size and 100% text")
+	reset.name = "ResetSizes"
+	reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	reset.pressed.connect(_reset_sizes)
+	row.add_child(reset)
+
+
+func _preview() -> void:
+	## The sample at the sizes on the sliders, measured against now.
+	if _prev_fig == null:
+		return
+	var now := maxf(0.01, Kit.ui_scale * Kit.text_scale())
+	var k := (_scale_sl.value * _text_sl.value) / now
+	_prev_cap.add_theme_font_size_override("font_size", maxi(12, roundi(Kit.fs_caption() * k)))
+	_prev_fig.add_theme_font_size_override("font_size", maxi(12, roundi(24 * k)))
+	_prev_line.add_theme_font_size_override("font_size", maxi(12, roundi(Kit.fs_body() * k)))
+	_scale_v.text = _pct(_scale_sl.value)
+	_text_v.text = _pct(_text_sl.value)
+
+
+func _reset_sizes() -> void:
+	Kit.tick()
+	Kit.set_text_scale(1.0)
+	Kit.set_ui_scale(0.0)
+	refresh()
+
+
+static func _pct(v: float) -> String:
+	return "%d%%" % roundi(v * 100.0)
+
+
+static func _scale_pref() -> float:
+	return Kit.window.scale_pref() if Kit.window != null else 1.0
+
+
+static func _win_bool(key: String, fallback: bool) -> bool:
+	if Kit.window == null:
+		return fallback
+	return bool(Kit.window.call(key))
 
 
 static func _is_full() -> bool:
@@ -446,19 +584,35 @@ static func _is_full() -> bool:
 
 
 static func _scale_label() -> String:
-	var v := Kit.window.scale_pref() if Kit.window != null else 1.0
+	var v := _scale_pref()
 	if v <= 0.0:
 		return "Automatic (%d%%)" % roundi(DeskWindow.auto_scale() * 100.0)
-	return "%d%%" % roundi(v * 100.0)
+	return _pct(v)
+
+
+static func fps_label(v: int) -> String:
+	## A frame rate limit in words ("Screen (144 Hz)", "120", "Unlimited").
+	if v == DeskWindow.FPS_SCREEN:
+		return "Screen (%d Hz)" % (Kit.window.screen_hz() if Kit.window != null else 60)
+	return "Unlimited" if v <= 0 else str(v)
 
 
 func _refresh_desk() -> void:
 	if _sound_row == null:
 		return
 	_sound_row.set_texts("Volume", "", _vol_label())
-	_text_row.set_texts("Text size", "", _text_label())
-	_scale_row.set_texts("Interface size", "", _scale_label())
-	_sync(_full_sw, _is_full())
+	if _scale_sl != null and not _scale_sl.dragging():
+		_scale_sl.set_value(Kit.ui_scale)
+		_text_sl.set_value(Kit.text_scale())
+		_preview()
+		_scale_v.text = _scale_label()
+	_sync(_auto_sw, _scale_pref() <= 0.0)
+	if Kit.window != null:
+		_fps_row.set_texts("Frame rate limit", "", fps_label(Kit.window.fps_pref()))
+		_mode_row.set_texts("Window", "", String(MODE_NAMES.get(Kit.window.window_mode(), "Windowed")))
+		_fx_row.set_texts("Effects", "", String(DeskWindow.FX_NAMES[Kit.window.fx()]))
+		_sync(_vsync_sw, Kit.window.vsync())
+		_sync(_showfps_sw, Kit.window.show_fps())
 	_sync(_motion, Game.reduce_motion)
 	_sync(_sci, Game.sci)
 	_sync(_news, not bool(Game.ui.get("news_quiet", false)))
@@ -472,30 +626,127 @@ func _refresh_desk() -> void:
 			(e[1] as Row).set_texts(String(e[2]), "", v)
 
 
-func _on_ui_scale() -> void:
-	## Interface size: how big everything is drawn (Windows display scaling
-	## is read automatically; this overrides it on this computer).
+func _on_fps() -> void:
 	Kit.tick()
-	var opts: Array = []
-	for v in DeskWindow.SCALES:
-		var t := "Automatic (%d%%)" % roundi(DeskWindow.auto_scale() * 100.0) if float(v) <= 0.0 else "%d%%" % roundi(float(v) * 100.0)
-		opts.append([float(v), t])
-	var cur := Kit.window.scale_pref() if Kit.window != null else 1.0
-	Kit.pick("Interface size", opts, cur, func(v):
-		Kit.set_ui_scale(float(v))
-		refresh(), "Kept on this computer. Text size makes words bigger on top of this.")
+	var opts: Array = [[DeskWindow.FPS_SCREEN, fps_label(DeskWindow.FPS_SCREEN)]]
+	for v in DeskWindow.FPS_CHOICES:
+		opts.append([int(v), fps_label(int(v))])
+	var cur: int = Kit.window.fps_pref() if Kit.window != null else DeskWindow.FPS_SCREEN
+	Kit.pick("Frame rate limit", opts, cur, func(v):
+		if Kit.window != null:
+			Kit.window.set_fps(int(v))
+		refresh(), "The most frames a second Sol draws. Screen matches your monitor. Away, it drops to save power.")
 
 
-func _on_text_size_desk() -> void:
+func _on_mode() -> void:
 	Kit.tick()
 	var opts: Array = []
-	for o in Kit.TEXT_SIZES:
-		opts.append([float(o[0]), String(o[1])])
-	Kit.pick("Text size", opts, float(Game.ui.get("text_size", 1.0)), func(v):
-		Game.ui["text_size"] = float(v)
-		Game.save_game()
-		Kit.relayout()
-		refresh())
+	for m in DeskWindow.MODES:
+		opts.append([String(m), String(MODE_NAMES[m])])
+	var cur: String = Kit.window.window_mode() if Kit.window != null else "windowed"
+	Kit.pick("Window", opts, cur, func(v):
+		if Kit.window != null:
+			Kit.window.set_window_mode(String(v))
+		refresh(), "F11 switches between a window and full screen.")
+
+
+func _on_fx() -> void:
+	Kit.tick()
+	var opts: Array = [[0, "Low"], [1, "Normal"], [2, "High"]]
+	var cur: int = Kit.window.fx() if Kit.window != null else 2
+	Kit.pick("Effects", opts, cur, func(v):
+		if Kit.window != null:
+			Kit.window.set_fx(int(v))
+		refresh(), "How much moves and glows in the city and on the pages. Low is the lightest.")
+
+
+class DeskSlider:
+	extends Control
+	## A smooth slider for a computer: a thin track, a filled part and a round
+	## knob, all anti-aliased. `moved` fires while you drag (for a preview),
+	## `committed` once when you let go (to apply).
+	signal moved(v: float)
+	signal committed(v: float)
+	var lo := 0.0
+	var hi := 1.0
+	var step := 0.05
+	var value := 0.0
+	var _drag := false
+	var _hover := false
+	var _track := StyleBoxFlat.new()
+	var _fill := StyleBoxFlat.new()
+	const KNOB := 8.0
+
+	func _init(a: float, b: float, st: float, v: float) -> void:
+		lo = a
+		hi = b
+		step = st
+		value = clampf(snappedf(v, st), a, b)
+		custom_minimum_size = Vector2(160, 28)
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		for sb in [_track, _fill]:
+			(sb as StyleBoxFlat).set_corner_radius_all(2)
+			(sb as StyleBoxFlat).corner_detail = 8
+			(sb as StyleBoxFlat).anti_aliasing = true
+		_track.bg_color = UI.track()
+		_fill.bg_color = UI.TEXT
+		mouse_entered.connect(func():
+			_hover = true
+			queue_redraw())
+		mouse_exited.connect(func():
+			_hover = false
+			queue_redraw())
+
+	func dragging() -> bool:
+		return _drag
+
+	func set_value(v: float) -> void:
+		var nv := clampf(snappedf(v, step), lo, hi)
+		if absf(nv - value) > 0.0001:
+			value = nv
+			queue_redraw()
+
+	func _x_of(v: float) -> float:
+		return lerpf(KNOB + 1.0, size.x - KNOB - 1.0, (v - lo) / maxf(0.0001, hi - lo))
+
+	func _from_x(x: float) -> void:
+		var t := clampf((x - KNOB - 1.0) / maxf(1.0, size.x - 2.0 * KNOB - 2.0), 0.0, 1.0)
+		var nv := clampf(snappedf(lerpf(lo, hi, t), step), lo, hi)
+		if absf(nv - value) > 0.0001:
+			value = nv
+			queue_redraw()
+			moved.emit(value)
+
+	func _gui_input(e: InputEvent) -> void:
+		var mb := e as InputEventMouseButton
+		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_drag = true
+				_from_x(mb.position.x)
+				queue_redraw()
+			elif _drag:
+				_drag = false
+				queue_redraw()
+				committed.emit(value)
+			accept_event()
+			return
+		var mm := e as InputEventMouseMotion
+		if mm != null and _drag:
+			_from_x(mm.position.x)
+			accept_event()
+
+	func _draw() -> void:
+		var cy := size.y * 0.5
+		var x0 := KNOB + 1.0
+		var x1 := size.x - KNOB - 1.0
+		var kx := _x_of(value)
+		draw_style_box(_track, Rect2(x0, cy - 2.0, x1 - x0, 4.0))
+		if kx > x0:
+			draw_style_box(_fill, Rect2(x0, cy - 2.0, kx - x0, 4.0))
+		var r := KNOB + (1.0 if _hover or _drag else 0.0)
+		draw_circle(Vector2(kx, cy), r, UI.TEXT, true, -1.0, true)
+		draw_circle(Vector2(kx, cy), r - 3.0, UI.PANEL if _drag else UI.TEXT, true, -1.0, true)
 
 
 func _on_sound_desk() -> void:
