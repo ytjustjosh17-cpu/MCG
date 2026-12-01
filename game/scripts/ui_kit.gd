@@ -899,6 +899,7 @@ const SHEET_MARGIN := 14.0   # pop-up cards float with this gap at the sides
 
 
 func sheet(title: String, body: String, actions: Array, dismissable := true, extra: Control = null) -> Control:
+	_cele_step_aside()
 	## actions: [{"text": String, "style": "primary"|"secondary"|"plain", "call": Callable}]
 	# A fast double tap mustn't stack two copies of the same sheet.
 	for it in _stack:
@@ -1275,6 +1276,7 @@ func fly_money(from: Vector2, amount: float) -> void:
 # ---- centred alert ----------------------------------------------------------
 
 func alert(title: String, body: String, actions: Array) -> Control:
+	_cele_step_aside()
 	# A second request for the same alert while it is open is the same one.
 	for it in _stack:
 		if is_instance_valid(it["root"]) and String(it.get("alert", "")) == title:
@@ -1495,6 +1497,17 @@ func _present_corner_toast(pill: Control, l: Label, w: float, scr: Vector2) -> v
 
 var _cele_queue: Array = []
 var _cele_open := false
+var _cele_aside: Callable = Callable()   # closes the card on show and queues it again
+
+
+func _cele_step_aside() -> void:
+	## A dialog opening while a celebration shows: the card leaves at once
+	## and comes back once the dialog has closed, so it is never half
+	## covered behind one.
+	if _cele_aside.is_valid():
+		var c := _cele_aside
+		_cele_aside = Callable()
+		c.call()
 
 
 func celebrate(title: String, line: String, amount: String) -> void:
@@ -1577,18 +1590,26 @@ func _next_celebration() -> void:
 		tc.chain().tween_callback(func():
 			root.queue_free()
 			_next_celebration())
+	_cele_aside = func():
+		if closing[0]:
+			return
+		_cele_queue.push_front(item)   # shown again after the dialog
+		close.call()
 	# It never blocks: taps go straight through, and it leaves by itself.
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for n in card.find_children("*", "Control", true, false):
 		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	get_tree().create_timer(3.2).timeout.connect(close)
+	get_tree().create_timer(3.2).timeout.connect(func():
+		_cele_aside = Callable()
+		close.call())
 
 
 # ---- drop-down picker -------------------------------------------------------
 
 func pick(title: String, options: Array, current, on_pick: Callable, body := "") -> void:
+	_cele_step_aside()
 	## A drop-down: a sheet listing the choices as lines, a tick on the current
 	## one. options: [[value, label, lead (optional Control, e.g. a logo),
 	## value text on the right (optional)], ...]

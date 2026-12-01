@@ -289,7 +289,10 @@ func push(p: Control, from_tab := false) -> void:
 	var under: Control = _stack.back() if not _stack.is_empty() else _pages[_current]
 	_stack.append(p)
 	if Kit.desktop:
-		_crumb(p, String(under.get("title")) if under.get("title") != null and String(under.get("title")) != "" else _tab_name(_current), "close" if in_pane and _stack.size() == 1 else "back")
+		var from := _tab_name(_current)   # a section's own name ("Shares", not "Invest")
+		if under != _pages[_current] and under.get("title") != null and String(under.get("title")) != "":
+			from = String(under.get("title"))
+		_crumb(p, from, "close" if in_pane and _stack.size() == 1 else "back")
 	_sync_back()
 	if in_pane:
 		_apply_safe_area()   # opens the pane (the tab page narrows beside it)
@@ -1169,7 +1172,7 @@ func _ensure_section(i: int) -> bool:
 		SEC_SETTINGS:
 			p = SettingsPage.new()
 		SEC_BANK:
-			p = BankPage.new()
+			p = _bank_section()
 		SEC_ACH:
 			p = AchievementsPage.new()
 		SEC_STATS:
@@ -1187,6 +1190,15 @@ func _ensure_section(i: int) -> bool:
 	_crumb(p, "", "none")
 	_sync_invest_tab(i)
 	return true
+
+
+static func _bank_section() -> Control:
+	## Bank as a section: BankPage.desk_section() when it has one, else a BankPage.
+	var bp: Script = load("res://scripts/bank_page.gd")
+	for m in bp.get_script_method_list():
+		if String(m.get("name", "")) == "desk_section":
+			return bp.call("desk_section")
+	return BankPage.new()
 
 
 static func _invest_section(k: int) -> Control:

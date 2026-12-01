@@ -53,12 +53,12 @@ func _ready() -> void:
 	# Cash and income together in one quiet panel, where the eye lands first.
 	cash_block = PanelContainer.new()
 	cash_block.name = "CashBlock"
-	var cb := UI.box(UI.PANEL, 8, 14, 0)
+	var cb := UI.box(UI.PANEL, 8, 14, 1)
 	cb.set_border_width_all(1)
 	cb.border_color = UI.DESK_EDGE
 	cash_block.add_theme_stylebox_override("panel", cb)
 	cash_block.mouse_filter = Control.MOUSE_FILTER_PASS
-	cash_block.size_flags_vertical = Control.SIZE_FILL
+	cash_block.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # a panel inside the bar, never touching its edges
 	row.add_child(cash_block)
 	var cbox := HBoxContainer.new()
 	cbox.add_theme_constant_override("separation", 20)

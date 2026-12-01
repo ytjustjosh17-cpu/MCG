@@ -854,8 +854,10 @@ func _resize() -> void:
 	await _settle(0.2)
 	var pg: Control = null
 	var sc: ScrollContainer = null
-	for path in ["records_page", "rivals_page", "news_page", "start_business_page", "mergers_page", "head_office_page"]:
-		var p: Control = load("res://scripts/%s.gd" % path).new()
+	# 1.4: Achievements, Stats, Goals and Settings are sections now; these still push.
+	for mk in [func(): return BusinessDetail.new("shop"), func(): return AssetDetail.new("coin", "SHIB"),
+			func(): return NewsPage.new(), func(): return StartBusinessPage.new(), func(): return MergersPage.new()]:
+		var p: Control = (mk as Callable).call()
 		await _push(p)
 		await _settle(0.2)
 		if not is_instance_valid(p):

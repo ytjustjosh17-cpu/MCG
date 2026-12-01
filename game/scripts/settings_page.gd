@@ -534,7 +534,7 @@ func _build_preview(parent: Control) -> void:
 	row.add_child(col)
 	_prev_cap = UI.label("Cash", Kit.fs_caption(), UI.sub())
 	col.add_child(_prev_cap)
-	_prev_fig = UI.display("12,345", 24)
+	_prev_fig = UI.display(Game.CUR + "12,345", 24)
 	col.add_child(_prev_fig)
 	_prev_line = UI.label("Preview: the game at this size", Kit.fs_body(), UI.sub())
 	col.add_child(_prev_line)
