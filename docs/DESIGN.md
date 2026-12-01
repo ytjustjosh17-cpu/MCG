@@ -69,7 +69,7 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 |---|---|
 | A page | `Page` (`page.gd`): `card()`, `padded()`, `section()`, `separator()`, `button()` |
 | A list row | `Row` (`row.gd`), with `set_texts()`, `set_change()`, `set_lead()` |
-| Personal item picture | `ItemArt` (`item_art.gd`): every watch, painting, car, jet, yacht and island drawn with its own details; dim until owned |
+| Personal item picture | `ItemArt` (`item_art.gd`): every watch, painting, car, jet, yacht and island drawn with its own details; shown in quiet greys of its own picture until owned |
 | Company or coin mark | `AssetTile` (`asset_tile.gd`): coins show their real logo (`assets/coins`, CC0); shares their company's own made-up logo (`assets/logos`); anything else a plain letter disc |
 | Tabs inside a page | `Segmented.new(labels, "tabs")` (underlined words); chart ranges use `"bare"`; the filled look only for choices inside a game or sheet |
 | Pop-up card (centred, floats in the middle, 14 px from the sides), alert, toast | `Kit.sheet()`, `Kit.alert()`, `Kit.toast()`. Toasts queue (never replace each other), stay 2.6 to 4.5 s by length, and drop repeats |

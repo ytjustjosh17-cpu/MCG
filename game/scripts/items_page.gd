@@ -58,6 +58,8 @@ static func wait_text(cost: float) -> String:
 			s = roundf(s / 86400.0) * 86400.0
 		elif s >= 2.0 * 3600.0:
 			s = roundf(s / 3600.0) * 3600.0
+		if s > 60.0 * 86400.0:
+			return Plain.long_wait(s)   # "~4.5 years", not "~1636d"
 		return "~" + UI.dur(s) + (" of tapping" if bool(plan.get("tap", false)) else "")
 	if Game.has_method("afford_text"):
 		return String(Game.call("afford_text", cost))
