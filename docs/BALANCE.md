@@ -247,7 +247,7 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 - Rebirth from £10B net worth. RBP = 10 × cube root of (net worth ÷ £10B), +RBP nodes up to +50%. So £10B gives 10, £10T 100, £10Qa 1,000. Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400.
 - Rebirth clears money and assets (`REBIRTH_RESET`), including rewards not yet claimed, the waiting deal and the daily gift, so nothing is carried into a new run. It keeps the market, achievements, stats, settings, goal and streak timers and the tree (`REBIRTH_KEEP`). An unfinished "Earn £X" goal is set again from the new income (`_redo_earn_goals()`), and the day's wheel spin stays used.
 - Once the whole tree is owned (`tree_complete()`), there is no rebirth (`can_rebirth()` is false): it would wipe the run for nothing. RBP is clamped before it becomes a whole number, so an edited huge net worth can't wrap below zero.
-- The tree: 669 nodes since 1.4 (256,189 RBP in all; once the first ring is owned, about 7 more rebirths and 79.5 days buy the rest). 1.2 to 1.3: 229 nodes (a 9-node deep path on every branch, ~19,000 RBP in all); before that 157 nodes plus Sol (8 branches, a ring of gates, 8 bridges, 24 notables, 16 keystones, 5 unlocks), 7,509 RBP in all.
+- The tree: 669 nodes since 1.4 (256,189 RBP in all; an older estimate said about 7 more rebirths and 79.5 days buy the rest once the first ring is owned, but the robot needs about 400 days and 130 rebirths in all: see "Whole game, 100%" below). 1.2 to 1.3: 229 nodes (a 9-node deep path on every branch, ~19,000 RBP in all); before that 157 nodes plus Sol (8 branches, a ring of gates, 8 bridges, 24 notables, 16 keystones, 5 unlocks), 7,509 RBP in all.
 - Unlock nodes (gold stars, 3 slots still free for future unlocks): Sol Casino 6, High tables 20, Island estates 45 (3 properties £50B to £160B), Relic hunters 50 (a 7th collection, £2B to £2T, +8% when complete), Frontier 60 (Fusion plant £1.5T and Orbital yards £20T, about 2% of price an hour per unit like Space launch). Their content is never counted in completion % or achievements (`businesses()`, `property_count()`, `collections()` are the lists in play; completion uses the base lists). Cost = 3 × 1.32^(depth - 1), notables ×2, keystones ×4. Effects of one stat add up (never multiply each other). The tree is not part of completion %, so the pace targets above are for the first run.
 - Guard rails it moves: away cap up to +7.25 h, one more golden sun a day (so 6 at most with Head office), big taps ×10 with Thunder taps, managers' cut 0 with Loyal staff.
 - Robot (`SIM_REBIRTH=never|asap|patient|rate`, 240 days, seed 1234):
@@ -260,6 +260,27 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 
 - The rebirth card shows what ten times the net worth would give, so waiting is visible.
 - With the unlock nodes (Frontier raises late net worth a lot): never-rebirth run unchanged; rate robot rebirths on days 70, 115, 136, 159, whole tree day 158.5 (was 163). Gambler + rate: whole tree day 169.8, so the casino slows the tree, never speeds it.
+
+## Whole game, 100% (1.4.165, measured)
+
+Owner: "how long would a normal player take to buy the whole tree and unlock everything?" `SIM_FULL=1` is the completionist: it plays as the normal robot, and once a run has its 6 mergers it sells a quarter of the mined coin until crypto profit passes £1B and buys any synergy that is ready and under a fifth of cash (real `sell_asset` and `buy_synergy` calls, no shortcut). It stops when the whole tree is owned and `completion()` is at its ceiling, and prints `GAPS` (what is still missing). Rebirths by the `rate` rule (rebirth once RBP per day of the run stops rising), 730 days at most.
+
+| Player | £10B | 1st rebirth | 335 of 669 nodes | Whole tree | Rebirths | Completion ceiling |
+|---|---|---|---|---|---|---|
+| Normal, seed 1 | 11.5 | 16.5 | 145 | 399.5 | 129 | 408.9 |
+| Normal, seed 2 | 11.9 | 18.8 | 146 | 399.5 | 130 | 408.9 |
+| Normal, seed 3 | 11.3 | 21.3 | 155 | 409.3 | 131 | 418.9 |
+| Normal, seed 4 | 11.5 | 18.8 | 149 | 402.5 | 135 | 411.9 |
+| Heavy (six 30 min), seed 1 | 4.7 | 20.3 | 72 | 255.8 | 101 | 262.9 |
+| Once a day, seed 1 | 25.8 | 83.8 | 301 | not by day 730 (627 nodes, 159,511 of 256,189 RBP) | 85 | not reached |
+| Normal, `patient` rule, seed 1 | 11.5 | 11.5 | not by 730 | not by day 730 (253 nodes) | 14 | 222.9 (run 14) |
+| Normal, never rebirths, seed 1 | 11.5 | never | never | never | 0 | not by day 150 (99.77%) |
+
+- **100% can't be reached.** The "10 head office upgrades" medal counts `upgrades`, but Head office has 8 (Away time steps are counted apart, and the old Overnight crew and Weekend staff were migrated out). So `completion()` stops at 99.88% and Profile shows 99% for ever. The robot reports the ceiling (`_unreachable()`); the game is not changed here.
+- **The tree is the bottleneck.** Late runs give about 2,100 RBP each (the soft cap) and take about 2.2 days, so the normal player earns about 700 RBP a day and rebirths over 100 times. The last 19 nodes (the dearest outer ones) took the last 75 days. The final run then needs about 9 days to win "Net worth £100Qi", always the last medal.
+- Once a day earns about 360 RBP a day late on, so the tree would take about 2.7 years.
+- The `patient` rule (rebirth when the run gives as much RBP as all earlier runs) stalls: past the soft cap doubling RBP needs 512 times the net worth, so it waited 97 days for rebirth 14 and never rebirthed again (pending 6,643 against 14,091 earned).
+- No overflow: net worth peaks around £100Qi in the final run and £10Sx on the stalled patient run, all finite.
 
 ## Open questions for the owner
 
@@ -401,7 +422,7 @@ Dividends an hour, normal seed 1 (`SIM_PARTS=1`; best share yield a day in brack
 
 Company income is about the same (£26T to £27T an hour at day 45), so after day 35 dividends still grow past it (see the open questions).
 
-New robot switches: `SIM_CHASE=N` (a 1-minute visit every N minutes, 7am to 10pm), `SIM_SESS="hour:seconds,..."` (your own visits), `SIM_PARTS=1` (income parts and best dividend yield each day).
+New robot switches: `SIM_FULL=1` (the completionist, see "Whole game, 100%"), `SIM_CHASE=N` (a 1-minute visit every N minutes, 7am to 10pm), `SIM_SESS="hour:seconds,..."` (your own visits), `SIM_PARTS=1` (income parts and best dividend yield each day).
 
 ## Faster auto clicker (owner, 1.3.x)
 

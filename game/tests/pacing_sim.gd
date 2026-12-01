@@ -225,6 +225,8 @@ func _session(active_s: float) -> void:
 		g._earn(g.tap_value() * (Data.FRENZY_MULT - 1.0) * maxf(0.0, g.frenzy_until - g.now()) * 3.0)
 		g.frenzy_until = 0.0
 	_v13()
+	if OS.get_environment("SIM_FULL") == "1":
+		_full_mopup()
 	_eco_start()
 	var cash_pre: float = g.cash
 	var d1: Dictionary = _snap() if diary else {}
@@ -615,6 +617,14 @@ func _run() -> void:
 				g.money_short(float(g._income_parts.get("rent", 0.0))), g.money_short(g.book_value(g.shares)), best_y * 100.0])
 		if OS.get_environment("SIM_ECO") == "1":
 			_eco_line(day + 1)
+		# Fully complete: the whole tree owned and the game's own completion
+		# at the most it can reach (see _unreachable()). Nothing is left to do.
+		if g.completion() >= _ceiling() - 0.0001:
+			_mark("cmax", "Completion at its ceiling (%.2f%%)" % (_ceiling() * 100.0))
+		if OS.get_environment("SIM_FULL") == "1" and g.tree_complete() and g.completion() >= _ceiling() - 0.0001:
+			print("FULL day %d: whole tree owned and completion at its ceiling %.2f%%" % [day + 1, _ceiling() * 100.0])
+			break
+	_gaps()
 	if OS.get_environment("SIM_GAMBLE") == "1":
 		print("Gambler net from the casino: %s" % g.money_short(gamble_net))
 		print("Gambler jackpots: %d, worth %s, %d bets counted" % [gamble_jackpots, g.money_short(gamble_jp_total), int(g.counters.get("jp_n", 0))])
@@ -630,6 +640,59 @@ func _run() -> void:
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
 	quit()
+
+
+func _unreachable() -> Array:
+	## Achievements no player can win: a count goal above the most there is
+	## (Head office has 8 upgrades; Away time steps are counted apart).
+	var out: Array = []
+	for a in g.achievements():
+		if String(a["m"]) == "upgrades" and float(a["goal"]) > float(Data.UPGRADES.size()):
+			out.append(String(a["title"]))
+	return out
+
+
+func _ceiling() -> float:
+	## The most completion() can reach: every unreachable achievement costs its share of the 10%.
+	return 1.0 - 0.10 * float(_unreachable().size()) / float(maxi(1, g.achievements().size()))
+
+
+func _full_mopup() -> void:
+	## SIM_FULL=1, the completionist: once the run's 6 mergers are done (they
+	## need coins held), sells a quarter of the mined coin until crypto profit
+	## passes £1B, and buys any synergy that is ready and under a fifth of cash.
+	## Real game calls only (sell_asset, buy_synergy), no shortcut.
+	if g.mergers.size() >= Data.MERGERS.size() and float(g.counters.get("crypto_profit", 0.0)) < 1.0e9:
+		for c in g.coins.keys():
+			var h: Dictionary = g.coins[c]
+			if float(h["qty"]) > 0.0 and float(h["qty"]) * g.price(c) > float(h["cost"]) * 1.2:
+				g.sell_asset("coin", c, 0.25)
+				break
+	for sy in Data.SYNERGIES:
+		if g.synergy_ready(sy[0]) and float(sy[6]) <= g.cash * 0.2:
+			g.buy_synergy(sy[0])
+
+
+func _gaps() -> void:
+	## What still stands between this run and 100% complete (the game's own
+	## completion(): companies, mergers, base properties and collections,
+	## achievements, level and home), and how much of the tree is owned.
+	var miss: Array = []
+	for a in g.achievements():
+		if not g.achieved.has(a["id"]):
+			var money := String(a["m"]) in ["worth", "shares", "crypto_profit", "dividends", "stake_earned"]
+			miss.append("%s (%s of %s)" % [a["title"], g.money_short(g.metric(a["m"])) if money else str(int(g.metric(a["m"]))),
+				g.money_short(float(a["goal"])) if money else str(int(a["goal"]))])
+	print("GAPS done %.2f%%  tree %d of %d  rebirths %d  level %d of %d  home %d of %d  mergers %d of %d  companies %d of %d" % [
+		g.completion() * 100.0, g.tree_owned_count(), RebirthTree.nodes().size() - 1, g.rebirths(), g.level, Data.MAX_LEVEL,
+		g.home, Data.HOMES.size() - 1, g.mergers.size(), Data.MERGERS.size(), g.biz.size(), Data.BUSINESSES.size()])
+	if not miss.is_empty():
+		print("GAPS achievements missing: %s" % ", ".join(miss))
+	var tree_cost := 0
+	for n in RebirthTree.nodes():
+		tree_cost += int(n["cost"])
+	print("GAPS RBP earned %d of %d the tree costs (%d free); rebirth now would give %d; can't ever be won: %s; ceiling %.2f%%" % [
+		int(g.rebirth.get("earned", 0)), tree_cost, g.rbp_free(), g.rebirth_pending(), ", ".join(_unreachable()), _ceiling() * 100.0])
 
 
 func _stages() -> int:
