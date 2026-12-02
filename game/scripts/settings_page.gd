@@ -283,10 +283,16 @@ func _on_report() -> void:
 	Kit.tick()
 	GameLog.copy_report()
 	_storage = GameLog.bytes(GameLog.storage_used())
-	Kit.sheet("Report a problem", "Copied a %s log. Paste it to Claude and say what went wrong." % _storage, [
-		{"text": "Done", "style": "primary"},
-	])
+	var acts: Array = [{"text": "Done", "style": "primary"}]
+	if _desk:
+		# A computer: the log folder too, so the file can go with an email.
+		acts.append({"text": "Show log folder", "style": "secondary", "call": func(): _show_folder(GameLog.DIR)})
+	Kit.sheet("Report a problem", REPORT_WORDS % _storage, acts)
 	refresh()
+
+
+## What Report a problem says (no app or brand names: the player sends it on).
+const REPORT_WORDS := "Copied a %s log. Send it to the developer and say what went wrong."
 
 
 func _on_backup_menu() -> void:
@@ -302,16 +308,20 @@ func _on_backup() -> void:
 	Game.save_game()
 	DisplayServer.clipboard_set(Game.backup_code())
 	Kit.haptic("success")
-	Kit.sheet("Backup", "Copied. Keep it in Notes.", [
+	Kit.sheet("Backup", "Copied. Keep it somewhere safe." if _desk else "Copied. Keep it in Notes.", [
 		{"text": "Done", "style": "primary"},
 	])
 
 
 func _on_restore() -> void:
-	var code := DisplayServer.clipboard_get().strip_edges()
+	_ask_restore(DisplayServer.clipboard_get().strip_edges(), "Copy your code first. It starts with SOL1.")
+
+
+func _ask_restore(code: String, no_code: String) -> void:
+	## A backup code (pasted or from a file): one question, then it replaces the game.
 	if not code.begins_with(Game.BACKUP_PREFIX):
 		Kit.haptic("error")
-		Kit.sheet("No code found", "Copy your code first. It starts with SOL1.", [
+		Kit.sheet("No code found", no_code, [
 			{"text": "OK", "style": "primary"},
 		])
 		return
@@ -337,21 +347,17 @@ func _on_reset() -> void:
 
 
 # ---- desktop (Kit.desktop) -----------------------------------------------------
-# Two columns: Display (sizes with a preview) and Graphics on the left;
-# Sound, Game data, Keys and About on the right. Phone-only rows (buzz, keep
-# screen on, auto-rotate) don't show on a computer. Sizes and Graphics are
-# kept on this computer (user://window.cfg), never in the save.
+# Tabs along the top: Display, Graphics, Sound, Game and Keys, one column
+# each (at most DESK_COL wide, so a name and its value stay close). Choices
+# with a short list (Monitor, Resolution, Window, Frame rate, Effects) open a
+# drop-down under their row. Phone-only rows (buzz, keep screen on,
+# auto-rotate) don't show on a computer. Sizes and Graphics are kept on this
+# computer (user://window.cfg), never in the save.
 
-const KEYS := [
-	["1 to 9", "Earn, Business, Goals, Shares, Property, Crypto, Bank, Items, Achievements"],
-	["Ctrl+,", "Settings"],
-	["Esc", "Back, or close a window"],
-	["Mouse back", "Back"],
-	["Enter", "The window's main button"],
-	["Tab", "Move between a window's buttons"],
-	["F11", "Full screen"],
-]
 const MODE_NAMES := {"windowed": "Windowed", "borderless": "Borderless full screen", "fullscreen": "Full screen"}
+const TABS := ["Display", "Graphics", "Sound", "Game", "Keys"]
+const DESK_COL := 760.0   # desktop-ok: the widest a settings column gets
+static var _last_tab := 0  # the tab shown last (this run)
 
 var _auto_sw: Switch
 var _scale_sl: DeskSlider
@@ -366,30 +372,54 @@ var _mode_row: Row
 var _fx_row: Row
 var _vsync_sw: Switch
 var _showfps_sw: Switch
+var _stay_sw: Switch
 var _screen_row: Row
 var _res_row: Row
 var _vol_sl := {}   # Game.ui key -> [DeskSlider, its value label]
+var tabs: Segmented
+var _tab_boxes: Array = []
+var _col: VBoxContainer
 ## Settings > Sound on a computer: [Game.ui key, name, node name, the sound
 ## played to try it]. The master is the phone's one volume.
 const VOL_SLIDERS := [["vol", "Master volume", "VolMaster", "buy"], ["vol_fx", "Effects", "VolEffects", "buy"],
 	["vol_ui", "Interface clicks", "VolInterface", "tap"]]
+## Settings > Game > Your save: where a backup file goes when there is no
+## file window (and where a test points it). "" = the Downloads folder.
+static var backup_dir := ""
 
 
 func _build_desk() -> void:
 	_desk = true
-	var cols := TwoCol.new(1.0, 1.0, 16)
-	body.add_child(cols)
+	tabs = Segmented.new(Array(TABS), "tabs")
+	tabs.name = "Tabs"
+	tabs.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	body.add_child(tabs)
+	_col = VBoxContainer.new()
+	_col.name = "Column"
+	_col.add_theme_constant_override("separation", 16)
+	_col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	body.add_child(_col)
+	body.resized.connect(_fit_col)
+	_tab_boxes = []
+	for t in TABS:
+		var box := VBoxContainer.new()
+		box.name = "Tab" + String(t)
+		box.add_theme_constant_override("separation", 16)
+		_col.add_child(box)
+		_tab_boxes.append(box)
+	var tab_disp: Control = _tab_boxes[0]
+	var tab_gfx: Control = _tab_boxes[1]
+	var tab_snd: Control = _tab_boxes[2]
+	var tab_game: Control = _tab_boxes[3]
+	var tab_keys: Control = _tab_boxes[4]
+
+	# Display: which screen (only with two or more), the resolution, the sizes.
 	var disp := DeskPanel.new("Display", true)
 	disp.name = "Display"
 	disp.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
-	cols.left.add_child(disp)
-	# Which screen (only with two or more), then the resolution.
-	_screen_row = _row(disp.body, "copy", true)   # two screens
-	_screen_row.name = "Monitor"
-	_screen_row.pressed.connect(_on_screen)
-	_res_row = _row(disp.body, "corners-out", true)
-	_res_row.name = "Resolution"
-	_res_row.pressed.connect(_on_resolution)
+	tab_disp.add_child(disp)
+	_screen_row = _drop_row(disp.body, "copy", "Monitor", _on_screen)   # two screens
+	_res_row = _drop_row(disp.body, "corners-out", "Resolution", _on_resolution)
 	_auto_sw = _switch_row(disp.body, "magnifying-glass-plus", "Automatic interface size", _scale_pref() <= 0.0, func(on: bool):
 		Kit.set_ui_scale(0.0 if on else snappedf(DeskWindow.auto_scale(), 0.05))
 		refresh())
@@ -408,53 +438,41 @@ func _build_desk() -> void:
 		Kit.set_text_scale(v)
 		refresh())
 	_build_preview(disp.body)
-	_motion = _switch_row(disp.body, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
+	var look := DeskPanel.new("Look", true)
+	look.name = "Look"
+	look.body.add_theme_constant_override("separation", 0)
+	tab_disp.add_child(look)
+	_motion = _switch_row(look.body, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
 		Game.reduce_motion = on)
-	_sci = _switch_row(disp.body, "hash", "Scientific numbers", Game.sci, func(on: bool):
+	_sci = _switch_row(look.body, "hash", "Scientific numbers", Game.sci, func(on: bool):
 		Game.sci = on
 		Game.ui["sci"] = on
 		Game.flush_changes())
-	# News only ever comes as a small note in the corner, never a window
-	# that stops play: say so in its name.
-	_news = _switch_row(disp.body, "news", "News toasts", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
-		Game.ui["news_quiet"] = not on)
 
+	# Graphics.
 	var gfx := DeskPanel.new("Graphics", true)
 	gfx.name = "Graphics"
 	gfx.body.add_theme_constant_override("separation", 0)
-	cols.left.add_child(gfx)
-	_fps_row = _row(gfx.body, "gauge", true)
-	_fps_row.name = "FrameRate"
-	_fps_row.pressed.connect(_on_fps)
+	tab_gfx.add_child(gfx)
+	_mode_row = _drop_row(gfx.body, "corners-out", "WindowMode", _on_mode)
+	_fps_row = _drop_row(gfx.body, "gauge", "FrameRate", _on_fps)
 	_vsync_sw = _switch_row(gfx.body, "cpu", "VSync", _win_bool("vsync", true), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_vsync(on))
-	_mode_row = _row(gfx.body, "corners-out", true)
-	_mode_row.name = "WindowMode"
-	_mode_row.pressed.connect(_on_mode)
+	_fx_row = _drop_row(gfx.body, "fire", "Effects", _on_fx)
 	_showfps_sw = _switch_row(gfx.body, "stats", "Show FPS", _win_bool("show_fps", false), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_show_fps(on))
-	_fx_row = _row(gfx.body, "fire", true)
-	_fx_row.name = "Effects"
-	_fx_row.pressed.connect(_on_fx)
+	tab_gfx.add_child(_note("Effects sets how much moves and glows. Low is lightest. F11 or Alt+Enter switches full screen."))
 	Kit.graphics_changed.connect(func():
 		if is_inside_tree():
 			refresh())
-
-	# Smart spend: what the Spend smart button on Earn may buy.
-	var ssp := DeskPanel.new("Smart spend", true)
-	ssp.name = "SmartSpend"
-	ssp.body.add_theme_constant_override("separation", 0)
-	cols.left.add_child(ssp)
-	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
-	ssp.body.add_child(_smart)
 
 	# Sound: the master and the two kinds of sound (the game has no music).
 	var snd := DeskPanel.new("Sound", true)
 	snd.name = "Sound"
 	snd.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
-	cols.right.add_child(snd)
+	tab_snd.add_child(snd)
 	_vol_sl = {}
 	for v in VOL_SLIDERS:
 		var key := String(v[0])
@@ -468,23 +486,26 @@ func _build_desk() -> void:
 			Kit.sound(String(v[3]))
 			refresh())
 		_vol_sl[key] = [sl, vl]
+	tab_snd.add_child(_note("The casino's speaker (or M in a game) mutes the casino alone."))
 
-	var data := DeskPanel.new("Game data", true)
-	data.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
-	cols.right.add_child(data)
-	_upd_row = _row(data.body, "update", true)
-	_upd_row.pressed.connect(_check_updates)
-	# On: a new version downloads by itself and goes in when Sol closes.
-	_auto_upd = _switch_row(data.body, "download", "Update automatically", _win_bool("auto_update", true), func(on: bool):
-		if Kit.window != null:
-			Kit.window.set_auto_update(on))
-	_auto_upd.name = "AutoUpdate"
-	_report_row = _row(data.body, "bug", true)
-	_report_row.pressed.connect(_on_report)
-	var bk := _row(data.body, "copy", true)
-	bk.set_texts("Backup")
-	bk.pressed.connect(_on_backup_menu)
-	var gd := _row(data.body, "info", true)
+	# Game: how it plays, then the save, updates and help.
+	var play := DeskPanel.new("Play", true)
+	play.name = "Play"
+	play.body.add_theme_constant_override("separation", 0)
+	tab_game.add_child(play)
+	# News only ever comes as a small note in the corner, never a window
+	# that stops play: say so in its name.
+	_news = _switch_row(play.body, "news", "News toasts", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
+		Game.ui["news_quiet"] = not on)
+	if "desk_stay_on" in Game:
+		# On: a window left on screen keeps earning live up to the away cap,
+		# instead of going still after 5 minutes (window.cfg, not the save).
+		_stay_sw = _switch_row(play.body, "clock", "Keep running when idle", _win_bool("stay_on", false), func(on: bool):
+			if Kit.window != null:
+				Kit.window.set_stay_on(on)
+			Game.set("desk_stay_on", on))
+		_stay_sw.name = "StayOn"
+	var gd := _row(play.body, "info", true)
 	gd.set_texts("Replay guide")
 	gd.pressed.connect(func():
 		Kit.tick()
@@ -495,29 +516,237 @@ func _build_desk() -> void:
 		if m != null:
 			m.show_page(0)
 			Guide.maybe_start(m))
+	# Smart spend: what the Spend smart button on Earn may buy.
+	var ssp := DeskPanel.new("Smart spend", true)
+	ssp.name = "SmartSpend"
+	ssp.body.add_theme_constant_override("separation", 0)
+	tab_game.add_child(ssp)
+	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
+	ssp.body.add_child(_smart)
+
+	var data := DeskPanel.new("Your save", true)
+	data.name = "GameData"
+	data.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
+	tab_game.add_child(data)
+	var sv := _row(data.body, "download", true)
+	sv.name = "SaveFile"
+	sv.set_texts("Save a backup file")
+	sv.pressed.connect(_on_save_file)
+	var ld := _row(data.body, "arrows-clockwise", true)
+	ld.name = "LoadFile"
+	ld.set_texts("Load a backup file")
+	ld.pressed.connect(_on_load_file)
+	var bk := _row(data.body, "copy", true)
+	bk.name = "BackupCode"
+	bk.set_texts("Copy or paste a code")
+	bk.pressed.connect(_on_backup_menu)
+	var of := _row(data.body, "storage", true)
+	of.name = "OpenFolder"
+	of.set_texts("Open save folder")
+	of.pressed.connect(func():
+		Kit.tick()
+		_show_folder("user://"))
+
+	var upd := DeskPanel.new("Updates and help", true)
+	upd.name = "Updates"
+	upd.body.add_theme_constant_override("separation", 0)
+	tab_game.add_child(upd)
+	_upd_row = _row(upd.body, "update", true)
+	_upd_row.pressed.connect(_check_updates)
+	# On: a new version downloads by itself; it goes in when you click it.
+	_auto_upd = _switch_row(upd.body, "download", "Update automatically", _win_bool("auto_update", true), func(on: bool):
+		if Kit.window != null:
+			Kit.window.set_auto_update(on))
+	_auto_upd.name = "AutoUpdate"
+	_report_row = _row(upd.body, "bug", true)
+	_report_row.pressed.connect(_on_report)
 	_storage = GameLog.bytes(GameLog.storage_used())
 	Updater.state_changed.connect(_on_update_state)
 	Updater.check_finished.connect(_on_check_finished)
 
-	var keys := DeskPanel.new("Keys")
-	cols.right.add_child(keys)
-	var list: Array = KEYS.duplicate()
-	if Game.has_method("key_tap"):
-		list.insert(5, ["Space", "Tap the tower on Earn"])
-	keys.body.add_child(_pairs(list))
-
 	# About this copy: the version, where the save lives and how much room
 	# the game takes.
 	var about := DeskPanel.new("About")
-	cols.right.add_child(about)
+	about.name = "About"
+	tab_game.add_child(about)
 	_about_l = {}
-	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "In the Sol folder. Backup gives a code for another device."], ["Space used", ""]])
+	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "In the Sol folder, on this computer."],
+		["Space used", ""], ["A new Sol.exe", "Windows may warn you the first time it starts. Choose More info, then Run anyway."]])
 	about.body.add_child(ag)
 	_about_l["ver"] = ag.get_child(1)
 	_about_l["room"] = ag.get_child(5)
 	var rp := DeskPanel.new("", true)
-	cols.right.add_child(rp)
+	rp.name = "ResetPanel"
+	tab_game.add_child(rp)
 	_reset_row(rp.body)
+
+	# Keys: every key, from the one list (DeskKeys).
+	var keys := DeskPanel.new("Keys")
+	keys.name = "Keys"
+	tab_keys.add_child(keys)
+	keys.body.add_child(DeskKeys.build_list(1))
+	tab_keys.add_child(_note("F1 or ? shows this list anywhere. Each casino game shows its own keys under its main button."))
+
+	tabs.changed.connect(show_tab)
+	show_tab(_last_tab)
+
+
+func show_tab(i: int) -> void:
+	## One tab's panels; the others hide.
+	_last_tab = clampi(i, 0, TABS.size() - 1)
+	if tabs != null and tabs.index != _last_tab:
+		tabs.select(_last_tab)
+	for k in _tab_boxes.size():
+		(_tab_boxes[k] as Control).visible = k == _last_tab
+	if scroll != null:
+		scroll.scroll_vertical = 0
+
+
+func tab_of(node_name: String) -> int:
+	## Which tab holds a node (for tests): -1 when none does.
+	for k in _tab_boxes.size():
+		if (_tab_boxes[k] as Node).find_child(node_name, true, false) != null:
+			return k
+	return -1
+
+
+func _fit_col() -> void:
+	## The column is at most DESK_COL wide, left-aligned (the one content rule).
+	var w := minf(DESK_COL, body.size.x)
+	if absf(_col.custom_minimum_size.x - w) > 0.5:
+		_col.custom_minimum_size.x = w
+
+
+func _note(text: String) -> Label:
+	## A quiet line under a panel.
+	var l := UI.label(text, Kit.fs_secondary(), UI.sub())
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+func _drop_row(parent: Control, icon: String, node_name: String, open: Callable) -> Row:
+	## A row whose value opens a drop-down under it (a short list of choices).
+	var r := _row(parent, icon, false)
+	r.name = node_name
+	var caret := UI.label("▾", Kit.fs_body(), UI.faint())
+	caret.name = "Caret"
+	caret.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	caret.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r._h.add_child(caret)
+	r.pressed.connect(open)
+	return r
+
+
+func _drop(r: Row, opts: Array, cur, apply: Callable) -> void:
+	## The choices under a row's value; the chosen one has a tick.
+	Kit.tick()
+	var items: Array = []
+	for o in opts:
+		var on: bool = o[0] == cur
+		items.append({"text": String(o[1]) + ("  ✓" if on else ""), "call": func():
+			apply.call(o[0])
+			refresh()})
+	var g := r.get_global_rect()
+	var w := maxf(220.0, minf(360.0, g.size.x * 0.5))
+	var m := ContextMenu.open(Vector2(g.end.x - w - 2.0, g.end.y - 2.0), items, w)
+	for b in m.find_children("*", "Button", true, false):
+		if (b as Button).text.ends_with("  ✓"):
+			b.set_meta("current", true)
+
+
+func _show_folder(path: String) -> void:
+	## Opens a folder of the game's in Explorer (the save, the logs).
+	var p := ProjectSettings.globalize_path(path)
+	DirAccess.make_dir_recursive_absolute(p)
+	if OS.has_feature("desktop") or OS.has_feature("windows"):
+		OS.shell_open(p)
+	else:
+		Kit.toast(p)
+
+
+static func backup_name() -> String:
+	## "Sol backup 2026-12-02.txt".
+	return "Sol backup %s.txt" % Time.get_date_string_from_system()
+
+
+func _on_save_file() -> void:
+	## Your game as a small text file, where you choose (Windows' own save
+	## window), else in Downloads.
+	Kit.tick()
+	Game.save_game()
+	if backup_dir == "" and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		DisplayServer.file_dialog_show("Save a backup", OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS), backup_name(), false,
+			DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, PackedStringArray(["*.txt ; Sol backup"]),
+			func(ok: bool, paths: PackedStringArray, _f: int):
+				if ok and not paths.is_empty():
+					_saved(save_backup_to(paths[0]), paths[0]))
+		return
+	var dir := backup_dir if backup_dir != "" else OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	var path := dir.path_join(backup_name())
+	_saved(save_backup_to(path), path)
+
+
+static func save_backup_to(path: String) -> bool:
+	## Writes the backup code to `path`. False if it couldn't.
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(Game.backup_code() + "\n")
+	f.close()
+	return true
+
+
+func _saved(ok: bool, path: String) -> void:
+	if ok:
+		Kit.haptic("success")
+		Kit.sheet("Backup saved", "Saved as %s. Load it here or on another computer." % path.get_file(), [
+			{"text": "Done", "style": "primary"},
+			{"text": "Show folder", "style": "secondary", "call": func(): OS.shell_open(path.get_base_dir())},
+		])
+	else:
+		Kit.haptic("error")
+		Kit.sheet("Not saved", "Sol couldn't write there. Try another folder.", [{"text": "OK", "style": "primary"}])
+
+
+func _on_load_file() -> void:
+	## A backup file (Windows' own open window, else the newest in Downloads).
+	Kit.tick()
+	if backup_dir == "" and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		DisplayServer.file_dialog_show("Load a backup", OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS), "", false,
+			DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, PackedStringArray(["*.txt ; Sol backup"]),
+			func(ok: bool, paths: PackedStringArray, _f: int):
+				if ok and not paths.is_empty():
+					load_backup_from(paths[0]))
+		return
+	var dir := backup_dir if backup_dir != "" else OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	load_backup_from(newest_backup(dir))
+
+
+static func newest_backup(dir: String) -> String:
+	## The newest "Sol backup ....txt" in `dir`, or "".
+	var best := ""
+	var best_t := -1
+	var d := DirAccess.open(dir)
+	if d == null:
+		return ""
+	for f in d.get_files():
+		if f.begins_with("Sol backup") and f.ends_with(".txt"):
+			var t := FileAccess.get_modified_time(dir.path_join(f))
+			if t > best_t:
+				best_t = t
+				best = dir.path_join(f)
+	return best
+
+
+func load_backup_from(path: String) -> void:
+	## Reads a backup file and asks before it replaces the game.
+	var code := ""
+	if path != "" and FileAccess.file_exists(path):
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f != null:
+			code = f.get_as_text().strip_edges()
+			f.close()
+	_ask_restore(code, "No backup in that file. A backup starts with SOL1." if path != "" else "No backup file found in Downloads.")
 
 
 static func _pairs(list: Array) -> GridContainer:
@@ -673,6 +902,8 @@ func _refresh_desk() -> void:
 		_sync(_vsync_sw, Kit.window.vsync())
 		_sync(_showfps_sw, Kit.window.show_fps())
 		_sync(_auto_upd, Kit.window.auto_update())
+		if _stay_sw != null:
+			_sync(_stay_sw, Kit.window.stay_on())
 		var scr: Array = Kit.window.screen_sizes()
 		_screen_row.visible = scr.size() > 1
 		var si: int = Kit.window.screen_now()
@@ -693,37 +924,31 @@ func _refresh_desk() -> void:
 
 
 func _on_fps() -> void:
-	Kit.tick()
 	var opts: Array = [[DeskWindow.FPS_SCREEN, fps_label(DeskWindow.FPS_SCREEN)]]
 	for v in DeskWindow.FPS_CHOICES:
 		opts.append([int(v), fps_label(int(v))])
 	var cur: int = Kit.window.fps_pref() if Kit.window != null else DeskWindow.FPS_SCREEN
-	Kit.pick("Frame rate limit", opts, cur, func(v):
+	_drop(_fps_row, opts, cur, func(v):
 		if Kit.window != null:
-			Kit.window.set_fps(int(v))
-		refresh(), "Screen matches your monitor. Lower when Sol is in the background.")
+			Kit.window.set_fps(int(v)))
 
 
 func _on_mode() -> void:
-	Kit.tick()
 	var opts: Array = []
 	for m in DeskWindow.MODES:
 		opts.append([String(m), String(MODE_NAMES[m])])
 	var cur: String = Kit.window.window_mode() if Kit.window != null else "windowed"
-	Kit.pick("Window", opts, cur, func(v):
+	_drop(_mode_row, opts, cur, func(v):
 		if Kit.window != null:
-			Kit.window.set_window_mode(String(v))
-		refresh(), "F11 toggles full screen.")
+			Kit.window.set_window_mode(String(v)))
 
 
 func _on_fx() -> void:
-	Kit.tick()
 	var opts: Array = [[0, "Low"], [1, "Normal"], [2, "High"]]
 	var cur: int = Kit.window.fx() if Kit.window != null else 2
-	Kit.pick("Effects", opts, cur, func(v):
+	_drop(_fx_row, opts, cur, func(v):
 		if Kit.window != null:
-			Kit.window.set_fx(int(v))
-		refresh(), "How much moves and glows. Low is lightest.")
+			Kit.window.set_fx(int(v)))
 
 
 class DeskSlider:
@@ -785,6 +1010,17 @@ class DeskSlider:
 			moved.emit(value)
 
 	func _gui_input(e: InputEvent) -> void:
+		# The keyboard (DeskFocus): Left and Right move a step and apply.
+		var k := e as InputEventKey
+		if k != null and k.pressed and (k.keycode == KEY_LEFT or k.keycode == KEY_RIGHT):
+			var nv := clampf(snappedf(value + (step if k.keycode == KEY_RIGHT else -step), step), lo, hi)
+			accept_event()
+			if absf(nv - value) > 0.0001:
+				value = nv
+				queue_redraw()
+				moved.emit(value)
+				committed.emit(value)
+			return
 		var mb := e as InputEventMouseButton
 		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
@@ -840,29 +1076,27 @@ static func res_label() -> String:
 
 
 func _on_screen() -> void:
-	Kit.tick()
 	if Kit.window == null:
 		return
 	var opts: Array = []
 	var scr: Array = Kit.window.screen_sizes()
 	for i in scr.size():
 		opts.append([i, DeskWindow.screen_name(i, scr[i])])
-	Kit.pick("Monitor", opts, Kit.window.screen_now(), func(v):
-		Kit.window.set_screen(int(v))
-		refresh(), "The screen Sol plays on.")
+	_drop(_screen_row, opts, Kit.window.screen_now(), func(v):
+		Kit.window.set_screen(int(v)))
 
 
 func _on_resolution() -> void:
-	Kit.tick()
 	if Kit.window == null:
 		return
 	if Kit.window.window_mode() != "windowed":
-		Kit.pick("Resolution", [["desktop", res_label()]], "desktop", func(_v): pass,
-			"Full screen uses your screen's own size. To pick a size, choose Windowed.")
+		# Full screen keeps the screen's own size: say how to pick one.
+		_drop(_res_row, [["desktop", res_label()], ["windowed", "Pick a size: switch to Windowed"]], "desktop", func(v):
+			if String(v) == "windowed":
+				Kit.window.set_window_mode("windowed"))
 		return
 	var opts: Array = []
 	for v in Kit.window.window_sizes():
 		opts.append([v, "%d x %d" % [v.x, v.y]])
-	Kit.pick("Resolution", opts, Kit.window.window_size(), func(v):
-		Kit.window.set_window_size(v)
-		refresh(), "The window's size.")
+	_drop(_res_row, opts, Kit.window.window_size(), func(v):
+		Kit.window.set_window_size(v))

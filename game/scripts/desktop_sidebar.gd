@@ -6,8 +6,12 @@ extends Control
 ## the first nine with the number key that opens them at the right; below
 ## that it is a strip of icons with tooltips. A short window tightens the
 ## rows, and a very short one scrolls the list (Settings and Quit stay put).
-## Keys 1 to 9 pick the same sections (main.gd, key_section()), Ctrl+,
-## opens Settings.
+## Keys 1 to 9 pick the same sections (main.gd, key_section()), 0, R, C
+## and P the rest (DeskKeys.SECTION_KEYS), Ctrl+, opens Settings. Casino
+## shows from the start: dim with a lock until it opens, and a click then
+## shows its locked page (as Items does). Quit asks first only while a
+## casino round is in play or a window is open. It also brings the
+## keyboard focus helper (DeskFocus).
 
 signal section_selected(index: int)
 signal quit_pressed
@@ -44,6 +48,8 @@ var _list: ScrollContainer
 var quit_btn: Button
 var _quit_icon: Icon
 var _quit_label: Label
+var _locked := {}    # index -> true while the section is shut (Casino before it opens)
+var key_focus: DeskFocus
 
 
 static func order() -> Array:
@@ -62,11 +68,13 @@ static func key_section(n: int) -> int:
 
 
 static func key_of(i: int) -> String:
-	## The key shown beside a section ("1" to "9", "Ctrl+,"), or "".
+	## The key shown beside a section ("1" to "9", "0", "R", "Ctrl+,"), or "".
 	if i == 7:
 		return "Ctrl+,"
 	var p := order().find(i)
-	return str(p + 1) if p >= 0 and p < 9 else ""
+	if p >= 0 and p < 9:
+		return str(p + 1)
+	return DeskKeys.key_name(i)
 
 
 func _ready() -> void:
@@ -121,6 +129,9 @@ func _ready() -> void:
 	outer.add_child(_quit())
 	resized.connect(_fit_height)
 	set_active(0)
+	key_focus = DeskFocus.new()
+	key_focus.name = "KeyFocus"
+	add_child(key_focus)
 
 
 func _heading(text: String) -> Control:
@@ -155,7 +166,11 @@ func _item(it: Array) -> Button:
 	var k := key_of(i)
 	b.tooltip_text = String(it[2]) + ("  (%s)" % k if k != "" else "")
 	_tips[i] = b.tooltip_text
-	b.pressed.connect(func(): section_selected.emit(i))
+	b.pressed.connect(func():
+		if _locked.has(i):
+			_open_locked(i)
+		else:
+			section_selected.emit(i))
 	var ic := Icon.new(String(it[1]), UI.sub(), 18.0)
 	ic.position = Vector2(12, (ITEM_H - 18.0) * 0.5)
 	b.add_child(ic)
@@ -222,9 +237,39 @@ func _quit() -> Button:
 	b.mouse_exited.connect(func():
 		_quit_icon.set_style(UI.faint())
 		_quit_label.add_theme_color_override("font_color", UI.faint()))
-	b.pressed.connect(func(): quit_pressed.emit())
+	b.pressed.connect(_on_quit)
 	quit_btn = b
 	return b
+
+
+func _on_quit() -> void:
+	## Quit at once, unless a casino round is in play or a window is open:
+	## then one question first (a slip shouldn't end a hand).
+	if not round_in_play() and not Kit.has_open():
+		quit_pressed.emit()
+		return
+	Kit.tick()
+	Kit.alert("Quit now?", "A round is still on. Sol settles it and saves first." if round_in_play() else "Sol saves first.", [
+		{"text": "Keep playing", "style": "secondary"},
+		{"text": "Quit", "style": "primary", "call": func(): quit_pressed.emit()},
+	])
+
+
+func round_in_play() -> bool:
+	## A casino game on screen with a round going.
+	for n in get_tree().get_nodes_in_group(CasinoGame.SCREEN_GROUP):
+		if n is CasinoGame and (n as Control).is_visible_in_tree() and (n as CasinoGame).is_busy():
+			return true
+	return false
+
+
+func _open_locked(i: int) -> void:
+	## A shut section (Casino before it opens): its locked page, beside the
+	## open section, as Items > Casino shows it.
+	Kit.tick()
+	var m := get_parent()
+	if i == 6 and m != null and m.has_method("push"):
+		m.call("push", CasinoPage.new(), true)
 
 
 func _fit_height() -> void:
@@ -271,8 +316,9 @@ func _paint(i: int, hover := false) -> void:
 	var bg := UI.box(fill, 8)
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(st, bg)
-	(_icons[i] as Icon).set_style(UI.RED if on else (UI.TEXT if hover else UI.sub()), on)
-	(_labels[i] as Label).add_theme_color_override("font_color", UI.TEXT if on or hover else UI.sub())
+	var shut := _locked.has(i)
+	(_icons[i] as Icon).set_style(UI.RED if on else (UI.TEXT if hover else (UI.faint() if shut else UI.sub())), on)
+	(_labels[i] as Label).add_theme_color_override("font_color", UI.TEXT if on or hover else (UI.faint() if shut else UI.sub()))
 	(_dots[i] as Panel).visible = bool(_want_dot[i]) and not on
 
 
@@ -298,13 +344,47 @@ func set_badge(i: int, on: bool, why := "") -> void:
 
 
 func set_shown(i: int, on: bool) -> void:
-	## Casino shows once it is open.
-	if _btns.has(i):
-		(_btns[i] as Button).visible = on
+	## Casino is open (on) or shut. Shut, it still shows, dim, with a lock
+	## where its key goes, so the player knows it is there.
+	if not _btns.has(i):
+		return
+	if on == not _locked.has(i):
+		return
+	if on:
+		_locked.erase(i)
+	else:
+		_locked[i] = true
+	var b: Button = _btns[i]
+	var k := key_of(i)
+	_tips[i] = String((_labels[i] as Label).text) + ("  (%s)" % k if on and k != "" else ("\nOpens in the Rebirth tree" if not on else ""))
+	b.tooltip_text = _tips[i]
+	(_keys[i] as Label).text = k if on else ""
+	var lk: Icon = b.get_node_or_null("Lock")
+	if lk == null and not on:
+		lk = Icon.new("lock", UI.faint(), 13.0)
+		lk.name = "Lock"
+		lk.anchor_left = 1.0
+		lk.anchor_right = 1.0
+		lk.offset_left = -12.0 - 13.0
+		lk.offset_right = -12.0
+		lk.anchor_top = 0.5
+		lk.anchor_bottom = 0.5
+		lk.offset_top = -6.5
+		lk.offset_bottom = 6.5
+		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(lk)
+	if lk != null:
+		lk.visible = not on and _full
+	_paint(i, b.is_hovered())
 
 
 func is_shown(i: int) -> bool:
-	return _btns.has(i) and (_btns[i] as Button).visible
+	## Open and showing (a shut Casino shows, but its key does nothing).
+	return _btns.has(i) and (_btns[i] as Button).visible and not _locked.has(i)
+
+
+func is_locked(i: int) -> bool:
+	return _locked.has(i)
 
 
 func button(i: int) -> Button:
@@ -320,6 +400,9 @@ func set_full(on: bool) -> void:
 	for i in _btns.keys():
 		(_labels[i] as Label).visible = on
 		(_keys[i] as Label).visible = on
+		var lk: Control = (_btns[i] as Button).get_node_or_null("Lock")
+		if lk != null:
+			lk.visible = on and _locked.has(i)
 		(_icons[i] as Icon).position.x = ix
 		_place_dot(i)
 	for hd in _heads:

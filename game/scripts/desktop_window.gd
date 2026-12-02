@@ -43,6 +43,8 @@ func _ready() -> void:
 		_cfg.load(CFG)
 		apply_graphics()
 		_place_window.call_deferred()
+	if "desk_stay_on" in Game:
+		Game.set("desk_stay_on", stay_on())   # Settings > Game > Keep running when idle
 
 
 func scale_pref() -> float:
@@ -193,6 +195,18 @@ func auto_update() -> bool:
 
 func set_auto_update(on: bool) -> void:
 	_cfg.set_value("update", "auto", on)
+	_save()
+
+
+func stay_on() -> bool:
+	## Settings > Game > Keep running when idle: a window left on screen
+	## keeps earning live (up to the away cap) instead of going still after
+	## 5 minutes. Off by default. Game reads it as Game.desk_stay_on.
+	return bool(_cfg.get_value("game", "stay_on", false))
+
+
+func set_stay_on(on: bool) -> void:
+	_cfg.set_value("game", "stay_on", on)
 	_save()
 
 

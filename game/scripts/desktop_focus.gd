@@ -1,0 +1,299 @@
+class_name DeskFocus
+extends Node
+## Keyboard focus on a computer (Kit.desktop). The sidebar adds one.
+## A mouse player sees nothing new: buttons keep FOCUS_NONE, so a click
+## never leaves focus behind (Space still taps the tower, an amount box
+## keeps its caret). Tab turns the keyboard on: every button that answers
+## the mouse takes focus too, Tab, Shift+Tab and the arrows move it, Enter
+## presses it, and a 1 px ring shows where it is. The first mouse press
+## turns it off again and puts every button back. Phones never make one.
+## main.gd's key function starts it when Tab finds nothing in focus
+## (start()); see docs/LAYOUT.md "Keys".
+
+const GROUP := "desk_key_focus"   # buttons this turned on (put back on a click)
+const RING_PAD := 2.0
+
+var on := false                   # the keyboard is in use: focus can move and the ring shows
+var _ring: Control
+var _layer: CanvasLayer
+
+
+func _ready() -> void:
+	# Enter presses a button in focus; Space never does on a computer (it
+	# taps the tower, and plays in the casino).
+	for ev in InputMap.action_get_events("ui_accept"):
+		var k := ev as InputEventKey
+		if k != null and k.keycode == KEY_SPACE:
+			InputMap.action_erase_event("ui_accept", ev)
+	_layer = CanvasLayer.new()
+	_layer.name = "FocusRing"
+	_layer.layer = 30   # over Kit's dialogs (20)
+	add_child(_layer)
+	_ring = Ring.new()
+	_ring.name = "Ring"
+	_layer.add_child(_ring)
+	get_tree().node_added.connect(_on_node_added)
+	get_viewport().gui_focus_changed.connect(_on_focus_changed)
+	set_process(false)
+
+
+func _input(e: InputEvent) -> void:
+	var mb := e as InputEventMouseButton
+	if mb != null and mb.pressed:
+		if on:
+			stop()
+		return
+	var k := e as InputEventKey
+	if k == null or not k.pressed:
+		return
+	var menu := _open_menu()
+	if menu != null:
+		_menu_key(menu, k)
+		return
+	var f := get_viewport().gui_get_focus_owner()
+	if k.keycode == KEY_TAB and not k.ctrl_pressed and not k.alt_pressed:
+		if not on and in_game() and f == null:
+			return   # a casino game keeps Tab (roulette and sic bo use it)
+		_enable()
+	elif k.keycode in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT] and f != null and not (f is LineEdit or f is TextEdit):
+		_enable()
+
+
+func start(back := false) -> bool:
+	## Tab with nothing in focus: focus the first button of what is on top
+	## (a window, else the inspector or the section page; Shift+Tab: the
+	## sidebar's open section). False when there is nothing to focus.
+	if in_game():
+		return false
+	_enable()
+	var c: Control = null
+	if not back:
+		c = _first_in(_scope())
+	if c == null:
+		var sb := get_parent() as DeskSidebar
+		if sb != null:
+			c = sb.button(sb.active())
+	if c == null:
+		return false
+	c.grab_focus()
+	return true
+
+
+func stop() -> void:
+	## A mouse press: the keyboard is put away, buttons go back to how they were.
+	on = false
+	var f := get_viewport().gui_get_focus_owner()
+	if f != null and f.is_in_group(GROUP):
+		f.release_focus()
+	for n in get_tree().get_nodes_in_group(GROUP):
+		(n as Control).focus_mode = Control.FOCUS_NONE
+		n.remove_from_group(GROUP)
+	_ring.visible = false
+	set_process(false)
+
+
+func _enable() -> void:
+	if on:
+		return
+	on = true
+	_walk(get_tree().root)
+	set_process(true)
+
+
+func _walk(n: Node) -> void:
+	if n is Control and not (n as Control).visible:
+		return   # hidden pages: their buttons wake when made or shown (node_added covers new ones)
+	_wake(n)
+	for c in n.get_children():
+		_walk(c)
+
+
+static func wants_focus(n: Node) -> bool:
+	## A button that answers the mouse but takes no focus of its own.
+	if not n is BaseButton:
+		return n is SettingsPage.DeskSlider and (n as Control).focus_mode == Control.FOCUS_NONE
+	var b := n as BaseButton
+	return b.focus_mode == Control.FOCUS_NONE and b.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+		and not b.has_meta("no_key_focus")
+
+
+func _wake(n: Node) -> void:
+	if wants_focus(n):
+		(n as Control).focus_mode = Control.FOCUS_ALL
+		n.add_to_group(GROUP)
+
+
+func _on_node_added(n: Node) -> void:
+	if on and n is Control:
+		_wake_later.call_deferred(n)   # after its maker has set it up (a switch in a row stops taking the mouse)
+		if n is ContextMenu:
+			_focus_menu.call_deferred(n)
+
+
+func _wake_later(n: Node) -> void:
+	if on and is_instance_valid(n) and n.is_inside_tree():
+		_wake(n)
+
+
+func _on_focus_changed(c: Control) -> void:
+	if not on or c == null:
+		return
+	# Keep it in view: the nearest scroll view moves to show it.
+	var p := c.get_parent()
+	while p != null:
+		if p is ScrollContainer:
+			(p as ScrollContainer).ensure_control_visible(c)
+			break
+		p = p.get_parent()
+
+
+func _process(_d: float) -> void:
+	var f := get_viewport().gui_get_focus_owner()
+	var show := on and f != null and f.is_visible_in_tree() and not has_own_ring(f)
+	_ring.visible = show
+	if show:
+		var r := f.get_global_rect()
+		var ct := f.get_global_transform_with_canvas()
+		r.position = ct.origin
+		r.size = f.size * ct.get_scale()
+		_ring.position = (r.position - Vector2(RING_PAD, RING_PAD)).round()
+		_ring.size = (r.size + Vector2(RING_PAD, RING_PAD) * 2.0).round()
+		_ring.queue_redraw()
+
+
+static func has_own_ring(c: Control) -> bool:
+	## A button styled by UI.paint draws its own focus ring (UI.focus_ring).
+	if not c.has_theme_stylebox("focus"):
+		return false
+	var sb := c.get_theme_stylebox("focus") as StyleBoxFlat
+	return sb != null and not sb.draw_center and sb.border_width_top > 0
+
+
+func _scope() -> Control:
+	## Where Tab starts: the top window, else the inspector's top page or the
+	## open section page.
+	var stack: Array = Kit.get("_stack")
+	if stack != null and not stack.is_empty():
+		var top = stack.back().get("root", null)
+		if top is Control and is_instance_valid(top):
+			return top
+	var m := get_parent().get_parent() if get_parent() != null else null
+	if m != null:
+		var st = m.get("_stack")
+		if st is Array and not (st as Array).is_empty() and (st.back() as Control).is_visible_in_tree():
+			return st.back()
+		var pages = m.get("_pages")
+		var cur = m.get("_current")
+		if pages is Array and cur is int and int(cur) < (pages as Array).size() and pages[cur] is Control:
+			return pages[cur]
+	return null
+
+
+static func _first_in(root: Control) -> Control:
+	## The first visible, live button under root, in tree order.
+	if root == null or not root.is_visible_in_tree():
+		return null
+	for c in root.get_children():
+		if not c is Control or not (c as Control).visible:
+			continue
+		var cc := c as Control
+		if cc.focus_mode != Control.FOCUS_NONE and not (cc is BaseButton and (cc as BaseButton).disabled) \
+				and cc.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			return cc
+		var deeper := _first_in(cc)
+		if deeper != null:
+			return deeper
+	return null
+
+
+func in_game() -> bool:
+	## A casino game is showing: its keys are its own.
+	for n in get_tree().get_nodes_in_group(CasinoGame.SCREEN_GROUP):
+		if n is CasinoGame and (n as Control).is_visible_in_tree():
+			return true
+	return false
+
+
+# ---- the drop-down and right-click menu (ContextMenu) ---------------------------
+# ContextMenu keeps every key to itself (Esc closes it). With the keyboard on,
+# Up, Down and Tab move through its lines and Enter picks one; this runs
+# first, so the menu never sees those keys.
+
+func _open_menu() -> ContextMenu:
+	var stack: Array = Kit.get("_stack")
+	if stack == null or stack.is_empty():
+		return null
+	var top = stack.back().get("root", null)
+	return top if top is ContextMenu and is_instance_valid(top) else null
+
+
+static func _menu_items(menu: ContextMenu) -> Array:
+	var out: Array = []
+	for b in menu.find_children("*", "Button", true, false):
+		if (b as Button).is_visible_in_tree() and not (b as Button).disabled:
+			out.append(b)
+	return out
+
+
+func _focus_menu(menu: Node) -> void:
+	if not on or not is_instance_valid(menu):
+		return
+	var items := _menu_items(menu as ContextMenu)
+	if items.is_empty():
+		return
+	var pick: Button = items[0]
+	for b in items:
+		if (b as Button).has_meta("current"):
+			pick = b
+	pick.focus_mode = Control.FOCUS_ALL
+	pick.add_to_group(GROUP)
+	pick.grab_focus()
+
+
+func _menu_key(menu: ContextMenu, k: InputEventKey) -> void:
+	var items := _menu_items(menu)
+	var step := 0
+	match k.keycode:
+		KEY_UP:
+			step = -1
+		KEY_DOWN:
+			step = 1
+		KEY_TAB:
+			step = -1 if k.shift_pressed else 1
+		KEY_ENTER, KEY_KP_ENTER:
+			var f := get_viewport().gui_get_focus_owner()
+			if f is Button and items.has(f) and not k.echo:
+				Game.note_input(k)
+				get_viewport().set_input_as_handled()
+				(f as Button).pressed.emit()
+			return
+		_:
+			return
+	if items.is_empty():
+		return
+	Game.note_input(k)
+	get_viewport().set_input_as_handled()
+	_enable()
+	var f := get_viewport().gui_get_focus_owner()
+	var i := items.find(f)
+	var j := 0 if i < 0 and step > 0 else (items.size() - 1 if i < 0 else (i + step + items.size()) % items.size())
+	var b: Button = items[j]
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_to_group(GROUP)
+	b.grab_focus()
+
+
+class Ring:
+	extends Control
+	## The keyboard's ring: 1 px of TEXT just outside the button in focus.
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+
+	func _draw() -> void:
+		var sb := UI.focus_ring(6)
+		sb.expand_margin_left = 0
+		sb.expand_margin_right = 0
+		sb.expand_margin_top = 0
+		sb.expand_margin_bottom = 0
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))

@@ -261,6 +261,15 @@ class EventLog extends DeskPanel:
 
 	func _init() -> void:
 		super("Recent", true)
+		# Every key, whatever the list holds (the key lines below go once
+		# something happens).
+		var kb := DeskUI.button("Keys  F1", "plain", "Every key (F1 or ?)")
+		kb.name = "AllKeys"
+		kb.custom_minimum_size.y = 24
+		kb.pressed.connect(func():
+			Kit.tick()
+			DeskKeys.open_sheet())
+		header_right.add_child(kb)
 		_scroll = ScrollContainer.new()
 		_scroll.scroll_deadzone = 10
 		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -299,8 +308,7 @@ class EventLog extends DeskPanel:
 		_scroll.resized.connect(_fit_keys)
 		_empty.resized.connect(_fit_keys)
 
-	const KEYS := [["Space", "Tap"], ["1 to 9", "Sections"], ["Esc", "Back"],
-		["Ctrl+,", "Settings"], ["F11", "Full screen"]]
+	const KEYS := DeskKeys.EARN   # the first lines; F1 shows them all
 	const KEY_GAP := 8
 	var _keys: VBoxContainer
 

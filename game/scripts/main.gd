@@ -1350,9 +1350,12 @@ func _input(e: InputEvent) -> void:
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	## Desktop keys: 1 to 9 the sidebar's first nine sections
-	## (DeskSidebar.key_section), Ctrl+, Settings, Esc back or close,
-	## Enter the dialog's main button, Space taps the tower on Earn.
+	## Desktop keys (the list is DeskKeys): 1 to 9 the sidebar's first nine
+	## sections (DeskSidebar.key_section), 0, R, C and P the rest (not while
+	## a casino game is open: letters are its own), Ctrl+, Settings, F1 or ?
+	## every key, Esc back or close, Enter the dialog's main button, Space
+	## taps the tower on Earn, Tab with nothing in focus starts the keyboard
+	## (DeskFocus).
 	if not Kit.desktop:
 		return
 	var k := e as InputEventKey
@@ -1371,6 +1374,18 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	elif k.keycode == KEY_COMMA and k.is_command_or_control_pressed():
 		if not Kit.has_open():
 			tab_request(SEC_SETTINGS)
+	elif DeskKeys.is_help(k):
+		if not k.echo and not Kit.has_open():
+			DeskKeys.open_sheet()
+	elif k.keycode == KEY_TAB and not k.ctrl_pressed and not k.alt_pressed:
+		handled = not k.echo and get_viewport().gui_get_focus_owner() == null and sidebar.key_focus != null \
+			and sidebar.key_focus.start(k.shift_pressed)
+	elif DeskKeys.section_of(k.keycode) >= 0 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed and not k.shift_pressed:
+		var si := DeskKeys.section_of(k.keycode)
+		handled = not k.echo and not Kit.has_open() and not sidebar.key_focus.in_game() and sidebar.button(si) != null \
+			and sidebar.button(si).visible
+		if handled:
+			sidebar.button(si).pressed.emit()   # a shut Casino shows its locked page, as a click does
 	elif k.keycode == KEY_SPACE and not k.ctrl_pressed and not k.alt_pressed:
 		handled = false
 		if _current == 0 and _stack.is_empty() and not Kit.has_open():

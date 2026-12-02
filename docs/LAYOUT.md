@@ -197,6 +197,19 @@ here runs, so phones and tablets look exactly as before.
   screen).
 - Size, position, maximised and the window mode are remembered in
   `user://window.cfg`. A saved place on a screen that is gone is centred again.
+- Settings on a computer has five tabs along the top (`SettingsPage.TABS`):
+  Display (Monitor, Resolution, sizes, then Look: Less motion, Scientific
+  numbers), Graphics, Sound, Game (Play: News toasts, Keep running when idle,
+  Replay guide; Smart spend; Your save: Save a backup file, Load a backup
+  file, Copy or paste a code, Open save folder; Updates and help; About;
+  Reset) and Keys (`DeskKeys`). One column, at most 760 wide, left-aligned,
+  so a name and its value stay close. Short choices (Monitor, Resolution,
+  Window, Frame rate limit, Effects) open a drop-down (`ContextMenu`) under
+  their row with the chosen one ticked; no pick window. A backup file is
+  the backup code in a text file ("Sol backup 2026-12-02.txt"), saved and
+  opened with Windows' own file windows (without them: Downloads, and Load
+  takes the newest there; `SettingsPage.backup_dir` points tests elsewhere).
+  Report a problem copies the log and offers Show log folder.
 - Settings > Display starts with **Monitor** (only with two or more screens:
   moves the game there, keeping its window mode) and **Resolution**. Godot
   never changes a screen's own video mode, so in full screen (borderless or
@@ -250,7 +263,7 @@ Scene code reads these through Kit:
 
 | Part | Size | What it holds |
 |---|---|---|
-| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (Shares, Property, Crypto, Bank, Items) and You (Achievements, Stats, Rebirth, Casino once open, Profile); Settings and Quit at the foot. The first nine show their key at the right. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
+| Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (Shares, Property, Crypto, Bank, Items) and You (Achievements, Stats, Rebirth, Casino, Profile); Settings and Quit at the foot. Every section shows its key at the right (1 to 9, then 0, R, C, P). Casino shows before it opens too: dim, a lock where its key goes, "Opens in the Rebirth tree" in its tooltip, and a click shows its locked page in the inspector. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
 | Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | Cash first and biggest (Tanker 30) in its own quiet panel with income per hour beside it, then net worth, level with its bar and how far cash is toward the next (89%); the FPS counter (Settings > Graphics) and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
 | Section page | the rest | The page for the chosen section, with a fixed header (`Page.header`) |
 | Inspector | 400 to 560 wide (40% of the page area) | Pushed pages, on `DESK_INSPECTOR`, when the page area is at least 760 (`Kit.detail_pane`). Else they cover the section page |
@@ -277,7 +290,9 @@ Scene code reads these through Kit:
   this. Casino games are hosted by the lobby instead (`CasinoPage._on_game`).
 - Quit (the sidebar's foot) does what closing the window does
   (`main.desk_quit()`: every node hears the close, Game ends the visit and
-  saves, DeskWindow keeps the window's place) and quits. No question first.
+  saves, DeskWindow keeps the window's place) and quits. It asks first
+  ("Quit now?") only while a casino round is in play or a window is open
+  (`DeskSidebar.round_in_play()`, `Kit.has_open()`); otherwise no question.
   `main.quit_fn` is the last step, so a test can stub it.
 - No bottom bar, no cash pill, no floating back button, no fades. Back is the
   arrow in the page header (an X for the first page in the inspector), Esc,
@@ -306,19 +321,46 @@ Scene code reads these through Kit:
 
 ### Keys
 
+One list, `DeskKeys.GROUPS` (`desktop_keys.gd`): the key sheet (F1 or ?),
+Settings > Keys, Earn's quiet key lines (`DeskKeys.EARN`) and the sidebar's
+hints all read it, and `desktop_test` checks they agree with what the keys do.
+
 | Key | Does |
 |---|---|
 | 1 to 9 | The sidebar's first nine: Earn, Business, Goals, Shares, Property, Crypto, Bank, Items, Achievements (`DeskSidebar.key_section`) |
+| 0, R, C, P | Stats, Rebirth, Casino, Profile (`DeskKeys.SECTION_KEYS`). Not while a casino game is open: its letters are its own. A shut Casino shows its locked page |
 | Ctrl+, | Settings |
+| F1, ? | Every key in one window (`DeskKeys.open_sheet()`; "?" is matched by its character, so any keyboard works) |
 | Esc, mouse back | Close the dialog, else go back a page |
-| Enter | The dialog's focused or main button |
-| Tab | Move between a dialog's buttons |
+| Enter | The button in focus, else the dialog's main button |
+| Tab, Shift+Tab | Move focus (see Keyboard focus below) |
+| Arrows | Move focus to the nearest button, row or switch; Left and Right move a slider in Settings |
+| Menu key, Shift+F10 | A table row's right-click menu |
 | Space | Taps the tower on Earn: `EarnPage.key_tap(event)` counts the combo when `Game.key_tap_ok(event)` and calls `Game.key_tap(event, Game.combo_mult(combo))`; without it main.gd calls `Game.key_tap(event)`. A held key pays nothing |
 | F11, Alt+Enter | Full screen |
 | In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick, M mute; Esc back to the lobby. Games add their own (blackjack H and S; roulette Left and Right for the chip, Backspace undo, C clear, R rebet) and show them under their rail. `CasinoGame.desk_key(code)`; a held key plays nothing |
 | Casino in the sidebar, in a game | Back to the lobby |
 
 Keys are ignored while an amount box has focus, and 1 to 9 while a dialog is open.
+
+### Keyboard focus (`DeskFocus`, `desktop_focus.gd`)
+
+The sidebar adds one. A mouse player sees nothing new: buttons keep
+`FOCUS_NONE`, so a click never leaves focus behind (Space still taps the
+tower, an amount box keeps its caret). Tab with nothing in focus
+(`main.gd` calls `DeskFocus.start()`) turns the keyboard on: every button
+that takes the mouse also takes focus (put in the group `desk_key_focus`),
+starting at the top window, else the inspector's page or the section page
+(Shift+Tab: the sidebar's open section). Tab, Shift+Tab and the arrows move
+it, Enter presses it, and the nearest scroll view follows. A 1 px ring
+(`UI.focus_ring()` drawn on its own layer over everything) shows where it is,
+unless the button draws its own ring (`UI.paint` buttons). The first mouse
+press turns it off and puts every button back. Space is taken out of
+`ui_accept` on a computer, so it never presses a button. A drop-down or
+right-click menu (`ContextMenu`) takes Up, Down, Tab and Enter from here.
+In a casino game Tab is the game's (roulette and sic bo use it), so the
+keyboard focus doesn't start there. A button can opt out with the meta
+`no_key_focus`.
 
 On a computer, roulette shows one whole mat with the wheel above it. With the inspector open beside it, it uses the tabs.
 
@@ -474,4 +516,8 @@ a real exception):
 `godot --path game --resolution 1440x900 -s <script> -- <out> --desktop`
 (add `--ui-scale=1.5` to check scaling). Check 1280 x 800, 1440 x 900,
 1920 x 1080 and 2560 x 1440 for any desktop change, and that 390 x 844 phone
-renders are unchanged.
+renders are unchanged. Windows display scaling is in devices.json too: a
+1080p laptop at 125% and 150% (`desk-1080-125`, `desk-1080-150`: 1536 x 864
+and 1280 x 720 units) and 1366 x 768 at 125% (`desk-1366-125`: 1093 x 614
+units, the sidebar's tight rows); their `dpi` is the Windows scale, and
+`desktop_test` checks each renders at the scale the game picks for it.

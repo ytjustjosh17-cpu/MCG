@@ -294,6 +294,14 @@ func _new_row() -> Button:
 			select(id)
 		row_clicked.emit(id))
 	b.gui_input.connect(func(e: InputEvent):
+		# The keyboard (DeskFocus): the menu key or Shift+F10 opens the row's
+		# right-click menu; Enter presses the row (a click).
+		var kk := e as InputEventKey
+		if kk != null and kk.pressed and not kk.echo and (kk.keycode == KEY_MENU or (kk.keycode == KEY_F10 and kk.shift_pressed)):
+			b.accept_event()
+			var r := b.get_global_rect()
+			row_context.emit(b.get_meta("id", null), r.position + Vector2(minf(r.size.x * 0.5, 160.0), r.size.y * 0.5))
+			return
 		var mb := e as InputEventMouseButton
 		if mb == null or not mb.pressed:
 			return

@@ -29,6 +29,14 @@
 - A second Rush or Frenzy adds its time instead of cutting the first short.
 - A new game's first calendar gift waits until the guide ends.
 - If your clock goes back, the away card says so. A clock once set far ahead holds away pay back for a week, not for ever.
+- PC: the keyboard works everywhere. Tab, the arrows and Enter move through the sidebar, buttons, rows, switches and tables, with a thin ring on the one in focus. A mouse click puts it away.
+- PC: F1 or ? shows every key. Stats, Rebirth, Casino and Profile have keys too (0, R, C, P), shown in the sidebar.
+- PC Settings has tabs (Display, Graphics, Sound, Game, Keys), and Window, Frame rate, Effects and Resolution open a drop-down in their row.
+- PC: save a backup to a file, load one back, and open the save folder from Settings > Game.
+- Report a problem no longer names an app: send the log to the developer. PC adds Show log folder.
+- PC: Quit asks first while a casino round is on or a window is open.
+- PC: Casino shows in the sidebar from the start, with a lock until it opens.
+- PC: checked at 1080p with Windows set to 125% and 150%, and 1366 x 768 at 125%.
 
 ## Smart spend fixes
 
