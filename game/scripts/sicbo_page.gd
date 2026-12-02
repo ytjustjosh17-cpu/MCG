@@ -1181,7 +1181,7 @@ class Cell extends Button:
 				SicBoPage.draw_die(self, mid + Vector2(s * 0.55, s * 0.45), s, int(arg))
 			"any_triple":
 				var s := clampf(minf(top_h * 0.34, r.size.x * 0.2), 9.0, 18.0)
-				if r.size.x > s * 5.0 and r.size.y >= 44.0:
+				if r.size.x > s * 5.0 and top_h >= 50.0:   # room for the dice over 13 px words
 					for i in 3:
 						SicBoPage.draw_die(self, mid + Vector2((float(i) - 1.0) * s * 1.15, -s * 0.35), s, i * 2 + 1)
 					_text(UI.SEMI, "ANY TRIPLE", Vector2(0, mid.y + s * 0.65 + 8.0), 13, cream)
