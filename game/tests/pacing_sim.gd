@@ -314,6 +314,8 @@ func _spend() -> void:
 				g.buy_synergy(sy[0]); bought = true
 		# Open the next business.
 		for b in g.businesses():
+			if b["id"] == "gaming" and OS.get_environment("SIM_NOGAMING") == "1":
+				continue   # control: the Sol Casino node without its company
 			if not g.owns(b["id"]) and g.cash >= b["cost"]:
 				g.open_business(b["id"], b["names"][0]); bought = true
 				# The Casino company: the robot plays the worst case, a player
@@ -560,6 +562,11 @@ func _run() -> void:
 	if OS.get_environment("SIM_TREE") == "all":
 		for n in RebirthTree.nodes():
 			g.rebirth["nodes"][String(n["id"])] = true
+		g._rb_cache = {}
+	# SIM_CASINO=1: the Sol Casino node owned from the start, so the first run
+	# has the Casino company (to measure it on the usual milestones).
+	if OS.get_environment("SIM_CASINO") == "1":
+		g.rebirth["nodes"]["u_casino"] = true
 		g._rb_cache = {}
 	g.recalc()
 	# Session start times (hours) and active seconds each.

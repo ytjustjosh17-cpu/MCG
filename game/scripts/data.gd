@@ -88,7 +88,7 @@ const FRONTIER := [
 # sits under the hotel and the TV station (1.5% of a unit's price an hour
 # against their 1.6%).
 const GAMING := {"id": "gaming", "name": "Casino", "kind": "gaming", "cost": 3.6e6, "unit": "table", "units": "tables",
-	"unit_cost": 1.2e6, "unit_income": 18000.0, "stage_mult": 1.45, "exp_cost": 1.2e7, "exp_growth": 2.6, "exp_min": 20.0,
+	"unit_cost": 1.2e6, "unit_income": 6000.0, "stage_mult": 1.45, "exp_cost": 1.2e7, "exp_growth": 2.6, "exp_min": 20.0,
 	"names": ["Harbour Crown", "Silver Tern Club", "Lantern Rooms"]}
 const GAMING_AFTER := "hotel"     # where it sits in the company list
 const EDGE_MIN := 1               # house edge, whole per cent

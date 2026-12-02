@@ -1698,6 +1698,8 @@ func _finish_expansions() -> void:
 			s["stage"] = int(s["stage"]) + 1
 			GameLog.info("biz", "Expansion done: %s now stage %d" % [id, s["stage"]])
 			_bump("expansions")
+			if id == GAMING_ID:
+				_bump("gaming_exp")   # tree content: not counted towards the expansion medals
 			_task_progress("expand", 1)
 			recalc()
 			expansion_done.emit(id, int(s["stage"]))
@@ -3521,7 +3523,7 @@ func metric(m: String) -> float:
 		"taps": return float(taps)
 		"worth": return _nw_check if _nw_check >= 0.0 else net_worth()
 		"biz": return float(biz.size() - (1 if biz.has(GAMING_ID) else 0))   # the Casino company is tree content: not a step to "17 companies"
-		"expansions": return float(counters.get("expansions", 0))
+		"expansions": return float(counters.get("expansions", 0)) - float(counters.get("gaming_exp", 0))
 		"props": return float(props.size())
 		"shares": return book_value(shares)
 		"crypto_profit": return float(counters.get("crypto_profit", 0.0))
@@ -3542,7 +3544,7 @@ func metric(m: String) -> float:
 		"managers":
 			var n := 0
 			for id in biz.keys():
-				if has_manager(id):
+				if has_manager(id) and id != GAMING_ID:
 					n += 1
 			return float(n)
 		"level": return float(level)
@@ -3552,7 +3554,7 @@ func metric(m: String) -> float:
 		"full50":
 			var n := 0
 			for id in biz.keys():
-				if int(biz[id]["units"]) >= Data.MAX_STAGE * Data.UNITS_PER_STAGE:
+				if id != GAMING_ID and int(biz[id]["units"]) >= Data.MAX_STAGE * Data.UNITS_PER_STAGE:
 					n += 1
 			return float(n)
 	return 0.0
@@ -4304,13 +4306,13 @@ func advance(dt: float, earn_income := true) -> void:
 	_tick_jobs()
 	_twist_clock()
 	if earn_income:
-		_house_visitors(dt)
 		_wear(dt)
 		_managers_work()
 		var flow := income_per_hour - float(_income_parts.get("div", 0.0))   # dividends come on the hour
 		if flow > 0.0:
 			_earn(flow * dt / 3600.0)
 		_accrue(dt)
+		_house_visitors(dt)   # after paying: a long step pays the visitors it started with, never more
 	if not held:
 		_bank_flush()
 	_hold_bank = held

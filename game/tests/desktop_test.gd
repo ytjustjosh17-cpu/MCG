@@ -2512,6 +2512,7 @@ func _run() -> void:
 	_cash_first()
 	await _fix_14()
 	await _orphans()
+	await _casino_edge_desk()
 	await _quit_check()   # last: the close ends the visit
 	_ok(checked > 150 * maxi(1, ran), "the audit looked at enough text and buttons (%d on %d sizes)" % [checked, ran])
 	if kit.get("ui_scale") != null:
@@ -2521,3 +2522,61 @@ func _run() -> void:
 	print("Time: %d s" % ((Time.get_ticks_msec() - t0) / 1000))
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+static func _all_texts(n: Node, out: Array) -> void:
+	if n is Label:
+		out.append(String((n as Label).text))
+	if n is Button:
+		out.append(String((n as Button).text))
+	if n is Control and String((n as Control).tooltip_text) != "":
+		out.append(String((n as Control).tooltip_text))
+	for c in n.get_children():
+		_all_texts(c, out)
+
+
+func _casino_edge_desk() -> void:
+	## PC: the Casino company's house edge in its Extras tab: clicks step the
+	## draft, Set makes it live, and no text points at the sweet spot.
+	await _close_all()
+	g.grant_node("u_casino")
+	g.cash = 1.0e12
+	g.biz.erase("gaming")
+	g.open_business("gaming", "Test Casino")
+	g.house_seed = 41
+	var sweet := int(round(g.house_sweet() * 100.0))
+	g.biz["gaming"]["edge"] = 1 if sweet > 20 else 30
+	g.biz["gaming"]["ea"] = 0.0
+	g.recalc()
+	main.show_page(1)
+	await _settle(0.2)
+	var bd = BusinessDetail.new("gaming")
+	await _push(bd)
+	bd.show_group(2)
+	await _settle(0.3)
+	var up: Control = bd.find_child("EdgeUp", true, false)
+	var down: Control = bd.find_child("EdgeDown", true, false)
+	_ok(up != null and down != null and up.is_visible_in_tree(), "Casino: the house edge stepper shows in Extras")
+	if up != null:
+		var e0: int = g.house_edge()
+		var btn: Control = up if e0 < 20 else down
+		var step := 1 if e0 < 20 else -1
+		await _click(btn.get_global_rect().get_center())
+		await _click(btn.get_global_rect().get_center())
+		_ok(bd._edge_l.text == "%d%%" % (e0 + 2 * step) and g.house_edge() == e0 and bd._edge_set.is_visible_in_tree(), "Casino: two clicks step the draft (%s)" % bd._edge_l.text)
+		await _click(bd._edge_set.get_global_rect().get_center())
+		_ok(g.house_edge() == e0 + 2 * step and g.edge_lock_left() > 0.0, "Casino: Set makes the edge live and locks it (%d%%)" % g.house_edge())
+		var texts: Array = []
+		_all_texts(bd, texts)
+		var leak := ""
+		for t in texts:
+			var low := String(t).to_lower()
+			for w in ["sweet", "best", "optimal", "ideal", "peak", "%d%%" % sweet]:
+				if low.contains(w):
+					leak = String(t)
+		_ok(leak == "", "Casino: no text or tooltip hints the sweet spot (%s)" % leak)
+	await _close_all()
+	g.biz.erase("gaming")
+	g.rebirth["nodes"].erase("u_casino")
+	g._rb_cache = {}
+	g.recalc()

@@ -517,6 +517,7 @@ func _run() -> void:
 	var pp3 = main._pages[4]
 	_ok(pp3._rank_l.text == String(g.rank_title()["title"]) and pp3._show_box.get_child_count() == Data.SHOWCASE_MAX and pp3._days_row.title_l.text == "Days played", "profile: rank title, four showcase slots and days played")
 	await _company_double_taps(g, main)
+	await _casino_edge(g, main)
 	await _double_tap_checks(main, g)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
@@ -859,3 +860,72 @@ func _check_targets(root_c: Control, out: Array) -> void:
 			for l in bb.find_children("*", "Label", true, false):
 				lbl += (l as Label).text + " "
 			out.append("%s/%s %dx%d [%s%s]" % [root_c.name, bb.name, int(r.size.x), int(r.size.y), bb.text, lbl.strip_edges()])
+
+
+static func _texts(n: Node, out: Array) -> void:
+	## Every label, button and tooltip text under n.
+	if n is Label:
+		out.append(String((n as Label).text))
+	if n is Button:
+		out.append(String((n as Button).text))
+	if n is Control and String((n as Control).tooltip_text) != "":
+		out.append(String((n as Control).tooltip_text))
+	for c in n.get_children():
+		_texts(c, out)
+
+
+func _casino_edge(g, main) -> void:
+	## The Casino company's house edge: wobbly taps on - and + step the
+	## draft, Set makes it live, the lock holds, and the page never shows
+	## or hints the sweet spot.
+	await _settle(main)
+	g.grant_node("u_casino")
+	g.cash = 1.0e12
+	g.biz.erase("gaming")
+	g.open_business("gaming", "Test Casino")
+	g.house_seed = 77
+	var sweet := int(round(g.house_sweet() * 100.0))
+	g.biz["gaming"]["edge"] = 1 if sweet > 20 else 30   # well away from it
+	g.biz["gaming"]["ea"] = 0.0
+	g.recalc()
+	main.show_page(1)
+	await create_timer(0.4).timeout
+	var bd = BusinessDetail.new("gaming")
+	main.push(bd)
+	await create_timer(0.8).timeout
+	var up: Control = bd.find_child("EdgeUp", true, false)
+	var down: Control = bd.find_child("EdgeDown", true, false)
+	_ok(up != null and down != null and bd._edge_l != null, "casino: the house edge stepper shows")
+	if up == null:
+		main.pop()
+		return
+	await _bring(bd.scroll, bd._edge_l)
+	var e0: int = g.house_edge()
+	var step := 1 if e0 < 20 else -1
+	var btn: Control = up if step > 0 else down
+	await _wobble_tap(btn.get_global_rect().get_center())
+	await _wobble_tap(btn.get_global_rect().get_center())
+	_ok(bd._edge_l.text == "%d%%" % (e0 + 2 * step) and g.house_edge() == e0 and bd._edge_set.visible, "casino: two wobbly taps step the draft 2%%, nothing changes yet (%s)" % bd._edge_l.text)
+	await _bring(bd.scroll, bd._edge_set)
+	await _wobble_tap(bd._edge_set.get_global_rect().get_center())
+	_ok(g.house_edge() == e0 + 2 * step and g.edge_lock_left() > 0.0 and not bd._edge_set.visible, "casino: a wobbly tap on Set makes it live and locks it (%d%%)" % g.house_edge())
+	await _bring(bd.scroll, bd._edge_l)
+	await _wobble_tap(btn.get_global_rect().get_center())
+	_ok(bd._edge_l.text == "%d%%" % g.house_edge() and not bd._edge_set.visible, "casino: while locked a tap only says when")
+	# No word or number on the page points at the sweet spot.
+	await create_timer(0.6).timeout
+	var texts: Array = []
+	_texts(bd, texts)
+	var leak := ""
+	for t in texts:
+		var low := String(t).to_lower()
+		for w in ["sweet", "best", "optimal", "ideal", "peak", "%d%%" % sweet]:
+			if low.contains(w):
+				leak = String(t)
+	_ok(leak == "", "casino: no text hints the sweet spot (%s)" % leak)
+	main.pop()
+	await create_timer(0.5).timeout
+	g.biz.erase("gaming")
+	g.rebirth["nodes"].erase("u_casino")
+	g._rb_cache = {}
+	g.recalc()
