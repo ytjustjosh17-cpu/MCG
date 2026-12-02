@@ -1865,21 +1865,21 @@ func _autodep(game) -> void:
 	game.auto_deposit_now()
 	var full: float = float(game.savings_rate_now()["full_rate_up_to"])
 	_check(game.savings() <= full * (1.0 + 1e-9) + 0.01 and game.savings() >= full * 0.999, "auto deposit: fills savings up to the full-rate line and no further (%s of %s)" % [game.money_short(game.savings()), game.money_short(full)])
-	_check(game.auto_deposit_now() == 0.0 and String(game.auto_deposit_status()["why"]).begins_with("Savings are full"), "auto deposit: full savings move nothing, and say why")
+	_check(game.auto_deposit_now() == 0.0 and String(game.auto_deposit_status()["why"]).begins_with("Savings full"), "auto deposit: full savings move nothing, and say why")
 	# Never while you owe: borrow or save, never both.
 	game.withdraw(game.savings())
 	game.cash = 0.0
 	game.recalc()
 	_check(game.take_loan(game.loan_limit()), "auto deposit: a loan can be taken with it on")
 	var c_l: float = game.cash
-	_check(game.auto_deposit_now() == 0.0 and game.cash == c_l and game.savings() == 0.0 and String(game.auto_deposit_status()["why"]) == "Paused while you owe the bank", "auto deposit: borrowed cash is never swept into savings (no borrow-to-save loop)")
+	_check(game.auto_deposit_now() == 0.0 and game.cash == c_l and game.savings() == 0.0 and String(game.auto_deposit_status()["why"]) == "Paused: you owe the bank", "auto deposit: borrowed cash is never swept into savings (no borrow-to-save loop)")
 	game.cash = 1.0e13
 	game.repay_loan()
 	_check(game.auto_deposit_now() > 0.0, "auto deposit: starts again once the loan is paid off")
 	# Never during a casino round.
 	game.withdraw(game.savings())
 	game.ui["crash_round"] = {"stake": 100.0}
-	_check(game.casino_round_live() and game.auto_deposit_now() == 0.0 and String(game.auto_deposit_status()["why"]) == "Paused during a casino round", "auto deposit: nothing moves during a casino round")
+	_check(game.casino_round_live() and game.auto_deposit_now() == 0.0 and String(game.auto_deposit_status()["why"]) == "Paused: casino round", "auto deposit: nothing moves during a casino round")
 	game.ui.erase("crash_round")
 	game.ui["tower_round"] = {"over": true}
 	_check(not game.casino_round_live(), "auto deposit: a finished Tower round doesn't count")
@@ -2420,7 +2420,7 @@ func _fixwave(game) -> void:
 	game.buy_asset("share", "NRV", 1000.0, false)   # the automatic dividend buy isn't a trade
 	_check(not game._guard.has(tk), "the dividend reinvest buy doesn't mark a trade")
 	_check(game.buy_asset("share", "NRV", 1000.0) and game._guard.has(tk), "buying shares marks a trade")
-	_check(not game.restore_code(tcode) and game.restore_error == "This code is from before your last trade. Use a newer one.", "a code from before a trade is refused (%s)" % game.restore_error)
+	_check(not game.restore_code(tcode) and game.restore_error == "Older than your last trade. Use a newer code.", "a code from before a trade is refused (%s)" % game.restore_error)
 	game.save_game()
 	var tcode2: String = game.backup_code()
 	_check(game.restore_code(tcode2), "a code made after the trade still restores")
@@ -2593,7 +2593,7 @@ func _fixwave(game) -> void:
 	for a in game.achievements():
 		if game.ach_how(String(a["m"])) == "":
 			no_how.append(a["m"])
-	_check(no_how.is_empty() and game.ach_how("suns").contains(str(game.sun_per_day())) and game.ach_how("crypto_profit") == "Sell a coin for more than you paid" and game.next_achievement().has("how"), "achievements say how to earn them (%s) %s" % [game.ach_how("suns"), str(no_how)])
+	_check(no_how.is_empty() and game.ach_how("suns").contains(str(game.sun_per_day())) and game.ach_how("crypto_profit") == "Sell coins at a profit" and game.next_achievement().has("how"), "achievements say how to earn them (%s) %s" % [game.ach_how("suns"), str(no_how)])
 	# 12. The wheel pays about 26 minutes of income on average (as BALANCE.md says).
 	var w_tot := 0.0
 	var w_min := 0.0

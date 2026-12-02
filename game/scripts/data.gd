@@ -265,10 +265,10 @@ const UPGRADES := [
 	["tap", "Stronger taps", "Taps earn ×1.5", 5.0e4],
 	["deals", "Dealmaker", "Deals come 25% sooner", 3.0e5],
 	["fast1", "Fast builders", "Expansions 15% quicker", 3.0e6],
-	["sun", "Lucky skies", "One more golden sun a day", 2.0e7],
+	["sun", "Lucky skies", "+1 golden sun a day", 2.0e7],
 	["lock", "Better vault", "Locked coins earn 25% more", 1.0e8],
 	["mine", "Cooler miners", "Miners earn 25% more", 1.0e9],
-	["fast2", "Express permits", "Expansions 15% quicker again", 2.0e11],
+	["fast2", "Express permits", "Expansions 15% quicker", 2.0e11],
 	["mgr", "Better managers", "Managers take 6%, not 10%", 2.0e12],
 ]
 # Away time (1.3.x, Head office): each step lets companies earn one more hour
@@ -449,15 +449,15 @@ const SHOWCASE_MAX := 4
 # %d in the suns line is the number of golden suns a day (Game.ach_how fills it).
 const ACH_HOW := {
 	"taps": "Tap the tower", "worth": "Grow your net worth", "biz": "Open companies",
-	"expansions": "Expand a company once its units are full", "full50": "Fill a company: every stage, every unit",
-	"managers": "Hire managers for your companies", "synergies": "Buy synergies on a company's page",
-	"upgrades": "Buy Head office upgrades", "mergers": "Merge companies", "deals": "Take deals on Business",
-	"rivals": "Pass rivals by growing your net worth", "goals": "Finish daily and weekly goals",
-	"suns": "Catch golden suns (up to %d a day)", "props": "Buy property on Invest",
-	"shares": "Own shares worth this much", "crypto_profit": "Sell a coin for more than you paid",
-	"dividends": "Own shares: they pay every hour", "stake_earned": "Lock coins on Invest to earn more coins",
-	"collections": "Buy every item in a collection", "home": "Move to a better home",
-	"level": "Level up on Earn", "boosts": "Use the tap boost on Earn",
+	"expansions": "Expand a full company", "full50": "Max out a company",
+	"managers": "Hire managers", "synergies": "Buy synergies",
+	"upgrades": "Buy Head office upgrades", "mergers": "Merge companies", "deals": "Take deals",
+	"rivals": "Pass rivals", "goals": "Finish goals",
+	"suns": "Catch golden suns (%d a day)", "props": "Buy property on Invest",
+	"shares": "Own shares", "crypto_profit": "Sell coins at a profit",
+	"dividends": "Hold shares", "stake_earned": "Lock coins",
+	"collections": "Finish a collection", "home": "Move to a better home",
+	"level": "Level up on Earn", "boosts": "Use the tap boost",
 }
 const RUSH_S := 600.0                # +1× income for 10 minutes, only while playing
 const CRIT_BASE := 0.04              # chance of a critical tap, +0.2% per level
@@ -621,9 +621,9 @@ const TWIST_LOCK_S := 43200.0   # a focus, trading spot or night shift can chang
 # [key, label, short note]
 const TWISTS := {
 	"shop": [["auto", "Normal", "Normal pay"], ["snacks", "Snacks", "+20% always"],
-		["gadgets", "Gadgets", "+50% for a day after a restock"], ["seasonal", "Seasonal", "+60% at weekends, -5% weekdays"]],
-	"food": [["auto", "Normal", "Normal pay"], ["offices", "Offices", "+60% weekday lunch, -5% otherwise"],
-		["market", "Market", "+20% always"], ["festival", "Festival", "+80% Fri to Sun, -10% otherwise"]],
+		["gadgets", "Gadgets", "+50% a day after restock"], ["seasonal", "Seasonal", "+60% weekends, -5% weekdays"]],
+	"food": [["auto", "Normal", "Normal pay"], ["offices", "Offices", "+60% weekday lunch, else -5%"],
+		["market", "Market", "+20% always"], ["festival", "Festival", "+80% Fri to Sun, else -10%"]],
 	"factory": [["auto", "Normal", "Normal pay"], ["parts", "Parts", "+20% always"],
 		["electronics", "Electronics", "+50%, wears faster"]],
 }
@@ -662,14 +662,14 @@ const BIZ_UP_STEP := 0.06
 const BIZ_UP_MIN_H := 90.0   # a step never pays back faster than this many hours...
 const BIZ_UP_X := 1.5        # ...nor faster than a unit at the company's stage (x this)
 const BIZ_UPS := {
-	"shop": [["Late opening", "Open till ten."], ["Loyalty cards", "Regulars come back."], ["Self checkout", "Shorter queues."], ["Own-label range", "Better margins."], ["Flagship store", "The one on the high street."]],
+	"shop": [["Late opening", "Open till ten."], ["Loyalty cards", "Regulars come back."], ["Self checkout", "Shorter queues."], ["Own-label range", "Better margins."], ["Flagship store", "On the high street."]],
 	"food": [["Better grills", "Faster service."], ["Lunch rush rota", "Never short at noon."], ["Festival pitches", "Summer crowds."], ["Signature menu", "People ask by name."], ["Truck depot", "Fleet under one roof."]],
 	"taxi": [["Night shift", "Cars out after dark."], ["Booking app", "Rides at a tap."], ["Airport rank", "Long fares all day."], ["Electric fleet", "Cheaper miles."], ["City contract", "The council calls you."]],
 	"shipping": [["Route planner", "Fewer empty miles."], ["Bigger lorries", "More per trip."], ["Night depot", "Round the clock."], ["Cold chain", "Food and medicine too."], ["Port office", "Straight off the ship."]],
 	"factory": [["Second shift", "Lines never stop."], ["New presses", "Faster runs."], ["Quality lab", "Fewer returns."], ["Robot cell", "Steady output."], ["Export desk", "Orders from abroad."]],
 	"construction": [["Better cranes", "Higher, faster."], ["Site office", "Tighter schedules."], ["Prefab yard", "Walls arrive built."], ["Big tenders", "Schools and stations."], ["Landmark build", "Your name on a skyline."]],
 	"dealer": [["Valet bays", "Cars shine on arrival."], ["Trade-in desk", "Easy swaps."], ["Finance team", "Monthly plans."], ["Service centre", "They come back."], ["Showroom tower", "Glass on every floor."]],
-	"gym": [["24-hour doors", "Open all night."], ["Class studio", "Spin and box."], ["Personal trainers", "Results people pay for."], ["Spa floor", "Members stay longer."], ["Flagship club", "The one with the pool."]],
+	"gym": [["24-hour doors", "Open all night."], ["Class studio", "Spin and box."], ["Personal trainers", "Results people pay for."], ["Spa floor", "Members stay longer."], ["Flagship club", "With a pool."]],
 	"it": [["Help desk", "Fast fixes."], ["Cloud racks", "More clients online."], ["Security team", "Banks sign up."], ["Own software", "Licences, not hours."], ["Campus office", "Talent comes to you."]],
 	"hotel": [["Room service", "Guests stay in."], ["Rooftop bar", "Locals visit too."], ["Conference hall", "Weekday trade."], ["Spa and pool", "Weekend breaks."], ["Grand suite", "Five stars."]],
 	"tv": [["New studio", "More shows a week."], ["Quiz hour", "Prime-time ratings."], ["Sports rights", "Saturday crowds."], ["Drama slate", "Sold abroad."], ["Own channel", "Your logo on every box."]],
@@ -680,7 +680,7 @@ const BIZ_UPS := {
 	"airline": [["New routes", "More cities."], ["Lounge", "Business class fills."], ["Bigger jets", "More seats a flight."], ["Cargo wing", "Freight at night."], ["Hub airport", "Everyone changes here."]],
 	"space": [["Reusable boosters", "Cheaper launches."], ["Satellite deals", "Steady contracts."], ["Second pad", "Twice the launches."], ["Crew capsule", "Paying passengers."], ["Orbital station", "Rent in the sky."]],
 }
-const BIZ_UPS_DEFAULT := [["Better kit", "Faster work."], ["Night crew", "Round the clock."], ["Big contract", "Steady orders."], ["New wing", "Room to grow."], ["Flagship", "The best in the business."]]
+const BIZ_UPS_DEFAULT := [["Better kit", "Faster work."], ["Night crew", "Round the clock."], ["Big contract", "Steady orders."], ["New wing", "Room to grow."], ["Flagship", "Best in the business."]]
 
 
 static func biz_ups(id: String) -> Array:
@@ -700,15 +700,15 @@ static func business(id: String) -> Dictionary:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.4"
 const WHATS_NEW := [   # one change a line, in plain sentences
-	"Savings pay four times the interest, and a loan spent on a good company pays for itself.",
-	"Fixed terms pay 30%, 95% or 240% back.",
-	"Shares pay more the longer you keep them, plus a bonus for each sector you own.",
-	"Property rent grows each day you own it, up to double, and its value grows too.",
-	"Locked coins earn half as much again.",
-	"Companies earn more, so £10B comes sooner.",
-	"The Rebirth tree is far bigger, with new rings and branches to work towards.",
-	"Every watch, painting, car, jet, yacht, island and relic has new art.",
-	"On a computer: new sidebar sections, a Quit button, graphics settings and livelier scenes.",
+	"Savings pay 4× the interest. Loans are bigger.",
+	"Fixed terms pay 30%, 95% or 240%.",
+	"Shares pay more the longer you hold, and per sector.",
+	"Rent and value grow each day you own a property.",
+	"Locked coins earn 50% more.",
+	"Companies earn more.",
+	"A much bigger Rebirth tree.",
+	"New art for every collection item.",
+	"PC: new sidebar, Quit button, graphics settings, livelier scenes.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

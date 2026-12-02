@@ -1103,7 +1103,7 @@ func away_summary() -> Dictionary:
 	var tip := ""
 	var st := away_steps()
 	if float(st["next_price"]) > 0.0:
-		tip = "Away time in Head office: %s for %s" % [_hours_text(float(st["next_hours"])), money_short(float(st["next_price"]))]
+		tip = "Head office: away %s for %s" % [_hours_text(float(st["next_hours"])), money_short(float(st["next_price"]))]
 	return {"seconds": away_seconds, "earned": away_earned, "notes": away_notes.duplicate(),
 		"jobs": unclaimed("job"), "service": needs_service().size(), "rewards": waiting, "count": rewards.size(),
 		# 1.3.x: hours past the away cap that earned nothing, and what adds more
@@ -3056,7 +3056,7 @@ func _hint() -> Dictionary:
 		if condition(id) < 0.9 and c > 0.0 and c <= cash and (sid == "" or biz_income(id) > biz_income(sid)):
 			sid = id
 	if sid != "":
-		return _ns_make("Service %s for up to +%d%% · %s" % [String(biz[sid]["name"]), int(round(Data.WELL_KEPT * 100.0)), money_short(service_cost(sid))], "hint", sid, service_cost(sid))
+		return _ns_make("Service %s: +%d%% · %s" % [String(biz[sid]["name"]), int(round(Data.WELL_KEPT * 100.0)), money_short(service_cost(sid))], "hint", sid, service_cost(sid))
 	var jid := _job_free()
 	if jid != "":
 		return _ns_make("Start a contract at %s" % String(biz[jid]["name"]), "hint", jid)
@@ -3065,7 +3065,7 @@ func _hint() -> Dictionary:
 		g["kind"] = "hint"
 		return g
 	if loan().is_empty() and cash >= 1000.0 and term_cap_left() >= 1000.0:
-		return _ns_make("Lock spare cash in a 1-day term for +%d%%" % int(round(float(Data.TERMS[0][1]) * 100.0)), "hint", "bank")
+		return _ns_make("1-day term: +%d%%" % int(round(float(Data.TERMS[0][1]) * 100.0)), "hint", "bank")
 	if can_rebirth():
 		return _ns_make("Rebirth now for %d RBP" % rebirth_pending(), "hint", "rebirth")
 	return {}
@@ -4113,7 +4113,7 @@ func records() -> Array:
 	_record("best_company", top_biz)
 	_record("best_worth", net_worth())
 	return [
-		["Richest you've been", float(c.get("best_worth", 0.0)), float(c.get("best_worth_at", 0.0)), "money"],
+		["Top net worth", float(c.get("best_worth", 0.0)), float(c.get("best_worth_at", 0.0)), "money"],
 		["Best income", float(c.get("best_income", 0.0)), float(c.get("best_income_at", 0.0)), "rate"],
 		["Best day", float(c.get("best_day", 0.0)), float(c.get("best_day_at", 0.0)), "money"],
 		["Best company", float(c.get("best_company", 0.0)), float(c.get("best_company_at", 0.0)), "rate"],
@@ -4685,9 +4685,9 @@ func loan_total(amount: float) -> float:
 func loan_block_reason() -> String:
 	## "" when a loan can be taken now, else why not, in plain words.
 	if not loan().is_empty():
-		return "You already have a loan"
+		return "You have a loan"
 	if not (bank.get("terms", []) as Array).is_empty():
-		return "Not while a fixed term runs"   # borrow or save, never both
+		return "Not during a fixed term"   # borrow or save, never both
 	return ""
 
 
@@ -4763,11 +4763,11 @@ func casino_round_live() -> bool:
 func auto_deposit_block() -> String:
 	## "" when auto deposit can move cash now, else why not, in plain words.
 	if not loan().is_empty():
-		return "Paused while you owe the bank"
+		return "Paused: you owe the bank"
 	if auto_deposit_room() < Data.AUTO_DEP_MIN:
-		return "Savings are full: more would earn nothing"
+		return "Savings full"
 	if casino_round_live():
-		return "Paused during a casino round"
+		return "Paused: casino round"
 	return ""
 
 
@@ -4912,11 +4912,11 @@ func prop_tenant_text(i: int) -> String:
 	## One plain line on how a property's tenants have settled.
 	var full := int(round(Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS * 100.0))
 	if not prop_owned(i):
-		return "Rent grows %d%% a day once you own it, up to +%d%%" % [int(round(Data.PROP_RENT_GROW * 100.0)), full]
+		return "Rent +%d%% a day, up to +%d%%" % [int(round(Data.PROP_RENT_GROW * 100.0)), full]
 	var d := prop_held_days(i)
 	if d >= Data.PROP_GROW_DAYS - 0.001:
-		return "Tenants settled: rent +%d%%, value +%d%%" % [full, int(round(property_value_growth(i) * 100.0))]
-	return "Tenants settling, day %d of %d: rent +%d%%" % [int(d) + 1, int(Data.PROP_GROW_DAYS), int(round(property_rent_growth(i) * 100.0))]
+		return "Settled: rent +%d%%, value +%d%%" % [full, int(round(property_value_growth(i) * 100.0))]
+	return "Day %d of %d: rent +%d%%" % [int(d) + 1, int(Data.PROP_GROW_DAYS), int(round(property_rent_growth(i) * 100.0))]
 
 
 func dividend_base_rate(sym: String) -> float:
@@ -5369,7 +5369,7 @@ func restore_code(text: String) -> bool:
 		return false
 	var bad_why := save_problem(d)
 	if bad_why != "":
-		restore_error = "This code is damaged, so your game was kept as it is."
+		restore_error = "Code damaged. Game kept."
 		GameLog.warn("save", "Restore refused: %s" % bad_why)
 		return false
 	if int(d["version"]) > SAVE_VERSION:
@@ -5380,15 +5380,15 @@ func restore_code(text: String) -> bool:
 		# After a casino bet, no older backup of this game may come back, with
 		# no 10-minute allowance (else: back up, gamble, restore if down).
 		if _guard.has(gk + "!") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "!"]):
-			restore_error = "This backup is from before a casino bet in this game. Use it on a new phone or after reinstalling."
+			restore_error = "Older than a casino bet. Use it on a new device."
 			GameLog.info("save", "Restore refused: older than a casino bet")
 			return false
 		if _guard.has(gk + "t") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "t"]):
-			restore_error = "This code is from before your last trade. Use a newer one."
+			restore_error = "Older than your last trade. Use a newer code."
 			GameLog.info("save", "Restore refused: older than a trade")
 			return false
 		if _guard.has(gk) and float(d.get("saved_at", 0.0)) < float(_guard[gk]) - 600.0:
-			restore_error = "This backup is older than your game here. Use it on a new phone or after reinstalling."
+			restore_error = "Older than this game. Use it on a new device."
 			GameLog.info("save", "Restore refused: older backup of this same game")
 			return false
 	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
