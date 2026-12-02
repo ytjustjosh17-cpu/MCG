@@ -1382,7 +1382,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			and sidebar.key_focus.start(k.shift_pressed)
 	elif DeskKeys.section_of(k.keycode) >= 0 and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed and not k.shift_pressed:
 		var si := DeskKeys.section_of(k.keycode)
-		handled = not k.echo and not Kit.has_open() and not sidebar.key_focus.in_game() and sidebar.button(si) != null \
+		handled = not k.echo and not Kit.has_open() and not (_current == SEC_CASINO and sidebar.key_focus.in_game()) and sidebar.button(si) != null \
 			and sidebar.button(si).visible
 		if handled:
 			sidebar.button(si).pressed.emit()   # a shut Casino shows its locked page, as a click does

@@ -587,6 +587,8 @@ func _build_desk() -> void:
 	keys.body.add_child(DeskKeys.build_list(1))
 	tab_keys.add_child(_note("F1 or ? shows this list anywhere. Each casino game shows its own keys under its main button."))
 
+	# The save and updates first; Smart spend's long list after them.
+	tab_game.move_child(ssp, upd.get_index())
 	tabs.changed.connect(show_tab)
 	show_tab(_last_tab)
 

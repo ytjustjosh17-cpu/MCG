@@ -265,7 +265,6 @@ class EventLog extends DeskPanel:
 		# something happens).
 		var kb := DeskUI.button("Keys  F1", "plain", "Every key (F1 or ?)")
 		kb.name = "AllKeys"
-		kb.custom_minimum_size.y = 24
 		kb.pressed.connect(func():
 			Kit.tick()
 			DeskKeys.open_sheet())

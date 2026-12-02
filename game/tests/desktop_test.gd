@@ -1203,11 +1203,15 @@ func _update_chip() -> void:
 	if w == null or sw == null:
 		_ok(sw != null, "Settings has Update automatically")
 		return
+	(main._pages[7] as Page).scroll.ensure_control_visible(sw)
+	await _settle(0.3)
 	var before: bool = w.auto_update()
 	await _click((sw as Control).get_global_rect().get_center())
 	var after: bool = w.auto_update()
 	await _click((sw as Control).get_global_rect().get_center())
 	_ok(before == true and after == false and w.auto_update() == true, "Settings > Update automatically is on at first and a click turns it off and on (%s, %s)" % [before, after])
+	if (main._pages[7] as Control).has_method("show_tab"):
+		(main._pages[7] as Control).call("show_tab", 0)
 	await _close_all()
 	await _set_size(_dev("desk-1440"))
 
@@ -1335,6 +1339,9 @@ func _smart_spend_desk() -> void:
 	main.tab_request(7)
 	await _settle(0.3)
 	var spg = main._pages[7] if main._pages.size() > 7 else null
+	if spg != null and spg.has_method("show_tab"):
+		spg.call("show_tab", 3)   # Smart spend sits in Settings > Game
+		await _settle(0.2)
 	var sf = spg.get("_smart") if spg != null else null
 	var p0: bool = bool(g.smart_spend["prop"])
 	if sf != null:
@@ -2254,6 +2261,9 @@ func _settings_14() -> void:
 	main.tab_request(7)
 	await _settle(0.3)
 	var sp: Control = main._pages[7]
+	if sp.has_method("show_tab"):
+		sp.call("show_tab", 0)   # Display
+		await _settle(0.2)
 	var names := ["Display", "Graphics", "InterfaceSize", "TextSize", "SizePreview", "ResetSizes", "FrameRate", "WindowMode", "Effects"]
 	var missing: Array = []
 	for nm in names:
@@ -2533,7 +2543,7 @@ func _review_keys() -> void:
 		if DeskSidebar.key_of(int(i)) == "":
 			nokey.append(main._tab_name(int(i)))
 	_ok(nokey.is_empty(), "every section in the sidebar has a key %s" % str(nokey))
-	var listed := " ".join(DeskKeys.all().map(func(p): return String(p[0])))
+	var listed := " ".join(PackedStringArray(DeskKeys.all().map(func(p): return String(p[0]))))
 	var miss: Array = []
 	for i in DeskSidebar.order():
 		var k := DeskSidebar.key_of(int(i))
@@ -2548,14 +2558,14 @@ func _review_keys() -> void:
 		await _key(k)
 		await _settle(0.3)
 		got.append(_current())
-	_ok(got == [13, 14, 6, 4], "0, R, C and P open Stats, Rebirth, Casino and Profile (%s)" % str(got))
+	_ok(got == [13, 14, 6, 4], "0, R, C and P open Stats, Rebirth, Casino and Profile (%s; casino locked %s, in a game %s)" % [str(got), sb.is_locked(6), sb.key_focus.in_game()])
 	main.show_page(0)
 	await _settle(0.3)
 	await _key(KEY_F1)
-	var f1 := kit.has_open() and String(kit._stack.back().get("title", "")) == "Keys"
+	var f1: bool = kit.has_open() and String(kit._stack.back().get("title", "")) == "Keys"
 	await _close_all()
 	await _push_key(KEY_SLASH, true, 63)
-	var q := kit.has_open() and String(kit._stack.back().get("title", "")) == "Keys"
+	var q: bool = kit.has_open() and String(kit._stack.back().get("title", "")) == "Keys"
 	await _close_all()
 	_ok(f1 and q, "F1 and ? open the key sheet (F1 %s, ? %s)" % [f1, q])
 	var earn: Control = main._pages[0]
@@ -2571,7 +2581,7 @@ func _review_keys() -> void:
 	if tabs != null:
 		sp.call("show_tab", 4)
 		await _settle(0.2)
-		var words := " | ".join(_texts([sp]).map(func(t): return String(t)))
+		var words := " | ".join(PackedStringArray(_texts([sp]).map(func(t): return String(t))))
 		var lost: Array = []
 		for p in DeskKeys.all():
 			if not words.contains(String(p[1])):
@@ -2589,7 +2599,7 @@ func _review_keys() -> void:
 		if fr != null and kit.window != null:
 			await _click(fr.get_global_rect().get_center())
 			var top = kit._stack.back().get("root", null) if kit.has_open() else null
-			var ticked := top is ContextMenu and (top as Control).find_children("*", "Button", true, false).any(func(b): return (b as Button).text.ends_with("✓"))
+			var ticked: bool = top is ContextMenu and (top as Control).find_children("*", "Button", true, false).any(func(b): return (b as Button).text.ends_with("✓"))
 			_ok(ticked, "Frame rate limit opens a drop-down under its row with the choice ticked")
 			await _close_all()
 		sp.call("show_tab", 0)
@@ -2619,7 +2629,7 @@ func _review_focus() -> void:
 	sp.call("show_tab", 3)
 	await _settle(0.2)
 	var row: Control = sp.find_child("OpenFolder", true, false)
-	var before := row.focus_mode if row != null else -1
+	var before: int = row.focus_mode if row != null else -1
 	_ok(root.gui_get_focus_owner() == null, "nothing has focus before Tab")
 	await _key(KEY_TAB)
 	var f1 := root.gui_get_focus_owner()
@@ -2660,7 +2670,8 @@ func _review_focus() -> void:
 		var cb := func(id): hit[0] = id
 		tbl.row_clicked.connect(cb)
 		await _key(KEY_ENTER)
-		tbl.row_clicked.disconnect(cb)
+		if is_instance_valid(tbl) and tbl.row_clicked.is_connected(cb):
+			tbl.row_clicked.disconnect(cb)
 		_ok(hit[0] != null, "Enter on a table row opens it (%s)" % str(hit[0]))
 		await _click(Vector2(_view().x - 40, _view().y - 40))
 	else:
@@ -2683,7 +2694,7 @@ func _review_quit_casino_backup() -> void:
 	await _settle(0.1)
 	sb.call("_on_quit")
 	await _settle(0.1)
-	var asked := kit.has_open() and String(kit._stack.back().get("title", "")) == "Quit now?"
+	var asked: bool = kit.has_open() and String(kit._stack.back().get("alert", "")) == "Quit now?"
 	_ok(asked and quits[0] == 0, "Quit with a window open asks first and quits nothing")
 	await _close_all()
 	sb.quit_pressed.disconnect(cb)
@@ -2706,7 +2717,7 @@ func _review_quit_casino_backup() -> void:
 	var sp: SettingsPage = main._pages[7]
 	sp.load_backup_from(path)
 	await _settle(0.1)
-	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Restore?", "Load a backup file asks before it replaces the game")
+	_ok(kit.has_open() and String(kit._stack.back().get("alert", "")) == "Restore?", "Load a backup file asks before it replaces the game")
 	await _close_all()
 	DirAccess.remove_absolute(path)
 	_ok(not SettingsPage.REPORT_WORDS.contains("Claude") and not text.is_empty(), "Report a problem names no app or company")
