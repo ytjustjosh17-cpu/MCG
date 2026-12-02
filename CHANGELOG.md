@@ -55,6 +55,7 @@
 - Rebirth tree: the start view sits clear of the zoom buttons, and locked nodes have a dashed ring, not just a darker one.
 - Company page: one short fact per block ("Adds +£5K /h"); tap a block for the details. The ×1 button now says "Buy ×1".
 - Casino is now the first row on Items, and Rebirth and Bank sit near the top of Profile.
+- Crypto: Buy miner is off while a new miner would add nothing (a tap says why), so it can't take your money for nothing.
 - First-time guide: stays on the company page and points at +1, points at "+ New", and ends with Items and Goals. While it runs, it is the only prompt on Earn.
 
 ## Smart spend fixes

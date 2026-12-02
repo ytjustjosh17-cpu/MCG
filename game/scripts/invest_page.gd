@@ -989,18 +989,32 @@ func _refresh_mining() -> void:
 		var gain := Game.miner_gain()
 		var back_h := Game.rig_price() / maxf(gain, 0.001)
 		_rig_btn.text = "Buy miner · " + Game.money_short(Game.rig_price())
-		capped = gain < 0.01 or back_h > 24.0 * 365.0
-		# A useless buy shouldn't look like the main action: quiet while capped.
-		Plain.desk_enabled(_rig_btn, Game.cash >= Game.rig_price(), not capped)
+		capped = miner_capped()
+		# Capped: a buy would add nothing, so the button is off (a tap says why, a3 M7).
+		Plain.desk_enabled(_rig_btn, Game.cash >= Game.rig_price() and not capped, not capped)
 		note = "Capped: a new miner adds nothing. Upgrade cooling." if capped else "Pays back in %s" % _span(back_h * 3600.0)
 	_mine_note.text = note
 	_mine_note.visible = note != ""
 	_refresh_miner_ups()
 
 
+static func miner_capped() -> bool:
+	## A new miner would add nothing (or take over a year to pay back): the
+	## page blocks the buy, so a capped miner is never a trap.
+	if Game.rigs_total() >= Data.RIG_MAX:
+		return false
+	var gain := Game.miner_gain()
+	return gain < 0.01 or Game.rig_price() / maxf(gain, 0.001) > 24.0 * 365.0
+
+
 func _on_buy_rig() -> void:
 	## One tap buys one miner; it joins the others on the chosen coin.
 	if Game.rigs_total() >= Data.RIG_MAX:
+		return
+	if miner_capped():
+		Kit.haptic("error")
+		Motion.shake(_rig_btn)
+		Kit.toast("Capped: a new miner adds nothing. Upgrade cooling first.")
 		return
 	if Game.buy_miner():
 		Kit.haptic("success")

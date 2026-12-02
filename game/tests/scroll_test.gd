@@ -530,9 +530,35 @@ func _run() -> void:
 	await _casino_edge(g, main)
 	await _top_strip(g, main)
 	await _guide_on_pages(g, main)
+	await _capped_miner(g, main)
 	await _double_tap_checks(main, g)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _capped_miner(g, main) -> void:
+	## a3 M7: while a new miner would add nothing, Buy miner is off and a
+	## tap only says why (it once took the money).
+	await _settle(main)
+	g.cash = 1.0e15
+	if g.rigs_total() == 0:
+		g.buy_asset("coin", "BTC", 1000.0)
+		g.buy_miner()
+	var keep_hash = g.miners.get("hash", 0.0)
+	g.miners["hash"] = 1.0e30   # far past the cap: the next miner adds nothing
+	main.show_page(2)
+	await create_timer(0.4).timeout
+	var ip = main._pages[2]
+	ip._seg.select(2, true)
+	await create_timer(0.5).timeout
+	var n0: int = g.rigs_total()
+	_ok(InvestPage.miner_capped() and bool(ip._rig_btn.get_meta("blocked", false)), "capped miner: Buy miner is off")
+	await _bring(ip.scroll, ip._rig_btn)
+	await _wobble_tap(ip._rig_btn.get_global_rect().get_center())
+	_ok(g.rigs_total() == n0, "capped miner: a tap buys nothing (%d -> %d)" % [n0, g.rigs_total()])
+	g.miners["hash"] = keep_hash
+	ip._seg.select(0, true)
+	await create_timer(0.3).timeout
 
 
 func _guide_on_pages(g, main) -> void:
