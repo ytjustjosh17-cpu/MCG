@@ -878,6 +878,10 @@ func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool
 	_exp_btn.custom_minimum_size.y = UI.BTN_PRIMARY_H if full else UI.BTN_H
 	if _desk:
 		_exp_btn.custom_minimum_size.y = Kit.ctrl_h()   # the summary's next step is the main one
+		# When that next step is this Expand, it is the one button for it
+		# (a4 #14: not the summary, this card and the table row all at once).
+		if _d_main != null and String(BusinessPage.next_buy(id)["what"]) == "expand":
+			_exp_btn.visible = false
 	if full and not _desk:
 		Page.set_enabled(_exp_btn, Game.can_expand(id), true)
 	else:

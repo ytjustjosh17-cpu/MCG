@@ -292,7 +292,7 @@ Scene code reads these through Kit:
 - Shares, Property and Crypto come from `InvestPage.desk_section(kind)`
   ("shares", "property", "crypto") when it exists; until then each is an
   InvestPage held on that market with its tabs hidden.
-- Profile keeps the overview, Rivals, Records and What's new.
+- Profile keeps the overview, Rivals and Records as tabs in its header (no second list down the side), with What's new beside them.
 - A page with the meta `desk_full` (set before the push:
   `p.set_meta("desk_full", true)`) opens over the whole section area, with
   Back in its header, instead of in the inspector; pages it pushes stay there

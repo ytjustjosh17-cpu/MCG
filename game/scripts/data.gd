@@ -758,6 +758,8 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.5"
 const WHATS_NEW := [   # one change a line, in plain sentences
+	"Clearer charts. Keyboard on PC. Safer saves.",
+	"Taps a little weaker. The Rebirth tree is much cheaper.",
 	"Casino on PC: a lit casino floor and real tables.",
 	"Real casino sounds. Tap the speaker (or M) to mute.",
 	"New table game: Sic Bo.",

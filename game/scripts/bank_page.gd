@@ -158,7 +158,7 @@ func refresh() -> void:
 		_rate.text = "Earns %s /h" % Game.money_short(Game.savings_per_hour())
 	else:
 		_rate.text = "Earns %s%% /h" % _pct(Data.BANK_RATE_H)
-	_full.text = ("Only the first %s earns" if Game.savings() > full * 1.001 else "Full rate up to %s") % Game.money_short(full)
+	_full.text = ("Only the first %s earns" if Game.savings() > full * 1.001 else "Earns on up to %s") % Game.money_short(full)
 	if paused():
 		# Borrow or save, never both: no interest while a loan runs.
 		_rate.text = PAUSED
@@ -303,13 +303,13 @@ static func paused() -> bool:
 static func loan_hint() -> String:
 	## When borrowing pays: a loan spent on a company buy that pays back
 	## within the loan's own time earns more than it costs.
-	## "20% fee · Your best buy pays back in 13h ✓" (✗ when too slow, from Game).
-	var fee := "%d%% fee" % int(round(Data.LOAN_FEE * 100.0))
+	## "Costs 20% extra · Your best buy earns it back in 13h ✓" (✗ when too slow, from Game).
+	var fee := "Costs %d%% extra" % int(round(Data.LOAN_FEE * 100.0))
 	var best := Game.best_buy_payback_h()
 	if best == INF:
 		var within := Game.loan_length_h() / maxf(1.0, Game.loan_total(1.0))
-		return fee + " · Worth it on buys that pay back in %s" % Plain.dur(within * 3600.0)
-	return fee + " · Your best buy pays back in %s %s" % [Plain.dur(best * 3600.0), "✓" if Game.loan_worth_it(Game.loan_limit()) else "✗"]
+		return fee + " · Worth it on buys that earn it back in %s" % Plain.dur(within * 3600.0)
+	return fee + " · Your best buy earns it back in %s %s" % [Plain.dur(best * 3600.0), "✓" if Game.loan_worth_it(Game.loan_limit()) else "✗"]
 
 
 static func saved_earns(saved: float) -> float:
@@ -350,7 +350,7 @@ func _refresh_terms() -> void:
 		_dk_refresh_terms()
 		return
 	var room := Game.term_cap_left()
-	_room_l.text = "Room for %s" % Game.money_short(room)
+	_room_l.text = "Lock up to %s" % Game.money_short(room)
 	if not Game.loan().is_empty():
 		_room_l.text = PAUSED   # no term while a loan runs
 	for it in _opt_rows:
@@ -674,6 +674,13 @@ func _build_desk() -> void:
 	for spec in specs:
 		var ln: Array = Plain.desk_line(String(spec[0]), "", String(spec[1]))
 		(ln[0] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# The label in a column about 140 wide, its value right after it
+		# (a4 #8: not 700 px away at the far edge).
+		var cap_l := (ln[0] as Control).get_child(0) as Label
+		cap_l.size_flags_horizontal = Control.SIZE_FILL
+		cap_l.custom_minimum_size.x = HOW_CAP_W
+		(ln[1] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		(ln[1] as Label).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_dk_how_g.add_child(ln[0])
 		_dk_rules.append(ln[1])
 	_minus = UI.label("", Kit.fs_secondary(), UI.DOWN)
@@ -701,17 +708,47 @@ func _dk_term_row(offer: bool) -> Dictionary:
 	var sub := UI.label("", Kit.fs_caption(), Plain.sub_col())
 	nv.add_child(sub)
 	var bar := DeskBank.TermBar.new()
+	bar.size_flags_horizontal = Control.SIZE_FILL   # capped near TERM_BAR_MAX, the payout just after it (a4 #8)
+	bar.custom_minimum_size.x = _dk_bar_w()
 	h.add_child(bar)
 	var gl := UI.label("", Kit.fs_secondary(), UI.TEXT)
 	gl.custom_minimum_size.x = 168
-	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	gl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(gl)
 	var btn := DeskUI.button("Lock" if offer else "Break", "secondary" if offer else "plain", "")
 	btn.custom_minimum_size.x = 76
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(btn)
+	var sp := Control.new()   # the spare room goes after the button
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(sp)
 	return {"row": h, "bar": bar, "name": nl, "sub": sub, "get": gl, "btn": btn}
+
+
+const HOW_CAP_W := 140.0      # "How the bank works": the label column
+const TERM_BAR_MAX := 520.0   # a term's bar on a wide window
+const TERM_ROW_FIXED := 104.0 + 168.0 + 76.0 + 16.0 * 4.0   # name, payout, button and the gaps
+
+
+func _dk_bar_w() -> float:
+	## A term's bar: what the ladder leaves after the fixed parts, 120 to TERM_BAR_MAX.
+	## From the page's content width (never the ladder's own, which the bars
+	## hold open), less the panel's padding.
+	var lw := Plain.desk_width() - 48.0
+	return clampf(lw - TERM_ROW_FIXED, 120.0, TERM_BAR_MAX)
+
+
+func _dk_fit_bars() -> void:
+	var bw := _dk_bar_w()
+	for box in [_dk_ladder, _dk_run_box]:
+		if box == null:
+			continue
+		for h in (box as Control).get_children():
+			for c in (h as Control).get_children():
+				if c is DeskBank.TermBar and absf((c as Control).custom_minimum_size.x - bw) > 0.5:
+					(c as Control).custom_minimum_size.x = bw
 
 
 func _dk_arrange() -> void:
@@ -725,11 +762,12 @@ func _dk_arrange() -> void:
 		(ch as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	(_dk_get[0].get_parent() as GridContainer).columns = 5 if w >= 760.0 else 3
 	_dk_how_g.columns = 2 if w >= 760.0 else 1
+	_dk_fit_bars()
 
 
 func _dk_refresh_terms() -> void:
 	var room := Game.term_cap_left()
-	_room_l.text = "Room for %s" % Plain.money(room) if Game.loan().is_empty() else "After the loan"
+	_room_l.text = "Lock up to %s" % Plain.money(room) if Game.loan().is_empty() else "After the loan"
 	# What the cash you could lock now would get back (else the whole room).
 	var most := minf(maxf(Game.cash, 0.0), room)
 	var amt := most if most >= 1.0 else room
@@ -808,7 +846,7 @@ func _dk_refresh_more() -> void:
 	_dk_interest.text = ("Paid " + Plain.money(got)) if got >= 0.01 else ""
 	var per_h := Game.savings_per_hour()
 	_rate.text = ("Earns %s" % Plain.per_h(per_h)) if Game.savings() >= 0.01 else "Earns %s%%/h" % _pct(Data.BANK_RATE_H)
-	_full.text = ("Only the first %s earns" if Game.savings() > full * 1.001 else "Full rate up to %s") % Plain.money(full)
+	_full.text = ("Only the first %s earns" if Game.savings() > full * 1.001 else "Earns on up to %s") % Plain.money(full)
 	if paused():
 		_rate.text = PAUSED
 		_full.text = "Resumes when the loan is paid"
@@ -854,7 +892,7 @@ func _dk_refresh_more() -> void:
 		days.append(str(int(r["days"])))
 	var dl: String = (", ".join(days.slice(0, days.size() - 1)) + " or " + String(days.back())) if days.size() > 1 else "".join(days)
 	var vals := [
-		"%s%%/h, full rate up to %s" % [_pct(Data.BANK_RATE_H), Plain.money(full)],
+		"%s%%/h on up to %s" % [_pct(Data.BANK_RATE_H), Plain.money(full)],
 		"Up to %s, %d payments every %s" % [Plain.money(Game.loan_limit()), Game.loan_payments() if not l.is_empty() else Data.LOAN_PAYMENTS, UI.dur(Game.loan_every_h() * 3600.0)],
 		"%s days, up to %s" % [dl, Plain.money(Game.term_cap())],
 		"%d%%" % int(round(Data.LOAN_FEE * 100.0)),

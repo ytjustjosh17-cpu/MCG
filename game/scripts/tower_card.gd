@@ -642,9 +642,11 @@ func _spawn_crit(pos: Vector2, v: float, banked := false) -> void:
 	l.add_theme_font_override("font", UI.DISPLAY)
 	if banked:
 		bank_mark(l, 22.0)
-	# Dark outline so it reads on the red sun as well as the dark sky.
+	# Dark outline and a soft dark backing, so it reads on the red sun as
+	# well as the dark sky.
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.55), 12, 12, 4))
 	_top().add_child(l)
 	# Clear of the small "+£" numbers: those near the tap fade out at once,
 	# new ones wait a moment, and the big one sits higher, kept on the card.

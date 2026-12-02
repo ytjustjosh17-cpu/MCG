@@ -70,7 +70,7 @@ func _draw() -> void:
 	if _cap > 0.0 and _cap < hi and _cap > lo:
 		var cy := ChartKit.y_of(_cap, lo, hi, _plot)
 		draw_dashed_line(Vector2(0, cy), Vector2(_plot.end.x, cy), Color(UI.WARN, 0.55), 1.0, 4.0)
-		draw_string(f, Vector2(4.0, cy - 5.0), "Full rate up to " + Plain.money(_cap), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.WARN, 0.9))
+		draw_string(f, Vector2(4.0, cy - 5.0), "Earns on up to " + Plain.money(_cap), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.WARN, 0.9))
 	# With your cash too (or, under a loan, what it would be): dashed, quieter.
 	if not _more.is_empty():
 		var mp := PackedVector2Array()

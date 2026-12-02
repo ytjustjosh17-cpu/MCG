@@ -633,8 +633,8 @@ static func _ring_box() -> StyleBoxFlat:
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
-# Profile on a computer: a list of views down the left (Overview, Rivals,
-# Records, then What's new) and the chosen view beside it. Overview is a
+# Profile on a computer: the views as header tabs (Overview, Rivals,
+# Records, then What's new) and the chosen view under them. Overview is a
 # dashboard of panels; the other views are the pages themselves, hosted here
 # instead of the inspector, with their actions in Profile's header.
 # Achievements, Stats, Rebirth and Bank are sidebar sections of their own
@@ -645,11 +645,13 @@ const VIEWS := [
 	["rivals", "Rivals", "goal"],
 	["records", "Records", "star"],
 ]
-const SIDE_W := 232.0
 static var desk_view := "overview"   # the view on show (kept while the game runs, not saved)
 static var desk_range := 1           # the net worth chart's range: 0 1D, 1 1W, 2 All
 
-var _side_rows := {}        # view or link -> SideRow
+var _view_tabs: Plain.DeskTabs   # Overview, Rivals, Records in the header
+var _new_b: Button               # What's new, with a red dot until opened
+var _new_dot: Panel
+var _view_root: Control          # the view's area under the header
 var _host: Control          # right of the list: the dashboard or a hosted page
 var _hosted: Page
 var _hosted_actions: Control   # the hosted page's header_right, shown in this header
@@ -682,52 +684,38 @@ var _inc_dots := {}
 
 
 func _build_desk() -> void:
-	scroll.visible = false   # the list and the view lay themselves out
+	scroll.visible = false   # the view lays itself out
 	var root := HBoxContainer.new()
 	root.name = "DeskProfile"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.offset_top = HEADER_H
 	root.add_theme_constant_override("separation", 0)
 	add_child(root)
-	# The list of views.
-	var sm := MarginContainer.new()
-	sm.custom_minimum_size.x = SIDE_W
-	sm.add_theme_constant_override("margin_left", 0)
-	sm.add_theme_constant_override("margin_right", 12)
-	sm.add_theme_constant_override("margin_top", 4)
-	sm.add_theme_constant_override("margin_bottom", 16)
-	root.add_child(sm)
-	var side := VBoxContainer.new()
-	side.add_theme_constant_override("separation", 2)
-	sm.add_child(side)
-	_side_m = sm
-	for v in VIEWS:
-		var r := SideRow.new(String(v[2]), String(v[1]))
-		var key := String(v[0])
-		r.pressed.connect(func():
-			Kit.tick()
-			_show_view(key))
-		side.add_child(r)
-		_side_rows[key] = r
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 8
-	side.add_child(gap)
-	side.add_child(DeskUI.hairline())
-	var gap2 := Control.new()
-	gap2.custom_minimum_size.y = 8
-	side.add_child(gap2)
-	var news := SideRow.new("info", "What's new")
-	news.pressed.connect(func():
+	# The views as tabs in the header (a4 #16: no second sidebar), then
+	# What's new; a hosted view's own actions follow them.
+	_view_tabs = Plain.DeskTabs.new(VIEWS.map(func(v): return String(v[1])))
+	_view_tabs.changed.connect(func(i: int): _show_view(String(VIEWS[i][0])))
+	header_right.add_child(_view_tabs)
+	_new_b = DeskUI.button("What's new", "plain")
+	_new_b.pressed.connect(func():
 		_show_whats_new()
 		refresh())
-	side.add_child(news)
-	_side_rows["new"] = news
-	# (No Settings row: the sidebar keeps it, one click away on every page.)
-	root.add_child(DeskUI.hairline(true))
+	_new_dot = Panel.new()
+	_new_dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 3))
+	_new_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_new_dot.anchor_left = 1.0
+	_new_dot.anchor_right = 1.0
+	_new_dot.offset_left = -8.0
+	_new_dot.offset_right = -2.0
+	_new_dot.offset_top = 4.0
+	_new_dot.offset_bottom = 10.0
+	_new_b.add_child(_new_dot)
+	header_right.add_child(_new_b)
 	_host = Control.new()
 	_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_host.clip_contents = true
 	root.add_child(_host)
+	_view_root = root
 	_build_dash()
 	Updater.state_changed.connect(_refresh_update)
 	resized.connect(_fit_side)
@@ -735,65 +723,19 @@ func _build_desk() -> void:
 	_show_view(desk_view)
 
 
-var _side_m: MarginContainer
-
-
-const SIDE_TIGHT_W := 176.0
-
-
 func _fit_side() -> void:
-	## The list of views keeps its names. With the inspector open beside
-	## Profile (or a small window) it narrows and its values move into the
-	## tooltips; only when even that leaves no room for the view does it fold
-	## to icons, the names then in tooltips.
-	if _side_m == null:
-		return
-	# The shared content rule: the gutter on the left, at most
-	# Kit.DESK_CONTENT_MAX wide, like every other section.
-	var root := _side_m.get_parent() as Control
-	if root != null and size.x > 0.0:
+	## The view keeps the shared content rule: the gutter on the left, at
+	## most Kit.DESK_CONTENT_MAX wide, like every other section.
+	if _view_root != null and size.x > 0.0:
 		var sides := Kit.desk_sides(size.x, in_inspector())
-		root.offset_left = sides.x
-		root.offset_right = -sides.y
-	var mode := 0
-	if size.x > 0.0 and size.x < 560.0:
-		mode = 2
-	elif size.x > 0.0 and size.x < 900.0:
-		mode = 1
-	# The view beside the list keeps its own width: when it needs more room
-	# than the list leaves (a table of records with the inspector open), the
-	# list narrows a step further instead of the view being cut at the edge.
-	if root != null and root.size.x > 0.0:
-		var need := _view_min_w()
-		while mode < 2 and root.size.x - [SIDE_W, SIDE_TIGHT_W, 64.0][mode] - 1.0 < need:
-			mode += 1
-	_side_m.custom_minimum_size.x = [SIDE_W, SIDE_TIGHT_W, 64.0][mode]
-	for r in _side_m.get_child(0).get_children():
-		if r is SideRow:
-			(r as SideRow).set_mode(mode)
-
-
-func _view_min_w() -> float:
-	## The narrowest the view beside the list can be without cutting it:
-	## a hosted page's own minimum, or the overview's widest panel in one
-	## column (its two columns fold to one by themselves, see _fit_dash).
-	if _hosted != null and is_instance_valid(_hosted):
-		var sc: Control = _hosted.scroll if _hosted.scroll != null and _hosted.scroll.visible else _hosted
-		return sc.get_combined_minimum_size().x
-	if _dcols == null:
-		return 0.0
-	var w := _d_upd.get_combined_minimum_size().x if _d_upd.visible else 0.0
-	for col in [_dcol_a, _dcol_b]:
-		for k in (col as Control).get_children():
-			if (k as Control).visible:
-				w = maxf(w, (k as Control).get_combined_minimum_size().x)
-	return w + 48.0   # the dashboard's side margins
+		_view_root.offset_left = sides.x
+		_view_root.offset_right = -sides.y
 
 
 func _fit_column() -> void:
 	super()
 	if Kit.desktop and header != null:
-		# The title starts in line with the list of views, not a centred column.
+		# The title starts in line with the view, not a centred column.
 		var sides := Kit.desk_sides(size.x, in_inspector())
 		header.offset_left = sides.x
 		header.offset_right = -sides.y
@@ -834,8 +776,9 @@ func _show_view(v: String) -> void:
 	if _hosted_actions != null:
 		_hosted_actions.queue_free()
 		_hosted_actions = null
-	for k in _side_rows.keys():
-		(_side_rows[k] as SideRow).set_on(k == v)
+	for i in VIEWS.size():
+		if String(VIEWS[i][0]) == v and _view_tabs.index != i:
+			_view_tabs.select(i)
 	_dash.visible = v == "overview"
 	if v == "overview":
 		set_title("Profile")
@@ -1223,11 +1166,9 @@ func _money_dot(i: int, c: Color) -> Control:
 
 func _refresh_side() -> void:
 	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())
-	(_side_rows["rivals"] as SideRow).set_value(String(rt[1]).get_slice(" ", 0))
-	var nr := _side_rows["new"] as SideRow
-	nr.set_value("v" + Updater.current_version())
-	nr.set_dot(whats_new_unseen())
-	(_side_rows["rivals"] as SideRow).set_tip(String(rt[0]))
+	(_view_tabs._btns[1] as Button).tooltip_text = "%s\n%s" % [String(rt[1]), String(rt[0])]
+	_new_b.tooltip_text = "v" + Updater.current_version()
+	_new_dot.visible = whats_new_unseen()
 
 
 func _refresh_update_desk() -> void:
@@ -1244,112 +1185,6 @@ func _refresh_update_desk() -> void:
 	_d_upd_bar.visible = dl
 	_d_upd_bar.set_value(Updater.progress)
 	_d_upd_sub.text = "v%s (you have v%s). Save kept." % [Updater.latest_version, Updater.current_version()]
-
-
-class SideRow extends Button:
-	## One line in Profile's list of views: icon, name, a quiet value on the
-	## right (bright when it asks for a click), a red dot when something is new.
-	var _ic: Icon
-	var _name: Label
-	var _val: Label
-	var _dot: Panel
-	var _on := false
-	var _tip := ""
-	var _compact := false
-	var _mode := 0
-	var _bright := false
-	var _new := false
-
-	func _init(icon: String, text_: String) -> void:
-		focus_mode = Control.FOCUS_NONE
-		custom_minimum_size = Vector2(0, 36)
-		set_meta("own_hover", true)
-		var h := HBoxContainer.new()
-		h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		h.offset_left = 12
-		h.offset_right = -10
-		h.add_theme_constant_override("separation", 10)
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(h)
-		_ic = Icon.new(icon, UI.sub(), 18.0)
-		_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(_ic)
-		_name = UI.label(text_, Kit.fs_body(), UI.sub())
-		_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(_name)
-		_dot = Panel.new()
-		_dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 3))
-		_dot.custom_minimum_size = Vector2(6, 6)
-		_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_dot.visible = false
-		h.add_child(_dot)
-		var sp := Control.new()
-		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(sp)
-		_val = UI.label("", Kit.fs_caption(), UI.sub())
-		_val.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_val.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(_val)
-		mouse_entered.connect(func(): _paint(true))
-		mouse_exited.connect(func(): _paint(false))
-		set_on(false)
-
-	func set_on(on: bool) -> void:
-		_on = on
-		var base := UI.box(UI.SELECTED if on else Color(0, 0, 0, 0), 6)
-		for st in ["normal", "focus", "disabled"]:
-			add_theme_stylebox_override(st, base)
-		add_theme_stylebox_override("hover", UI.box(Color(UI.TEXT, 0.14) if on else UI.HOVER, 6))   # the chosen one lifts too
-		add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 6))
-		_paint(false)
-
-	func _paint(hover: bool) -> void:
-		var c: Color = UI.TEXT if _on or hover else UI.sub()
-		_name.add_theme_color_override("font_color", c)
-		_name.add_theme_font_override("font", UI.SEMI if _on else UI.REG)
-		_ic.set_style(c, _on)
-
-	func set_value(t: String, bright := false) -> void:
-		_val.text = t
-		_bright = bright
-		_paint_tip()
-		_val.add_theme_color_override("font_color", UI.TEXT if bright else UI.sub())
-		_paint_dot()
-
-	func set_dot(on: bool) -> void:
-		_new = on
-		_paint_dot()
-
-	func _paint_dot() -> void:
-		## The red "ready" dot: something new, or (value hidden) something to
-		## claim or spend.
-		_dot.visible = _new or (_bright and _mode > 0)
-
-	func set_tip(t: String) -> void:
-		_tip = t
-		_paint_tip()
-
-	func set_mode(m: int) -> void:
-		## 0 name and value, 1 the name (the value in the tooltip), 2 the icon
-		## alone (name and value in the tooltip).
-		_mode = m
-		_compact = m == 2
-		_name.visible = m < 2
-		_val.visible = m == 0
-		_paint_tip()
-		_paint_dot()
-
-	func _paint_tip() -> void:
-		var v := _val.text
-		if _mode == 2:
-			tooltip_text = _name.text + ((" · " + v) if v != "" else "") + (("\n" + _tip) if _tip != "" else "")
-		elif _mode == 1 and v != "":
-			tooltip_text = v + (("\n" + _tip) if _tip != "" else "")
-		else:
-			tooltip_text = _tip
 
 
 class DeskTabs extends PanelContainer:
