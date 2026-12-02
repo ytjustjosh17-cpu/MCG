@@ -737,5 +737,5 @@ static func whats_new_text(desktop: bool) -> String:
 # Change a game's return and change it here too (casino_test checks the slots, Plinko and roulette).
 const CASINO_RETURN := {
 	"forge": 96.2, "classic": 95.8, "neon": 95.5, "vault": 95.7, "crash": 97.0, "plinko": 97.0,
-	"roulette": 97.3, "blackjack": 99.5, "poker": 99.5, "races": 95.0, "tower": 97.0,
+	"roulette": 97.3, "sicbo": 97.2, "blackjack": 99.5, "poker": 99.5, "races": 95.0, "tower": 97.0,
 }

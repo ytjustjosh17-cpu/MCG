@@ -14,6 +14,7 @@ const GAMES := [
 	["crash", "Crash", "Cash out before it crashes", "res://scripts/crash_page.gd", "", "slots"],
 	["plinko", "Plinko", "Drop a ball", "res://scripts/plinko_page.gd", "", "slots"],
 	["roulette", "Roulette", "One zero", "res://scripts/roulette_page.gd", "", "tables"],
+	["sicbo", "Sic Bo", "Three dice", "res://scripts/sicbo_page.gd", "", "tables"],
 	["blackjack", "Blackjack", "Beat the dealer", "res://scripts/blackjack_page.gd", "", "tables"],
 	["poker", "Video poker", "Jacks or better", "res://scripts/video_poker_page.gd", "", "tables"],
 	["races", "Races", "Back a car", "res://scripts/race_page.gd", "", "tables"],
@@ -177,7 +178,7 @@ func build() -> void:
 const GROUPS := [
 	["Slots", ["forge", "classic", "neon", "vault"]],
 	["Quick games", ["crash", "plinko"]],
-	["High tables", ["roulette", "blackjack", "poker", "races", "tower"]],
+	["High tables", ["roulette", "sicbo", "blackjack", "poker", "races", "tower"]],
 ]
 
 var _wheel_card: PanelContainer
@@ -988,6 +989,16 @@ class CasinoArt extends Control:
 						elif row == 2 and k == 0:
 							col = Color(UI.RED, 0.85)
 						draw_rect(rr, col)
+			"sicbo":
+				# Three ivory dice under the dome's brass ring.
+				var c := Vector2(s.x * 0.5, s.y * 0.56)
+				var dr := minf(s.x, s.y) * 0.44
+				draw_arc(c, dr, PI * 1.08, PI * 1.92, 24, Color(UI.TEXT, 0.3), 1.2, true)
+				draw_line(c + Vector2(-dr, 0), c + Vector2(dr, 0), UI.GOLD.darkened(0.22), 2.5, true)
+				var ds := minf(s.x, s.y) * 0.26
+				SicBoPage.draw_die(self, c + Vector2(-ds * 0.62, -ds * 0.55), ds, 4, -0.15)
+				SicBoPage.draw_die(self, c + Vector2(ds * 0.62, -ds * 0.55), ds, 1, 0.12)
+				SicBoPage.draw_die(self, c + Vector2(0, -ds * 1.5), ds, 6, 0.05)
 			"blackjack":
 				# A blackjack: an ace and a king, slightly fanned.
 				_card(Vector2(s.x * 0.16, s.y * 0.16), s.y * 0.7, -0.16, "A", false)
