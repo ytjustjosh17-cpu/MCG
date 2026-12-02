@@ -5693,8 +5693,13 @@ func _write_tmp(text: String) -> String:
 	f.close()
 	if not ok or err != OK:
 		return "write error %d" % err
-	if FileAccess.get_file_as_string(SAVE_TMP) != text:
-		return "the file read back differs"
+	var back := FileAccess.get_file_as_string(SAVE_TMP)
+	if back != text:
+		# Same data in other bytes (odd text in a name) is fine; a short or
+		# broken file is not.
+		var d = JSON.parse_string(back)
+		if typeof(d) != TYPE_DICTIONARY or not d.has("version") or not d.has("cash"):
+			return "the file read back is damaged"
 	return ""
 
 
@@ -6436,9 +6441,9 @@ func _pick_save() -> Dictionary:
 				load_notice = "Save damaged. Loaded the last good copy."
 			return r
 		GameLog.warn("save", "%s: %s" % [path.get_file(), why])
-		if path == SAVE_PATH:
-			damaged = true
-			DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_CORRUPT))
+		if not damaged:
+			damaged = true   # the first damaged file is kept aside (the main, or a lone .bak)
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(SAVE_CORRUPT))
 		if not r.is_empty() and lenient.is_empty():
 			lenient = r
 			_main_good = path == SAVE_PATH

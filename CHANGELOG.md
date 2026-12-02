@@ -12,7 +12,7 @@
 - A save from a newer Sol is never loaded or overwritten by an old one. It says "Update first."
 - The free wheel and golden suns can't be re-rolled with an older backup code.
 - The screen can sleep again unless Keep screen on is switched on.
-- Android can now back up Sol with the rest of your phone.
+- Android may now back up Sol with your phone. A backup code is still the sure way.
 - Reset keeps a copy of the old game, and clears Reinvest dividends.
 
 ## Smart spend fixes

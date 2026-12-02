@@ -3710,6 +3710,20 @@ func _savefiles(game) -> void:
 	_check(game.level == Data.MAX_LEVEL and not game.biz.has("shop") and game.biz.has("food") and not game.biz["food"].has("job"), "wrong-shape companies are dropped or repaired, the level is clamped")
 	_check(not game.shares.has("NRV") and game.shares.has("OSB") and game.loan().is_empty() and not game.rewards.is_empty() and String(game.rewards[0].get("key")) == "r1" and game.payouts.size() == 1, "wrong-shape shares, loans, rewards and payouts are dropped (%s %s %s %s)" % [str(game.shares.keys()), str(game.loan()), str(game.rewards), str(game.payouts)])
 	_check(absf(game.cash - 7000.0) < 50.0 and is_finite(game.net_worth()), "a save with damaged records still loads its cash")
+	# Both files read but fail the checks: the main still loads (never a new game).
+	var fb2: Dictionary = fb.duplicate(true)
+	fb2["cash"] = 6000.0
+	_put(game.SAVE_PATH, JSON.stringify(fb))
+	_put(game.SAVE_BAK, JSON.stringify(fb2))
+	game.load_game()
+	_check(absf(game.cash - 7000.0) < 50.0 and game.load_notice == "", "main and .bak both fail the checks: the main loads, repaired (%.0f)" % game.cash)
+	# Odd text in a name still saves and loads.
+	game.reset_game(true)
+	game.cash = 5.0e4
+	game.open_business("shop", "Café Sam ☀ 日")
+	game.save_game()
+	game.load_game()
+	_check(not game.save_failing and String(game.biz["shop"]["name"]) == "Café Sam ☀ 日", "a company name with accents and symbols saves and loads")
 	var part_loan: Dictionary = game.to_dict()
 	part_loan["bank"] = {"saved": 0.0, "loan": {"left": 2}}
 	_check(game.save_problem(part_loan) != "", "a code with half a loan is refused (M7)")
