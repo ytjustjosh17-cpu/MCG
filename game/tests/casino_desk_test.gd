@@ -3,7 +3,7 @@ extends SceneTree
 ## every game laid out as a PC table, played with the mouse and the keys.
 ##   $G --headless --path . -s res://tests/casino_desk_test.gd -- --desktop
 ## Checks, at 1440 x 900 and at the smallest window (1024 x 640):
-##   the lobby: a table of every game, Buy chips in the header, a row opens its game;
+##   the lobby: a card for every game, Buy chips and Rules in the header, a card opens its game;
 ##   every game opens over the lobby (not in the inspector), the board beside a
 ##   rail, its name in the page header, Rules there, the rail inside the
 ##   window and its main button at least 28 units high;
@@ -134,9 +134,17 @@ func _run() -> void:
 		quit(1)
 		return
 	var desk = lobby._desk
-	_ok(desk._games.row_count() == lobby.GAMES.size(), "the games table lists every game (%d)" % desk._games.row_count())
+	_ok(desk._cards.size() == lobby.GAMES.size(), "the casino floor shows every game (%d)" % desk._cards.size())
+	# The number on each card is the game's own return (from Data).
+	var ret_ok := true
+	for gm in lobby.GAMES:
+		var cd = desk._cards.get(String(gm[0]))
+		if cd == null or cd.ret_t != ("%.1f%%" % float(Data.CASINO_RETURN[String(gm[0])])):
+			ret_ok = false
+	_ok(ret_ok, "every card shows its game's pays back from Data")
 	var actions: Array = lobby.header_right.get_children().filter(func(b): return b is Button).map(func(b): return String((b as Button).text))
-	_ok(actions.has("Buy chips") and actions.has("Cash out") and actions.has("Stats"), "Buy chips, Cash out and Stats are the header's actions %s" % [actions])
+	_ok(actions.has("Buy chips") and actions.has("Cash out") and actions.has("Stats") and actions.has("Rules"), "Buy chips, Cash out, Stats and Rules are the header's actions %s" % [actions])
+	_ok(lobby.header_right.get_children().any(func(b): return b.is_in_group("cas_mute")), "the casino's speaker sits in the header")
 	# The chip rate beside them is the rate the game uses: buy X, chips up X
 	# and cash down X; cash out X, cash up X.
 	_ok(desk._rate_l != null and desk._rate_l.is_visible_in_tree() and desk._rate_l.text == desk.RATE_TEXT, "the chip rate shows beside Buy chips")
@@ -147,31 +155,29 @@ func _run() -> void:
 	g.cash_out(500.0)
 	var sold: bool = absf(g.cash - (cash0 - 500.0)) < 0.001
 	_ok(bought and sold and desk.RATE_TEXT.contains("1 to 1") and desk.RATE_TEXT.contains("no fee"), "chips really swap 1 to 1 with cash, no fee")
-	# A fresh casino: no empty columns, no empty Continue, rows point.
+	# A fresh casino: no empty Continue, cards point.
 	lobby.refresh()
 	await _settle(0.2)
-	_ok(not desk._games.is_column_visible("rounds") and not desk._games.is_column_visible("net") and not desk._games.is_column_visible("last"), "before any round the Rounds, Result and Last played columns are hidden")
-	_ok(desk._games.is_column_visible("jp") == desk._jp_varies(), "the Jackpot column shows only because games differ")
-	_ok(not desk._recent_panel.visible, "no Continue panel before a game is played")
-	var rb: Button = desk._games.row_button("forge")
-	_ok(rb != null and rb.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND and desk._chevs.has("forge") and desk._chevs["forge"].is_visible_in_tree(), "a game's row shows a hand cursor and a chevron")
-	# A 1366 x 768 laptop sees most of the library without scrolling.
+	_ok(not desk._recent_wrap.visible, "no Continue before a game is played")
+	var rb: Button = desk._cards.get("forge")
+	_ok(rb != null and rb.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "a game's card shows a hand cursor")
+	# A 1366 x 768 laptop sees every game without scrolling.
 	root.size = Vector2i(1366, 768)
 	await _settle(0.4)
 	var seen := 0
 	for gm in lobby.GAMES:
-		var r: Button = desk._games.row_button(String(gm[0]))
+		var r: Button = desk._cards.get(String(gm[0]))
 		if r != null and r.get_global_rect().end.y <= 768.0:
 			seen += 1
-	_ok(seen >= 8, "at 1366 x 768 %d of %d games are in view (at least 8)" % [seen, lobby.GAMES.size()])
+	_ok(seen == lobby.GAMES.size(), "at 1366 x 768 %d of %d games are in view (all)" % [seen, lobby.GAMES.size()])
 	root.size = Vector2i(1440, 900)
 	await _settle(0.3)
-	# A click on a row opens that game over the lobby.
-	lobby.scroll.ensure_control_visible(desk._games.row_button("plinko"))
+	# A click on a card opens that game over the lobby.
+	lobby.scroll.ensure_control_visible(desk._cards["plinko"])
 	await _settle(0.2)
-	await _click(desk._games.row_button("plinko"))
+	await _click(desk._cards["plinko"])
 	var pg: Control = lobby.hosted_game()
-	_ok(pg != null and pg.get_script().resource_path.ends_with("plinko_page.gd"), "a click on a game's row opens it in the casino page")
+	_ok(pg != null and pg.get_script().resource_path.ends_with("plinko_page.gd"), "a click on a game's card opens it in the casino page")
 	_ok(main._stack.is_empty(), "the game is not in the inspector")
 	if pg != null:
 		# Space drops a ball: one stake, saved.
@@ -198,15 +204,7 @@ func _run() -> void:
 		_ok(lobby.hosted_game() == null and lobby.scroll.visible, "Esc goes back to the lobby")
 	lobby.refresh()
 	await _settle(0.2)
-	_ok(desk._games.is_column_visible("rounds") and desk._games.is_column_visible("last"), "after a round the Rounds and Last played columns show")
-	_ok(desk._recent_panel.visible and desk._recent.row_count() >= 1, "Continue shows the game just played")
-	var unplayed: Button = desk._games.row_button("vault")
-	var cells_txt: Array = []
-	if unplayed != null:
-		for l in unplayed.find_children("*", "Label", true, false):
-			if (l as Label).is_visible_in_tree():
-				cells_txt.append((l as Label).text)
-	_ok(cells_txt.has("Not played") and not cells_txt.has("-"), "an unplayed game says Not played, no dashes %s" % [cells_txt])
+	_ok(desk._recent_wrap.visible and desk._recent_box.get_child_count() >= 1, "Continue shows the game just played")
 	# With the inspector open beside it (Stats), the folded lobby and the
 	# stats table stay inside their margins, at a laptop size and the smallest.
 	main.push(load("res://scripts/casino_stats_page.gd").new(), true)

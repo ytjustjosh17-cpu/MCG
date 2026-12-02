@@ -1,140 +1,130 @@
 class_name DeskCasino
 extends VBoxContainer
-## The casino lobby on a computer (Kit.desktop, casino open): a games library,
-## not a phone list. CasinoPage builds it into its body and hands it refresh().
-##   top      the sign (jackpot on its board) beside a panel of figures:
-##            chips, table limits, your result, the daily wheel
-##   below    every game in one sortable table (kind, how it plays, pays
-##            back, jackpot, and once you have played: rounds, result and
-##            when), the jackpot's figures under it, and Continue and the
-##            featured games in a column beside it, so the whole library is
-##            in view on a 1366 x 768 laptop
-## Buy chips, Cash out and Stats are the page's actions in its header, with
-## what a chip is worth beside them.
+## The casino lobby on a computer (Kit.desktop, casino open): a casino floor,
+## not a list. CasinoPage builds it into its body and hands it refresh().
+##   room     carpet, a dark far wall with warm glows, a vignette: a layer
+##            behind the page's scroll (Room), so the floor runs edge to edge
+##   top      the chips plaque | the lit sign (neon name, chase bulbs, the
+##            jackpot as a big number) | result, daily wheel and Continue
+##   floor    every game as a lit piece of the room, grouped as on phones:
+##            slot cabinets (neon topper, chase bulbs, reels under glass),
+##            quick-game kiosks and felt tables under a downlight. One name
+##            and the return on each. Sized from the window, so all twelve
+##            are in view from a 1366 x 768 laptop up, with no empty bands.
+## Buy chips, Cash out, Stats and Rules are the page's header actions, the
+## casino's speaker beside Rules. The wordy parts (what "pays back" means,
+## the jackpot's rules) are behind Rules.
 ## A narrow page (the inspector open beside it, a small window) folds: no
-## sign, the column under the table, and the table drops its wordy columns.
+## sign (the jackpot moves to the chips plaque), the groups stack and wrap.
 
-const SIGN_W := 320.0
-const FEATURE_H := 150.0
-const TABLE_ART := 28.0
-const SIDE_COL := 360.0      # Continue and Featured beside the table
-const WIDE_AT := 900.0       # under this the lobby folds (see _fold)
-const RATE_TEXT := "Chips swap 1 to 1 with cash, no fee"   # as Game.buy_chips() and Game.cash_out() do (casino_desk_test checks)
+const RATE_TEXT := "Chips 1 to 1, no fee"   # as Game.buy_chips() and Game.cash_out() do (casino_desk_test checks)
+const WIDE_AT := 900.0       # under this the lobby folds (see _fit)
+const GAP := 14.0
+const HEAD_H := 22.0         # a group's floor label
+const PLAQUE_W := 280.0
+const CARD_MIN := 168.0      # a folded floor wraps cards at this width
+const TOP_NAMES := {"forge": "SUN FORGE", "classic": "RED SUN", "neon": "NEON REEF", "vault": "IRON VAULT"}
 
 var page: CasinoPage
-var _jp: Label
-var _chips: DeskPanel.Stat
-var _limits: DeskPanel.Stat
-var _result: DeskPanel.Stat
-var _wheel_l: Label
+var _room: Room
+var _top: HBoxContainer
+var _sign: Sign
+var _wallet: Plaque
+var _side: Plaque
+var _chips_l: Label
+var _bet_l: Label
+var _win_l: Label
+var _jp_l: Label             # the jackpot in the chips plaque when the sign is folded away
+var _result_l: Label
 var _wheel_b: Button
-var _games: DeskTable
-var _recent: DeskTable
-var _recent_panel: DeskPanel
-var _feature_panel: DeskPanel
-var _feature_tiles: BoxContainer
-var _games_panel: DeskPanel
-var _lock_l: Label
+var _wheel_l: Label
+var _recent_wrap: VBoxContainer
+var _recent_box: HBoxContainer
+var _recent_sig := "-"
 var _rate_l: Label
-var _sign_panel: PanelContainer
-var _main: BoxContainer      # [games table | side column], stacked when folded
-var _side: VBoxContainer
+var _row_a: BoxContainer     # slots | quick games (stacked when folded)
+var _groups := {}            # group name -> {"grid": GridContainer, "head": FloorLabel, "n": int}
+var _cards := {}             # game id -> Card
 var _narrow := -1
-var _played := false         # any game has a round: the Rounds, Result and Last played columns show
-var _arts := {}       # game id -> small picture for the table (made once)
-var _recent_arts := {}
-var _chevs := {}      # game id -> the row's chevron (a cell is a Control, one per row)
-var _jp_figs := {}    # the Jackpot panel's figures
 
 
-func _room() -> float:
+func _init(p: CasinoPage) -> void:
+	page = p
+	add_theme_constant_override("separation", int(GAP))
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _ready() -> void:
+	_header_actions()
+	_room = Room.new()
+	page.add_child(_room)
+	page.move_child(_room, 0)   # behind the header and the scroll
+	page.scroll.visibility_changed.connect(func(): _room.visible = page.scroll.visible)   # a game hosted over the lobby draws its own room
+	_top_row()
+	_floor()
+	page.resized.connect(_fit, CONNECT_DEFERRED)
+	page.scroll.resized.connect(_fit, CONNECT_DEFERRED)
+	resized.connect(_fit, CONNECT_DEFERRED)
+	_fit.call_deferred()
+
+
+func _room_w() -> float:
 	## The width the page gives its content: its size less the margins the
-	## shell set (they may be wider than Kit.margin() to cap or place the
-	## column), so the lobby never runs past its right margin.
+	## shell set, so the floor never runs past its right margin.
 	var m := page.get("_margin") as MarginContainer
 	if m != null:
 		return page.size.x - float(m.get_theme_constant("margin_left")) - float(m.get_theme_constant("margin_right"))
 	return page.size.x - 2.0 * Kit.margin()
 
 
-func _fold() -> void:
-	## A narrow page: no sign, Continue and Featured under the table (their
-	## tiles side by side), and the table's columns fitted to what's left.
-	## Deferred, so the page has set its margins for this size first.
-	var room := _room()
-	if room < 1.0:
+func _fit() -> void:
+	## Wide: sign between the plaques, slots and quick games on one row,
+	## tables on the next, every card sized from the window's height so the
+	## floor fills it. Narrow: no sign, groups stacked, cards wrapping.
+	var room := _room_w()
+	if room < 1.0 or _top == null:
 		return
 	var n := 1 if room < WIDE_AT else 0
 	if n != _narrow:
 		_narrow = n
-		_sign_panel.visible = n == 0
-		_main.vertical = n == 1
-		_side.custom_minimum_size.x = 0.0 if n == 1 else SIDE_COL
-		_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL if n == 1 else Control.SIZE_FILL
-		_feature_tiles.vertical = n == 0
+		_sign.visible = n == 0
+		_jp_l.visible = n == 1
+		_row_a.vertical = n == 1
+		for p in [_wallet, _side]:
+			(p as Control).custom_minimum_size.x = 0.0 if n == 1 else PLAQUE_W
+			(p as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL if n == 1 else Control.SIZE_FILL
 		if _rate_l != null:
-			_rate_l.visible = n == 0   # (the chips' tooltip still says it)
-	_fit_columns()
+			_rate_l.visible = n == 0   # (the Buy chips tooltip and Rules still say it)
+	var avail := page.scroll.size.y - 40.0   # the scroll less the margins above and below the body
+	var card_h := 190.0
+	if n == 0:
+		var top_h := clampf(avail * 0.22, 128.0, 212.0)
+		_sign.custom_minimum_size.y = top_h
+		var pw := clampf(room * 0.2, 236.0, 330.0)
+		_wallet.custom_minimum_size.x = pw
+		_side.custom_minimum_size.x = pw
+		_chips_l.add_theme_font_size_override("font_size", int(clampf(top_h * 0.21, 26.0, 44.0)))
+		_result_l.add_theme_font_size_override("font_size", int(clampf(top_h * 0.13, 20.0, 28.0)))
+		card_h = clampf((avail - top_h - 2.0 * HEAD_H - 4.0 * GAP - 6.0) * 0.5, 176.0, 420.0)
+		for k in _groups.keys():
+			var gd: Dictionary = _groups[k]
+			(gd["grid"] as GridContainer).columns = int(gd["n"])
+	else:
+		_sign.custom_minimum_size.y = 0.0
+		var cols := clampi(int((room + GAP) / (CARD_MIN + GAP)), 2, 6)
+		for k in _groups.keys():
+			var gd: Dictionary = _groups[k]
+			(gd["grid"] as GridContainer).columns = mini(cols, int(gd["n"]))
+	for c in _cards.values():
+		if absf((c as Control).custom_minimum_size.y - card_h) > 0.5:
+			(c as Control).custom_minimum_size.y = card_h
 
 
-const DROP := [["kind", 88.0], ["plays", 170.0], ["jp", 64.0], ["last", 92.0], ["rounds", 60.0]]   # the columns that go first when the table is tight
-
-
-func _fit_columns() -> void:
-	## Show the columns that say something, and only as many as fit: Kind
-	## goes first, then How it plays, Jackpot, Last played and Rounds.
-	if _games == null:
-		return
-	var want := {"kind": true, "plays": true, "jp": _jp_varies(), "rounds": _played, "net": _played, "last": _played}
-	var w := _room() - (SIDE_COL + 16.0 if _narrow == 0 else 0.0) - 2.0   # the panel's edge
-	var need := 2.0 * float(_games.pad) - 12.0
-	for c in _games.columns:
-		var key := String((c as Dictionary).get("key", ""))
-		if want.get(key, true):
-			need += 12.0 + float((c as Dictionary).get("width", (c as Dictionary).get("min", 80)))
-	for d in DROP:
-		if need <= w:
-			break
-		if want.get(d[0], false):
-			want[d[0]] = false
-			need -= 12.0 + float(d[1])
-	for k in want.keys():
-		_games.set_column_visible(String(k), bool(want[k]))
-
-
-static func _jp_varies() -> bool:
-	## The Jackpot column only when its answer differs between games.
-	var yes := 0
-	for gm in CasinoPage.GAMES:
-		if not CasinoPage.NO_JACKPOT.has(String(gm[0])):
-			yes += 1
-	return yes > 0 and yes < CasinoPage.GAMES.size()
-
-
-func _init(p: CasinoPage) -> void:
-	page = p
-	add_theme_constant_override("separation", 16)
-	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-
-func _ready() -> void:
-	_header_actions()
-	_top_row()
-	_main = BoxContainer.new()
-	_main.add_theme_constant_override("separation", 16)
-	add_child(_main)
-	_games_table()
-	_side_column()
-	page.resized.connect(_fold, CONNECT_DEFERRED)
-	resized.connect(_fold, CONNECT_DEFERRED)
-
-
-# ---- the page header: what you do with chips -----------------------------------
+# ---- the page header: chips, stats, rules, sound ---------------------------------
 
 func _header_actions() -> void:
 	if page.header_right == null:
 		return
-	# What a chip is worth, beside the buttons that buy and sell them.
 	_rate_l = DeskUI.caption(RATE_TEXT)
 	_rate_l.tooltip_text = "Buy chips with cash and cash them out at the same rate, any time"
 	_rate_l.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -156,7 +146,7 @@ func _header_actions() -> void:
 			return
 		TradeSheet.open("chips", "", "chips_out"))
 	page.header_right.add_child(out)
-	var buy := DeskUI.button("Buy chips", "primary", "Chips are what every game is played with")
+	var buy := DeskUI.button("Buy chips", "primary", "Chips play every game. " + RATE_TEXT + ".")
 	buy.pressed.connect(func():
 		Kit.tick()
 		if Game.cash < 0.01:
@@ -164,387 +154,762 @@ func _header_actions() -> void:
 			return
 		TradeSheet.open("chips", "", "chips_in"))
 	page.header_right.add_child(buy)
+	var rules := DeskUI.button("Rules", "secondary", "Pays back, limits and the jackpot")
+	rules.pressed.connect(func():
+		Kit.tick()
+		_rules())
+	page.header_right.add_child(rules)
+	var mute := CasinoDecor.mute_button()
+	mute.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	page.header_right.add_child(mute)
 
 
-# ---- top: the sign and the figures ---------------------------------------------
+func _rules() -> void:
+	## The lobby's small print, short lines, figures from Data and Game.
+	var outside: Array = CasinoPage.NO_JACKPOT.map(func(gid): return String(CasinoPage._game(String(gid))[1]))
+	var lines: PackedStringArray = [
+		"Pays back: what £100 of bets returns, on average.",
+		"Chips: 1 to 1 with cash, no fee.",
+		"Limits: %s bet, %s win a round. They grow with your income." % [Game.money_short(Game.casino_max_bet()), Game.money_short(Game.casino_max_win())],
+		"Jackpot: %s. Bets of %s or more, 1 in %s wins it." % [Game.money_short(Game.jackpot_pot()), Game.money_short(Game.jackpot_min_bet()), Game.group(int(round(1.0 / Data.JP_CHANCE)))],
+		"A max bet wins all of it, a smaller bet a share. A little of each win feeds it.",
+		"No jackpot: " + " and ".join(PackedStringArray(outside)) + ".",
+	]
+	var n := int(Game.counters.get("jackpots", 0.0))
+	if n > 0:
+		lines.append("Jackpots won: %s. Biggest %s." % [Game.group(n), Game.money_short(float(Game.counters.get("best_jackpot", 0.0)))])
+	Kit.sheet("Casino rules", "\n".join(lines), [{"text": "Close", "style": "plain"}])
+
+
+# ---- top: chips | sign | result, wheel, Continue ---------------------------------
 
 func _top_row() -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	add_child(row)
-	_sign_panel = PanelContainer.new()
-	# The sign, its jackpot on the board under the marquee (as on phones).
-	var sp := _sign_panel
-	var sb := UI.box(UI.PANEL, Kit.radius())
-	sb.set_border_width_all(1)
-	sb.border_color = UI.DESK_EDGE
-	sp.add_theme_stylebox_override("panel", sb)
-	sp.custom_minimum_size = Vector2(SIGN_W, 0)
-	sp.clip_contents = true
-	row.add_child(sp)
-	var sign := CasinoPage.CasinoArt.new("sign")
-	sign.corner = Kit.radius()
-	sign.custom_minimum_size = Vector2(SIGN_W, 132)
-	sp.add_child(sign)
-	_jp = UI.label("", 15, UI.GOLD, true)
-	_jp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_jp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_jp.anchor_right = 1.0
-	_jp.anchor_top = CasinoPage.CasinoArt.BOARD_TOP
-	_jp.anchor_bottom = CasinoPage.CasinoArt.BOARD_BOTTOM
-	_jp.add_theme_color_override("font_outline_color", UI.INK)
-	_jp.add_theme_constant_override("outline_size", 6)
-	sign.add_child(_jp)
-	# The figures: one panel, a row of stats with hairlines between them.
-	var fp := DeskPanel.new("")
-	fp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(fp)
-	# The figures flow onto a second line when the page is narrow (the
-	# inspector open beside it).
-	var figs := HFlowContainer.new()
-	figs.add_theme_constant_override("h_separation", 24)
-	figs.add_theme_constant_override("v_separation", 12)
-	figs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	figs.alignment = FlowContainer.ALIGNMENT_BEGIN
-	fp.body.add_child(figs)
-	_chips = DeskPanel.Stat.new("Your chips", "", true, 28)
-	_limits = DeskPanel.Stat.new("Table limits", "Max bet and max win a round. Both grow with your income.")
-	_result = DeskPanel.Stat.new("All-time result", "What every casino round has won or lost, after the stakes. Open Stats for each game.")
-	for st in [_chips, _limits, _result]:   # (the jackpot: on the sign, and its own panel)
-		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		(st as Control).custom_minimum_size.x = 120.0
-		figs.add_child(st)
-	_limits.custom_minimum_size.x = 170.0
-	# The free daily wheel: a quiet line, or a button while a spin waits.
+	_top = HBoxContainer.new()
+	_top.add_theme_constant_override("separation", int(GAP))
+	add_child(_top)
+	# Chips: the big number, the table limits under it.
+	_wallet = Plaque.new()
+	_top.add_child(_wallet)
 	var wv := VBoxContainer.new()
+	wv.add_theme_constant_override("separation", 2)
 	wv.alignment = BoxContainer.ALIGNMENT_CENTER
-	wv.add_theme_constant_override("separation", 4)
-	wv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wv.custom_minimum_size.x = 140.0
-	figs.add_child(wv)
-	var wh := HBoxContainer.new()
-	wh.add_theme_constant_override("separation", 8)
-	wv.add_child(wh)
-	var wa := CasinoPage.CasinoArt.new("wheel", 24.0)
-	wa.mono = true
-	wa.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	wh.add_child(wa)
-	wh.add_child(DeskUI.caption("Daily wheel"))
-	_wheel_l = DeskUI.value("")
-	wv.add_child(_wheel_l)
-	_wheel_b = DeskUI.button("Spin the wheel", "secondary", "One free spin a day: each slice pays your income for that time")
+	_wallet.add_child(wv)
+	wv.add_child(_cap("Chips"))
+	_chips_l = UI.label("", 30, UI.TEXT)
+	_chips_l.add_theme_font_override("font", UI.DISPLAY)
+	_chips_l.clip_text = true
+	_chips_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	wv.add_child(_chips_l)
+	_jp_l = UI.label("", Kit.fs_body(), UI.BRASS_HI, true)
+	_jp_l.visible = false
+	wv.add_child(_jp_l)
+	var lim := HBoxContainer.new()
+	lim.add_theme_constant_override("separation", 18)
+	wv.add_child(lim)
+	_bet_l = _mini(lim, "Max bet", "The most one round can stake. Grows with your income.")
+	_win_l = _mini(lim, "Max win", "The most one round can pay. Grows with your income.")
+	# The sign: the casino's name in neon, the jackpot under it.
+	_sign = Sign.new()
+	_sign.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_top.add_child(_sign)
+	# Result, the daily wheel, Continue.
+	_side = Plaque.new()
+	_top.add_child(_side)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 8)
+	sv.alignment = BoxContainer.ALIGNMENT_CENTER
+	_side.add_child(sv)
+	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 16)
+	sv.add_child(sh)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 0)
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh.add_child(rv)
+	rv.add_child(_cap("Result"))
+	_result_l = UI.label("", 20, UI.TEXT)
+	_result_l.add_theme_font_override("font", UI.DISPLAY)
+	DeskUI.tip(_result_l, "Won less bet, every casino round. Stats has each game.")
+	rv.add_child(_result_l)
+	var wh := VBoxContainer.new()
+	wh.add_theme_constant_override("separation", 2)
+	wh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh.add_child(wh)
+	wh.add_child(_cap("Daily wheel"))
+	_wheel_b = DeskUI.button("Spin", "secondary", "One free spin a day: each slice pays your income for that time")
+	_wheel_b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_wheel_b.custom_minimum_size.x = 72.0
 	_wheel_b.pressed.connect(func():
 		Kit.tick()
 		WheelSheet.open())
-	wv.add_child(_wheel_b)
+	wh.add_child(_wheel_b)
+	_wheel_l = UI.label("Tomorrow", Kit.fs_body(), UI.sub(), true)
+	wh.add_child(_wheel_l)
+	_recent_wrap = VBoxContainer.new()
+	_recent_wrap.add_theme_constant_override("separation", 4)
+	_recent_wrap.visible = false
+	sv.add_child(_recent_wrap)
+	_recent_wrap.add_child(_cap("Continue"))
+	_recent_box = HBoxContainer.new()
+	_recent_box.add_theme_constant_override("separation", 6)
+	_recent_wrap.add_child(_recent_box)
 
 
-# ---- beside the table: Continue and the featured games ----------------------------
-
-func _side_column() -> void:
-	_side = VBoxContainer.new()
-	_side.add_theme_constant_override("separation", 16)
-	_side.custom_minimum_size.x = SIDE_COL
-	_main.add_child(_side)
-	# Continue: the games you played last (hidden until there are any).
-	_recent_panel = DeskPanel.new("Continue", true)
-	_recent_panel.visible = false
-	_side.add_child(_recent_panel)
-	_recent = DeskTable.new([
-		{"key": "name", "title": "Game", "sortable": false},
-		{"key": "when", "title": "Last played", "width": 110, "align": "right", "sortable": false},
-	])
-	_recent.selectable = false
-	_recent.row_clicked.connect(func(id): page._on_game(String(id)))
-	_recent_panel.body.add_child(_recent)
-	_feature_panel = DeskPanel.new("Featured")
-	_side.add_child(_feature_panel)
-	_feature_tiles = BoxContainer.new()
-	_feature_tiles.vertical = true
-	_feature_tiles.add_theme_constant_override("separation", 12)
-	_feature_panel.body.add_child(_feature_tiles)
-	for gid in CasinoPage.FEATURED:
-		_feature_tiles.add_child(_feature_tile(CasinoPage._game(String(gid))))
+static func _cap(t: String) -> Label:
+	## A plaque's quiet label: small brass capitals.
+	var l := UI.label(t.to_upper(), Kit.fs_caption(), Color(UI.BRASS_HI, 0.75), true)
+	return l
 
 
-func _feature_tile(gm: Array) -> Button:
-	## A big picture tile: the game's own scene, its name, how it plays and
-	## what it pays back. Lifts a shade under the mouse.
-	var gid := String(gm[0])
-	var t := Button.new()
-	t.focus_mode = Control.FOCUS_NONE
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.custom_minimum_size = Vector2(0, FEATURE_H + 52.0)
-	t.tooltip_text = "Play %s · pays back %s on average" % [String(gm[1]), CasinoPage.return_text(gid)]
-	var r := Kit.radius()
-	var base := UI.box(UI.RAISED.lerp(UI.PANEL, 0.6), r)
-	var hov := UI.box(UI.RAISED.lerp(UI.PANEL, 0.3), r)
-	hov.set_border_width_all(1)
-	hov.border_color = UI.DIM
-	t.add_theme_stylebox_override("normal", base)
-	t.add_theme_stylebox_override("hover", hov)
-	t.add_theme_stylebox_override("pressed", UI.box(UI.RAISED, r))
-	t.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	t.set_meta("own_hover", true)
+func _mini(parent: Control, cap: String, tip: String) -> Label:
 	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_child(v)
-	var art := CasinoPage.CasinoArt.new(gid)
-	art.feature = true
-	art.bg = UI.PANEL
-	art.corner = Kit.radius()
-	art.clip_contents = true
-	art.custom_minimum_size = Vector2(0, FEATURE_H)
-	v.add_child(art)
-	var m := MarginContainer.new()
-	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	m.add_theme_constant_override("margin_left", 12)
-	m.add_theme_constant_override("margin_right", 12)
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(m)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.add_child(h)
-	var tv := VBoxContainer.new()
-	tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	tv.add_theme_constant_override("separation", -2)
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(tv)
-	var nm := UI.label(String(gm[1]), Kit.fs_body() + 1, UI.TEXT, true)
-	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(nm)
-	var sub := UI.label(String(gm[2]), Kit.fs_caption(), UI.sub())
-	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(sub)
-	var rv := VBoxContainer.new()
-	rv.alignment = BoxContainer.ALIGNMENT_CENTER
-	rv.add_theme_constant_override("separation", -2)
-	rv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(rv)
-	var val := UI.label(CasinoPage.return_text(gid), Kit.fs_body() + 1, UI.TEXT, true)
-	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	val.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rv.add_child(val)
-	var cap := UI.label("pays back", Kit.fs_caption(), UI.sub())
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rv.add_child(cap)
-	t.pressed.connect(page._on_game.bind(gid))
-	return t
+	v.add_theme_constant_override("separation", -2)
+	parent.add_child(v)
+	var c := UI.label(cap, Kit.fs_caption(), UI.sub())
+	v.add_child(c)
+	var l := UI.label("", Kit.fs_body(), UI.TEXT, true)
+	DeskUI.tip(v, tip)
+	v.add_child(l)
+	return l
 
 
-# ---- bottom: every game ---------------------------------------------------------------
+# ---- the floor: every game, grouped ----------------------------------------------
 
-static func kind_of(gid: String) -> String:
+func _floor() -> void:
+	_row_a = BoxContainer.new()
+	_row_a.add_theme_constant_override("separation", int(GAP) * 2)
+	add_child(_row_a)
 	for grp in CasinoPage.GROUPS:
-		if (grp[1] as Array).has(gid):
-			match String(grp[0]):
-				"Slots":
-					return "Slots"
-				"Quick games":
-					return "Quick game"
-	return "High table"
-
-
-func _games_table() -> void:
-	_games_panel = DeskPanel.new("All games", true)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 16)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_main.add_child(left)
-	left.add_child(_games_panel)
-	_lock_l = DeskUI.caption("")
-	_games_panel.header_right.add_child(_lock_l)
-	_games = DeskTable.new([
-		{"key": "name", "title": "Game", "min": 150, "semibold": true},
-		{"key": "kind", "title": "Kind", "width": 88},
-		{"key": "plays", "title": "How it plays", "min": 170, "ratio": 1.4},
-		{"key": "ret", "title": "Pays back", "width": 80, "align": "right", "tip": "What you win back from every £100 bet, on average"},
-		{"key": "jp", "title": "Jackpot", "width": 64, "align": "center", "tip": "Bets on these games can win the shared jackpot"},
-		{"key": "rounds", "title": "Rounds", "width": 60, "align": "right"},
-		{"key": "net", "title": "Result", "width": 80, "align": "right", "tip": "Won less bet, all time"},
-		{"key": "last", "title": "Last played", "width": 92, "align": "right"},
-		{"key": "go", "title": "", "width": 28, "align": "right", "sortable": false},
-	], "", true)
-	_games.selectable = false
-	_games.row_clicked.connect(func(id): page._on_game(String(id)))
-	_games_panel.body.add_child(_games)
-	var fine := DeskUI.caption("Pays back: what you win back from every £100 bet, on average. Click a game to play.")
-	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	fine.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var fm := MarginContainer.new()
-	fm.add_theme_constant_override("margin_left", DeskPanel.PAD)
-	fm.add_theme_constant_override("margin_right", DeskPanel.PAD)
-	fm.add_theme_constant_override("margin_top", 8)
-	fm.add_child(fine)
-	_games_panel.body.add_child(fm)
-	left.add_child(_jackpot_panel())
-
-
-func _jackpot_panel() -> DeskPanel:
-	## How the shared jackpot works, in figures (from Data and the game's own
-	## rules), and what it has paid you: the room under the table says
-	## something instead of nothing.
-	var jp := DeskPanel.new("Jackpot")
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 24)
-	row.add_theme_constant_override("v_separation", 12)
-	jp.body.add_child(row)
-	_jp_figs = {}
-	var outside: Array = CasinoPage.NO_JACKPOT.map(func(gid): return String(CasinoPage._game(String(gid))[1]))
-	for k in [["pot", "In the pot", "Shared by every game but " + " and ".join(PackedStringArray(outside))], ["odds", "Chance", "Each bet that qualifies has this chance to win it"],
-			["min", "Bets that can win", "Smaller bets never win it (and don't count towards it)"], ["won", "Jackpots won", ""], ["best", "Biggest jackpot", ""]]:
-		var st := DeskPanel.Stat.new(String(k[1]), String(k[2]))
-		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		st.custom_minimum_size.x = 110.0
-		row.add_child(st)
-		_jp_figs[k[0]] = st
-	var note := DeskUI.caption("A max bet wins all of it, a smaller one a share. A small part of each win feeds it.")
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	jp.body.add_child(note)
-	return jp
-
-
-func _paint_jackpot() -> void:
-	if _jp_figs.is_empty():
-		return
-	(_jp_figs["pot"] as DeskPanel.Stat).set_value(Game.money_short(Game.jackpot_pot()))
-	(_jp_figs["odds"] as DeskPanel.Stat).set_value("1 in %s bets" % Game.group(int(round(1.0 / Data.JP_CHANCE))))
-	(_jp_figs["min"] as DeskPanel.Stat).set_value("%s or more" % Game.money_short(Game.jackpot_min_bet()))
-	var n := int(Game.counters.get("jackpots", 0.0))
-	(_jp_figs["won"] as DeskPanel.Stat).set_value(Game.group(n), UI.TEXT if n > 0 else UI.sub())
-	var best := float(Game.counters.get("best_jackpot", 0.0))
-	(_jp_figs["best"] as DeskPanel.Stat).set_value(Game.money_short(best) if best > 0.0 else "None yet", UI.TEXT if best > 0.0 else UI.sub())
-
-
-func _chev(gid: String) -> Control:
-	## The row's ">" at its right end: rows open their game.
-	if not _chevs.has(gid):
-		var ic := Icon.new("chevron", UI.sub(), 14.0)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_chevs[gid] = ic
-	return _chevs[gid]
-
-
-func _point_rows() -> void:
-	## The hand cursor over every row that opens a game (rows are made as
-	## they are first needed, so new ones get it as they come).
-	for t in [_games, _recent]:
-		for b in (t as DeskTable).find_children("*", "Button", true, false):
-			var bb := b as Button
-			if bb.has_meta("id") and bb.mouse_default_cursor_shape != Control.CURSOR_POINTING_HAND:
-				bb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var gname := String(grp[0])
+		var ids: Array = grp[1]
+		var gv := VBoxContainer.new()
+		gv.add_theme_constant_override("separation", 8)
+		gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gv.size_flags_stretch_ratio = float(ids.size())
+		if gname == "High tables":
+			add_child(gv)
+		else:
+			_row_a.add_child(gv)
+		var head := FloorLabel.new(gname)
+		gv.add_child(head)
+		var grid := GridContainer.new()
+		grid.columns = ids.size()
+		grid.add_theme_constant_override("h_separation", int(GAP))
+		grid.add_theme_constant_override("v_separation", int(GAP))
+		gv.add_child(grid)
+		var kind := "table"
+		match gname:
+			"Slots":
+				kind = "slot"
+			"Quick games":
+				kind = "quick"
+		for gid in ids:
+			var gm := CasinoPage._game(String(gid))
+			if gm.is_empty():
+				continue
+			var c := Card.new(gm, kind)
+			c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			c.pressed.connect(page._on_game.bind(String(gid)))
+			grid.add_child(c)
+			_cards[String(gid)] = c
+		_groups[gname] = {"grid": grid, "head": head, "n": ids.size()}
 
 
 static func last_text(at: float) -> String:
+	## "3 h ago" (Casino stats uses it too).
 	if at <= 0.0:
 		return "Not played"
 	var s := Game.now() - at
 	return "Just now" if s < 60.0 else UI.dur(s) + " ago"
 
 
-func _art(store: Dictionary, gid: String) -> Control:
-	## The game's name with its small picture before it, as one cell (so the
-	## column header stays over the names).
-	if not store.has(gid):
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 10)
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var a := CasinoPage.CasinoArt.new(gid, TABLE_ART)
-		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(a)
-		var l := UI.label(String(CasinoPage._game(gid)[1]), Kit.fs_body(), UI.TEXT, true)
-		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l.clip_text = true
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(l)
-		store[gid] = h
-	var cell: Control = store[gid]
-	return cell
-
-
-func _dim_name(cell: Control, dim: bool) -> void:
-	(cell.get_child(1) as Label).add_theme_color_override("font_color", UI.sub() if dim else UI.TEXT)
-
-
 func refresh() -> void:
-	if _games == null:
+	if _sign == null:
 		return
-	_jp.text = "Jackpot " + Game.money_short(Game.jackpot_pot())
-	_chips.set_value(Game.money(Game.chips()))
-	_chips.tooltip_text = "Chips to play with. Cash %s. %s." % [Game.money_short(Game.cash), RATE_TEXT]
-	_limits.set_value("%s bet · %s win" % [Game.money_short(Game.casino_max_bet()), Game.money_short(Game.casino_max_win())])
+	var jp := Game.money_short(Game.jackpot_pot())
+	_sign.set_jackpot(jp)
+	_jp_l.text = "Jackpot " + jp
+	_chips_l.text = Game.money(Game.chips())
+	_chips_l.tooltip_text = "Chips to play with. Cash %s." % Game.money_short(Game.cash)
+	_bet_l.text = Game.money_short(Game.casino_max_bet())
+	_win_l.text = Game.money_short(Game.casino_max_win())
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var net := float(Game.counters.get("casino_won", 0.0)) - bet
 	if bet > 0.0:
-		_result.set_value(("+" if net >= 0.0 else "-") + Game.money_short(absf(net)), UI.UP if net >= 0.0 else UI.DOWN)
+		_result_l.text = ("+" if net >= 0.0 else "-") + Game.money_short(absf(net))
+		_result_l.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)
 	else:
-		_result.set_value("No bets yet", UI.sub())
+		_result_l.text = "None yet"
+		_result_l.add_theme_color_override("font_color", UI.sub())
 	var ready := Game.wheel_ready()
 	_wheel_b.visible = ready
 	_wheel_l.visible = not ready
-	_wheel_l.text = "Next spin tomorrow"
 	var tables := Game.tables_open()
-	_lock_l.text = "" if tables else "High tables open in the Rebirth tree · %d RBP" % Game.path_cost("u_tables")
-	var rows: Array = []
-	var played := false
-	var by_last: Array = []   # [last played, id] of every game played
-	for gm in CasinoPage.GAMES:
-		var gid := String(gm[0])
-		var st: Dictionary = Game.casino_game_stats(gid)
-		var rounds := float(st.get("rounds", 0.0))
-		var g_net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0))
-		var at := float(st.get("last", 0.0))
-		if rounds > 0.0:
-			played = true
-		if at > 0.0:
-			by_last.append([at, gid])
-		var locked := String(gm[5]) == "tables" and not tables
-		var jp := not CasinoPage.NO_JACKPOT.has(gid)
-		var nm := _art(_arts, gid)
-		_dim_name(nm, locked)
-		rows.append({"id": gid, "dim": locked,
-			"tip": ("Opens with High tables in the Rebirth tree" if locked else "Play %s" % String(gm[1])),
-			"cells": {"name": nm, "kind": kind_of(gid), "plays": String(gm[2]), "ret": CasinoPage.return_text(gid),
-				"jp": "Yes" if jp else "No", "rounds": Game.group(int(rounds)) if rounds > 0.0 else "",
-				"net": (("+" if g_net >= 0.0 else "-") + Game.money_short(absf(g_net))) if rounds > 0.0 else "",
-				"last": last_text(at), "go": _chev(gid)},
-			# The odd ones out read brighter: "No" jackpot, a game you have played.
-			"colors": {"net": (UI.UP if g_net >= 0.0 else UI.DOWN) if rounds > 0.0 else UI.sub(), "jp": UI.sub() if jp else UI.TEXT,
-				"last": UI.sub(), "kind": UI.sub(), "plays": UI.sub()},
-			"sort": {"name": String(gm[1]), "ret": float(Data.CASINO_RETURN.get(gid, 0.0)), "rounds": rounds, "net": g_net if rounds > 0.0 else -INF,
-				"last": at, "jp": 1 if jp else 0}})
-	_games.set_rows(rows)
-	if played != _played:
-		_played = played
-		_fit_columns()
-	# Continue: the games you opened last, with what is waiting in them; on
-	# a save from before that list, the games played last. None: no panel.
+	var head: FloorLabel = _groups["High tables"]["head"] if _groups.has("High tables") else null
+	if head != null:
+		head.set_note("" if tables else "%d RBP" % Game.path_cost("u_tables"), not tables)
+	for gid in _cards.keys():
+		var c: Card = _cards[gid]
+		var gm := CasinoPage._game(String(gid))
+		c.set_state(String(gm[5]) == "tables" and not tables, page._waiting(String(gid)))
+	_refresh_recent()
+
+
+func _refresh_recent() -> void:
+	## Continue: the games opened last (newest first), as small pictures; on
+	## a save from before that list, the games played last. None: hidden.
 	var rec: Array = (Game.ui.get("casino_recent", []) as Array).duplicate() if typeof(Game.ui.get("casino_recent")) == TYPE_ARRAY else []
 	if rec.is_empty():
+		var by_last: Array = []
+		for gm in CasinoPage.GAMES:
+			var at := float(Game.casino_game_stats(String(gm[0])).get("last", 0.0))
+			if at > 0.0:
+				by_last.append([at, String(gm[0])])
 		by_last.sort_custom(func(x, y): return float(x[0]) > float(y[0]))
 		for e in by_last.slice(0, 3):
 			rec.append(e[1])
-	var rr: Array = []
+	var ids: Array = []
 	for r in rec:
-		var gm := CasinoPage._game(String(r))
-		if gm.is_empty():
-			continue
-		var gid := String(gm[0])
+		if not CasinoPage._game(String(r)).is_empty():
+			ids.append(String(r))
+	var sig := ",".join(ids) + "|" + ",".join(ids.map(func(x): return page._waiting(x)))
+	if sig == _recent_sig:
+		return
+	_recent_sig = sig
+	for ch in _recent_box.get_children():
+		ch.queue_free()
+	_recent_wrap.visible = not ids.is_empty()
+	for gid in ids:
+		var gm := CasinoPage._game(gid)
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(40, 40)
 		var wait := page._waiting(gid)
-		var st: Dictionary = Game.casino_game_stats(gid)
-		rr.append({"id": gid, "tip": "Back to %s" % String(gm[1]),
-			"cells": {"name": _art(_recent_arts, gid), "when": wait if wait != "" else last_text(float(st.get("last", 0.0)))},
-			"colors": {"when": UI.TEXT if wait != "" else UI.sub()}})
-	_recent.set_rows(rr)
-	_recent_panel.visible = not rr.is_empty()
-	_point_rows()
-	_paint_jackpot()
+		b.tooltip_text = "Back to %s%s" % [String(gm[1]), (" · " + wait) if wait != "" else ""]
+		b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		b.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 8))
+		b.add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 8))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.set_meta("own_hover", true)
+		b.set_meta("id", gid)
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var a := CasinoPage.CasinoArt.new(gid, 34.0)
+		a.position = Vector2(3, 3)
+		b.add_child(a)
+		if wait != "":
+			var dot := Dot.new()
+			dot.position = Vector2(30, 2)
+			b.add_child(dot)
+		b.pressed.connect(page._on_game.bind(gid))
+		_recent_box.add_child(b)
+
+
+# ---- the parts -----------------------------------------------------------------------
+
+class Room extends Control:
+	## The casino floor behind the lobby: patterned carpet, a dark far wall
+	## with three warm chandelier glows, and the room's vignette. Drawn once
+	## per size (no animation).
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		if r.size.x < 2.0 or r.size.y < 2.0:
+			return
+		CasinoDecor.carpet(self, r)
+		draw_rect(r, Color(UI.VIGNETTE, 0.45))   # the carpet stays underfoot, not in your face
+		# The far wall: dark at the top, fading into the floor.
+		var wall := Rect2(r.position, Vector2(r.size.x, r.size.y * 0.42))
+		draw_polygon(UI.rect_poly(wall), PackedColorArray([Color(UI.VIGNETTE, 0.92), Color(UI.VIGNETTE, 0.92), Color(UI.VIGNETTE, 0.0), Color(UI.VIGNETTE, 0.0)]))
+		for k in 3:
+			var x := r.size.x * (0.2 + 0.3 * float(k))
+			CasinoDecor.light_pool(self, Vector2(x, r.size.y * 0.02), r.size.x * 0.16, 0.07)
+		CasinoDecor.vignette(self, r, 0.7)
+
+
+class Plaque extends PanelContainer:
+	## A small walnut board in a thin brass frame (chips, result, wheel).
+	func _init() -> void:
+		var sb := StyleBoxEmpty.new()
+		for sd in [SIDE_LEFT, SIDE_RIGHT]:
+			sb.set_content_margin(sd, 18.0)
+		for sd in [SIDE_TOP, SIDE_BOTTOM]:
+			sb.set_content_margin(sd, 14.0)
+		add_theme_stylebox_override("panel", sb)
+		custom_minimum_size.x = PLAQUE_W
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		if r.size.x < 24.0 or r.size.y < 24.0:
+			return
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 3), r.size), 12.0), Color(UI.INK, 0.5))
+		draw_colored_polygon(UI.rounded_rect_poly(r, 12.0), UI.WALNUT_DARK.darkened(0.45))
+		draw_colored_polygon(UI.rounded_rect_poly(r.grow(-2.0), 10.0), Color(UI.WALNUT_DARK, 0.6), CasinoDecor._uvs(UI.rounded_rect_poly(r.grow(-2.0), 10.0), r.position, r.size), CasinoDecor.radial_texture(0.8))
+		CasinoDecor.brass_rect(self, r, 12.0, 2.0)
+
+
+class Dot extends Control:
+	## A small gold dot: something waits in this game (free spins, a climb).
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(8, 8)
+		size = custom_minimum_size
+
+	func _draw() -> void:
+		draw_circle(Vector2(4, 4), 4.0, UI.INK)
+		draw_circle(Vector2(4, 4), 3.0, UI.GOLD)
+
+
+class FloorLabel extends Control:
+	## A group's name on the floor: brass capitals, a fine brass line to the
+	## right, and a note at its end (a locked group's price, with a padlock).
+	var text := ""
+	var note := ""
+	var locked := false
+
+	func _init(t: String) -> void:
+		text = t.to_upper()
+		custom_minimum_size = Vector2(0, HEAD_H)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		resized.connect(queue_redraw)
+
+	func set_note(n: String, lock: bool) -> void:
+		if n == note and lock == locked:
+			return
+		note = n
+		locked = lock
+		tooltip_text = "Opens with High tables in the Rebirth tree" if lock else ""
+		mouse_filter = Control.MOUSE_FILTER_PASS if lock else Control.MOUSE_FILTER_IGNORE
+		queue_redraw()
+
+	func _draw() -> void:
+		var f: Font = UI.DISPLAY
+		var fs := 17
+		var base := size.y * 0.5 + float(fs) * 0.36
+		draw_string(f, Vector2(0, base + 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.INK, 0.6))
+		draw_string(f, Vector2(0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.BRASS_HI)
+		var tw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var end := size.x
+		if note != "":
+			var nf: Font = UI.SEMI
+			var nfs := Kit.fs_caption() + 1
+			var nw := nf.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x
+			draw_string(nf, Vector2(size.x - nw, size.y * 0.5 + float(nfs) * 0.36), note, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, UI.BRASS_HI)
+			end = size.x - nw - 8.0
+			if locked:
+				DeskCasino.padlock(self, Vector2(end - 6.0, size.y * 0.5), 6.0, UI.BRASS_HI)
+				end -= 18.0
+		var y := size.y * 0.5
+		if end - tw - 24.0 > 8.0:
+			draw_line(Vector2(tw + 12.0, y), Vector2(end - 8.0, y), Color(UI.BRASS, 0.35), 1.0, true)
+
+
+static func padlock(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	## A small padlock centred on c, s about half its height.
+	ci.draw_arc(c + Vector2(0, -s * 0.25), s * 0.55, PI, TAU, 12, col, maxf(1.5, s * 0.25), true)
+	ci.draw_colored_polygon(UI.rounded_rect_poly(Rect2(c + Vector2(-s * 0.85, -s * 0.2), Vector2(s * 1.7, s * 1.25)), maxf(1.0, s * 0.2)), col)
+	ci.draw_circle(c + Vector2(0, s * 0.35), maxf(1.0, s * 0.18), UI.INK)
+
+
+class Sign extends Control:
+	## The casino's sign: a dark board in a brass frame, chase bulbs round it
+	## (CasinoDecor.Lights, the only part that moves), the red sun and SOL
+	## CASINO in neon, and the jackpot as a big gold number on a recessed board.
+	var jackpot := ""
+	var _lights: CasinoDecor.Lights
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		tooltip_text = "The shared jackpot: any game but Blackjack and Video poker can win it. Rules has the odds."
+		resized.connect(_layout)
+
+	func _ready() -> void:
+		_lights = CasinoDecor.Lights.new(18.0, 0.0)
+		add_child(_lights)
+		_layout()
+
+	func set_jackpot(t: String) -> void:
+		if t != jackpot:
+			jackpot = t
+			queue_redraw()
+
+	func _layout() -> void:
+		if _lights != null:
+			_lights.position = Vector2(9, 9)
+			_lights.size = size - Vector2(18, 18)
+		queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		if r.size.x < 60.0 or r.size.y < 60.0:
+			return
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 4), r.size), 14.0), Color(UI.INK, 0.55))
+		draw_colored_polygon(UI.rounded_rect_poly(r, 14.0), UI.WALNUT_DARK.darkened(0.55))
+		CasinoDecor.brass_rect(self, r, 14.0, 3.0)
+		var inner := r.grow(-22.0)
+		var h := inner.size.y
+		# The title: the red sun, then SOL CASINO in red neon.
+		var f: Font = UI.DISPLAY
+		var fs := int(clampf(h * 0.3, 22.0, 64.0))
+		var title := "SOL CASINO"
+		var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var sun_r := float(fs) * 0.36
+		var total := sun_r * 2.0 + float(fs) * 0.35 + tw
+		if total > inner.size.x:
+			fs = int(float(fs) * inner.size.x / total)
+			tw = f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			sun_r = float(fs) * 0.36
+			total = sun_r * 2.0 + float(fs) * 0.35 + tw
+		var x0 := inner.get_center().x - total * 0.5
+		var base := inner.position.y + h * 0.36
+		var sc := Vector2(x0 + sun_r, base - float(fs) * 0.36)
+		draw_texture_rect(CasinoDecor.radial_texture(1.5), Rect2(sc - Vector2(sun_r, sun_r) * 2.6, Vector2(sun_r, sun_r) * 5.2), false, Color(UI.RED, 0.35))
+		draw_circle(sc, sun_r, UI.RED)
+		CasinoDecor.neon_text(self, f, Vector2(x0 + sun_r * 2.0 + float(fs) * 0.35, base), title, fs, UI.NEON)
+		# The jackpot board: a recessed strip, JACKPOT small, the pot big.
+		var board := Rect2(Vector2(inner.position.x + inner.size.x * 0.08, inner.position.y + h * 0.5), Vector2(inner.size.x * 0.84, h * 0.5))
+		draw_colored_polygon(UI.rounded_rect_poly(board, 8.0), Color(UI.INK, 0.85))
+		draw_polyline(CasinoGame._top_edge(board.grow(-1.0), 7.0), Color(UI.INK, 0.9), 2.0, true)
+		draw_line(Vector2(board.position.x + 8.0, board.end.y - 0.5), Vector2(board.end.x - 8.0, board.end.y - 0.5), Color(UI.BRASS_HI, 0.25), 1.0, true)
+		var jf := int(clampf(board.size.y * 0.62, 18.0, 64.0))
+		var cap := "JACKPOT"
+		var cf := maxi(10, int(float(jf) * 0.34))
+		var cw := f.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cf).x
+		var jw := UI.SEMI.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
+		var gap := float(jf) * 0.4
+		var row_w := cw + gap + jw
+		if row_w > board.size.x - 24.0:
+			jf = int(float(jf) * (board.size.x - 24.0 - cw - gap) / maxf(1.0, jw))
+			jw = UI.SEMI.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
+			row_w = cw + gap + jw
+		var bx := board.get_center().x - row_w * 0.5
+		var by := board.get_center().y + float(jf) * 0.36
+		draw_string(f, Vector2(bx, by), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cf, Color(UI.BRASS_HI, 0.8))
+		# The pot: Tanker has no £, so the amount is set in Switzer, gold with a glow.
+		var jx := bx + cw + gap
+		for g in [[10, 0.1], [4, 0.22]]:
+			draw_string_outline(UI.SEMI, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, int(g[0]), Color(UI.GOLD, float(g[1])))
+		draw_string(UI.SEMI, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, UI.BRASS_HI)
+
+
+class Card extends Button:
+	## One game on the floor, drawn as the thing itself: a slot cabinet
+	## (neon topper with chase bulbs, reels under glass), a quick-game kiosk
+	## (a screen on a stand) or a felt table under its downlight. Its name
+	## and return on a strip at the foot. Under the mouse it lifts a few
+	## pixels and its light warms (hover, 0 to 1).
+	const LIFT := 5.0
+	var gid := ""
+	var kind := "table"
+	var title_t := ""
+	var ret_t := ""
+	var locked := false
+	var waiting := ""
+	var hover := 0.0   # (desktop_test reads it)
+	var _art: CasinoPage.CasinoArt
+	var _lights: CasinoDecor.Lights
+	var _a := Rect2()      # the art's area (above the name strip)
+	var _top := Rect2()    # a cabinet's topper (bulbs)
+	var _scr := Rect2()    # a cabinet's or kiosk's screen; a table's felt
+
+	func _init(gm: Array, k: String) -> void:
+		gid = String(gm[0])
+		kind = k
+		title_t = String(gm[1])
+		ret_t = CasinoPage.return_text(gid)
+		focus_mode = Control.FOCUS_NONE
+		for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		set_meta("own_hover", true)
+		set_meta("id", gid)
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tooltip_text = _tip()
+		custom_minimum_size = Vector2(120, 176)
+		mouse_entered.connect(_hover_to.bind(1.0))
+		mouse_exited.connect(_hover_to.bind(0.0))
+		resized.connect(_layout)
+
+	func _ready() -> void:
+		if kind == "slot":
+			_lights = CasinoDecor.Lights.new(13.0, 0.0, UI.BULB_ON)
+			add_child(_lights)
+		else:
+			_art = CasinoPage.CasinoArt.new(gid)
+			_art.bare = true
+			add_child(_art)
+		_layout()
+
+	func _tip() -> String:
+		var t := "%s · pays back %s on average" % [title_t, ret_t]
+		if CasinoPage.NO_JACKPOT.has(gid):
+			t += " · no jackpot"
+		if locked:
+			t = "%s · opens with High tables in the Rebirth tree" % title_t
+		elif waiting != "":
+			t += " · " + waiting
+		return t
+
+	func set_state(lock: bool, wait: String) -> void:
+		if lock == locked and wait == waiting:
+			return
+		locked = lock
+		waiting = wait
+		tooltip_text = _tip()
+		if _art != null:
+			_art.modulate = Color(1, 1, 1, 0.45) if locked else Color.WHITE
+		queue_redraw()
+
+	func _hover_to(v: float) -> void:
+		if Motion.reduced():
+			_set_hover(v)
+			return   # reduced-checked
+		var t := Motion.tween(self, "hover")
+		t.tween_method(_set_hover, hover, v, Motion.d(0.18)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+
+	func _set_hover(v: float) -> void:
+		hover = v
+		_layout()
+
+	func _strip_h() -> float:
+		return clampf(size.y * 0.17, 36.0, 52.0)
+
+	func _layout() -> void:
+		## Where each part sits for this size (and the lift under the mouse).
+		var s := size
+		if s.x < 20.0 or s.y < 20.0:
+			return
+		var lift := -LIFT * hover
+		_a = Rect2(Vector2(0, lift), Vector2(s.x, s.y - _strip_h() - 4.0))
+		match kind:
+			"slot":
+				var cw := minf(s.x * 0.84, _a.size.y * 0.7)
+				var cab := Rect2(Vector2((s.x - cw) * 0.5, _a.position.y + 6.0), Vector2(cw, _a.size.y - 8.0))
+				_top = Rect2(cab.position + Vector2(cw * 0.07, cab.size.y * 0.035), Vector2(cw * 0.86, cab.size.y * 0.2))
+				_scr = Rect2(Vector2(cab.position.x + cw * 0.1, cab.position.y + cab.size.y * 0.29), Vector2(cw * 0.8, cab.size.y * 0.33))
+				if _lights != null:
+					_lights.position = _top.position
+					_lights.size = _top.size
+			"quick":
+				var sw := minf(s.x * 0.86, _a.size.y * 1.25)
+				var sh := minf(_a.size.y * 0.66, sw * 0.8)
+				_scr = Rect2(Vector2((s.x - sw) * 0.5, _a.position.y + _a.size.y * 0.06), Vector2(sw, sh))
+				if _art != null:
+					var side := minf(_scr.size.x, _scr.size.y) - 16.0
+					_art.position = _scr.get_center() - Vector2(side, side) * 0.5
+					_art.size = Vector2(side, side)
+			_:
+				var tw := minf(s.x * 0.94, _a.size.y * 1.6)
+				var th := minf(_a.size.y * 0.9, tw * 0.95)
+				var tr := Rect2(Vector2((s.x - tw) * 0.5, _a.position.y + (_a.size.y - th) * 0.5), Vector2(tw, th))
+				_scr = tr
+				if _art != null:
+					var rail := clampf(th * 0.07, 6.0, 14.0)
+					var felt := tr.grow(-rail)
+					var side := minf(felt.size.y, felt.size.x) * 0.84
+					_art.position = felt.get_center() - Vector2(side, side) * 0.5
+					_art.size = Vector2(side, side)
+		queue_redraw()
+
+	func _draw() -> void:
+		var s := size
+		if s.x < 40.0 or s.y < 60.0 or _a.size.y < 20.0:
+			return
+		match kind:
+			"slot":
+				_draw_cabinet()
+			"quick":
+				_draw_kiosk()
+			_:
+				_draw_table()
+		if locked:
+			var c := _a.get_center()
+			draw_circle(c, 18.0, Color(UI.INK, 0.75))
+			DeskCasino.padlock(self, c, 8.0, UI.BRASS_HI)
+		if waiting != "":
+			_tag(waiting)
+		_strip()
+
+	func _pool(c: Vector2, r: float) -> void:
+		CasinoDecor.light_pool(self, c, r, (0.07 if locked else 0.11) + 0.08 * hover)
+
+	func _floor_shadow(c: Vector2, w: float) -> void:
+		var rr := Rect2(c - Vector2(w * 0.5, w * 0.07), Vector2(w, w * 0.14))
+		draw_texture_rect(CasinoDecor.radial_texture(0.8), rr, false, Color(UI.INK, 0.7))
+
+	func _strip() -> void:
+		## The name and the return on a dark strip at the foot.
+		var sh := _strip_h()
+		var r := Rect2(Vector2(0, size.y - sh), Vector2(size.x, sh))
+		draw_colored_polygon(UI.rounded_rect_poly(r, 8.0), Color(UI.INK, 0.62 + 0.1 * hover))
+		draw_line(Vector2(r.position.x + 8.0, r.position.y + 0.5), Vector2(r.end.x - 8.0, r.position.y + 0.5), Color(UI.BRASS_HI, 0.2 + 0.35 * hover), 1.0, true)
+		var fs := int(clampf(size.x * 0.075, 13.0, 17.0))
+		var rf: Font = UI.SEMI
+		var rw := rf.get_string_size(ret_t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var room := maxf(10.0, r.size.x - 24.0 - rw - 10.0)
+		var name := title_t
+		var nfs := fs
+		while nfs > 12 and UI.SEMI.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > room:
+			nfs -= 1
+		if UI.SEMI.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > room:
+			name = String(CasinoPage.SHORT_NAMES.get(gid, name))
+		var base := r.get_center().y + float(fs) * 0.36
+		var nc: Color = UI.sub() if locked else UI.TEXT.lerp(UI.BRASS_GLINT, 0.4 * hover)
+		draw_string(UI.SEMI, Vector2(r.position.x + 12.0, base), name, HORIZONTAL_ALIGNMENT_LEFT, room, nfs, nc)
+		draw_string(rf, Vector2(r.end.x - 12.0 - rw, base), ret_t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.BRASS_HI, 0.55) if locked else UI.BRASS_HI)
+
+	func _tag(t: String) -> void:
+		## A small gold tag top right: free spins or a climb waiting.
+		var f: Font = UI.SEMI
+		var fs := Kit.fs_caption()
+		var tw := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var h := float(fs) + 10.0
+		var r := Rect2(Vector2(size.x - tw - 22.0, _a.end.y - h - 2.0), Vector2(tw + 16.0, h))
+		draw_colored_polygon(UI.rounded_rect_poly(r, r.size.y * 0.5), UI.GOLD)
+		draw_string(f, Vector2(r.position.x + 8.0, r.get_center().y + float(fs) * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.INK)
+
+	# -- a slot cabinet --------------------------------------------------------------
+
+	func _draw_cabinet() -> void:
+		var a := _a
+		var cw := minf(size.x * 0.84, a.size.y * 0.7)
+		var cab := Rect2(Vector2((size.x - cw) * 0.5, a.position.y + 6.0), Vector2(cw, a.size.y - 8.0))
+		var neon: Color = {"forge": UI.NEON, "classic": UI.NEON, "neon": UI.NEON_TEAL, "vault": UI.BRASS_HI}.get(gid, UI.NEON)
+		_floor_shadow(Vector2(cab.get_center().x, cab.end.y), cw * 1.5)
+		_pool(Vector2(cab.get_center().x, cab.position.y + cab.size.y * 0.45), cw * 1.0)
+		# A neon wash on the floor in front, the cabinet's own glow.
+		CasinoDecor.light_pool(self, Vector2(cab.get_center().x, cab.end.y - 4.0), cw * 0.7, (0.05 if locked else 0.09) + 0.05 * hover)
+		# The body: dark lacquer, darker at the sides, a brass frame.
+		draw_colored_polygon(UI.rounded_rect_poly(cab, 9.0), UI.WALNUT_DARK.darkened(0.5))
+		var side_w := cw * 0.08
+		draw_rect(Rect2(cab.position + Vector2(2, 9), Vector2(side_w, cab.size.y - 18.0)), Color(UI.INK, 0.35))
+		draw_rect(Rect2(Vector2(cab.end.x - side_w - 2.0, cab.position.y + 9.0), Vector2(side_w, cab.size.y - 18.0)), Color(UI.INK, 0.35))
+		CasinoDecor.brass_rect(self, cab, 9.0, 2.0)
+		# The topper: a dark glass box, the machine's name in neon (bulbs: Lights).
+		var top := _top
+		draw_colored_polygon(UI.rounded_rect_poly(top, 6.0), UI.INK)
+		var name := String(TOP_NAMES.get(gid, title_t.to_upper()))
+		var tf := int(clampf(top.size.y * 0.42, 10.0, 30.0))
+		var tws := UI.DISPLAY.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, tf).x
+		if tws > top.size.x - 22.0:
+			tf = maxi(9, int(float(tf) * (top.size.x - 22.0) / tws))
+		CasinoDecor.neon_text(self, UI.DISPLAY, Vector2(top.position.x, top.get_center().y + float(tf) * 0.36), name, tf, neon, 0.45 if locked else 1.0, top.size.x)
+		# The screen: a brass bezel, reels as lit drums, glass over them.
+		var scr := _scr
+		draw_colored_polygon(UI.rounded_rect_poly(scr.grow(4.0), 7.0), Color(UI.INK, 0.9))
+		CasinoDecor.brass_rect(self, scr.grow(4.0), 7.0, 2.0)
+		if gid == "forge":
+			_forge_reels(scr)
+		else:
+			_reels(scr)
+		# Glass: a soft diagonal sheen.
+		var sp := PackedVector2Array([scr.position + Vector2(scr.size.x * 0.06, 0), scr.position + Vector2(scr.size.x * 0.34, 0),
+			scr.position + Vector2(scr.size.x * 0.12, scr.size.y), scr.position + Vector2(-scr.size.x * 0.0, scr.size.y)])
+		draw_colored_polygon(sp, Color(UI.TEXT, 0.06))
+		# Payline lamps either side.
+		for sx in [scr.position.x - 9.0, scr.end.x + 9.0]:
+			draw_circle(Vector2(sx, scr.get_center().y), 3.6, Color(UI.BULB_ON, 0.25))
+			draw_circle(Vector2(sx, scr.get_center().y), 2.2, UI.BULB_ON if not locked else UI.BULB_OFF)
+		# The button deck: a walnut ledge with three lit buttons.
+		var deck := Rect2(Vector2(cab.position.x + cw * 0.06, scr.end.y + cab.size.y * 0.06), Vector2(cw * 0.88, cab.size.y * 0.075))
+		draw_colored_polygon(PackedVector2Array([deck.position + Vector2(cw * 0.04, 0), Vector2(deck.end.x - cw * 0.04, deck.position.y), deck.end, Vector2(deck.position.x, deck.end.y)]), UI.WALNUT)
+		draw_line(deck.position + Vector2(cw * 0.04, 0.5), Vector2(deck.end.x - cw * 0.04, deck.position.y + 0.5), Color(UI.BRASS_GLINT, 0.35), 1.0, true)
+		var br := clampf(deck.size.y * 0.24, 2.0, 5.0)
+		for i in 3:
+			var bc := Vector2(deck.position.x + deck.size.x * (0.25 + 0.25 * float(i)), deck.get_center().y + 1.0)
+			var col: Color = UI.BULB_ON if i == 2 else UI.IVORY
+			draw_circle(bc, br + 1.0, Color(UI.INK, 0.6))
+			draw_circle(bc, br, col if not locked else col.darkened(0.5))
+		# The belly: dark glass with the machine's neon tube as a sweep.
+		var belly := Rect2(Vector2(cab.position.x + cw * 0.12, deck.end.y + cab.size.y * 0.05), Vector2(cw * 0.76, cab.end.y - deck.end.y - cab.size.y * 0.12))
+		if belly.size.y > 12.0:
+			draw_colored_polygon(UI.rounded_rect_poly(belly, 5.0), Color(UI.INK, 0.8))
+			var y := belly.get_center().y
+			var pts := PackedVector2Array()
+			for i in 9:
+				var u := float(i) / 8.0
+				pts.append(Vector2(belly.position.x + belly.size.x * (0.12 + 0.76 * u), y + sin(u * TAU) * belly.size.y * 0.16))
+			CasinoDecor.neon_line(self, pts, neon, 1.6, 0.35 if locked else 0.8)
+		# The plinth.
+		draw_rect(Rect2(Vector2(cab.position.x + 4.0, cab.end.y - 6.0), Vector2(cw - 8.0, 6.0)), Color(UI.INK, 0.7))
+
+	func _reels(scr: Rect2) -> void:
+		var syms: Array = {"classic": ["seven", "sun", "seven"], "neon": ["wild", "bell", "wild"], "vault": ["crown", "bar", "crown"]}.get(gid, ["seven", "seven", "seven"])
+		var rw := scr.size.x / 3.0
+		for i in 3:
+			var col := Rect2(Vector2(scr.position.x + rw * float(i) + 1.5, scr.position.y), Vector2(rw - 3.0, scr.size.y))
+			# The drum: ivory in the middle, falling into shadow top and bottom.
+			draw_rect(col, UI.IVORY.darkened(0.06))
+			var band := col.size.y * 0.28
+			draw_polygon(UI.rect_poly(Rect2(col.position, Vector2(col.size.x, band))), PackedColorArray([Color(UI.INK, 0.85), Color(UI.INK, 0.85), Color(UI.INK, 0.0), Color(UI.INK, 0.0)]))
+			draw_polygon(UI.rect_poly(Rect2(Vector2(col.position.x, col.end.y - band), Vector2(col.size.x, band))), PackedColorArray([Color(UI.INK, 0.0), Color(UI.INK, 0.0), Color(UI.INK, 0.85), Color(UI.INK, 0.85)]))
+			var u := minf(col.size.x, col.size.y * 0.5) * 0.92
+			SlotsPage.SlotMachine.draw_symbol(self, String(syms[i]), Rect2(col.get_center() - Vector2(u, u) * 0.5, Vector2(u, u)), 0.45 if locked else 1.0)
+		# The payline across the middle.
+		draw_line(Vector2(scr.position.x, scr.get_center().y), Vector2(scr.end.x, scr.get_center().y), Color(UI.NEON, 0.35), 1.0, true)
+
+	func _forge_reels(scr: Rect2) -> void:
+		## The forge: gems in a 4 x 3 grid over a low molten glow.
+		draw_rect(scr, UI.INK)
+		for k in 6:
+			var bh := scr.size.y * 0.06 * float(k + 1)
+			draw_rect(Rect2(Vector2(scr.position.x, scr.end.y - bh), Vector2(scr.size.x, bh)), Color(UI.RED, 0.03))
+		var rows := 3
+		var cols := 4
+		var cell := minf(scr.size.x / float(cols), scr.size.y / float(rows))
+		var x0 := scr.get_center().x - cell * float(cols) * 0.5
+		var y0 := scr.get_center().y - cell * float(rows) * 0.5
+		var seq := [6, 8, 0, 10, 3, 9, 1, 2, 4, 0, 3, 8]
+		for r in rows:
+			for c in cols:
+				var gc := Vector2(x0 + cell * (float(c) + 0.5), y0 + cell * (float(r) + 0.5))
+				ForgePage.ForgeGrid.draw_symbol(self, seq[(r * cols + c) % seq.size()], 5, gc, cell * 1.05, 0.45 if locked else 1.0, 1.0)
+
+	# -- a quick-game kiosk -----------------------------------------------------------
+
+	func _draw_kiosk() -> void:
+		var scr := _scr
+		var cx := scr.get_center().x
+		var foot := _a.end.y - 2.0
+		_floor_shadow(Vector2(cx, foot), scr.size.x * 0.9)
+		_pool(Vector2(cx, scr.get_center().y), scr.size.x * 0.75)
+		# The stand: a walnut column on a brass foot.
+		var col_w := scr.size.x * 0.14
+		draw_rect(Rect2(Vector2(cx - col_w * 0.5, scr.end.y), Vector2(col_w, foot - scr.end.y - 5.0)), UI.WALNUT_DARK.darkened(0.2))
+		draw_rect(Rect2(Vector2(cx - col_w * 0.5, scr.end.y), Vector2(col_w * 0.3, foot - scr.end.y - 5.0)), Color(UI.WALNUT_GRAIN, 0.25))
+		var base := Rect2(Vector2(cx - scr.size.x * 0.3, foot - 6.0), Vector2(scr.size.x * 0.6, 6.0))
+		draw_colored_polygon(UI.rounded_rect_poly(base, 3.0), UI.BRASS_LO)
+		draw_line(base.position + Vector2(3, 0.5), Vector2(base.end.x - 3.0, base.position.y + 0.5), Color(UI.BRASS_HI, 0.7), 1.0, true)
+		# The screen: a lacquered bezel in brass, a dark glowing display.
+		var bez := scr
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(bez.position + Vector2(0, 3), bez.size), 10.0), Color(UI.INK, 0.55))
+		draw_colored_polygon(UI.rounded_rect_poly(bez, 10.0), UI.WALNUT_DARK.darkened(0.5))
+		CasinoDecor.brass_rect(self, bez, 10.0, 2.0)
+		var disp := bez.grow(-8.0)
+		draw_colored_polygon(UI.rounded_rect_poly(disp, 5.0), UI.INK)
+		draw_colored_polygon(UI.rounded_rect_poly(disp, 5.0), Color(UI.FELT_LAMP, 0.35), CasinoDecor._uvs(UI.rounded_rect_poly(disp, 5.0), disp.position, disp.size), CasinoDecor.radial_texture(1.2))
+		var sp := PackedVector2Array([disp.position + Vector2(disp.size.x * 0.55, 0), disp.position + Vector2(disp.size.x * 0.8, 0),
+			disp.position + Vector2(disp.size.x * 0.5, disp.size.y), disp.position + Vector2(disp.size.x * 0.25, disp.size.y)])
+		draw_colored_polygon(sp, Color(UI.TEXT, 0.035))
+
+	# -- a felt table -------------------------------------------------------------------
+
+	func _draw_table() -> void:
+		var tr := _scr
+		var cx := tr.get_center().x
+		_floor_shadow(Vector2(cx, tr.end.y + 2.0), tr.size.x * 1.08)
+		_pool(Vector2(cx, tr.get_center().y), tr.size.x * 0.62)
+		var rad := minf(tr.size.y, tr.size.x) * 0.42
+		var rail := clampf(tr.size.y * 0.07, 6.0, 14.0)
+		var felt := CasinoGame.draw_table(self, tr, rad, rail)
+		# A few chips resting on the felt, near the rail (where players sit).
+		var cr := clampf(felt.size.y * 0.075, 5.0, 11.0)
+		var spots := [Vector2(0.14, 0.72), Vector2(0.86, 0.7), Vector2(0.8, 0.28)]
+		var tier := {"roulette": 1, "sicbo": 2, "blackjack": 3, "poker": 0, "races": 4, "tower": 2}.get(gid, 1) as int
+		if felt.size.x > cr * 8.0:
+			for i in 2:
+				var p := felt.position + felt.size * (spots[(i + tier) % spots.size()] as Vector2)
+				CasinoGame.draw_chip_stack(self, p, cr, (tier + i) % UI.CHIP_COL.size(), "", 2 + i)

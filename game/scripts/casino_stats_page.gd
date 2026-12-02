@@ -110,7 +110,7 @@ func _build_desk() -> void:
 		{"key": "net", "title": "Result", "width": 72, "align": "right", "tip": "Won less bet"},
 	], "rounds", false)
 	_table.selectable = false
-	_table.set_empty_text("Play a game and its stats show here.")
+	_table.set_empty_text("No games played yet.")
 	gp.body.add_child(_table)
 	resized.connect(_fit_table, CONNECT_DEFERRED)
 	Kit.layout_changed.connect(func(_l: bool): _fit_table.call_deferred())
@@ -177,7 +177,7 @@ func refresh() -> void:
 	# The same up/down marks and colours as shares and coins.
 	_net.text = ("+" if net >= 0.0 else "-") + Game.money_short(absf(net))   # colour says up or down (the display font has no arrows)
 	_net.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)
-	_net_sub.text = "Won %s from %s bet. The house keeps a small edge, so over time you lose a little." % [Game.money_short(won), Game.money_short(bet)]
+	_net_sub.text = "Won %s of %s bet. The house keeps a small edge." % [Game.money_short(won), Game.money_short(bet)]
 	var none := "None yet" if Kit.desktop else "-"   # a computer says it in words
 	var best_at := float(c.get("casino_best_at", 0.0))
 	var vals := {
@@ -216,7 +216,7 @@ func _games_list() -> void:
 		ch.queue_free()
 	if played.is_empty():
 		var m := padded(_games, 16, 0)
-		var l := UI.label("Play a game and its stats show here. Counting started in version 1.2.", 15, UI.sub())
+		var l := UI.label("No games played yet.", 15, UI.sub())
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		m.add_child(l)
 		return

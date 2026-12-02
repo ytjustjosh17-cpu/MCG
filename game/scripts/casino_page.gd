@@ -62,8 +62,11 @@ func build() -> void:
 		body.add_child(_desk)
 		visibility_changed.connect(func():
 			if not is_visible_in_tree():
-				close_game())   # another section: the game ends, as leaving it does on a phone
+				close_game()   # another section: the game ends, as leaving it does on a phone
+				_ambience(false))   # (shown again: refresh() starts it)
+		tree_exiting.connect(_ambience.bind(false))
 		return
+	tree_exiting.connect(_ambience.bind(false))   # a phone: leaving the casino pops this page
 	compact_title_land = true
 	var sign := CasinoArt.new("sign")
 	sign.custom_minimum_size = Vector2(0, 124)
@@ -84,11 +87,18 @@ func build() -> void:
 	_jp.add_theme_color_override("font_outline_color", UI.INK)
 	_jp.add_theme_constant_override("outline_size", 6)
 	sign.add_child(_jp)
+	# The casino's speaker, over the sign's top right corner (no room taken).
+	var mute := CasinoDecor.mute_button()
+	mute.anchor_left = 1.0
+	mute.anchor_right = 1.0
+	mute.offset_left = -mute.custom_minimum_size.x
+	mute.offset_bottom = mute.custom_minimum_size.y
+	sign.add_child(mute)
 	# Locked: one clear way in, and a dimmed look at what's inside.
 	_locked = VBoxContainer.new()
 	_locked.add_theme_constant_override("separation", 12)
 	body.add_child(_locked)
-	var l := UI.label("Sol Casino opens with a node in the Rebirth tree.", 15, UI.sub())
+	var l := UI.label("Opens in the Rebirth tree.", 15, UI.sub())
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_locked.add_child(l)
 	_unlock = UI.pill("", UI.TEXT, UI.INK, 17, 24)
@@ -96,7 +106,7 @@ func build() -> void:
 	_unlock.pressed.connect(_on_unlock)
 	Kit.press_fx(_unlock)
 	_locked.add_child(_unlock)
-	_locked.add_child(UI.label("Inside: %d games and a free daily wheel" % GAMES.size(), 15, UI.TEXT, true))
+	_locked.add_child(UI.label("%d games · free daily wheel" % GAMES.size(), 15, UI.TEXT, true))
 	var teaser := _games_block(false)
 	teaser.modulate.a = 0.5
 	_locked.add_child(teaser)
@@ -168,7 +178,7 @@ func build() -> void:
 		if String(grp[0]) == "High tables":
 			_tables_lock = cap
 		gv.add_child(_games_block(true, grp[1]))
-	var fine := UI.label("Pays back: what you win back from every £100 bet, on average.", 13, UI.sub())
+	var fine := UI.label("Pays back: what £100 of bets returns, on average.", 13, UI.sub())
 	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(fine)
 	_apply_cols()
@@ -620,7 +630,16 @@ func _refresh_recent() -> void:
 		_recent.add_child(t)
 
 
+func _ambience(on: bool) -> void:
+	## The room's murmur: on while the open casino's lobby (or a game over
+	## it) is on screen, off when you leave the casino.
+	if Kit.sfx != null:
+		Kit.sfx.ambience(on)
+
+
 func refresh() -> void:
+	if is_visible_in_tree() and Game.casino_open():
+		_ambience(true)
 	if _desk != null:
 		if hosted_game() != null:
 			return   # the game in play pays its own jackpot (win_fx)
@@ -678,6 +697,7 @@ class CasinoArt extends Control:
 	var mono := false        # the wheel in the page's teal and cream (a computer's lobby)
 	var bg: Color = UI.BG    # what shows round the rounded corners (a desktop tile is lighter)
 	var corner := 16.0       # their radius (a desktop panel's is Kit.radius())
+	var bare := false        # no tile behind a thumbnail (a computer's lobby draws its own table)
 	var _t := 0.0
 	var _acc := 0.0
 
@@ -709,10 +729,8 @@ class CasinoArt extends Control:
 		if feature:
 			_draw_feature()
 			return
-		# Every game thumbnail sits on a small bevelled tile.
-		var tr := Rect2(Vector2.ZERO, size)
-		draw_colored_polygon(UI.rounded_rect_poly(tr, 10.0), UI.SIDE)
-		draw_polyline(CasinoGame._top_edge(tr.grow(-1.0), 9.0), Color(UI.TEXT, 0.12), 1.0, true)
+		if not bare:
+			_tile(Rect2(Vector2.ZERO, size))
 		_thumb(size)
 
 	func _draw_sign() -> void:
@@ -863,6 +881,18 @@ class CasinoArt extends Control:
 			draw_colored_polygon(PackedVector2Array([pc + Vector2(0, pr * 0.2), pc + Vector2(pr * 0.4, pr * 1.2), pc + Vector2(-pr * 0.4, pr * 1.2)]), col)
 		draw_set_transform(Vector2.ZERO, 0.0)
 
+	func _tile(tr: Rect2) -> void:
+		## The small tile under a thumbnail: felt in a walnut rim for the
+		## card and dice tables, dark lacquer with a brass edge for the rest.
+		var r := minf(10.0, tr.size.y * 0.25)
+		if kind in ["roulette", "sicbo", "blackjack", "poker"]:
+			draw_colored_polygon(UI.rounded_rect_poly(tr, r), UI.WALNUT_DARK)
+			CasinoDecor.felt(self, tr.grow(-2.0), maxf(2.0, r - 2.0))
+			draw_polyline(CasinoGame._top_edge(tr.grow(-0.5), r - 0.5), Color(UI.BRASS_HI, 0.45), 1.0, true)
+			return
+		draw_colored_polygon(UI.rounded_rect_poly(tr, r), UI.SIDE)
+		draw_polyline(CasinoGame._top_edge(tr.grow(-1.0), r - 1.0), Color(UI.BRASS_HI, 0.22), 1.0, true)
+
 	func _thumb(s: Vector2, gid := "") -> void:
 		## One game's small picture in a box of size s (drawn from 0,0).
 		var kd := gid if gid != "" else kind
@@ -881,43 +911,64 @@ class CasinoArt extends Control:
 					var gc := inner.position + Vector2(cw * (float(gi % 3) + 0.5), ch * (float(gi / 3) + 0.5))
 					ForgePage.ForgeGrid.draw_symbol(self, gems[gi], 5, gc, minf(cw, ch) * 1.15, 1.0, 1.0)
 			"classic", "neon", "vault":
-				# Tonal cabinets (red is for the one thing to tap); the classic keeps a small sun.
-				var body: Color = {"classic": UI.TRACK, "neon": UI.FELT_LINE, "vault": UI.DIM}[kd]
-				var r := Rect2(Vector2(s.x * 0.16, s.y * 0.1), Vector2(s.x * 0.62, s.y * 0.82))
-				draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(1.5, 2), r.size), 5.0), Color(UI.INK, 0.5))
-				draw_colored_polygon(UI.rounded_rect_poly(r, 5.0), body)
-				draw_line(r.position + Vector2(3, 1.5), Vector2(r.end.x - 3, r.position.y + 1.5), Color(UI.TEXT, 0.35), 1.0, true)
-				# Lamp on top.
-				draw_circle(Vector2(r.get_center().x, r.position.y + s.y * 0.07), s.x * 0.05, Color(UI.GOLD, 0.8) if kd != "classic" else Color(UI.RED, 0.7))
-				# The screen: three reel windows behind glass with a glare.
-				var scr := Rect2(r.position + Vector2(4, s.y * 0.2), Vector2(r.size.x - 8, s.y * 0.3))
-				draw_rect(scr, UI.INK)
+				# A cabinet: dark lacquer in a brass frame, a neon strip on the
+				# topper in the machine's colour, three ivory reels, a brass lever.
+				var neon: Color = {"classic": UI.NEON, "neon": UI.NEON_TEAL, "vault": UI.BRASS_HI}[kd]
+				var u := minf(s.x, s.y)
+				var r := Rect2(Vector2(s.x * 0.16, s.y * 0.08), Vector2(s.x * 0.62, s.y * 0.86))
+				draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(1.5, 2), r.size), u * 0.1), Color(UI.INK, 0.5))
+				draw_colored_polygon(UI.rounded_rect_poly(r, u * 0.1), UI.WALNUT_DARK.darkened(0.3))
+				draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r, u * 0.1)), UI.BRASS, maxf(1.0, u * 0.03), true)
+				draw_line(r.position + Vector2(u * 0.08, 1.0), Vector2(r.end.x - u * 0.08, r.position.y + 1.0), Color(UI.BRASS_GLINT, 0.5), 1.0, true)
+				# The topper's neon strip.
+				var ty := r.position.y + s.y * 0.1
+				CasinoDecor.neon_line(self, PackedVector2Array([Vector2(r.position.x + r.size.x * 0.18, ty), Vector2(r.end.x - r.size.x * 0.18, ty)]), neon, maxf(1.5, u * 0.04))
+				# The screen: three ivory reels behind glass.
+				var scr := Rect2(r.position + Vector2(r.size.x * 0.1, s.y * 0.2), Vector2(r.size.x * 0.8, s.y * 0.32))
+				draw_rect(scr.grow(1.0), UI.INK)
 				var syms: Array = {"classic": ["seven", "sun", "seven"], "neon": ["wild", "bell", "wild"], "vault": ["crown", "bar", "crown"]}[kd]
+				var rw := scr.size.x / 3.0
 				for i in 3:
-					var cx := scr.position.x + scr.size.x * (0.17 + 0.33 * float(i))
-					if i > 0:
-						draw_line(Vector2(scr.position.x + scr.size.x * 0.333 * float(i), scr.position.y + 2), Vector2(scr.position.x + scr.size.x * 0.333 * float(i), scr.end.y - 2), Color(UI.TEXT, 0.1), 1.0)
-					draw_circle(Vector2(cx, scr.get_center().y), s.x * 0.06, UI.SLOT_COL[syms[i]])
-				draw_line(scr.position + Vector2(2, scr.size.y * 0.25), scr.position + Vector2(scr.size.x * 0.4, 2), Color(UI.TEXT, 0.16), 2.0, true)
-				# Coin tray.
-				draw_rect(Rect2(r.position + Vector2(6, s.y * 0.66), Vector2(r.size.x - 12, 4)), UI.INK)
-				# Lever with a ball (not red: red dots mean "claim").
-				draw_line(Vector2(r.end.x, s.y * 0.5), Vector2(s.x * 0.9, s.y * 0.5), UI.sub(), 2.0)
-				draw_line(Vector2(s.x * 0.9, s.y * 0.5), Vector2(s.x * 0.9, s.y * 0.2), UI.sub(), 2.0)
-				CasinoGame.draw_ball(self, Vector2(s.x * 0.9, s.y * 0.17), 3.5, UI.sub())
+					var col := Rect2(Vector2(scr.position.x + rw * float(i) + 0.5, scr.position.y), Vector2(rw - 1.0, scr.size.y))
+					draw_rect(col, UI.IVORY.darkened(0.08))
+					draw_rect(Rect2(col.position, Vector2(col.size.x, col.size.y * 0.22)), Color(UI.INK, 0.45))
+					draw_rect(Rect2(Vector2(col.position.x, col.end.y - col.size.y * 0.22), Vector2(col.size.x, col.size.y * 0.22)), Color(UI.INK, 0.45))
+					draw_circle(col.get_center(), minf(col.size.x, col.size.y) * 0.3, UI.SLOT_COL[syms[i]])
+				draw_line(scr.position + Vector2(1, scr.size.y * 0.3), scr.position + Vector2(scr.size.x * 0.4, 1), Color(UI.TEXT, 0.25), 1.5, true)
+				# Button deck and the belly's glow.
+				draw_rect(Rect2(Vector2(r.position.x + r.size.x * 0.08, s.y * 0.6), Vector2(r.size.x * 0.84, s.y * 0.06)), UI.WALNUT)
+				draw_rect(Rect2(Vector2(r.position.x + r.size.x * 0.18, s.y * 0.72), Vector2(r.size.x * 0.64, s.y * 0.13)), Color(neon, 0.22))
+				# The lever: brass, with a brass ball.
+				draw_line(Vector2(r.end.x, s.y * 0.5), Vector2(s.x * 0.9, s.y * 0.5), UI.BRASS_LO, maxf(1.5, u * 0.04))
+				draw_line(Vector2(s.x * 0.9, s.y * 0.5), Vector2(s.x * 0.9, s.y * 0.22), UI.BRASS, maxf(1.5, u * 0.04))
+				CasinoGame.draw_ball(self, Vector2(s.x * 0.9, s.y * 0.19), maxf(2.5, u * 0.075), UI.BRASS_HI)
 			"roulette":
+				# The wheel from above: walnut bowl, the pocket ring with brass
+				# frets, a wooden cone and a brass turret, the ivory ball.
 				var c := s * 0.5
-				var rad := minf(s.x, s.y) * 0.46
+				var rad := minf(s.x, s.y) * 0.47
+				draw_circle(c + Vector2(0, rad * 0.04), rad * 1.02, Color(UI.INK, 0.5))
+				draw_circle(c, rad, UI.WALNUT)
+				draw_arc(c, rad * 0.93, PI * 1.05, PI * 1.55, 12, Color(UI.WALNUT_GRAIN, 0.8), maxf(1.0, rad * 0.06), true)
+				var pr := rad * 0.8
 				for i in 37:
 					var a0 := TAU * float(i) / 37.0
 					var a1 := TAU * float(i + 1) / 37.0
 					var col: Color = UI.ROUL_GREEN if i == 0 else (UI.ROUL_RED if i % 2 == 1 else UI.ROUL_BLACK)
-					draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(a0), sin(a0)) * rad, c + Vector2(cos(a1), sin(a1)) * rad]), col)
-				draw_arc(c, rad, 0.0, TAU, 37, UI.GOLD.lerp(UI.SIDE, 0.4), 2.0, true)
-				draw_circle(c, rad * 0.55, UI.FELT)
-				draw_arc(c, rad * 0.55, 0.0, TAU, 24, UI.GOLD.lerp(UI.SIDE, 0.4), 1.0, true)
-				CasinoGame.draw_ball(self, c, rad * 0.18, UI.GOLD)
-				CasinoGame.draw_ball(self, c + Vector2(rad * 0.75, -rad * 0.3), 2.6)
+					draw_colored_polygon(PackedVector2Array([c + Vector2(cos(a0), sin(a0)) * pr * 0.62, c + Vector2(cos(a0), sin(a0)) * pr, c + Vector2(cos(a1), sin(a1)) * pr, c + Vector2(cos(a1), sin(a1)) * pr * 0.62]), col)
+				if rad >= 30.0:
+					for i in 37:
+						var a := TAU * float(i) / 37.0
+						draw_line(c + Vector2(cos(a), sin(a)) * pr * 0.62, c + Vector2(cos(a), sin(a)) * pr, Color(UI.BRASS, 0.7), 1.0, true)
+				draw_arc(c, pr, 0.0, TAU, 48, UI.BRASS, maxf(1.0, rad * 0.04), true)
+				draw_circle(c, pr * 0.62, UI.WALNUT_DARK)
+				draw_circle(c, pr * 0.5, UI.WALNUT)
+				draw_arc(c, pr * 0.5, PI * 1.0, PI * 1.6, 10, Color(UI.WALNUT_GRAIN, 0.9), maxf(1.0, rad * 0.04), true)
+				CasinoGame.draw_ball(self, c, rad * 0.16, UI.BRASS_HI)
+				for k in 4:
+					var d := Vector2.from_angle(TAU * float(k) / 4.0 + 0.4)
+					draw_line(c, c + d * rad * 0.34, UI.BRASS, maxf(1.0, rad * 0.05), true)
+				CasinoGame.draw_ball(self, c + Vector2(cos(-0.7), sin(-0.7)) * pr * 0.82, maxf(1.8, rad * 0.08), UI.IVORY)
 			"wheel":
 				var c := s * 0.5
 				var rad := minf(s.x, s.y) * 0.44
@@ -943,7 +994,9 @@ class CasinoArt extends Control:
 					draw_arc(c, rad * 0.24, 0.0, TAU, 16, UI.TEXT, 1.2, true)
 					draw_colored_polygon(PackedVector2Array([c + Vector2(-3.5, -rad - 3), c + Vector2(3.5, -rad - 3), c + Vector2(0, -rad + 5)]), UI.TEXT)
 					return
-				draw_circle(c, rad * 0.22, UI.GOLD)
+				draw_arc(c, rad, 0.0, TAU, 40, UI.BRASS, maxf(1.5, rad * 0.08), true)
+				draw_arc(c, rad, PI * 1.05, PI * 1.55, 10, UI.BRASS_GLINT, maxf(1.0, rad * 0.04), true)
+				CasinoGame.draw_ball(self, c, rad * 0.22, UI.BRASS_HI)
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -rad - 3), c + Vector2(4, -rad - 3), c + Vector2(0, -rad + 6)]), UI.RED)
 			"crash":
 				draw_rect(Rect2(Vector2(s.x * 0.08, s.y * 0.1), Vector2(s.x * 0.84, s.y * 0.8)), UI.INK)
@@ -966,9 +1019,9 @@ class CasinoArt extends Control:
 					draw_rect(Rect2(Vector2(s.x * (0.1 + 0.165 * float(k)), s.y * 0.82), Vector2(s.x * 0.14, s.y * 0.1)), UI.GOLD if k == 0 or k == 4 else UI.RAISED)
 				CasinoGame.draw_ball(self, Vector2(s.x * 0.56, s.y * 0.42), 3.5)
 			"poker":
-				# Three spades fanned out: A, K, Q.
+				# Three spades fanned out: Q, K, A (the ace on top).
 				for i in 3:
-					_card(Vector2(s.x * (0.1 + 0.2 * float(i)), s.y * 0.14), s.y * 0.72, 0.0, ["A", "K", "Q"][i], false)
+					_card(Vector2(s.x * (0.06 + 0.27 * float(i)), s.y * (0.2 - 0.05 * float(i % 2))), s.y * 0.56, -0.16 + 0.16 * float(i), ["Q", "K", "A"][i], false)
 			"races":
 				for k in 3:
 					var y := s.y * (0.25 + 0.25 * float(k))
@@ -990,16 +1043,27 @@ class CasinoArt extends Control:
 							col = Color(UI.RED, 0.85)
 						draw_rect(rr, col)
 			"sicbo":
-				# Three ivory dice under the dome's brass ring.
-				var c := Vector2(s.x * 0.5, s.y * 0.56)
-				var dr := minf(s.x, s.y) * 0.44
-				draw_arc(c, dr, PI * 1.08, PI * 1.92, 24, Color(UI.TEXT, 0.3), 1.2, true)
-				draw_line(c + Vector2(-dr, 0), c + Vector2(dr, 0), UI.GOLD.darkened(0.22), 2.5, true)
-				var ds := minf(s.x, s.y) * 0.26
-				SicBoPage.draw_die(self, c + Vector2(-ds * 0.62, -ds * 0.55), ds, 4, -0.15)
-				SicBoPage.draw_die(self, c + Vector2(ds * 0.62, -ds * 0.55), ds, 1, 0.12)
-				SicBoPage.draw_die(self, c + Vector2(0, -ds * 1.5), ds, 6, 0.05)
+				# Three ivory dice on a brass plinth under a glass dome.
+				var c := Vector2(s.x * 0.5, s.y * 0.66)
+				var dr := minf(s.x, s.y) * 0.42
+				var u := minf(s.x, s.y)
+				draw_set_transform(c, 0.0, Vector2(1.0, 0.32))
+				draw_circle(Vector2(0, u * 0.04 / 0.32), dr * 1.08, Color(UI.INK, 0.45))
+				draw_circle(Vector2.ZERO, dr * 1.04, UI.BRASS_LO)
+				draw_circle(Vector2(0, -u * 0.015 / 0.32), dr, UI.BRASS)
+				draw_circle(Vector2(0, -u * 0.015 / 0.32), dr * 0.86, UI.FELT_EDGE)
+				draw_set_transform(Vector2.ZERO, 0.0)
+				var ds := u * 0.25
+				SicBoPage.draw_die(self, c + Vector2(-ds * 0.66, -ds * 0.42), ds, 4, -0.15)
+				SicBoPage.draw_die(self, c + Vector2(ds * 0.66, -ds * 0.42), ds, 1, 0.12)
+				SicBoPage.draw_die(self, c + Vector2(0, -ds * 1.3), ds, 6, 0.05)
+				# The dome: a faint glass outline with one bright reflection.
+				var dc := c + Vector2(0, -u * 0.02)
+				draw_arc(dc, dr, PI, TAU, 28, Color(UI.TEXT, 0.28), maxf(1.0, u * 0.025), true)
+				draw_arc(dc, dr * 0.84, PI * 1.12, PI * 1.38, 10, Color(UI.TEXT, 0.5), maxf(1.0, u * 0.03), true)
 			"blackjack":
 				# A blackjack: an ace and a king, slightly fanned.
 				_card(Vector2(s.x * 0.16, s.y * 0.16), s.y * 0.7, -0.16, "A", false)
 				_card(Vector2(s.x * 0.42, s.y * 0.08), s.y * 0.7, 0.14, "K", true)
+				if s.y >= 30.0:
+					CasinoGame.draw_chip_stack(self, Vector2(s.x * 0.8, s.y * 0.8), s.y * 0.11, 3, "", 2)
