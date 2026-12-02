@@ -451,6 +451,20 @@ func _run() -> void:
 			_top().show_tab(ti[0])
 			await create_timer(0.4).timeout
 			await _shot(ti[1])
+		# The keyboard's focus ring (Tab), on Settings > Game.
+		_top().show_tab(3)
+		var kf = main.get("sidebar").get("key_focus") if main.get("sidebar") != null else null
+		if kf != null:
+			kf.start()
+			for e in 2:
+				var ke := InputEventKey.new()
+				ke.keycode = KEY_TAB
+				ke.pressed = true
+				root.push_input(ke)
+				await process_frame
+			await create_timer(0.3).timeout
+			await _shot("23i_key_focus")
+			kf.stop()
 		DeskKeys.open_sheet()   # F1 or ?
 		await _shot("23h_key_sheet")
 		root.get_node("Kit").close_top()
