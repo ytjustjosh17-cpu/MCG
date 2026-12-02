@@ -958,9 +958,9 @@ class CasinoArt extends Control:
 		## teal for Neon Reef, gunmetal for Iron Vault.
 		match gid:
 			"neon":
-				return UI.FELT_EDGE.lerp(UI.NEON_TEAL, 0.14)
+				return UI.FELT_MID.lerp(UI.NEON_TEAL, 0.22)
 			"vault":
-				return UI.TRACK.lerp(UI.INK, 0.45)
+				return UI.TRACK.lerp(UI.SUB, 0.18)
 		return UI.WALNUT_DARK.darkened(0.3)
 
 	func _tile(tr: Rect2) -> void:
