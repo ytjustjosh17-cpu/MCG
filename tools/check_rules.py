@@ -160,10 +160,25 @@ for p in SCRIPTS:
         if os.path.basename(p) not in ("invest_page.gd", "items_page.gd", "profile_page.gd", "business_page.gd"):
             fail("R10", p, 0, "pushed page without a back button; use super(title, true)")
 
-# R11 Tests exist for each test suite CI runs.
-for t in ("smoke_test.gd", "stress_test.gd", "scroll_test.gd", "pacing_sim.gd", "market_test.gd", "casino_test.gd", "slots_ui_test.gd", "tables_ui_test.gd", "casino12_test.gd", "fit_test.gd", "forge_test.gd", "forge_ui_test.gd", "landscape_test.gd", "bank_ui_test.gd", "devices_test.gd", "desktop_test.gd", "casino_desk_test.gd", "updater_test.gd", "rebirth_test.gd", "fastclick_test.gd", "casino_decor_test.gd"):
-    if not os.path.exists(os.path.join(GAME, "tests", t)):
-        fail("R11", None, 0, f"missing tests/{t}")
+# R11 The suites tools/check_all.sh runs (CI runs the same lanes) all exist,
+#     and every tests/*_test.gd is in one of its lanes (a suite nobody runs
+#     protects nothing). The list is read from check_all.sh, never typed twice.
+_ca = read(os.path.join(ROOT, "tools", "check_all.sh"))
+_full = _ca[_ca.find("else\n\tLANES=("):]
+_full = _full[:_full.find("\nfi")]
+_suites = set()
+for _lane in re.findall(r'"[a-z]\|[01]\|([^"]+)"', _full):
+    for _s in _lane.split():
+        _suites.add(_s.split(":")[0])
+if not _suites:
+    fail("R11", os.path.join(ROOT, "tools", "check_all.sh"), 0, "could not read the test lanes")
+for t in sorted(_suites):
+    if not os.path.exists(os.path.join(GAME, "tests", t + ".gd")):
+        fail("R11", os.path.join(ROOT, "tools", "check_all.sh"), 0, f"runs tests/{t}.gd, which is missing")
+for p in TESTS:
+    t = os.path.basename(p)[:-3]
+    if t.endswith("_test") and t not in _suites:
+        fail("R11", p, 0, "a test suite that tools/check_all.sh (and so CI) never runs")
 
 # R12 No secrets in git: private keys, access tokens, passwords or a signing
 #     key pasted as text. The real ones live only in the repo Secrets.
@@ -172,59 +187,95 @@ for t in ("smoke_test.gd", "stress_test.gd", "scroll_test.gd", "pacing_sim.gd", 
 #     .git/sol-private.txt (your name, email, town ...) are refused too (as
 #     whole words, so a public user name that contains one is fine), so
 #     they are checked without ever being written into the repo.
-SECRET_RES = [
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "private key"),
-    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"), "GitHub token"),
-    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}"), "GitHub token"),
-    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS key"),
-    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google key"),
-    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "Slack token"),
-    (re.compile(r"\bsk-(ant-)?[A-Za-z0-9_-]{24,}"), "API key"),
-    (re.compile(r"(?i)\b(password|passwd|secret|api_?key|token)\s*[:=]\s*[\"'][^\"'\s$]{8,}[\"']"), "password or key in text"),
-    (re.compile(r"[A-Za-z0-9+/]{400,}={0,2}"), "long base64 blob (a key or keystore?)"),
-]
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-EMAIL_OK = ("noreply@anthropic.com", "users.noreply.github.com", "noreply@github.com", "@example.com", "@example.org")
-PHONE_RE = re.compile(r"(?<![\w.])(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)")
-BINARY = (".png", ".jpg", ".jpeg", ".webp", ".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".mp3",
-          ".import", ".svg", ".uid", ".res", ".tres", ".scn", ".jar", ".zip", ".apk", ".keystore", ".jks")
-def _git_common_dir():
-    # A worktree (or a helper's checkout) has a .git FILE, not a folder: the
-    # private word list lives in the main repository's .git, so ask git where
-    # that is. Without this, R13 silently skipped its word list in worktrees.
-    try:
-        import subprocess
-        out = subprocess.run(["git", "-C", ROOT, "rev-parse", "--git-common-dir"], capture_output=True, text=True, timeout=10)
-        d = out.stdout.strip()
-        if out.returncode == 0 and d:
-            return d if os.path.isabs(d) else os.path.join(ROOT, d)
-    except Exception:
-        pass
-    return os.path.join(ROOT, ".git")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import private_words as _pw
+import private_words as _pw  # noqa: E402  (the shared patterns and the word list)
 private_words = _pw.load(ROOT)
+WORD_RES = [_pw.word_re(w) for w in private_words]
+# Files that can't be read as text are skipped, except PNG pictures (their
+# text chunks are read). Text assets (.svg, .tres, .import) get the private
+# details check (R13) but not the key check (R12: they hold long base64 runs).
+BINARY = (".png", ".jpg", ".jpeg", ".webp", ".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".mp3",
+          ".uid", ".res", ".scn", ".jar", ".zip", ".apk", ".keystore", ".jks", ".ico")
+TEXT_ASSET = (".svg", ".tres", ".import")
+
+
+def png_text(path):
+    """The text chunks of a PNG (tEXt, iTXt, zTXt): where an editor puts an
+    author's name or a comment."""
+    import struct
+    import zlib
+    out = []
+    try:
+        b = open(path, "rb").read()
+    except OSError:
+        return ""
+    if not b.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ""
+    i = 8
+    while i + 8 <= len(b):
+        n, kind = struct.unpack(">I4s", b[i:i + 8])
+        data = b[i + 8:i + 8 + n]
+        if kind == b"tEXt":
+            out.append(data.replace(b"\x00", b" ").decode("latin-1"))
+        elif kind == b"zTXt" and b"\x00" in data:
+            k, rest = data.split(b"\x00", 1)
+            try:
+                out.append(k.decode("latin-1") + " " + zlib.decompress(rest[1:]).decode("latin-1"))
+            except zlib.error:
+                out.append(k.decode("latin-1"))
+        elif kind == b"iTXt" and b"\x00" in data:
+            # keyword NUL, flag, method, language NUL, translated keyword NUL, text
+            k, rest = data.split(b"\x00", 1)
+            flag, rest = rest[:1], rest[2:]
+            parts = rest.split(b"\x00", 2)
+            txt = parts[-1] if len(parts) == 3 else rest
+            if flag == b"\x01":
+                try:
+                    txt = zlib.decompress(txt)
+                except zlib.error:
+                    pass
+            extra = parts[:2] if len(parts) == 3 else []
+            out.append(" ".join(x.decode("utf-8", "replace") for x in [k] + extra + [txt]))
+        elif kind == b"IEND":
+            break
+        i += 12 + n
+    return "\n".join(out)
+
+
+def scan_private(full, i, l):
+    for m in _pw.EMAIL_RE.findall(l):
+        if not _pw.email_ok(m):
+            fail("R13", full, i, "email address in git")
+    for rx in _pw.PHONE_RES:
+        if rx.search(l):
+            fail("R13", full, i, "phone number in git")
+            break
+    for rx in WORD_RES:
+        if rx.search(l):
+            fail("R13", full, i, "a word from .git/sol-private.txt")
+
+
 for f in tracked_files():
-    if f.lower().endswith(BINARY):
-        continue
+    low = f.lower()
     full = os.path.join(ROOT, f)
+    if low.endswith(".png"):
+        for i, l in enumerate(png_text(full).split("\n"), 1):
+            if l.strip():
+                scan_private(full, i, l)
+        continue
+    if low.endswith(BINARY):
+        continue
     try:
         text = read(full)
     except (UnicodeDecodeError, OSError):
         continue
+    asset = low.endswith(TEXT_ASSET)
     for i, l in enumerate(text.split("\n"), 1):
-        for rx, what in SECRET_RES:
-            if rx.search(l):
-                fail("R12", full, i, what)
-        for m in EMAIL_RE.findall(l):
-            if not any(ok in m for ok in EMAIL_OK):
-                fail("R13", full, i, "email address in git")
-        if PHONE_RE.search(l):
-            fail("R13", full, i, "phone number in git")
-        low = l.lower()
-        for w in private_words:
-            if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low):
-                fail("R13", full, i, "a word from .git/sol-private.txt")
+        if not asset:
+            for rx, what in _pw.TEXT_SECRET_RES:
+                if rx.search(l):
+                    fail("R12", full, i, what)
+        scan_private(full, i, l)
 
 # R14 Pages lay out from the shared size classes, not from how the phone is
 #     held, and never fix their own content width. Page code (every script but

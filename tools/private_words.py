@@ -11,6 +11,7 @@ list is found, the caller stops: a check without the list would quietly let
 a name through, which is how one got pushed before.
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -46,3 +47,40 @@ def load(root):
         print("(one word per line: names, emails, business). Nothing was pushed or published.")
         sys.exit(1)
     return words
+
+
+# ---- shared patterns (R12, R13, R16, R17 all use these) ----------------------
+
+# Keys, tokens and passwords. The last two are only for text in git (R12,
+# R16): a built app holds long base64 runs and password words by nature.
+SECRET_RES = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "private key"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"), "GitHub token"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}"), "GitHub token"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS key"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google key"),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "Slack token"),
+    (re.compile(r"\bsk-(ant-)?[A-Za-z0-9_-]{24,}"), "API key"),
+]
+TEXT_SECRET_RES = SECRET_RES + [
+    (re.compile(r"(?i)\b(password|passwd|secret|api_?key|token)\s*[:=]\s*[\"'][^\"'\s$]{8,}[\"']"), "password or key in text"),
+    (re.compile(r"[A-Za-z0-9+/]{400,}={0,2}"), "long base64 blob (a key or keystore?)"),
+]
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+EMAIL_OK = ("noreply@anthropic.com", "@users.noreply.github.com", "noreply@github.com", "@example.com", "@example.org")
+PHONE_RES = [
+    re.compile(r"(?<![\w.])(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)"),   # UK mobile
+    re.compile(r"(?<![\w.+])\+[1-9]\d{1,2}[\s-]?\d{3,4}[\s-]?\d{3,4}[\s-]?\d{2,4}(?![\w.])"),   # international, with a +
+]
+
+
+def email_ok(e):
+    e = e.lower()
+    return any(e.endswith(n) or e == n.lstrip("@") for n in EMAIL_OK)
+
+
+def word_re(w):
+    """One private word as a whole word, any case. Letters and digits join a
+    word; anything else (an underscore, a dot, a dash) ends it, so "sam_x" and
+    "x-sam" hit but "samuel" doesn't. R13, R16 and R17 all use this."""
+    return re.compile(r"(?i)(?<![A-Za-z0-9])" + re.escape(w) + r"(?![A-Za-z0-9])")

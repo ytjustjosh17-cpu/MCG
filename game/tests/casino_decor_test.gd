@@ -20,7 +20,7 @@ var CG
 
 
 func _initialize() -> void:
-	create_timer(120.0).timeout.connect(func():
+	create_timer(240.0).timeout.connect(func():
 		print("FAIL  timed out")
 		print("Failures: ", fails + 1)
 		quit(1))

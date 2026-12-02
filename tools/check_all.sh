@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 20 test suites, 23 runs (5 lanes in parallel)
+#   tools/check_all.sh          rules + all 21 test suites, 24 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
@@ -14,18 +14,25 @@ ONLY=""
 [ "${1:-}" = "--lane" ] && ONLY="${2:-}"
 
 # ---- Godot 4.4.1: $G, a cached copy, or download it once ----
+# A copy found on disk or downloaded must be the official build: the zip's
+# SHA-512 is godotengine/godot-builds' SHA512-SUMS.txt for 4.4.1-stable, and
+# the program inside it has GODOT_SHA256. $G (set by CI or by hand) is
+# trusted as given.
+GODOT_ZIP_SHA512=ef4e76880a514257175544952c61191106fdef3095b909bafed9fcbeb230c3e5533920a0f3012882dd4bbde83028a67549825794e2d2c3cf76eba7918b71370e
+GODOT_SHA256=54215149d52efb1d653a3dec39d0993587bdf5daa2c56e787b5ee88417fb1339
 find_godot() {
 	if [ -n "${G:-}" ] && [ -x "$G" ]; then echo "$G"; return; fi
 	for c in "$HOME/.cache/sol-godot/Godot_v4.4.1-stable_linux.x86_64" /godot/Godot_v4.4.1-stable_linux.x86_64 \
 		/tmp/claude-*/*/*/scratchpad/godot/Godot_v4.4.1-stable_linux.x86_64; do
-		[ -x "$c" ] && { echo "$c"; return; }
+		if [ -x "$c" ] && [ "$(sha256sum "$c" | cut -d' ' -f1)" = "$GODOT_SHA256" ]; then echo "$c"; return; fi
 	done
 	mkdir -p "$HOME/.cache/sol-godot"
-	local z="$HOME/.cache/sol-godot/godot.zip"
-	curl -sL -o "$z" "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip" \
-		&& (cd "$HOME/.cache/sol-godot" && python3 -c "import zipfile,sys;zipfile.ZipFile(sys.argv[1]).extractall('.')" "$z") \
-		&& chmod +x "$HOME/.cache/sol-godot/Godot_v4.4.1-stable_linux.x86_64" \
-		&& echo "$HOME/.cache/sol-godot/Godot_v4.4.1-stable_linux.x86_64"
+	local z="$HOME/.cache/sol-godot/godot.zip" b="$HOME/.cache/sol-godot/Godot_v4.4.1-stable_linux.x86_64"
+	curl -fsSL -o "$z" "https://github.com/godotengine/godot-builds/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip" || return
+	[ "$(sha512sum "$z" | cut -d' ' -f1)" = "$GODOT_ZIP_SHA512" ] || { echo "The Godot download is not the official 4.4.1 zip" >&2; rm -f "$z"; return; }
+	(cd "$HOME/.cache/sol-godot" && python3 -I -c "import zipfile,sys;zipfile.ZipFile(sys.argv[1]).extractall('.')" "$z") || return
+	rm -f "$z"
+	chmod +x "$b" && [ "$(sha256sum "$b" | cut -d' ' -f1)" = "$GODOT_SHA256" ] && echo "$b"
 }
 G="$(find_godot)"
 [ -x "$G" ] || { echo "No Godot 4.4.1 found or downloaded"; exit 2; }
@@ -67,7 +74,7 @@ rm -rf "$HOME/.local/share/sol-check-$RUN_ID-"* 2>/dev/null
 if [ $QUICK = 1 ]; then
 	LANES=("a|0|smoke_test" "b|1|scroll_test")
 else
-	LANES=("a|0|smoke_test market_test:20 fit_test:land landscape_test" "b|0|stress_test casino_test forge_test fit_test rebirth_test" \
+	LANES=("a|0|smoke_test market_test:20 fit_test:land landscape_test" "b|0|stress_test casino_test forge_test fit_test rebirth_test pacing_sim:check" \
 		"c|1|scroll_test tables_ui_test bank_ui_test" "d|1|slots_ui_test forge_ui_test casino12_test" \
 		"e|0|devices_test desktop_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop fastclick_test fastclick_test:--desktop casino_decor_test")
 fi

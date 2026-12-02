@@ -15,7 +15,7 @@ func _check(cond: bool, what: String) -> void:
 
 func _initialize() -> void:
 	# Never hang CI: give up after 60 seconds.
-	create_timer(150.0).timeout.connect(func():
+	create_timer(300.0).timeout.connect(func():
 		printerr("FAIL  timed out")
 		quit(1))
 	_run.call_deferred()

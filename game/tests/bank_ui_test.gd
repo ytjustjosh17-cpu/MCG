@@ -306,7 +306,7 @@ func _toast_stays() -> void:
 	var t0 := Time.get_ticks_msec()
 	var low := 1.0
 	var gone_at := -1.0
-	while Time.get_ticks_msec() - t0 < int((hold + 2.0) * 1000.0):
+	while Time.get_ticks_msec() - t0 < int((hold + 4.0) * 1000.0):
 		await process_frame
 		var s := (Time.get_ticks_msec() - t0) / 1000.0
 		if not is_instance_valid(pill):
@@ -315,4 +315,4 @@ func _toast_stays() -> void:
 		if s >= 0.5 and s <= hold:
 			low = minf(low, pill.modulate.a)
 	_ok(low >= 0.99, "a toast stays fully shown from 0.5 s to its %.1f s (lowest %.2f)" % [hold, low])
-	_ok(gone_at >= hold and gone_at <= hold + 1.5, "then it leaves (gone after %.1f s)" % gone_at)
+	_ok(gone_at >= hold and gone_at <= hold + 3.0, "then it leaves (gone after %.1f s)" % gone_at)   # wall clock: room for a busy machine

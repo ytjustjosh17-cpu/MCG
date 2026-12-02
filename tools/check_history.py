@@ -10,7 +10,13 @@ removes what it added:
   untracked .git/sol-private.txt list), no email address (except no-reply
   ones), no phone number and no key, token or password;
 - no file of a forbidden kind is ever added (signing keys, key files, .env,
-  builds, override.cfg).
+  builds, override.cfg);
+- no branch or tag name holds a private word, an email or a phone number
+  (names are public once pushed too).
+
+The patterns are shared with R12, R13 and R17 (private_words.py). The
+checker files themselves spell out key patterns, so only the key rules skip
+them; their words, emails and phone numbers are checked like any file.
 
 Usage:
   python3 tools/check_history.py            commits not yet on any remote
@@ -27,25 +33,12 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-NOREPLY = ("noreply@anthropic.com", "@users.noreply.github.com", "noreply@github.com", "@example.com", "@example.org")
-SECRET_RES = [
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "private key"),
-    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}"), "GitHub token"),
-    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}"), "GitHub token"),
-    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "AWS key"),
-    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "Google key"),
-    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "Slack token"),
-    (re.compile(r"\bsk-(ant-)?[A-Za-z0-9_-]{24,}"), "API key"),
-    (re.compile(r"(?i)\b(password|passwd|secret|api_?key|token)\s*[:=]\s*[\"'][^\"'\s$]{8,}[\"']"), "password or key in text"),
-    (re.compile(r"[A-Za-z0-9+/]{400,}={0,2}"), "long base64 blob (a key or keystore?)"),
-]
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-PHONE_RES = [
-    re.compile(r"(?<![\w.])(\+44\s?7\d{3}|07\d{3})\s?\d{3}\s?\d{3}(?!\d)"),   # UK mobile
-    re.compile(r"(?<![\w.+])\+[1-9]\d{1,2}[\s-]?\d{3,4}[\s-]?\d{3,4}[\s-]?\d{2,4}(?![\w.])"),   # international
-]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import private_words as pw  # noqa: E402
+
 FORBIDDEN_PATH = re.compile(r"(?i)(\.keystore|\.jks|\.p12|\.pfx|\.pem|\.key|\.env|\.exe|\.pck|\.apk|/override\.cfg|^override\.cfg|sol-private\.txt|github_secrets)$")
-# Patterns that name these things on purpose (the rules themselves).
+# The checkers spell out key patterns on purpose: only the key rules skip
+# them. Private words, emails and phone numbers are checked there too.
 SELF = ("tools/check_rules.py", "tools/check_history.py", "tools/check_release.py", "tools/private_words.py")
 
 
@@ -53,34 +46,38 @@ def git(*args):
     return subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True, text=True, errors="replace").stdout
 
 
-def private_words():
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import private_words as pw
-    return pw.load(ROOT)
-
-
-def word_res(words):
-    return [re.compile(r"(?i)(?<![A-Za-z0-9_])" + re.escape(w) + r"(?![A-Za-z0-9_])") for w in words]
-
-
-def email_ok(e):
-    e = e.lower()
-    return any(e.endswith(n) or e == n.lstrip("@") for n in NOREPLY)
-
-
-def scan_text(text, words, where, out):
+def scan_text(text, words, where, out, keys=True):
     for i, rx in enumerate(words, 1):
         if rx.search(text):
             out.append("%s: private word (line %d of sol-private.txt)" % (where, i))
-    for rx, what in SECRET_RES:
-        if rx.search(text):
-            out.append("%s: %s" % (where, what))
-    for e in EMAIL_RE.findall(text):
-        if not email_ok(e) and not e.lower().endswith((".png", ".gd", ".md")):
+    if keys:
+        for rx, what in pw.TEXT_SECRET_RES:
+            if rx.search(text):
+                out.append("%s: %s" % (where, what))
+    for e in pw.EMAIL_RE.findall(text):
+        if not pw.email_ok(e) and not e.lower().endswith((".png", ".gd", ".md")):
             out.append("%s: email address %s" % (where, e))
-    for rx in PHONE_RES:
+    for rx in pw.PHONE_RES:
         if rx.search(text):
             out.append("%s: phone number" % where)
+
+
+def ref_names(rng):
+    """Branch and tag names are public once pushed, like commits. The
+    pre-push hook passes the names being pushed (SOL_PUSH_REFS); otherwise
+    every local and remote branch and tag is checked."""
+    names = os.environ.get("SOL_PUSH_REFS", "").split()
+    if not names:
+        names = git("for-each-ref", "--format=%(refname)", "refs/heads", "refs/tags", "refs/remotes").split()
+    out = []
+    for n in names:
+        for p in ("refs/heads/", "refs/tags/", "refs/remotes/origin/", "refs/remotes/"):
+            if n.startswith(p):
+                n = n[len(p):]
+                break
+        if n and n != "HEAD":
+            out.append(n)
+    return sorted(set(out))
 
 
 def commits(rng):
@@ -95,8 +92,10 @@ def commits(rng):
 
 def main():
     rng = sys.argv[1] if len(sys.argv) > 1 else ""
-    words = word_res(private_words())
+    words = [pw.word_re(w) for w in pw.load(ROOT)]
     out = []
+    for name in ref_names(rng):
+        scan_text(name, words, "a branch or tag name", out, keys=False)
     shas = commits(rng)
     for sha in shas:
         short = sha[:8]
@@ -104,7 +103,7 @@ def main():
         if len(meta) >= 5:
             an, ae, cn, ce, msg = meta[:5]
             for who, e in (("author", ae), ("committer", ce)):
-                if not email_ok(e):
+                if not pw.email_ok(e):
                     out.append("%s: %s email is not a no-reply address (set GitHub's 'Keep my email private')" % (short, who))
             scan_text(an + "\n" + cn + "\n" + msg, words, short + " message", out)
         for line in git("show", "--format=", "--name-status", "--no-renames", sha).splitlines():
@@ -116,10 +115,10 @@ def main():
         for line in git("show", "--format=", "-U0", "--no-color", "--no-renames", sha).splitlines():
             if line.startswith("+++ "):
                 cur = line[6:] if line.startswith("+++ b/") else ""
-            elif line.startswith("+") and not line.startswith("+++") and cur and cur not in SELF:
+            elif line.startswith("+") and not line.startswith("+++") and cur:
                 added.append((cur, line[1:]))
         for path, text in added:
-            scan_text(text, words, "%s %s" % (short, path), out)
+            scan_text(text, words, "%s %s" % (short, path), out, keys=path not in SELF)
     seen = set()
     uniq = [o for o in out if not (o in seen or seen.add(o))]
     if uniq:
@@ -128,7 +127,7 @@ def main():
             print("  " + o)
         print("A pushed commit stays public. Fix it before pushing (amend or rebase), never after.")
         return 1
-    print("History check passes (R16): %d commit(s), no private details, secrets or key files." % len(shas))
+    print("History check passes (R16): %d commit(s) and the branch and tag names, no private details, secrets or key files." % len(shas))
     return 0
 
 

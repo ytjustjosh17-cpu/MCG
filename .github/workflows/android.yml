@@ -28,14 +28,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Project rules (see CLAUDE.md)
-        run: python3 tools/check_rules.py
-      - name: "History check (R16): no private details, secrets or key files in any commit"
+      - name: "Project rules (see CLAUDE.md) and the history check (R16): no private details, secrets or key files in any commit, branch or tag name"
         env:
           SOL_PRIVATE_WORDS: ${{ secrets.SOL_PRIVATE_WORDS }}
+          SOL_REQUIRE_WORDS: "1"   # no word list: stop (names can't be checked)
         run: |
-          [ -n "$SOL_PRIVATE_WORDS" ] || echo "::warning::Repo Secret SOL_PRIVATE_WORDS is not set: names can't be checked, and a release will refuse to publish."
-          SOL_PRIVATE_WORDS="$SOL_PRIVATE_WORDS" python3 tools/check_rules.py
+          [ -n "$SOL_PRIVATE_WORDS" ] || { echo "::error::Repo Secret SOL_PRIVATE_WORDS is not set: names and emails can't be checked."; exit 1; }
+          python3 tools/check_rules.py
           python3 tools/check_history.py --all
 
   find:
@@ -81,32 +80,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Get fonts from Fontshare (not stored in this public repo)
-        working-directory: game
+      - name: Get fonts from Fontshare (not in this public repo; pinned SHA-256)
         shell: bash
-        run: |
-          # Switzer and Tanker use the ITF Free Font License, which allows
-          # embedding in an app but not sharing the files in a public repo.
-          # Build 25 shipped without them by accident, so this step now stops
-          # the build if they are missing instead of quietly using Inter.
-          mkdir -p assets/fonts/ext /tmp/fonts
-          if ! command -v curl >/dev/null || ! command -v unzip >/dev/null; then
-            apt-get update -qq && apt-get install -y -qq curl unzip
-          fi
-          for f in switzer tanker; do
-            for i in 1 2 3 4; do
-              curl -fSL --retry 2 -A "Mozilla/5.0" -o /tmp/fonts/$f.zip \
-                "https://api.fontshare.com/v2/fonts/download/$f" && unzip -tq /tmp/fonts/$f.zip && break
-              echo "Try $i for $f failed"; sleep $((i * 5))
-            done
-          done
-          unzip -j -o -q /tmp/fonts/switzer.zip '*/WEB/fonts/Switzer-Regular.ttf' '*/WEB/fonts/Switzer-Semibold.ttf' -d assets/fonts/ext
-          unzip -j -o -q /tmp/fonts/tanker.zip '*/WEB/fonts/Tanker-Regular.ttf' -d assets/fonts/ext
-          ls -la assets/fonts/ext
-          for n in Switzer-Regular Switzer-Semibold Tanker-Regular; do
-            test -s assets/fonts/ext/$n.ttf || { echo "::error::Font $n is missing"; exit 1; }
-            cp assets/fonts/ext/$n.ttf assets/fonts/ext/$n.bin   # raw copy, packed as-is
-          done
+        run: tools/get_fonts.sh
 
       - name: Test lane ${{ matrix.lane }} (see tools/check_all.sh)
         shell: bash
@@ -132,6 +108,10 @@ jobs:
           cp -r /root/.local/share/godot/export_templates ~/.local/share/godot/ || true
           cp -r /root/.config/godot/. ~/.config/godot/ || true
 
+      - name: Get fonts from Fontshare (not in this public repo; pinned SHA-256)
+        shell: bash
+        run: tools/get_fonts.sh
+
       - name: Set signing key and version number
         working-directory: game
         shell: bash
@@ -151,33 +131,6 @@ jobs:
           sed -i "s|^version/name=.*|version/name=\"$VER\"|" export_presets.cfg
           sed -i "s|^config/version=.*|config/version=\"$VER\"|" project.godot
           grep -E "^config/version" project.godot
-
-      - name: Get fonts from Fontshare (not stored in this public repo)
-        working-directory: game
-        shell: bash
-        run: |
-          # Switzer and Tanker use the ITF Free Font License, which allows
-          # embedding in an app but not sharing the files in a public repo.
-          # Build 25 shipped without them by accident, so this step now stops
-          # the build if they are missing instead of quietly using Inter.
-          mkdir -p assets/fonts/ext /tmp/fonts
-          if ! command -v curl >/dev/null || ! command -v unzip >/dev/null; then
-            apt-get update -qq && apt-get install -y -qq curl unzip
-          fi
-          for f in switzer tanker; do
-            for i in 1 2 3 4; do
-              curl -fSL --retry 2 -A "Mozilla/5.0" -o /tmp/fonts/$f.zip \
-                "https://api.fontshare.com/v2/fonts/download/$f" && unzip -tq /tmp/fonts/$f.zip && break
-              echo "Try $i for $f failed"; sleep $((i * 5))
-            done
-          done
-          unzip -j -o -q /tmp/fonts/switzer.zip '*/WEB/fonts/Switzer-Regular.ttf' '*/WEB/fonts/Switzer-Semibold.ttf' -d assets/fonts/ext
-          unzip -j -o -q /tmp/fonts/tanker.zip '*/WEB/fonts/Tanker-Regular.ttf' -d assets/fonts/ext
-          ls -la assets/fonts/ext
-          for n in Switzer-Regular Switzer-Semibold Tanker-Regular; do
-            test -s assets/fonts/ext/$n.ttf || { echo "::error::Font $n is missing"; exit 1; }
-            cp assets/fonts/ext/$n.ttf assets/fonts/ext/$n.bin   # raw copy, packed as-is
-          done
 
       - name: Android build template and the home screen widget
         shell: bash
@@ -209,6 +162,10 @@ jobs:
           done
           test -s build/Sol.apk
           ls -la build
+
+      - name: Remove the signing key from the disk
+        if: always()
+        run: rm -f /tmp/release.keystore
 
       - name: Check the APK has the widget and the same package
         working-directory: game
@@ -262,6 +219,9 @@ jobs:
             game/build/number.txt
             game/build/version.txt
           if-no-files-found: error
+          # Signed builds are kept one day only (anyone can download a public
+          # repo's artifacts). A release after that builds again.
+          retention-days: 1
 
   build_windows:
     # The Windows app: one Sol.exe with the game packed inside, built on
@@ -357,30 +317,9 @@ jobs:
           grep -qE '^config/custom_user_dir_name="Sol"$' project.godot || { echo "::error::project.godot must set config/custom_user_dir_name=\"Sol\""; exit 1; }
           grep -qE '^config/use_custom_user_dir(\.desktop)?=true$' project.godot || { echo "::error::project.godot must turn on the custom user dir for the desktop build"; exit 1; }
 
-      - name: Get fonts from Fontshare (not stored in this public repo)
-        working-directory: game
+      - name: Get fonts from Fontshare (not in this public repo; pinned SHA-256)
         shell: bash
-        run: |
-          # The same fonts as the phone build (ITF Free Font License: embedding
-          # in an app is allowed, sharing the files in a public repo is not).
-          mkdir -p assets/fonts/ext /tmp/fonts
-          if ! command -v curl >/dev/null || ! command -v unzip >/dev/null; then
-            apt-get update -qq && apt-get install -y -qq curl unzip
-          fi
-          for f in switzer tanker; do
-            for i in 1 2 3 4; do
-              curl -fSL --retry 2 -A "Mozilla/5.0" -o /tmp/fonts/$f.zip \
-                "https://api.fontshare.com/v2/fonts/download/$f" && unzip -tq /tmp/fonts/$f.zip && break
-              echo "Try $i for $f failed"; sleep $((i * 5))
-            done
-          done
-          unzip -j -o -q /tmp/fonts/switzer.zip '*/WEB/fonts/Switzer-Regular.ttf' '*/WEB/fonts/Switzer-Semibold.ttf' -d assets/fonts/ext
-          unzip -j -o -q /tmp/fonts/tanker.zip '*/WEB/fonts/Tanker-Regular.ttf' -d assets/fonts/ext
-          ls -la assets/fonts/ext
-          for n in Switzer-Regular Switzer-Semibold Tanker-Regular; do
-            test -s assets/fonts/ext/$n.ttf || { echo "::error::Font $n is missing"; exit 1; }
-            cp assets/fonts/ext/$n.ttf assets/fonts/ext/$n.bin   # raw copy, packed as-is
-          done
+        run: tools/get_fonts.sh
 
       - name: Import project
         working-directory: game
@@ -436,12 +375,13 @@ jobs:
             game/build/Sol.exe
             game/build/Sol.exe.sha256
           if-no-files-found: error
+          retention-days: 1
 
   smoke_windows:
     # Starts the built Sol.exe on a real Windows runner: it loads the game,
     # logs the screen, DPI and scale, saves to %APPDATA%\Sol and quits
     # (tools/windows_smoke.ps1), then proves the in-place update swaps the
-    # file on quit and on Restart (-SelfUpdate). The runner has no graphics card, so the
+    # checked file on Restart (-SelfUpdate). The runner has no graphics card, so the
     # check that counts runs headless; a windowed start is only logged.
     needs: build_windows
     runs-on: windows-latest
@@ -478,8 +418,10 @@ jobs:
   publish:
     # Releases only: the app from this run's build, or from the push build of
     # the same commit when that already passed.
-    needs: [find, build, build_windows, smoke_windows]
-    if: always() && github.event_name == 'workflow_dispatch' && (needs.find.outputs.reuse == 'true' || (needs.build.result == 'success' && needs.build_windows.result == 'success' && needs.smoke_windows.result == 'success'))
+    # The rules (R12, R13, R16) must pass on this run too, even when the
+    # push build is reused.
+    needs: [rules, find, build, build_windows, smoke_windows]
+    if: always() && github.event_name == 'workflow_dispatch' && needs.rules.result == 'success' && needs.find.result == 'success' && (needs.find.outputs.reuse == 'true' || (needs.build.result == 'success' && needs.build_windows.result == 'success' && needs.smoke_windows.result == 'success'))
     runs-on: ubuntu-latest
     permissions:
       contents: write      # make the release

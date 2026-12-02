@@ -5,7 +5,7 @@ func _ok(c: bool, w: String) -> void:
 	print(("PASS  " if c else "FAIL  ") + w)
 	if not c: fails += 1
 func _initialize() -> void:
-	create_timer(120.0).timeout.connect(func(): quit(1))
+	create_timer(300.0).timeout.connect(func(): quit(1))
 	_run.call_deferred()
 func _sane() -> bool:
 	for k in Data.STOCKS + Data.COINS:

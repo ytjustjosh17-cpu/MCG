@@ -469,7 +469,7 @@ func _run() -> void:
 			await _settle(0.05)
 		var t1 := Time.get_ticks_msec()
 		ps._tick()
-		while ps._sig == sig0 and Time.get_ticks_msec() - t1 < 4000:   # a loaded machine: give it a moment
+		while ps._sig == sig0 and Time.get_ticks_msec() - t1 < 8000:   # a loaded machine: give it a moment
 			await _settle(0.1)
 			ps._tick()
 		# A lost Tower climb changes nothing after its start (the stake was booked

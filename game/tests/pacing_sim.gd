@@ -1,6 +1,11 @@
 extends SceneTree
 ## Pacing simulator: a robot player plays a few short sessions a day.
 ##   godot --headless --path game -s res://tests/pacing_sim.gd -- [days]
+##   godot --headless --path game -s res://tests/pacing_sim.gd -- check
+## "check" (tools/check_all.sh, lane b, so CI too): one seeded week, then the
+## pace must sit in wide ranges (CHECK_RANGES). It catches a change that makes
+## the game far faster or slower by accident; the full runs in BALANCE.md
+## are still the real measure.
 
 var g
 var log_lines: Array = []
@@ -14,6 +19,13 @@ func _initialize() -> void:
 
 
 var policy := "never"   # rebirth policy (SIM_REBIRTH): never, asap, patient
+var check_mode := false
+const CHECK_DAYS := 7
+# [milestone key, earliest day, latest day] for the seeded check week. Wide on
+# purpose: the aim is to catch a pace that is several times off, not to pin
+# today's numbers (seed 1234 on 1.5.1: £1M day 2.8, £10M day 4.3).
+const CHECK_RANGES := [["biz1", 0.0, 1.0], ["biz3", 0.2, 3.0], ["nw6", 1.0, 6.0], ["nw7", 2.0, 7.0]]
+const CHECK_WORTH := [2.0e7, 5.0e9]   # net worth after the week (1.5.1: about £282M)
 var run := 1
 var run_start := 0.0
 var best_rate := 0.0
@@ -546,7 +558,11 @@ func _run() -> void:
 	g = root.get_node("Game")
 	var days := 35
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0:
+	if args.size() > 0 and args[0] == "check":
+		check_mode = true
+		days = CHECK_DAYS
+		args = args.slice(1)
+	elif args.size() > 0:
 		days = int(args[0])
 	if args.size() > 1:
 		trader = args[1]
@@ -694,7 +710,29 @@ func _run() -> void:
 			g.money_short(g.book_value(g.shares)), g.props_owned()])
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
+	if check_mode:
+		_check_ranges()
+		return
 	quit()
+
+
+func _check_ranges() -> void:
+	## The seeded week must land inside wide ranges (see CHECK_RANGES).
+	var fails := 0
+	for r in CHECK_RANGES:
+		var d: float = float(marks.get(String(r[0]), -1.0))
+		var ok: bool = d >= float(r[1]) and d <= float(r[2])
+		print("%s  %s on day %.1f (range %.1f to %.1f)" % ["PASS" if ok else "FAIL", r[0], d, float(r[1]), float(r[2])])
+		if not ok:
+			fails += 1
+	var nw: float = g.net_worth()
+	var ok_nw: bool = nw >= float(CHECK_WORTH[0]) and nw <= float(CHECK_WORTH[1])
+	print("%s  net worth after %d days %s (range %s to %s)" % ["PASS" if ok_nw else "FAIL", CHECK_DAYS, g.money_short(nw),
+		g.money_short(float(CHECK_WORTH[0])), g.money_short(float(CHECK_WORTH[1]))])
+	if not ok_nw:
+		fails += 1
+	print("Failures: %d" % fails)
+	quit(1 if fails > 0 else 0)
 
 
 func _unreachable() -> Array:
