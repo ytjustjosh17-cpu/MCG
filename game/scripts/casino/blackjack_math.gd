@@ -16,6 +16,7 @@ const DECKS := 6
 const RANKS := ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 const SUITS := ["hearts", "diamonds", "clubs", "spades"]
 const BJ_PAYS := 1.5
+const DEALER_STANDS := 17   # dealer stands on all 17s (soft 17 too); the felt reads this
 
 var rng := RandomNumberGenerator.new()
 var shoe: Array = []
@@ -219,7 +220,7 @@ func _advance() -> void:
 		while true:
 			var v := hand_value(dealer)
 			var t := int(v["total"])
-			if t < 17:
+			if t < DEALER_STANDS:
 				dealer.append(_draw())
 			else:
 				break   # stands on all 17s, soft 17 included
