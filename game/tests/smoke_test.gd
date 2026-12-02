@@ -2009,6 +2009,11 @@ func _smartspend(game) -> void:
 	for sym in game.shares.keys():
 		game.sell_asset("share", sym, 1.0)
 	_check(game.cash < ce, "smart spend: buying shares and selling at once loses money (%s)" % game.money_short(game.cash - ce))
+	# The pacing robot's Spend smart player presses the real button's call
+	# (no shortcut of its own), with the settings saved the real way.
+	var sim := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
+	_check(sim.contains("g.spend_smart_now()") and sim.contains("g.set_smart_spend(") and sim.count("spend_smart(") == 0 and sim.contains("SIM_SMART"),
+		"smart spend: the pacing robot spends through Game.spend_smart_now, like the button")
 	# A rebirth keeps the settings.
 	_eco14_setup(game)
 	game.set_smart_spend({"biz": true, "crypto": true, "frac": 1.0})

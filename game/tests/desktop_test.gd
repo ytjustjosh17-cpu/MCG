@@ -1262,6 +1262,85 @@ func _min_window() -> void:
 	_soft(m.x >= MIN_WINDOW.x - 1.0 and m.y >= MIN_WINDOW.y - 1.0, "the window can't shrink below %dx%d (min size %dx%d)" % [int(MIN_WINDOW.x), int(MIN_WINDOW.y), int(m.x), int(m.y)])
 
 
+func _smart_spend_desk() -> void:
+	## Earn > Spend smart on a computer: the first click opens its settings
+	## (a small sheet), right-click and the gear open them too, and once
+	## saved a click spends at once with no pop-up and a toast says what.
+	await _set_size(_dev("desk-1920"))
+	await _close_all()
+	main.show_page(0)
+	await _settle(0.3)
+	var ep: Control = main._pages[0]
+	if g.biz.is_empty():
+		g.open_business("shop", "Desk Spend")
+	g.cash = 1.0e6
+	g.smart_spend = g.smart_defaults()
+	await _settle(0.3)
+	var sb: Button = ep.get("_dk_spend")
+	var gear: Button = ep.get("_dk_spend_set")
+	_ok(sb != null and gear != null and sb.is_visible_in_tree() and gear.is_visible_in_tree(), "Earn: Spend smart has a gear beside it")
+	if sb == null or gear == null:
+		return
+	var c0: float = g.cash
+	await _click(sb.get_global_rect().get_center())
+	await _settle(0.3)
+	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c0, "Earn: the first click on Spend smart opens its settings and spends nothing")
+	await _close_all()
+	await _settle(0.6)   # the sheet slides away first
+	var rp: Vector2 = sb.get_global_rect().get_center()
+	_mouse_move(rp)
+	await process_frame
+	_mouse_button(rp, MOUSE_BUTTON_RIGHT, true)
+	await process_frame
+	_mouse_button(rp, MOUSE_BUTTON_RIGHT, false)
+	await _settle(0.3)
+	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c0, "Earn: right-click on Spend smart opens its settings")
+	await _close_all()
+	await _settle(0.6)
+	await _click(gear.get_global_rect().get_center())
+	await _settle(0.3)
+	var form = kit.find_child("SmartSpendForm", true, false)
+	_ok(form != null and kit.has_open(), "Earn: the gear opens the Smart spend settings")
+	if form != null:
+		await _click(form.row_of("bank").get_global_rect().get_center())
+		await _click(form.seg.button(0).get_global_rect().get_center())
+		var save_b: Button = null
+		for n in kit.find_children("*", "Button", true, false):
+			if n.is_visible_in_tree() and String(n.text) == "Save":
+				save_b = n
+		if save_b != null:
+			await _click(save_b.get_global_rect().get_center())
+		await _settle(0.3)
+	_ok(g.smart_spend_set() and bool(g.smart_spend["bank"]) and float(g.smart_spend["frac"]) == 0.25 and not kit.has_open(), "Earn: Save keeps the Smart spend settings")
+	await _settle(3.5)   # the "Saved" toast goes
+	var pm: Node.ProcessMode = g.process_mode
+	g.process_mode = Node.PROCESS_MODE_DISABLED   # no income while it is measured
+	var c1: float = g.cash
+	await _click(sb.get_global_rect().get_center())
+	await _settle(0.2)
+	var spent: float = c1 - g.cash
+	g.process_mode = pm
+	var tl := ""
+	for q in [[String(kit._toast.get_meta("text", ""))] if kit._toast != null and is_instance_valid(kit._toast) else []] + [kit._toast_q]:
+		for x in q:
+			var tx: String = String(x[0]) if x is Array else String(x)
+			if tx.begins_with("Spent"):
+				tl = tx
+	_ok(spent > 0.0 and spent <= c1 * 0.25 + 0.01 and not kit.has_open() and tl.begins_with("Spent %s: " % g.money_short(spent)), "Earn: a set-up click spends at once with a toast (%s)" % tl)
+	# Settings section: the Smart spend panel's switches save at once.
+	main.tab_request(7)
+	await _settle(0.3)
+	var spg = main._pages[7] if main._pages.size() > 7 else null
+	var sf = spg.get("_smart") if spg != null else null
+	var p0: bool = bool(g.smart_spend["prop"])
+	if sf != null:
+		(spg as Page).scroll.ensure_control_visible(sf.row_of("prop"))
+		await _settle(0.3)
+		await _click(sf.row_of("prop").get_global_rect().get_center())
+	_ok(sf != null and (sf as Control).is_visible_in_tree() and bool(g.smart_spend["prop"]) != p0, "Settings: the Smart spend panel's Property switch saves at once")
+	await _close_all()
+
+
 # ---- self-checks: each detector catches what it claims to (always strict) ------------
 func _self_checks() -> void:
 	await _close_all()
@@ -2513,6 +2592,7 @@ func _run() -> void:
 	await _fix_14()
 	await _orphans()
 	await _casino_edge_desk()
+	await _smart_spend_desk()   # near the end: it spends, which moves later checks' numbers
 	await _quit_check()   # last: the close ends the visit
 	_ok(checked > 150 * maxi(1, ran), "the audit looked at enough text and buttons (%d on %d sizes)" % [checked, ran])
 	if kit.get("ui_scale") != null:

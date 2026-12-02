@@ -892,17 +892,19 @@ func _run() -> void:
 		tcc._sky_t = 0.0
 	await create_timer(0.8).timeout
 	await _shot("01c_earn_city")
-	# 1.3: Spend smart sheet, then its summary.
+	# 1.4.x: the first press of Spend opens its settings; once saved, a
+	# press spends at once and a toast says what it bought.
 	var ep = main._pages[0]
+	g.smart_spend = g.smart_defaults()
 	ep._on_spend()
 	await create_timer(0.7).timeout
 	await _shot("01d_spend_sheet")
 	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
-	ep._do_spend(0.5)
+	g.set_smart_spend({"biz": true, "shares": true, "frac": 0.5})
+	ep._on_spend()
 	await create_timer(0.7).timeout
 	await _shot("01e_spend_done")
-	root.get_node("Kit").close_top()
 	await create_timer(0.5).timeout
 	# 1.3: dividend reinvest switch on Invest > Shares.
 	main.show_page(2)

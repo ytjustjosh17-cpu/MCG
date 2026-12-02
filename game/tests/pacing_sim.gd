@@ -292,16 +292,16 @@ func _spend() -> void:
 		# Fixed terms: a careful saver locks spare cash for 7 days when cash
 		# is well above what's left under the cap.
 		# 1.4: a term blocks borrowing, so not while a loan would pay for itself.
-		if g.term_cap_left() > 1000.0 and g.cash > g.term_cap_left() * 4.0 and not (smart_eco and g.loan_worth_it(g.loan_limit())):
+		if not smart_spend and g.term_cap_left() > 1000.0 and g.cash > g.term_cap_left() * 4.0 and not (smart_eco and g.loan_worth_it(g.loan_limit())):
 			g.open_term(7, g.term_cap_left())
 		# Company upgrade steps when ready and under a fifth of cash (they are
 		# priced to pay back no faster than units, so this is a fair buy).
-		for bid in g.biz.keys():
+		for bid in ([] if smart_spend else g.biz.keys()):
 			var nx: Dictionary = g.biz_up_next(bid)
 			if not nx.is_empty() and bool(nx["ready"]) and float(nx["cost"]) <= g.cash * 0.2:
 				g.buy_biz_up(bid); bought = true
 		# Head office upgrades when they cost under a fifth of cash.
-		for up in Data.UPGRADES:
+		for up in ([] if smart_spend else Data.UPGRADES):
 			if not g.has_up(up[0]) and float(up[3]) <= g.cash * 0.2:
 				g.buy_upgrade(up[0]); bought = true
 		# Away time steps the same way (1.3.x: they replaced two of those upgrades).
@@ -333,14 +333,21 @@ func _spend() -> void:
 				g.start_expansion(id); bought = true
 		# 1.4: a property that pays back as fast as the best company buy (the
 		# game's own figures) comes first, like a sensible player would see it.
-		if smart_eco:
+		# SIM_SMART: Spend smart makes every company, property, share, lock
+		# and bank buy (the real button), in place of the robot's own picks.
+		if smart_spend:
+			if not g.spend_smart_now().is_empty():
+				smart_presses += 1
+				bought = true
+				continue
+		if smart_eco and not smart_spend:
 			var pi: int = _best_property()
 			if pi >= 0 and g.prop_price(pi) <= g.cash and g.prop_payback_h(pi) <= g.best_buy_payback_h() * 1.1:
 				g.buy_property(pi); bought = true; continue
 		# Best value unit.
 		var best := ""
 		var best_roi := 0.0
-		for b in g.businesses():
+		for b in ([] if smart_spend else g.businesses()):
 			var id: String = b["id"]
 			if g.owns(id) and g.biz[id]["units"] < g.capacity(id):
 				var p: float = g.unit_price(id)
@@ -360,11 +367,11 @@ func _spend() -> void:
 		if trader != "nohome" and g.next_home_cost() > 0.0 and g.next_home_cost() <= g.cash * 0.4:
 			g.move_home(); bought = true
 		# Property: cheapest one not owned, if it is a small part of cash.
-		for i in range(g.property_count()):
+		for i in range(0 if smart_spend else g.property_count()):
 			if not g.prop_owned(i) and g.prop_price(i) <= g.cash * 0.6:
 				g.buy_property(i); bought = true
 				break
-		for k in g.props.keys():
+		for k in ([] if smart_spend else g.props.keys()):
 			for j in range(Data.IMPROVEMENTS.size()):
 				if g.improve_property(int(k), j):
 					bought = true
@@ -377,7 +384,7 @@ func _spend() -> void:
 		if cheapest[1] >= 0 and cheapest[2] <= g.cash * 0.5:
 			g.buy_item(cheapest[0], cheapest[1]); bought = true
 		# Investing leftovers for the mergers that need shares and crypto.
-		if not bought and g.cash > 50000.0:
+		if not bought and g.cash > 50000.0 and not smart_spend:
 			if smart_eco:
 				# 1.4: spread over the best-paying share of each sector (the
 				# sector bonus), so the holding bonus can build up.
@@ -559,6 +566,15 @@ func _run() -> void:
 	# the start of each visit). It stays on through rebirths.
 	if OS.get_environment("SIM_AUTODEP") == "1":
 		g.auto_deposit = true
+	# SIM_SMART=1: the Spend smart player, the worst case for pace: every
+	# kind on and "All", pressed whenever it plays (the button's own call,
+	# Game.spend_smart_now). It stays set up through rebirths.
+	if smart_spend:
+		# SIM_SMART_FRAC: another share of cash (0.25 or 0.5); SIM_SMART_ONLY:
+		# the kinds on, as "biz,bank" (default every kind).
+		var on: Array = OS.get_environment("SIM_SMART_ONLY").split(",") if OS.get_environment("SIM_SMART_ONLY") != "" else ["biz", "shares", "crypto", "bank", "prop"]
+		var sf := float(OS.get_environment("SIM_SMART_FRAC")) if OS.get_environment("SIM_SMART_FRAC") != "" else 1.0
+		g.set_smart_spend({"biz": on.has("biz"), "shares": on.has("shares"), "crypto": on.has("crypto"), "bank": on.has("bank"), "prop": on.has("prop"), "frac": sf})
 	# SIM_TREE=all: every tree node owned from the start (a run that never
 	# ends, as once the tree is complete there is no rebirth).
 	if OS.get_environment("SIM_TREE") == "all":
@@ -672,6 +688,10 @@ func _run() -> void:
 			int(eco_log["loans"]), g.money_short(float(eco_log["loan_amt"])), int(eco_log["deposits"]), int(eco_log["stakes"]),
 			g.money_short(float(g.counters.get("interest_earned", 0.0))), g.money_short(float(g.counters.get("dividends_earned", 0.0))),
 			g.money_short(float(g.counters.get("stake_earned", 0.0))), g.money_short(float(g.counters.get("mined_value", 0.0)))])
+	if smart_spend:
+		print("Spend smart: %d presses (counter %d), savings %s, terms %s, shares %s, props %d" % [smart_presses,
+			int(g.counters.get("spend_smart", 0)), g.money_short(g.savings()), g.money_short(g.terms_total()),
+			g.money_short(g.book_value(g.shares)), g.props_owned()])
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
 	quit()
@@ -847,6 +867,8 @@ func _v13() -> void:
 # SIM_OLDECO=1 plays as before 1.4 (the "ignores the new systems" player): no
 # savings, no loans, property only when cheap next to cash, NRV only, no locks.
 var smart_eco := OS.get_environment("SIM_OLDECO") != "1"
+var smart_spend := OS.get_environment("SIM_SMART") == "1"
+var smart_presses := 0
 var eco_log := {"loans": 0, "loan_amt": 0.0, "deposits": 0, "stakes": 0}
 
 
@@ -882,7 +904,8 @@ func _eco_start() -> void:
 
 func _eco_end() -> void:
 	## End of a visit: spare cash goes into savings (it earns while away).
-	if not smart_eco or not g.loan().is_empty() or g.cash <= 1.0:
+	## (SIM_SMART: Spend smart banks what pays, up to the full-rate line.)
+	if smart_spend or not smart_eco or not g.loan().is_empty() or g.cash <= 1.0:
 		return
 	if g.deposit(g.cash):
 		eco_log["deposits"] += 1

@@ -688,26 +688,64 @@ func _double_tap_checks(main, g) -> void:
 	await double_tap(earn._tasks.get_global_rect().get_center())
 	_ok(main._stack.size() == 1, "double tap on Goals opens one page (%d)" % main._stack.size())
 	await _settle(main)
-	# Earn > Spend: one sheet.
+	# Earn > Spend, not set up yet: one settings sheet, nothing spent.
 	g.cash = 1.0e6
 	if g.biz.is_empty():
 		g.open_business("shop", "Tap Test")
+	g.smart_spend = g.smart_defaults()
 	await create_timer(0.3).timeout
+	var c_pre: float = g.cash
 	await double_tap(earn._spend.get_global_rect().get_center())
-	_ok(kit._stack.size() == 1, "double tap on Spend opens one sheet (%d)" % kit._stack.size())
-	# A sheet action (A quarter): spends once, and the second tap doesn't
-	# close the result sheet or open anything else.
-	var quarter: Button = null
+	_ok(kit._stack.size() == 1 and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c_pre, "smart spend: the first press opens its settings once and spends nothing (%d)" % kit._stack.size())
+	# Its switches and amount take wobbly taps; Save keeps them.
+	var form = kit.find_child("SmartSpendForm", true, false)
+	var form_ok: bool = form != null
+	if form_ok:
+		await _wobble_tap(form.row_of("shares").get_global_rect().get_center())
+		await _wobble_tap(form.seg.button(0).get_global_rect().get_center())
+		form_ok = form.switch_of("shares").on and form.row_of("shares").value_l.text == "On" and float(form.value["frac"]) == 0.25 and not g.smart_spend_set()
+	_ok(form_ok, "smart spend sheet: a wobbly tap flips Shares and picks A quarter (not saved yet)")
+	var save_b: Button = null
 	for n in kit.find_children("*", "Button", true, false):
-		if n.is_visible_in_tree() and String(n.text) == "A quarter":
-			quarter = n
-	var c0: float = g.cash
-	var quarter_found := quarter != null
-	if quarter:
-		await double_tap(quarter.get_global_rect().get_center())
-	var spent_share: float = (c0 - g.cash) / c0
-	_ok(quarter_found and spent_share > 0.0 and spent_share <= 0.26, "double tap on a sheet action spends at most a quarter (%.4f of cash, found %s)" % [spent_share, quarter_found])
-	_ok(kit._stack.size() == 1 and String(kit._stack.back().get("title", "")) == "Spent smart", "double tap on a sheet action leaves just its result open")
+		if n.is_visible_in_tree() and String(n.text) == "Save":
+			save_b = n
+	var save_found := save_b != null
+	if save_b:
+		await double_tap(save_b.get_global_rect().get_center())
+	await create_timer(0.4).timeout
+	_ok(save_found and g.smart_spend_set() and bool(g.smart_spend["shares"]) and float(g.smart_spend["frac"]) == 0.25 and not kit.has_open() and g.cash >= c_pre,
+		"smart spend sheet: Save keeps the settings, closes, and spends nothing")
+	# Set up: a press spends at once with no pop-up; the toast says what.
+	await create_timer(3.5).timeout   # the "Saved" toast goes
+	var c1: float = g.cash
+	await _wobble_tap(earn._spend.get_global_rect().get_center())
+	var spent: float = c1 - g.cash
+	var tl: String = String(kit._toast.get_meta("text", "")) if kit._toast != null and is_instance_valid(kit._toast) else ""
+	_ok(spent > 0.0 and spent <= c1 * 0.25 + 0.01 and not kit.has_open(), "smart spend: a press spends at once, at most a quarter, no pop-up (%s)" % g.money_short(spent))
+	_ok(tl.begins_with("Spent %s: " % g.money_short(spent)), "smart spend: the toast says what left cash (%s)" % tl)
+	# Hold Spend: the settings open, nothing is spent.
+	var c2: float = g.cash
+	var hp: Vector2 = earn._spend.get_global_rect().get_center()
+	_ev_button(hp, true)
+	await create_timer(0.8).timeout
+	_ev_button(hp, false)
+	await create_timer(0.5).timeout
+	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c2, "smart spend: holding Spend opens its settings and spends nothing")
+	await _settle(main)
+	# Settings > Smart spend: wobbly taps flip a switch and save at once.
+	var ssp = load("res://scripts/settings_page.gd").new()
+	main.push(ssp)
+	await create_timer(0.6).timeout
+	var sform = ssp._smart
+	var cr0: bool = bool(g.smart_spend["crypto"])
+	if sform != null:
+		await _bring(ssp.scroll, sform.row_of("crypto"))
+		await _wobble_tap(sform.row_of("crypto").get_global_rect().get_center())
+	_ok(sform != null and bool(g.smart_spend["crypto"]) != cr0 and sform.switch_of("crypto").on == bool(g.smart_spend["crypto"]), "settings: a wobbly tap on Smart spend > Crypto flips and saves it")
+	if sform != null:
+		await _bring(ssp.scroll, sform.seg)
+		await _wobble_tap(sform.seg.button(2).get_global_rect().get_center())
+	_ok(sform != null and float(g.smart_spend["frac"]) == 1.0, "settings: Smart spend > All saves at once")
 	await _settle(main)
 	# Tabs: a double tap on Business switches once and lets the fade finish.
 	var nav_b: Button = main._nav._buttons[1]

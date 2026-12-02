@@ -21,6 +21,7 @@ var _checking := false
 var _storage := ""
 var _about_l := {}           # desktop: the About panel's values
 var _desk := false          # the desktop layout (Kit.desktop)
+var _smart: SmartSpendForm  # what Spend smart may buy and how much
 
 
 func _init() -> void:
@@ -72,6 +73,11 @@ func build() -> void:
 	# Bigger text makes everything bigger, the same on every screen.
 	_text_row = _row(st, "list", true)
 	_text_row.pressed.connect(_on_text_size)
+
+	# What the Spend button on Earn may buy, and how much each press spends.
+	section("Smart spend")
+	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
+	card().add_child(_smart)
 
 	section("Game")
 	var hc := card()
@@ -165,6 +171,8 @@ func refresh() -> void:
 		return
 	if _vib == null:
 		return
+	if _smart != null:
+		_smart.sync(Game.smart_spend)
 	_sound_row.set_texts("Sound", "", _vol_label())
 	_text_row.set_texts("Text size", "", _text_label())
 	_sync(_sci, Game.sci)
@@ -434,6 +442,14 @@ func _build_desk() -> void:
 		if is_inside_tree():
 			refresh())
 
+	# Smart spend: what the Spend smart button on Earn may buy.
+	var ssp := DeskPanel.new("Smart spend", true)
+	ssp.name = "SmartSpend"
+	ssp.body.add_theme_constant_override("separation", 0)
+	cols.left.add_child(ssp)
+	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
+	ssp.body.add_child(_smart)
+
 	# Sound: the master and the two kinds of sound (the game has no music).
 	var snd := DeskPanel.new("Sound", true)
 	snd.name = "Sound"
@@ -637,6 +653,8 @@ static func fps_label(v: int) -> String:
 func _refresh_desk() -> void:
 	if _upd_row == null:
 		return
+	if _smart != null:
+		_smart.sync(Game.smart_spend)
 	for key in _vol_sl:
 		var pair: Array = _vol_sl[key]
 		if not (pair[0] as DeskSlider).dragging():

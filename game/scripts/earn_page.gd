@@ -203,6 +203,7 @@ func _ready() -> void:
 	_spend.name = "SpendSmart"
 	_spend.tooltip_text = "Spend smart"
 	_spend.pressed.connect(_on_spend)
+	_hold_opens_settings(_spend)
 	add_child(_spend)
 
 	# 1.3: "While you were away": a card at the top of Earn, never a pop-up.
@@ -801,133 +802,72 @@ func _on_away() -> void:
 
 
 # ---- spend smart ---------------------------------------------------------------
+# 1.4.x: the first press asks what Spend smart may buy and how much (a
+# compact sheet, saved once); after that every press spends at once and a
+# toast says what it bought. Hold Spend (a computer: right-click, or the
+# gear) to change the settings; Settings has them too.
 
 func _on_spend() -> void:
+	if _hold_fired:
+		_hold_fired = false   # the release of a long press: the sheet is open
+		return
 	Kit.tick()
+	if not Game.smart_spend_set():
+		_spend_settings()
+		return
+	_do_spend()
+
+
+func _spend_settings() -> Control:
+	## The Smart spend settings as a compact sheet: switches, how much, Save.
+	var form := SmartSpendForm.new(Game.smart_spend, false, false)
+	form.custom_minimum_size.x = Kit.sheet_width() - (48.0 if Kit.desktop else 40.0)
+	var first := not Game.smart_spend_set()
+	return Kit.sheet("Smart spend", "Quickest payback first.", [
+		{"text": "Save", "style": "primary", "call": func():
+			Game.set_smart_spend(form.value)
+			Kit.haptic("success")
+			if first:
+				Kit.toast("Saved. %s to change." % ("Right-click Spend smart" if Kit.desktop else "Hold Spend"))
+			_refresh()},
+		{"text": "Close", "style": "plain"}], true, form)
+
+
+func _do_spend() -> void:
 	if Game.cash < 1.0:
 		Kit.toast("No cash to spend yet")
 		return
-	if Kit.desktop:
-		_spend_desk()
-		return
-	var acts: Array = []
-	# Three lines, the amount each would spend on the right (no stack of pills).
-	var words := [[0.25, "A quarter"], [0.5, "Half"], [1.0, "All of it"]]   # a computer has _spend_desk
-	for f in words:
-		var frac: float = f[0]
-		acts.append({"text": String(f[1]), "value": Game.money_short(Game.cash * frac), "style": "row", "call": func(): _do_spend(frac)})
-	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Spend smart", "Best company buys first.", acts)
-
-
-func _spend_desk() -> void:
-	## Computer: three clear choices, each a button with what it spends at
-	## most; Close is the only other way out.
-	var inner: float = Kit.sheet_width() - 48.0
-	var box := VBoxContainer.new()
-	box.name = "SpendChoices"
-	box.add_theme_constant_override("separation", 8)
-	box.custom_minimum_size.x = inner
-	var held: Array = [null]   # the sheet, once open
-	for f in [[0.25, "A quarter", ""], [0.5, "Half", ""],
-			[1.0, "Every good buy", "Skips poor payback"]]:
-		var frac: float = f[0]
-		var b := Button.new()
-		b.name = "Spend%d" % int(frac * 100.0)
-		b.focus_mode = Control.FOCUS_ALL
-		b.custom_minimum_size = Vector2(inner, 56)
-		b.set_meta("own_hover", true)
-		var sb := UI.box(Color(0, 0, 0, 0), 8, 16, 8)
-		sb.set_border_width_all(1)
-		sb.border_color = UI.TRACK
-		var hv := sb.duplicate() as StyleBoxFlat
-		hv.bg_color = UI.HOVER
-		hv.border_color = UI.TEXT
-		b.add_theme_stylebox_override("normal", sb)
-		b.add_theme_stylebox_override("hover", hv)
-		b.add_theme_stylebox_override("pressed", hv)
-		b.add_theme_stylebox_override("focus", hv)
-		b.tooltip_text = "Up to %s of %s" % [Game.money_short(Game.cash * frac), Game.money_short(Game.cash)]
-		var m := MarginContainer.new()
-		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for side in ["left", "right"]:
-			m.add_theme_constant_override("margin_" + side, 16)
-		b.add_child(m)
-		var h := HBoxContainer.new()
-		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_theme_constant_override("separation", 12)
-		m.add_child(h)
-		var v := VBoxContainer.new()
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.alignment = BoxContainer.ALIGNMENT_CENTER
-		v.add_theme_constant_override("separation", 2)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(v)
-		var t := UI.label(String(f[1]), Kit.fs_body(), UI.TEXT, true)
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(t)
-		var sub := UI.label(String(f[2]), Kit.fs_caption(), UI.sub())
-		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sub.visible = String(f[2]) != ""
-		v.add_child(sub)
-		var amt := UI.label("up to " + Game.money_short(Game.cash * frac), Kit.fs_body(), UI.TEXT, true)
-		amt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		amt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(amt)
-		b.pressed.connect(func():
-			if held[0] != null and Kit.just_opened(held[0]):
-				return   # the second click of the double click that opened it
-			Kit.close_top()
-			_do_spend(frac))
-		box.add_child(b)
-	held[0] = Kit.sheet("Spend smart", "Quickest payback first. May spend less.",
-		[{"text": "Close", "style": "plain"}], true, box)
-
-
-func _do_spend(frac: float) -> void:
-	var got: Array = Game.spend_smart(frac)
+	var got: Array = Game.spend_smart_now()
 	if got.is_empty():
 		Kit.toast("Nothing worth buying yet")
 		return
 	Kit.haptic("success")
 	Game.flush_changes()
-	var total := 0.0
-	for g in got:
-		total += float(g["spent"])
-	# Two columns: what was bought on the left, what it cost on the right.
-	var inner: float = Kit.sheet_width() - 40.0
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 6)
-	list.custom_minimum_size.x = inner
-	for i in range(mini(got.size(), 8)):
-		list.add_child(_spent_row(String(got[i]["text"]), Game.money_short(float(got[i]["spent"])), inner, false))
-	if got.size() > 8:
-		var rest := 0.0
-		for i in range(8, got.size()):
-			rest += float(got[i]["spent"])
-		list.add_child(_spent_row("%d more" % (got.size() - 8), Game.money_short(rest), inner, false))
-	var sep := ColorRect.new()
-	sep.color = UI.RAISED
-	sep.custom_minimum_size = Vector2(inner, 1)
-	list.add_child(sep)
-	list.add_child(_spent_row("Total", Game.money_short(total), inner, true))
-	Kit.sheet("Spent smart", "", [{"text": "Done", "style": "primary"}], true, list)
+	# A phone toast is one line: at most two parts there ("3 companies, more").
+	Kit.toast(Game.smart_summary(got, 4 if Kit.desktop or Kit.wide else 2))
 	_refresh()
 
 
-func _spent_row(what: String, amount: String, width: float, bold: bool) -> Control:
-	var h := HBoxContainer.new()
-	h.custom_minimum_size.x = width
-	var l := UI.label(what, 15, UI.TEXT if bold else UI.SUB, bold)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.clip_text = true
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	h.add_child(l)
-	var a := UI.label(amount, 15, UI.TEXT, true)
-	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	h.add_child(a)
-	return h
+var _hold_fired := false   # a long press opened the settings: ignore its release
+
+
+func _hold_opens_settings(b: Button) -> void:
+	## Phone: hold the button half a second to open the settings (no spend).
+	## A computer: right-click does the same.
+	b.button_down.connect(func():
+		var t0 := Time.get_ticks_msec()
+		b.set_meta("down_ms", t0)
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if is_instance_valid(b) and b.is_pressed() and int(b.get_meta("down_ms", 0)) == t0:
+				_hold_fired = true
+				Kit.haptic("selection")
+				_spend_settings()))
+	b.gui_input.connect(func(e: InputEvent):
+		var mb := e as InputEventMouseButton
+		if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT:
+			b.accept_event()
+			if not mb.pressed:
+				_spend_settings.call_deferred())   # on release, so the press is over first
 
 
 func _place_service(at: Vector2, room: float) -> void:
@@ -1118,6 +1058,7 @@ const DESK_LOG_ROWS := 3     # Recent keeps at least this many lines
 
 var _dk_head: HBoxContainer
 var _dk_spend: Button
+var _dk_spend_set: Button   # the gear beside Spend smart
 var _dk_service: Button
 var _dk_rcol: ScrollContainer
 var _dk_rbox: VBoxContainer
@@ -1175,12 +1116,21 @@ func _build_desk() -> void:
 	_dk_service.pressed.connect(_on_service_desk)
 	_dk_head.add_child(_dk_service)
 	_dk_spend = DeskUI.button("Spend smart", "secondary",
-		"Spends cash on the company buys that pay back fastest.")
+		"Spends cash on the buys that pay back fastest. Right-click to set up.")
 	_dk_spend.name = "SpendSmart"
 	_dk_spend.focus_mode = Control.FOCUS_NONE
 	_dk_spend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_spend.pressed.connect(_on_spend)
+	_hold_opens_settings(_dk_spend)
 	_dk_head.add_child(_dk_spend)
+	# The gear beside it: what Spend smart may buy and how much.
+	_dk_spend_set = DeskUI.icon_button("gear", "Smart spend settings", Kit.ctrl_h())
+	_dk_spend_set.name = "SpendSettings"
+	_dk_spend_set.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_spend_set.pressed.connect(func():
+		Kit.tick()
+		_spend_settings())
+	_dk_head.add_child(_dk_spend_set)
 	# The right column: panels in a scroll (a short window scrolls it).
 	_dk_rcol = ScrollContainer.new()
 	_dk_rcol.name = "DeskPanels"
@@ -1339,6 +1289,7 @@ func _refresh_desk() -> void:
 		_dk_service.tooltip_text = "Services %d compan%s, as far as your cash goes" % [
 			worn.size(), "y" if worn.size() == 1 else "ies"]
 	_dk_spend.visible = not Game.biz.is_empty()
+	_dk_spend_set.visible = _dk_spend.visible
 	_refresh_away()
 	_dk_gift.refresh()
 	_tick_desk()

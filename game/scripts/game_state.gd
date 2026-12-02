@@ -1423,9 +1423,10 @@ func spend_smart_now() -> Array:
 	return spend_smart(float(smart_spend.get("frac", 0.5)), smart_spend)
 
 
-static func smart_summary(got: Array) -> String:
+static func smart_summary(got: Array, most := 4) -> String:
 	## One short line for the toast, from what was really bought:
-	## "Spent £4.2M: 3 companies, shares".
+	## "Spent £4.2M: 3 companies, shares". At most `most` parts (the last
+	## then reads "more"), so it fits a narrow phone.
 	var total := 0.0
 	var firms := {}
 	var seen := {}
@@ -1448,6 +1449,8 @@ static func smart_summary(got: Array) -> String:
 		parts.append("%d propert%s" % [n, "y" if n == 1 else "ies"])
 	if seen.has("imp"):
 		parts.append("improvements")
+	if parts.size() > most:
+		parts = parts.slice(0, maxi(1, most - 1)) + ["more"]
 	return "Spent %s: %s" % [money_short(total), ", ".join(parts)]
 
 
