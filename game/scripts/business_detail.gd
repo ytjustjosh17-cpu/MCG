@@ -754,8 +754,9 @@ func _refresh_extras() -> void:
 		_tw_btn.text = ("Stocked for %s" % BusinessPage.clk(left)) if stocked else ("Restock · " + Game.money_short(Game.restock_cost(id)))
 		BusinessPage.set_outline(_tw_btn, not stocked and Game.cash >= Game.restock_cost(id), false)   # a tap explains why not
 		if gadgets:
-			_tw_note.text = ("Bonus %s left." % BusinessPage.clk(left)) if left > 0.0 else "No bonus now."
-			_tw_note.text += _lock_text()
+			if left > 0.0:
+				_tw_note.text = "Bonus %s left." % BusinessPage.clk(left) + _lock_text()
+			# else: the gadgets line from Data (set above) says what a restock pays
 	if _job_box != null:
 		_refresh_jobs()
 
@@ -766,13 +767,14 @@ func _refresh_manager(stage: int) -> void:
 	_mgr.visible = stage < Data.MAX_STAGE
 	_mgr_sep.visible = _mgr.visible
 	if Game.has_manager(id):
-		_mgr.set_texts("Manager", ("Expands for you · takes %d%%" % cut) if Game.manager_on(id) else "", "On" if Game.manager_on(id) else "Off")
+		# A computer's panel is already called Manager: its row says the state.
+		_mgr.set_texts("Hired" if _desk else "Manager", ("Expands for you · takes %d%%" % cut) if Game.manager_on(id) else "", "On" if Game.manager_on(id) else "Off")
 		if not _mgr.has_meta("hired"):
 			_mgr.set_meta("hired", true)
 			_mgr.set_lead(Icon.new("check", UI.TEXT, 22.0))
 	else:
 		var sub := ("Expands for you · takes %d%%" % cut) if cut > 0 else "Expands for you, free"
-		_mgr.set_texts("Manager", sub, Game.money_short(Game.manager_cost(id)))
+		_mgr.set_texts("Hire a manager" if _desk else "Manager", sub, Game.money_short(Game.manager_cost(id)))
 		_mgr.value_l.add_theme_color_override("font_color", UI.TEXT)
 
 
