@@ -178,7 +178,9 @@ func _item(it: Array) -> Button:
 		if _locked.has(i) and not (i == 6 and Game.casino_open()):
 			_open_locked(i)
 		else:
-			section_selected.emit(i))
+			section_selected.emit(i)
+			if key_focus != null and key_focus.on:
+				key_focus.into_page())
 	var ic := Icon.new(String(it[1]), UI.sub(), 18.0)
 	ic.position = Vector2(12, (ITEM_H - 18.0) * 0.5)
 	b.add_child(ic)

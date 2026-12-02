@@ -2691,13 +2691,13 @@ func _review_focus() -> void:
 	await _key(KEY_ENTER)
 	await _settle(0.4)
 	var inside := false
-	for i in 4:
-		await _key(KEY_TAB)
+	for i in 3:
 		var fo := root.gui_get_focus_owner()
 		if fo != null and (main._pages[1] as Control).is_ancestor_of(fo):
 			inside = true
 			break
-	_ok(_current() == 1 and inside, "Enter on a sidebar section, then Tab, reaches the page it showed (section %d)" % _current())
+		await _key(KEY_TAB)
+	_ok(_current() == 1 and inside, "Enter on a sidebar section moves focus into the page it showed (section %d)" % _current())
 	# Tab stays inside an open window.
 	kit.sheet("Focus test", "", [{"text": "One", "style": "primary"}, {"text": "Two", "style": "secondary"}])
 	await _settle(0.3)

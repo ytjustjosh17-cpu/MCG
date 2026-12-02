@@ -79,6 +79,17 @@ func start(back := false) -> bool:
 	return true
 
 
+func into_page() -> void:
+	## Enter on a sidebar section: focus moves to the page it shows.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not on:
+		return
+	var c := _first_in(_scope())
+	if c != null:
+		c.grab_focus()
+
+
 func stop() -> void:
 	## A mouse press: the keyboard is put away, buttons go back to how they were.
 	on = false

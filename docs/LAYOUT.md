@@ -355,7 +355,7 @@ tower, an amount box keeps its caret). Tab with nothing in focus
 (`main.gd` calls `DeskFocus.start()`) turns the keyboard on: every button
 that takes the mouse also takes focus (put in the group `desk_key_focus`),
 starting at the top window, else the inspector's page or the section page
-(Shift+Tab: the sidebar's open section). Tab, Shift+Tab and the arrows move
+(Shift+Tab: the sidebar's open section). Enter on a sidebar section moves focus into the page it shows. Tab, Shift+Tab and the arrows move
 it, Enter presses it, and the nearest scroll view follows. A 1 px ring
 (`UI.focus_ring()` drawn on its own layer over everything) shows where it is,
 unless the button draws its own ring (`UI.paint` buttons). The first mouse
