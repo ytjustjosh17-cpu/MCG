@@ -22,6 +22,8 @@ var _bet: BetBar
 var _go: Button
 var _hint: Button
 var _hold_l: Label          # short screens (no room for the pay table): what you hold now
+var _felt: PanelContainer
+var _shown_win := 0.0       # a computer: the machine's WIN meter
 
 
 func _init() -> void:
@@ -40,20 +42,27 @@ func finish_for_test() -> void:
 
 func build_game() -> void:
 	var felt := PanelContainer.new()
+	_felt = felt
 	var fsb := StyleBoxEmpty.new()   # the cabinet is drawn below; this only pads the content
 	fsb.content_margin_left = 8    # five cards just fit a 358 px column
 	fsb.content_margin_right = 8
 	fsb.content_margin_top = 16
 	fsb.content_margin_bottom = 16
+	if Kit.desktop:
+		# A computer: inside the bar top, the bezel and the meter strip.
+		_set_margins(fsb)
 	felt.add_theme_stylebox_override("panel", fsb)
 	felt.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# A machine cabinet: a bevelled frame around a lit green screen.
-	felt.draw.connect(func():
-		var face := CasinoGame.draw_frame(felt, Rect2(Vector2.ZERO, felt.size), 18.0, UI.FELT.darkened(0.15))
-		for k in 4:
-			var t := float(k + 1) / 5.0
-			var rr := Rect2(face.position + face.size * t * 0.15, face.size * (1.0 - t * 0.3))
-			felt.draw_colored_polygon(UI.rounded_rect_poly(rr, 12.0), Color(UI.FELT.lightened(0.05), 0.25)))
+	if Kit.desktop:
+		felt.draw.connect(func(): _draw_cabinet(felt))
+	else:
+		# A machine cabinet: a bevelled frame around a lit green screen.
+		felt.draw.connect(func():
+			var face := CasinoGame.draw_frame(felt, Rect2(Vector2.ZERO, felt.size), 18.0, UI.FELT.darkened(0.15))
+			for k in 4:
+				var t := float(k + 1) / 5.0
+				var rr := Rect2(face.position + face.size * t * 0.15, face.size * (1.0 - t * 0.3))
+				felt.draw_colored_polygon(UI.rounded_rect_poly(rr, 12.0), Color(UI.FELT.lightened(0.05), 0.25)))
 	area.add_child(felt)
 	var fv := VBoxContainer.new()
 	fv.add_theme_constant_override("separation", 10)
@@ -78,7 +87,7 @@ func build_game() -> void:
 	var under := CenterContainer.new()
 	under.custom_minimum_size = Vector2(0, 48)
 	fv.add_child(under)
-	_tip = UI.label("Pair of jacks or better pays", 13, UI.FELT_LINE)
+	_tip = UI.label("Jacks or better pays", 13, UI.FELT_LINE)
 	under.add_child(_tip)
 	_hint = UI.pill("Suggest holds", Color(UI.INK, 0.35), UI.TEXT, 15, 24)
 	_hint.custom_minimum_size = Vector2(168, 48)
@@ -98,6 +107,11 @@ func build_game() -> void:
 	tree_exiting.connect(_settle_on_leave)
 	if Kit.desktop:
 		felt.resized.connect(func(): _fit_cards(felt))
+		_tip.text = ""   # the machine's pay table says it
+		_result.add_theme_font_override("font", UI.DISPLAY)
+		_result.add_theme_font_size_override("font_size", 28)
+		_hint.custom_minimum_size = Vector2(168, 40)
+		under.custom_minimum_size.y = 40
 	_show_idle_line()
 
 
@@ -106,14 +120,74 @@ func in_jackpot() -> bool:
 
 
 func desk_board_max() -> Vector2:
-	## A computer: a wider machine, so five big cards sit side by side.
-	return Vector2(1120, board_max().y * DESK_BOARD_K)
+	## A computer: the machine takes the whole stage.
+	return Vector2(1500, 1300)
 
 
 func rail_info_content() -> Control:
-	## The rail: how it plays only. The pays are on the machine, where the
-	## hand you hold lights up (the Rules sheet keeps them too).
-	return how_to(["Deal five cards.", "Tap the cards to keep, then draw.", "Pays are times your bet."])
+	## The rail: nothing to read. The pays are on the machine, where the
+	## hand you hold lights up; how to play is in Rules.
+	return note("")
+
+
+const BEZEL := 46.0     # a computer: bar top and brass bezel round the screen
+const METER_H := 46.0   # the BET and WIN meters under the cards
+var _k := 1.0           # a computer: 0.7 on a short stage (a slimmer cabinet, bigger cards)
+
+
+func _set_margins(fsb: StyleBoxEmpty) -> void:
+	fsb.content_margin_left = BEZEL * _k + 18.0
+	fsb.content_margin_right = BEZEL * _k + 18.0
+	fsb.content_margin_top = BEZEL * _k + 14.0 * _k
+	fsb.content_margin_bottom = (BEZEL + METER_H) * _k + 8.0
+
+
+func _draw_cabinet(felt: Control) -> void:
+	## A computer: a bar-top machine. A walnut bar top, a bevelled brass
+	## bezel, a dark glass screen with a faint lamp in it, and a strip of
+	## amber meters (bet and win) along its foot.
+	var r := Rect2(Vector2.ZERO, felt.size)
+	if r.size.x < 200.0 or r.size.y < 200.0:
+		return
+	# The bar top: walnut all round, varnished.
+	felt.draw_colored_polygon(UI.rounded_rect_poly(r, 22.0), UI.WALNUT_DARK)
+	CasinoDecor.wood_rail(felt, r, 22.0, 22.0 * _k)
+	var bz := r.grow(-24.0 * _k)
+	# The machine's bezel: a dark lip, then brass, then the glass.
+	felt.draw_colored_polygon(UI.rounded_rect_poly(bz.grow(2.0), 16.0), Color(UI.INK, 0.8))
+	felt.draw_colored_polygon(UI.rounded_rect_poly(bz, 14.0), UI.SIDE)
+	CasinoDecor.brass_rect(felt, bz, 14.0, 9.0 * _k)
+	var glass := bz.grow(-12.0 * _k)
+	felt.draw_colored_polygon(UI.rounded_rect_poly(glass, 8.0), UI.INK)
+	var uv := PackedVector2Array()
+	var gp := UI.rounded_rect_poly(glass, 8.0)
+	for p in gp:
+		uv.append((p - glass.position) / glass.size)
+	felt.draw_colored_polygon(gp, Color(UI.FELT_MID, 0.9), uv, CasinoDecor.radial_texture(0.7))
+	felt.draw_colored_polygon(gp, Color(UI.FELT_LAMP, 0.35), uv, CasinoDecor.radial_texture(1.8))
+	# Scan lines, very faint, and the glass's sheen across the top left.
+	var y := glass.position.y + 3.0
+	while y < glass.end.y - 2.0:
+		felt.draw_line(Vector2(glass.position.x + 2.0, y), Vector2(glass.end.x - 2.0, y), Color(UI.INK, 0.12), 1.0)
+		y += 3.0
+	felt.draw_colored_polygon(PackedVector2Array([glass.position + Vector2(6, 6), glass.position + Vector2(glass.size.x * 0.42, 6),
+		glass.position + Vector2(glass.size.x * 0.18, glass.size.y * 0.55), glass.position + Vector2(6, glass.size.y * 0.75)]), Color(UI.TEXT, 0.025))
+	felt.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(glass, 8.0)), Color(UI.INK, 0.9), 2.0, true)
+	# The meters: BET on the left, WIN on the right, amber on black.
+	var mh := METER_H * _k
+	var m := Rect2(Vector2(glass.position.x + 14.0, glass.end.y - mh + 2.0), Vector2(glass.size.x - 28.0, mh - 8.0 * _k - 4.0))
+	felt.draw_colored_polygon(UI.rounded_rect_poly(m, 6.0), Color(UI.VIGNETTE, 0.85))
+	felt.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(m, 6.0)), Color(UI.BRASS_LO, 0.8), 1.0, true)
+	var bet := _bet_now if _phase != "idle" else (_bet.value if _bet != null else 0.0)
+	var amber := UI.BULB_ON
+	var fs := int(22.0 * _k)
+	var base := m.position.y + m.size.y * 0.5 + float(fs) * 0.36
+	felt.draw_string(UI.SEMI, Vector2(m.position.x + 14.0, base - 2.0), "BET", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(amber, 0.6))
+	CasinoDecor.neon_text(felt, UI.DISPLAY, Vector2(m.position.x + 52.0, base), Game.money_short(bet), fs, amber, 0.8)
+	var wt := Game.money_short(_shown_win)
+	var ww := UI.DISPLAY.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	CasinoDecor.neon_text(felt, UI.DISPLAY, Vector2(m.end.x - 14.0 - ww, base), wt, fs, amber, 0.55 if _shown_win <= 0.0 else 1.0)
+	felt.draw_string(UI.SEMI, Vector2(m.end.x - 14.0 - ww - 44.0, base - 2.0), "WIN", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(amber, 0.6))
 
 
 func _fit_cards(felt: Control) -> void:
@@ -121,8 +195,16 @@ func _fit_cards(felt: Control) -> void:
 	## with the pays, the result line and Suggest holds still fitting under.
 	if felt.size.x < 100.0:
 		return
-	var w := (felt.size.x - 16.0 - 4.0 * 12.0) / 5.0 * 0.92
-	var h_room := felt.size.y - 32.0 - 30.0 - 48.0 - 40.0 - 26.0 - 150.0
+	var k := 0.7 if felt.size.y < 800.0 else 1.0
+	if k != _k:
+		_k = k
+		_set_margins(felt.get_theme_stylebox("panel") as StyleBoxEmpty)
+		_result.add_theme_font_size_override("font_size", 28 if k >= 1.0 else 22)
+		felt.queue_redraw()
+	var w := (felt.size.x - 2.0 * (BEZEL * _k + 18.0) - 4.0 * 12.0) / 5.0 * 0.92
+	# Under the bezel and meters: the pay table (at least 150), the result
+	# line, HELD over the cards, the HOLD buttons and Suggest holds.
+	var h_room := felt.size.y - ((2.0 * BEZEL + METER_H) * _k + 22.0) - (214.0 if _k >= 1.0 else 150.0) - 34.0 - 26.0 - 39.0 - 40.0 - 40.0
 	var cw := floorf(clampf(minf(w, h_room * CARD.x / CARD.y), CARD.x, 200.0))
 	var sz := Vector2(cw, floorf(cw * CARD.y / CARD.x))
 	for c in _cards:
@@ -161,6 +243,8 @@ func _show_idle_line() -> void:
 func refresh() -> void:
 	if _go == null:
 		return
+	if _felt != null and Kit.desktop:
+		_felt.queue_redraw()   # the meters
 	_bet.locked = _phase == "hold"
 	_bet.refresh()
 	status.set_chips(Game.chips() - _hidden_win)
@@ -228,11 +312,12 @@ func _on_go() -> void:
 	_holds = [false, false, false, false, false]
 	_phase = "hold"
 	status.clear_win()
-	_result.text = ("Click" if Kit.desktop else "Tap") + " cards to hold, then draw"
+	_result.text = "Hold cards, then draw"
 	_result.add_theme_color_override("font_color", UI.TEXT)
+	_shown_win = 0.0
 	for i in 5:
 		_cards[i].held = false
-		_cards[i].show_card(_pm.hand[i], float(i) * 0.06)
+		_cards[i].show_card(_pm.hand[i], float(i) * 0.06, true)
 	refresh()
 
 
@@ -257,7 +342,11 @@ func _draw_now(animate: bool) -> void:
 		if not is_instance_valid(self):
 			return
 		_hidden_win = 0.0
+		_shown_win = paid
 		if paid > 0.0:
+			Kit.sound("coin")
+			if paid > stake + 0.001 and paid < stake * 25.0:   # (25 and up: win_fx's fanfare)
+				Kit.sound("win_big" if paid >= stake * 6.0 else "win_small")
 			_result.text = PokerMath.name_of(id) + ("" if paid > stake + 0.001 else ", bet back")
 			_result.add_theme_color_override("font_color", UI.GOLD if paid > stake + 0.001 else UI.TEXT)
 		else:
@@ -285,7 +374,7 @@ class CardSlot extends Button:
 		set(v):
 			choosing = v
 			queue_redraw()
-	var _face: TextureRect
+	var _face: BlackjackPage.CardNode
 	var _card: Dictionary = {}
 	var card := VideoPokerPage.CARD   # its size (a computer deals them bigger)
 	var tag_h := 17.0
@@ -297,12 +386,9 @@ class CardSlot extends Button:
 		custom_minimum_size = Vector2(card.x, card.y + 22)
 		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		_face = TextureRect.new()
-		_face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_face = BlackjackPage.CardNode.new()   # drawn in code: crisp at any size
+		_face.up = false
 		_face.size = card
-		_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_face.texture = load("res://assets/cards/cardBack.png")
 		add_child(_face)
 
 	func set_card(sz: Vector2) -> void:
@@ -310,27 +396,37 @@ class CardSlot extends Button:
 		if sz == card:
 			return
 		card = sz
-		tag_h = 17.0 if sz.x < 100.0 else 24.0
+		tag_h = 17.0 if sz.x < 100.0 else (34.0 if Kit.desktop else 24.0)
 		_face.size = sz
 		_face.pivot_offset = sz * 0.5
 		custom_minimum_size = Vector2(sz.x, sz.y + tag_h + 5.0)
 		queue_redraw()
 
-	func show_card(c: Dictionary, delay: float) -> void:
+	func show_card(c: Dictionary, delay: float, dealt := false) -> void:
+		## Turn this card over to show c: a new deal turns from the back
+		## (card_deal), a draw from the old face (card_flip).
 		_card = c
-		var tex := load("res://assets/cards/" + BlackjackMath.card_file(c)) as Texture2D
-		if Motion.reduced():
-			_face.texture = tex
-			return
-		# A quick flip: squash to nothing, swap the face, open again.
-		_face.pivot_offset = card * 0.5
-		var t := create_tween()
-		t.tween_interval(delay)
-		t.tween_property(_face, "scale:x", 0.0, Motion.d(0.1))
-		t.tween_callback(func(): _face.texture = tex)
-		t.tween_property(_face, "scale:x", 1.0, Motion.d(0.12))
+		var turn := func():
+			if not is_instance_valid(_face):
+				return
+			if dealt:
+				Kit.sound("card_deal")
+			CasinoDecor.flip_card(_face, func():
+				_face.card = c
+				_face.up = true
+				_face.queue_redraw(), not dealt)
+		if dealt:
+			_face.up = false
+			_face.queue_redraw()
+		if delay > 0.0 and not Motion.reduced():
+			get_tree().create_timer(delay).timeout.connect(turn)
+		else:
+			turn.call()
 
 	func _draw() -> void:
+		if Kit.desktop:
+			_draw_desk()
+			return
 		# A soft shadow under the card (the card face itself is a child, drawn on top).
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(2, 4), card), 6.0), Color(UI.INK, 0.45))
 		var r := Rect2(Vector2(4, card.y + 3), Vector2(size.x - 8, tag_h))
@@ -344,6 +440,33 @@ class CardSlot extends Button:
 		elif choosing:
 			draw_polyline(UI.rounded_rect_poly(r, r.size.y * 0.5), Color(UI.TEXT, 0.4), 1.2, true)
 			draw_string(UI.SEMI, r.position + Vector2(0, ty), "HOLD", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UI.SUB)
+
+
+	func _draw_desk() -> void:
+		## A computer: a lit amber glow round a held card, and the machine's
+		## HOLD button under it (lit when held, dim when you can't hold).
+		if held:
+			var gr := Rect2(Vector2.ZERO, card)
+			for k in 3:
+				draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(gr.grow(3.0 + float(k) * 3.0), 10.0 + float(k) * 3.0)), Color(UI.BULB_ON, 0.28 - float(k) * 0.08), 3.0, true)
+			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(gr.grow(2.0), 9.0)), UI.BULB_ON, 2.0, true)
+			if choosing:   # HELD on the glass above the card, as a machine shows it
+				CasinoDecor.neon_text(self, UI.DISPLAY, Vector2(0, -8.0), "HELD", 20, UI.BULB_ON, 0.9, card.x)
+		var b := Rect2(Vector2(6, card.y + 9.0), Vector2(size.x - 12.0, tag_h - 4.0))
+		var lit := held
+		var ready := choosing and not held
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(b.position + Vector2(0, 3), b.size), 7.0), Color(UI.INK, 0.6))   # the button's side
+		if lit:
+			draw_colored_polygon(UI.rounded_rect_poly(b.grow(5.0), 11.0), Color(UI.BULB_ON, 0.16))
+			draw_colored_polygon(UI.rounded_rect_poly(b, 7.0), UI.BULB_ON)
+			draw_colored_polygon(UI.rounded_rect_poly(Rect2(b.position + Vector2(3, 2), Vector2(b.size.x - 6.0, b.size.y * 0.4)), 5.0), Color(UI.BRASS_GLINT, 0.35))
+		else:
+			draw_colored_polygon(UI.rounded_rect_poly(b, 7.0), UI.BULB_OFF.darkened(0.25 if ready else 0.45))
+			draw_colored_polygon(UI.rounded_rect_poly(Rect2(b.position + Vector2(3, 2), Vector2(b.size.x - 6.0, b.size.y * 0.4)), 5.0), Color(UI.BRASS_GLINT, 0.06))
+		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(b, 7.0)), Color(UI.BRASS, 0.8 if (lit or ready) else 0.35), 1.2, true)
+		var fs := 16
+		var tc: Color = UI.INK if lit else Color(UI.BULB_ON, 0.75 if ready else 0.3)
+		draw_string(UI.DISPLAY, Vector2(b.position.x, b.get_center().y + float(fs) * 0.36), "HOLD", HORIZONTAL_ALIGNMENT_CENTER, b.size.x, fs, tc)
 
 
 class PayTable extends Control:
@@ -360,6 +483,9 @@ class PayTable extends Control:
 				queue_redraw()
 
 	func _draw() -> void:
+		if Kit.desktop:
+			_draw_desk()
+			return
 		## Two columns (five rows and four), half the height of one long list.
 		var n := PokerMath.PAYTABLE.size()
 		var per := int(ceil(float(n) / 2.0))
@@ -393,3 +519,53 @@ class PayTable extends Control:
 			var ly := y + h * 0.74 if not Kit.desktop else y + h * 0.5 + float(fs) * 0.36
 			draw_string(UI.SEMI, Vector2(x + 8, ly), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 52, fs, tc)
 			draw_string(UI.SEMI, Vector2(x + cw - 48, ly), "×%d" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, 40, fs, UI.INK if lit else UI.GOLD)
+
+	func _draw_desk() -> void:
+		## A computer: the machine's lit glass pay table. A neon title, the
+		## hands in cream and the pays in amber, two columns; the hand you
+		## hold is outlined and a win lights its row.
+		var n := PokerMath.PAYTABLE.size()
+		var per := int(ceil(float(n) / 2.0))
+		var big := size.y >= 300.0
+		var head := 54.0 if big else 42.0
+		var h := clampf((size.y - head - 22.0) / float(per), 0.0, 40.0)
+		if h < 18.0:
+			return
+		var fs := int(clampf(h * 0.56, 14.0, 21.0))
+		var pw := minf(size.x, 980.0)
+		var tot := head + h * float(per) + 18.0
+		var pr := Rect2(Vector2(floorf((size.x - pw) * 0.5), floorf((size.y - tot) * 0.5)), Vector2(pw, tot))
+		# The glass: dark, a brass frame, a faint warm light behind.
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(pr.position + Vector2(0, 5), pr.size), 12.0), Color(UI.INK, 0.6))
+		draw_colored_polygon(UI.rounded_rect_poly(pr, 12.0), UI.VIGNETTE)
+		var gp := UI.rounded_rect_poly(pr.grow(-4.0), 9.0)
+		var uv := PackedVector2Array()
+		for p in gp:
+			uv.append((p - pr.position) / pr.size)
+		draw_colored_polygon(gp, Color(UI.LAMP_WARM, 0.07), uv, CasinoDecor.radial_texture(1.2))
+		CasinoDecor.brass_rect(self, pr, 12.0, 4.0)
+		CasinoDecor.neon_text(self, UI.DISPLAY, Vector2(pr.position.x, pr.position.y + (40.0 if big else 32.0)), "JACKS OR BETTER", 32 if big else 25, UI.NEON, 1.0, pr.size.x)
+		var y0 := pr.position.y + head
+		var cw := (pr.size.x - 32.0) / 2.0
+		var x_l := pr.position.x + 16.0
+		draw_line(Vector2(x_l + cw, y0 + 2.0), Vector2(x_l + cw, y0 + h * float(per) - 2.0), Color(UI.BRASS, 0.35), 1.0)
+		for i in n:
+			var p: Array = PokerMath.PAYTABLE[i]
+			var x := x_l + cw * float(i / per)
+			var y := y0 + h * float(i % per)
+			var on := String(p[0]) == highlight
+			var lit := on and not soft
+			var row := Rect2(Vector2(x + 6.0, y + 2.0), Vector2(cw - 12.0, h - 4.0))
+			if lit:
+				draw_colored_polygon(UI.rounded_rect_poly(row.grow(6.0), 12.0), Color(UI.BULB_ON, 0.14))
+				draw_colored_polygon(UI.rounded_rect_poly(row.grow(3.0), 9.0), Color(UI.BULB_ON, 0.25))
+				draw_colored_polygon(UI.rounded_rect_poly(row, 7.0), UI.BULB_ON)
+			elif on:
+				draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(row, 7.0)), UI.BULB_ON, 1.6, true)
+			var base := y + h * 0.5 + float(fs) * 0.36
+			draw_string(UI.SEMI, Vector2(row.position.x + 12.0, base), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 90.0, fs, UI.INK if lit else UI.IVORY)
+			var pay := "×%d" % int(p[2])
+			if lit:
+				draw_string(UI.DISPLAY, Vector2(row.end.x - 82.0, base + 1.0), pay, HORIZONTAL_ALIGNMENT_RIGHT, 70.0, fs + 4, UI.INK)
+			else:
+				draw_string(UI.DISPLAY, Vector2(row.end.x - 82.0, base + 1.0), pay, HORIZONTAL_ALIGNMENT_RIGHT, 70.0, fs + 4, UI.BULB_ON)

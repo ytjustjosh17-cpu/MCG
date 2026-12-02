@@ -21,6 +21,35 @@ static func fit_cards(table_h: float) -> void:
 	## Bigger cards when the table has the height for them and its printing.
 	CARD = BIG_CARD if table_h >= 470.0 else SMALL_CARD
 
+
+# The dealer stands on all of these (BlackjackMath._advance plays to it).
+const STANDS_FALLBACK := 17
+
+
+static func stands_on() -> int:
+	## The total the dealer stands on, from the maths when it names it.
+	var m: Dictionary = (load("res://scripts/casino/blackjack_math.gd") as GDScript).get_script_constant_map()
+	return int(m.get("DEALER_STANDS", STANDS_FALLBACK))
+
+
+static func pays_ratio() -> String:
+	## Blackjack's pay as the felt prints it, from BlackjackMath.BJ_PAYS:
+	## 1.5 reads "3 to 2".
+	var x := BlackjackMath.BJ_PAYS
+	for d in range(1, 13):
+		var n := x * float(d)
+		if absf(n - roundf(n)) < 0.001:
+			return "%d to %d" % [int(roundf(n)), d]
+	return "%.2f to 1" % x
+
+
+static func pays_text() -> String:
+	return "Blackjack pays " + pays_ratio()
+
+
+static func stands_text() -> String:
+	return "Dealer stands on all %ds" % stands_on()
+
 var _bj := BlackjackMath.new()
 var _table: TableView
 var _chip_row: HBoxContainer
@@ -51,6 +80,11 @@ func build_game() -> void:
 	_table = TableView.new()
 	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(_table)
+	if Kit.desktop:
+		# A window resize mid-hand: the cards move to the new table.
+		_table.resized.connect(func():
+			if _bj.phase != "idle" and not _table._cards.is_empty():
+				_sync())
 	# Dock, before a hand: chips to add to the bet and Clear, then Deal.
 	_idle_row = HBoxContainer.new()
 	_idle_row.add_theme_constant_override("separation", 8)
@@ -103,6 +137,17 @@ func in_jackpot() -> bool:
 	return false
 
 
+func desk_board_max() -> Vector2:
+	## A computer: the table takes the whole stage (the room round the
+	## half-moon is part of the picture).
+	return Vector2(2400, 1600)
+
+
+func rail_info_content() -> Control:
+	## The rail: the pays only (how to play is in Rules).
+	return _pays_box()
+
+
 func go_word() -> String:
 	return "deal or stand"
 
@@ -132,17 +177,24 @@ func game_id() -> String:
 
 
 func details_text(_extra := "") -> String:
-	return super("Six decks, shuffled every hand.")
+	return super("%d decks, shuffled every hand." % BlackjackMath.DECKS)
 
 
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
-	box.add_child(how_to(["Get closer to 21 than the dealer, without going over.", "Dealer stops on 17. Double on any two cards. Split once.", "Tap ? to see the best play."]))
+	box.add_child(how_to(["Beat the dealer. Over 21 loses.", "Dealer stands on %d. Double any two cards. Split once." % stands_on(), ("Click" if Kit.desktop else "Tap") + " ? for the best play."]))
 	var gap := Control.new()   # a small gap before the pays
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
-	for p in [["Blackjack", "3 to 2"], ["Win", "1 to 1"], ["Push (a tie)", "bet back"]]:
+	box.add_child(_pays_box())
+	return box
+
+
+func _pays_box() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	for p in [["Blackjack", pays_ratio()], ["Win", "1 to 1"], ["Push (a tie)", "bet back"]]:
 		box.add_child(pay_line(p[0], p[1]))
 	return box
 
@@ -199,7 +251,7 @@ func _add_bet(v: float, cb: Control) -> void:
 		return
 	_bet += v
 	Kit.haptic("selection")
-	Kit.sound("tap")
+	_table.chip_in(v)   # slides in with its click
 	refresh()
 
 
@@ -301,7 +353,7 @@ func _on_hint() -> void:
 	var h: Dictionary = _bj.current_hand()
 	var mv := BlackjackMath.basic_strategy(h["cards"], _bj.dealer_up(), _bj.can_double(), _bj.can_split())
 	Kit.tick()
-	Kit.toast("Good play here: %s" % mv.capitalize())
+	Kit.toast("Best play: %s" % mv.capitalize())
 
 
 func _after_move() -> void:
@@ -333,6 +385,12 @@ func _show_result() -> void:
 	for h in res["hands"]:
 		outs.append(String(h["outcome"]))
 	_table.outcomes = outs
+	var bets: Array = []
+	for h in _bj.hands:
+		bets.append(float(h["bet"]))
+	_table.settle_chips(outs, bets, _bet if _bet <= Game.chips() + 0.001 else 0.0)
+	if is_real_win(_paid, _staked) and not outs.has("blackjack"):
+		Kit.sound("win_small")   # (a blackjack gets win_fx's fanfare)
 	_table.queue_redraw()
 	# The tags on the felt say win, push or lose; the win counts up in the status row.
 	win_fx(_paid, _staked, 2.5 if outs.has("blackjack") else 99.0, _table.get_global_rect().get_center())
@@ -362,8 +420,11 @@ func _sync() -> float:
 	var want: Array = []   # [card, pos, face_up]
 	var w := _table.size.x if _table.size.x > 0.0 else minf(_frame_w(), board_max().x)   # before the first layout
 	var h := _table.size.y if _table.size.y > 0.0 else 420.0
-	fit_cards(h)
+	if not Kit.desktop:
+		fit_cards(h)
 	var over := _bj.is_over()
+	if Kit.desktop and not _table.geo.is_empty():
+		return _sync_desk(over)
 	# Player hands along the bottom, side by side after a split.
 	var hands: Array = _bj.hands
 	var n_h := hands.size()
@@ -389,6 +450,39 @@ func _sync() -> float:
 	var dx0 := w * 0.5 - dspan * 0.5
 	for ci in range(dc.size()):
 		want.append([dc[ci], Vector2(dx0 + dstep * float(ci), 34.0), over or ci == 0])
+	_table.dealer_label = _total_text(dc) if over else (_total_text([dc[0]]) if not dc.is_empty() else "")
+	return _table.place_cards(want)
+
+
+func _sync_desk(over: bool) -> float:
+	## A computer: the dealer's cards under the tray, yours above your
+	## betting spot (a split: above the two spots beside it).
+	var g := _table.geo
+	var cs: Vector2 = g["card"]
+	var want: Array = []
+	var hands: Array = _bj.hands
+	var n_h := hands.size()
+	var tw: float = g["tw"]
+	_table.hand_labels = []
+	for hi in range(n_h):
+		var cards: Array = hands[hi]["cards"]
+		var spot := _table.bet_center(hi, n_h)
+		var room := (tw * 0.5) if n_h <= 1 else (tw * 0.4 - 12.0)
+		var pstep := card_step(cards.size(), room)
+		var span := cs.x + pstep * float(cards.size() - 1)
+		var x0 := spot.x - span * 0.5
+		var py := spot.y - float(g["bet_r"]) - 40.0 - cs.y
+		for ci in range(cards.size()):
+			want.append([cards[ci], Vector2(x0 + pstep * float(ci), py - float(ci) * 2.0), true])
+		var hv := BlackjackMath.hand_value(cards)
+		_table.hand_labels.append({"pos": Vector2(spot.x, spot.y - float(g["bet_r"]) - 20.0), "text": _total_text(cards), "active": not over and hi == _bj.active and n_h > 1, "bet": float(hands[hi]["bet"]), "doubled": bool(hands[hi]["doubled"]), "bust": int(hv["total"]) > 21})
+	var dc: Array = _bj.dealer
+	var shoe: Rect2 = g["shoe"]
+	var dstep := card_step(dc.size(), 2.0 * (shoe.position.x - float(g["cx"])) - 40.0)
+	var dspan := cs.x + dstep * float(dc.size() - 1)
+	var dx0 := float(g["cx"]) - dspan * 0.5
+	for ci in range(dc.size()):
+		want.append([dc[ci], Vector2(dx0 + dstep * float(ci), g["dealer_y"]), over or ci == 0])
 	_table.dealer_label = _total_text(dc) if over else (_total_text([dc[0]]) if not dc.is_empty() else "")
 	return _table.place_cards(want)
 
@@ -423,6 +517,7 @@ func refresh() -> void:
 	status.set_chips(Game.chips() - (_hidden_win if _revealing else 0.0))
 	var on := _staked if (playing or _revealing) else _bet
 	_table.bet_amount = on
+	_table.set_limit(Game.casino_max_bet())
 	_table.queue_redraw()
 	_idle_row.visible = not playing
 	_play_row.visible = playing
@@ -444,45 +539,147 @@ func refresh() -> void:
 
 class TableView extends Control:
 	## The felt, the shoe, the bet circle, totals and outcome tags. Cards are
-	## TextureRect children that slide in from the shoe and flip over.
+	## CardNode children dealt from the shoe that flip over. A computer gets
+	## a real half-moon table (TableArt, drawn once per size): a padded rail,
+	## the dealer's chip tray, shoe and discard holder, printed felt and a lit
+	## pool; chips slide in and out (cosmetic: money is settled before).
 	var hand_labels: Array = []
 	var dealer_label := ""
 	var outcomes: Array = []
 	var bet_amount := 0.0
-	var _cards: Array = []     # TextureRect, meta "card" (Dictionary), meta "up"
-	var _shoe: TextureRect
+	var geo := {}              # a computer: the table's geometry for this size
+	var limit := 0.0           # the plaque's table limit
+	var _cards: Array = []     # CardNode
+	var _chips: Array = []     # ChipSprite in flight
+	var _stack_off := false    # the bet stack is moving (a sprite carries it)
+	var _shoe: CardNode
+	var _art: TableArt
 
 	func _init() -> void:
 		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		# The shoe: a small card box inside the felt, top right (never clipped).
-		_shoe = TextureRect.new()
-		_shoe.texture = load("res://assets/cards/cardBack.png") as Texture2D
-		_shoe.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_shoe.stretch_mode = TextureRect.STRETCH_SCALE
-		_shoe.size = SHOE
-		_shoe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(_shoe)
-		resized.connect(func():
-			_shoe.position = shoe_pos()
-			BlackjackPage.fit_cards(size.y))
+		if Kit.desktop:
+			_art = TableArt.new()
+			_art.table = self
+			_art.show_behind_parent = true   # under the bet stacks and tags this draws
+			_art.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED   # the felt's fibre tiles
+			_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(_art)
+		else:
+			# The shoe: a small card box inside the felt, top right (never clipped).
+			_shoe = CardNode.new()
+			_shoe.size = SHOE
+			add_child(_shoe)
+		resized.connect(_on_resized)
 
 	const SHOE := Vector2(36, 49)
 
+	func _on_resized() -> void:
+		if Kit.desktop:
+			geo = desk_geo(size)
+			BlackjackPage.CARD = geo["card"]
+			_art.size = size
+			_art.queue_redraw()
+		else:
+			_shoe.position = shoe_pos()
+			BlackjackPage.fit_cards(size.y)
+
+	func set_limit(v: float) -> void:
+		if _art != null and v != limit:
+			limit = v
+			_art.queue_redraw()
+
+	static func desk_geo(s: Vector2) -> Dictionary:
+		## A computer: where everything sits on a half-moon table of size s.
+		## The dealer's straight edge at the top, the padded rail round the
+		## curve, the player's betting spots along it.
+		var tx0 := 10.0
+		var tx1 := maxf(tx0 + 200.0, s.x - 10.0)
+		var tw := tx1 - tx0
+		var ch := clampf(minf(s.y * 0.19, tw * 0.16), 103.0, 168.0)   # card height
+		var card := Vector2(roundf(ch * 0.737), roundf(ch))
+		var L := clampf(tw * 0.026, 20.0, 34.0)   # padded armrest
+		var wd := roundf(L * 0.42)                 # walnut inner rail
+		var band := clampf(ch * 0.15, 14.0, 24.0)  # the dealer's walnut edge
+		var bet_r := clampf(ch * 0.27, 27.0, 44.0)
+		# Deep enough for both rows of cards and the print between.
+		var need := band + ch * 0.5 + 24.0 + ch + 40.0 + 120.0 + ch + 40.0 + bet_r * 2.0 + 34.0 + L + wd
+		var D := minf(s.y - 14.0, maxf(tw * 0.64, need))
+		var ty0 := maxf(6.0, (s.y - D) * 0.42)
+		var c_off := D * 0.16                      # straight sides before the curve
+		var cx := (tx0 + tx1) * 0.5
+		var cy := ty0 + c_off
+		var rx := tw * 0.5
+		var ry := D - c_off
+		var inset := L + wd
+		var ftop := ty0 + band
+		var fb := ty0 + D - inset                  # the felt's lowest point
+		# The chip tray in the middle of the dealer's edge, the shoe to its
+		# right (the dealer's left), the discard holder to its left.
+		var tray_w := minf(tw * 0.34, 9.0 * ch * 0.28)
+		var tray := Rect2(Vector2(cx - tray_w * 0.5, ftop + 4.0), Vector2(tray_w, roundf(ch * 0.46)))
+		var shoe := Rect2(Vector2(tx1 - inset - card.x * 1.05 - tw * 0.05, ftop + 10.0), Vector2(card.x * 1.05, ch * 0.78))
+		var disc := Rect2(Vector2(tx0 + inset + tw * 0.05, ftop + 12.0), Vector2(card.x * 0.95, ch * 0.62))
+		var plaque := Rect2(Vector2(tray.position.x - 92.0 - 18.0, ftop + 10.0), Vector2(92.0, 34.0))
+		var dealer_y := tray.end.y + 22.0
+		# Betting spots on an ellipse inside the curve: the middle one is
+		# yours; the two beside it take a split.
+		var main := Vector2(cx, fb - bet_r - maxf(26.0, L * 0.9))
+		var srx := rx - (fb - main.y) - inset
+		var sry := main.y - cy
+		var spots: Array = [main]
+		for sgn in [-1.0, 1.0]:
+			var dx := tw * 0.2
+			var t := clampf(dx / maxf(1.0, srx), 0.0, 0.95)
+			var ey := cy + sry * sqrt(1.0 - t * t)   # on the curve, but only a little higher
+			spots.append(Vector2(cx + sgn * dx, maxf(ey, main.y - bet_r * 0.7)))
+		var p_top := main.y - bet_r - 40.0 - ch   # your cards' top edge
+		var a_top := dealer_y + ch + 40.0          # under the dealer's total
+		var room := p_top - 10.0 - a_top
+		var arc_fs := int(clampf(ch * 0.15, 15.0, 24.0))
+		var arc_r := tw * 0.72
+		var arc_y := a_top + room * 0.5 - float(arc_fs) * 1.2
+		return {"tx0": tx0, "tx1": tx1, "tw": tw, "ty0": ty0, "D": D, "cx": cx, "cy": cy, "rx": rx, "ry": ry,
+			"L": L, "wd": wd, "band": band, "ftop": ftop, "fb": fb, "card": card, "bet_r": bet_r,
+			"tray": tray, "shoe": shoe, "disc": disc, "plaque": plaque, "dealer_y": dealer_y, "spots": spots,
+			"arcs": room >= float(arc_fs) * 4.2, "arc_fs": arc_fs, "arc_r": arc_r, "arc_c": Vector2(cx, arc_y - arc_r)}
+
 	func shoe_pos() -> Vector2:
+		if Kit.desktop and not geo.is_empty():
+			var sh: Rect2 = geo["shoe"]
+			return Vector2(sh.position.x + (sh.size.x - BlackjackPage.CARD.x) * 0.5, sh.end.y - BlackjackPage.CARD.y * 0.55)
 		return Vector2(size.x - SHOE.x - 26.0, 22.0)   # clear of the rail and its rounded corner
 
-	func clear_cards() -> void:
-		for c in _cards:
-			var tr: TextureRect = c
-			var t := tr.create_tween()
-			t.tween_property(tr, "modulate:a", 0.0, Motion.d(0.15))
-			t.tween_callback(tr.queue_free)
-		_cards = []
+	func bet_center(i: int, n: int) -> Vector2:
+		## Where hand i of n has its chips.
+		if Kit.desktop and not geo.is_empty():
+			var sp: Array = geo["spots"]
+			return sp[0] if n <= 1 else sp[1 + mini(i, 1)]
+		var mid := size.y * (0.5 if BlackjackPage.CARD == BlackjackPage.BIG_CARD else 0.47)
+		return Vector2(size.x * 0.5, mid + 30.0)
 
-	static func tex(card: Dictionary, up: bool) -> Texture2D:
-		var p := "res://assets/cards/" + (BlackjackMath.card_file(card) if up else "cardBack.png")
-		return load(p) as Texture2D
+	func tray_point() -> Vector2:
+		if Kit.desktop and not geo.is_empty():
+			return (geo["tray"] as Rect2).get_center()
+		return Vector2(size.x * 0.5, -30.0)
+
+	func player_point() -> Vector2:
+		return Vector2(size.x * 0.5, size.y + 40.0)
+
+	func clear_cards() -> void:
+		var to := Vector2.INF
+		if Kit.desktop and not geo.is_empty():
+			to = (geo["disc"] as Rect2).position
+		for c in _cards:
+			var cn: CardNode = c
+			var t := cn.create_tween().set_parallel(true)
+			if to != Vector2.INF:
+				# Swept to the discard holder, fading on the way.
+				t.tween_property(cn, "position", to, Motion.d(0.28)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			t.tween_property(cn, "modulate:a", 0.0, Motion.d(0.22))
+			t.chain().tween_callback(cn.queue_free)
+		_cards = []
+		clear_chips()
 
 	func place_cards(want: Array) -> float:
 		var delay := 0.0
@@ -494,9 +691,9 @@ class TableView extends Control:
 			var card: Dictionary = wv[0]
 			var pos: Vector2 = wv[1]
 			var up: bool = wv[2]
-			var node: TextureRect = null
+			var node: CardNode = null
 			for c in _cards:
-				if is_same((c as TextureRect).get_meta("card"), card):
+				if is_same((c as CardNode).card, card):
 					node = c
 					break
 			if node == null:
@@ -506,12 +703,10 @@ class TableView extends Control:
 			if node.size != BlackjackPage.CARD:   # the table changed size
 				node.size = BlackjackPage.CARD
 				node.pivot_offset = BlackjackPage.CARD * 0.5
-				for ch in node.get_children():
-					(ch as Control).size = BlackjackPage.CARD
 			if node.position.distance_to(pos) > 0.5:
 				var t := node.create_tween()
 				t.tween_property(node, "position", pos, Motion.d(0.25)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-			if bool(node.get_meta("up")) != up:
+			if node.up != up:
 				flips.append([node, up])
 		# Flip the hole card first, then deal the new cards one by one.
 		for f in flips:
@@ -519,52 +714,130 @@ class TableView extends Control:
 			delay += step
 		var z := keep.size()
 		for fr in fresh:
-			var node := TextureRect.new()
-			node.texture = tex(fr[0], fr[2])
-			node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			node.stretch_mode = TextureRect.STRETCH_SCALE
+			var node := CardNode.new()
+			node.card = fr[0]
+			node.up = fr[2]
 			node.size = BlackjackPage.CARD
-			node.pivot_offset = BlackjackPage.CARD * 0.5
-			node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			node.set_meta("card", fr[0])
-			node.set_meta("up", fr[2])
-			node.position = shoe_pos()
 			node.z_index = z
-			var sh := Panel.new()   # a soft shadow under the card, drawn behind it
-			sh.show_behind_parent = true
-			sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			sh.position = Vector2(2, 4)
-			sh.size = BlackjackPage.CARD
-			var sb := UI.box(Color(UI.INK, 0.45), 6)
-			sh.add_theme_stylebox_override("panel", sb)
-			node.add_child(sh)
 			z += 1
 			add_child(node)
 			keep.append(node)
-			var t := node.create_tween()
-			if delay > 0.0:
-				t.tween_interval(delay)
-			t.tween_callback(func(): Kit.sound("tap"))
-			t.tween_property(node, "position", fr[1], Motion.d(0.3)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+			CasinoDecor.deal_to(node, shoe_pos(), fr[1], delay)
 			delay += step
 		_cards = keep
 		queue_redraw()
-		return delay + Motion.d(0.3)
+		return delay + Motion.d(0.32)
 
-	func _flip(node: TextureRect, up: bool, delay: float) -> void:
-		node.set_meta("up", up)
-		var card: Dictionary = node.get_meta("card")
+	func _flip(node: CardNode, up: bool, delay: float) -> void:
+		var turn := func():
+			if is_instance_valid(node):
+				CasinoDecor.flip_card(node, func():
+					node.up = up
+					node.queue_redraw())
+		if delay > 0.0 and not Motion.reduced():
+			get_tree().create_timer(delay).timeout.connect(turn)
+		else:
+			turn.call()
+
+	# ---- chips that move (cosmetic: the money is already settled) ----------------
+
+	func clear_chips() -> void:
+		for c in _chips:
+			if is_instance_valid(c):
+				(c as Node).queue_free()
+		_chips = []
+		_stack_off = false
+
+	func _sprite(amount: float, at: Vector2, n := 1) -> ChipSprite:
+		var cs := ChipSprite.new()
+		cs.r = bet_r()
+		cs.tier = CasinoGame.chip_tier(amount)
+		cs.text = CasinoGame.chip_text(amount)
+		cs.n = n
+		cs.z_index = 60
+		add_child(cs)
+		cs.position = at - cs.size * 0.5
+		_chips.append(cs)
+		return cs
+
+	func bet_r() -> float:
+		return (float(geo["bet_r"]) * 0.62) if (Kit.desktop and not geo.is_empty()) else 18.0
+
+	func _gone(cs: ChipSprite, after: float) -> void:
+		var t := cs.create_tween()
+		t.tween_interval(after)
+		t.tween_property(cs, "modulate:a", 0.0, Motion.d(0.15))
+		t.tween_callback(func():
+			_chips.erase(cs)
+			cs.queue_free())
+
+	func chip_in(amount: float, i := 0, n := 1) -> void:
+		## A chip slides from you to the betting spot.
+		var cs := _sprite(amount, player_point())
+		var to := bet_center(i, n) - Vector2(0, 4) - cs.size * 0.5
+		CasinoDecor.chip_slide(cs, to, 0.0, "chip")
+		_gone(cs, Motion.d(0.32))
+
+	func settle_chips(outs: Array, bets: Array, rebet: float) -> void:
+		## The felt's answer: a win is paid from the tray beside the stake and
+		## both slide to you; a loss is swept to the tray; then your next bet
+		## slides back into the spot.
+		clear_chips()
+		var n := outs.size()
+		var moved := false
+		for i in n:
+			var o := String(outs[i])
+			var b := float(bets[i]) if i < bets.size() else 0.0
+			if b <= 0.0 or o == "push":
+				continue
+			moved = true
+			var c := bet_center(i, n)
+			var stake := _sprite(b, c - Vector2(0, 4), 3)
+			if o == "win" or o == "blackjack":
+				var k := 4 if o == "blackjack" else 3
+				var pays: Array = []
+				for j in k:
+					var p := _sprite(b, tray_point())
+					var to := c + Vector2(bet_r() * 2.3, 6.0 - float(j) * bet_r() * 0.22) - p.size * 0.5
+					CasinoDecor.chip_slide(p, to, float(j) * 0.04 + 0.05, "chip_pay" if j == 0 else "")
+					pays.append(p)
+				pays.append(stake)
+				var w := Motion.d(0.9)
+				for p in pays:
+					_slide_away(p, player_point(), w)
+			else:
+				_slide_away(stake, tray_point(), Motion.d(0.25), "chip_stack")
+		_stack_off = moved
+		queue_redraw()
+		if moved and rebet > 0.0:
+			get_tree().create_timer(Motion.d(1.45)).timeout.connect(func():
+				if is_instance_valid(self) and _stack_off:
+					_stack_off = false
+					chip_in(rebet)
+					queue_redraw())
+
+	func _slide_away(cs: ChipSprite, to: Vector2, delay: float, sound := "") -> void:
 		if Motion.reduced():   # reduced-checked
-			node.texture = tex(card, up)
+			_chips.erase(cs)
+			cs.queue_free()
+			if sound != "":
+				Kit.sound(sound)
 			return
-		var t := node.create_tween()
-		if delay > 0.0:
-			t.tween_interval(delay)
-		t.tween_property(node, "scale:x", 0.0, Motion.d(0.12))
-		t.tween_callback(func(): node.texture = tex(card, up))
-		t.tween_property(node, "scale:x", 1.0, Motion.d(0.12))
+		var t := cs.create_tween()
+		t.tween_interval(delay)
+		if sound != "":
+			t.tween_callback(func(): Kit.sound(sound))
+		t.tween_property(cs, "position", to - cs.size * 0.5, Motion.d(0.35)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_IN_OUT)
+		t.tween_callback(func():
+			_chips.erase(cs)
+			cs.queue_free())
+
+	# ---- drawing --------------------------------------------------------------------
 
 	func _draw() -> void:
+		if Kit.desktop:
+			_draw_desk()
+			return
 		var r := Rect2(Vector2.ZERO, size)
 		var felt := CasinoGame.draw_table(self, r, 20.0, 7.0)
 		var f: Font = UI.SEMI
@@ -576,8 +849,8 @@ class TableView extends Control:
 		# dealer's cards and the bet circle; the rules are in the i sheet anyway.
 		if mid - 40.0 - 30.0 > 34.0 + BlackjackPage.CARD.y + 30.0:
 			draw_arc(arc_c, arc_r - 14.0, PI * 0.5 - 0.62, PI * 0.5 + 0.62, 64, Color(UI.GOLD, 0.35), 1.2, true)
-			CasinoGame.draw_arc_text(self, arc_c, arc_r, PI * 0.5, "BLACKJACK PAYS 3 TO 2", 13, UI.GOLD)
-			CasinoGame.draw_arc_text(self, arc_c, arc_r + 18.0, PI * 0.5, "DEALER STANDS ON ALL 17s", 13, Color(UI.TEXT, 0.55))
+			CasinoGame.draw_arc_text(self, arc_c, arc_r, PI * 0.5, BlackjackPage.pays_text().to_upper(), 13, UI.GOLD)
+			CasinoGame.draw_arc_text(self, arc_c, arc_r + 18.0, PI * 0.5, BlackjackPage.stands_text().to_upper(), 13, Color(UI.TEXT, 0.55))
 			draw_arc(arc_c, arc_r + 30.0, PI * 0.5 - 0.5, PI * 0.5 + 0.5, 64, Color(UI.GOLD, 0.2), 1.0, true)
 		# Dealer plaque, top left.
 		var pl := Rect2(Vector2(felt.position.x + 8.0, felt.position.y + 8.0), Vector2(72, 22))
@@ -599,12 +872,12 @@ class TableView extends Control:
 		draw_circle(bc, 27.0, Color(UI.INK, 0.18))
 		draw_arc(bc, 27.0, 0.0, TAU, 48, Color(UI.GOLD, 0.55), 1.5, true)
 		draw_arc(bc, 23.0, 0.0, TAU, 48, Color(UI.GOLD, 0.25), 1.0, true)
-		if bet_amount > 0.0:
+		if bet_amount > 0.0 and not _stack_off:
 			CasinoGame.draw_chip_stack(self, bc - Vector2(0, 4), 18.0, CasinoGame.chip_tier(bet_amount), CasinoGame.chip_text(bet_amount), 3)
 			if _cards.is_empty():
 				# Before the deal the amount reads in words under the circle.
 				draw_string(f, Vector2(bc.x - 60, bc.y + 46), "Bet " + Game.money_short(bet_amount), HORIZONTAL_ALIGNMENT_CENTER, 120, 15, UI.GOLD)
-		else:
+		elif bet_amount <= 0.0:
 			draw_string(f, Vector2(bc.x - 30, bc.y + 5), "BET", HORIZONTAL_ALIGNMENT_CENTER, 60, 13, Color(UI.GOLD, 0.6))
 		if _cards.is_empty():
 			# An empty table still looks ready: two card places each for the
@@ -613,24 +886,48 @@ class TableView extends Control:
 			var st := BlackjackPage.card_step(2, size.x - 2.0 * (SHOE.x + 34.0))   # as the cards will sit
 			var dx := size.x * 0.5 - (cs.x + st) * 0.5
 			var py := size.y - cs.y - 52.0
-			if Kit.desktop:
-				# A computer: one clean place each where the hand will land,
-				# not two overlapping outlines.
-				var x1 := size.x * 0.5 - cs.x * 0.5
-				_slot(Rect2(Vector2(x1, 34.0), cs))
-				_slot(Rect2(Vector2(x1, py), cs))
-			else:
-				for k in 2:
-					_slot(Rect2(Vector2(dx + st * float(k), 34.0), cs))
-					_slot(Rect2(Vector2(dx + st * float(k), py - float(k) * 2.0), cs))
+			for k in 2:
+				_slot(Rect2(Vector2(dx + st * float(k), 34.0), cs))
+				_slot(Rect2(Vector2(dx + st * float(k), py - float(k) * 2.0), cs))
 			_tag(Vector2(size.x * 0.5, py + cs.y + 22.0), "You", UI.SUB, UI.SIDE)
-		# Player totals and outcomes.
+		_draw_tags(14)
+
+	func _draw_desk() -> void:
+		## A computer: what changes during a hand (the static table is TableArt).
+		if geo.is_empty():
+			return
+		var cs: Vector2 = geo["card"]
+		var n := maxi(1, hand_labels.size())
+		var fs := 16
+		# The stake in each spot (a split puts the two hands' stakes beside).
+		if not _stack_off:
+			if hand_labels.size() > 1 and outcomes.is_empty():
+				for i in hand_labels.size():
+					var b := float(hand_labels[i]["bet"])
+					CasinoGame.draw_chip_stack(self, bet_center(i, n) - Vector2(0, 4), bet_r(), CasinoGame.chip_tier(b), CasinoGame.chip_text(b), 3)
+			elif bet_amount > 0.0:
+				CasinoGame.draw_chip_stack(self, bet_center(0, 1) - Vector2(0, 4), bet_r(), CasinoGame.chip_tier(bet_amount), CasinoGame.chip_text(bet_amount), 3)
+		if bet_amount <= 0.0 and _cards.is_empty():
+			var bc := bet_center(0, 1)
+			draw_string(UI.DISPLAY, Vector2(bc.x - 40, bc.y + 8), "BET", HORIZONTAL_ALIGNMENT_CENTER, 80, 22, Color(UI.FELT_INK, 0.8))
+		if _cards.is_empty():
+			# Where the cards will land, printed faintly on the felt.
+			var x1 := float(geo["cx"]) - cs.x * 0.5
+			_slot(Rect2(Vector2(x1, geo["dealer_y"]), cs))
+			var mc := bet_center(0, 1)
+			_slot(Rect2(Vector2(x1, mc.y - float(geo["bet_r"]) - 40.0 - cs.y), cs))
+		if dealer_label != "":
+			_tag(Vector2(geo["cx"], float(geo["dealer_y"]) + cs.y + 22.0), dealer_label, UI.TEXT, Color(UI.INK, 0.6), fs)
+		_draw_tags(fs)
+
+	func _draw_tags(fs: int) -> void:
+		## Player totals and outcomes.
 		for i in range(hand_labels.size()):
 			var hl: Dictionary = hand_labels[i]
 			var p: Vector2 = hl["pos"]
 			var txt := String(hl["text"])
 			var fg := UI.TEXT
-			var bg := UI.SIDE
+			var bg := UI.SIDE if not Kit.desktop else Color(UI.INK, 0.6)
 			var two := hand_labels.size() > 1   # split: half the width each, so the result word alone
 			if i < outcomes.size():
 				match String(outcomes[i]):
@@ -648,34 +945,487 @@ class TableView extends Control:
 						bg = UI.RAISED
 					"lose":
 						txt += " · You lose"
-						fg = UI.TEXT
-						bg = UI.SIDE
 					"bust":
 						txt = String(hl["text"]) + " · You lose"
 						fg = UI.DOWN
-						bg = UI.SIDE
 			if two and i < outcomes.size():
 				txt = {"blackjack": "You win", "win": "You win", "push": "Push", "lose": "You lose", "bust": "Bust · You lose"}.get(String(outcomes[i]), txt)
 			if bool(hl["doubled"]):
 				txt += " · x2"
-			_tag(p, txt, fg, bg)
+			_tag(p, txt, fg, bg, fs)
 			if bool(hl["active"]):
 				draw_line(p + Vector2(-34, 18), p + Vector2(34, 18), UI.GOLD, 3.0, true)
 
 	func _slot(r: Rect2) -> void:
 		## An empty card place printed on the felt.
 		if Kit.desktop:
-			# A computer: a printed place, one gold line on a shade of the
-			# felt, that reads from across the desk.
-			draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), UI.FELT.darkened(0.22))
-			draw_polyline(UI.rounded_rect_poly(r.grow(-0.5), 6.0), Color(UI.GOLD, 0.4), 1.5, true)
+			# A computer: a printed place, one fine line in the felt's ink.
+			draw_colored_polygon(UI.rounded_rect_poly(r, 8.0), Color(UI.INK, 0.12))
+			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r.grow(-0.5), 8.0)), Color(UI.FELT_INK, 0.45), 1.5, true)
 			return
 		draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), Color(UI.INK, 0.16))
 		draw_polyline(UI.rounded_rect_poly(r, 6.0), Color(UI.TEXT, 0.16), 1.2, true)
 
-	func _tag(center: Vector2, text: String, fg: Color, bg: Color) -> void:
+	func _tag(center: Vector2, text: String, fg: Color, bg: Color, fs := 14) -> void:
 		var f: Font = UI.SEMI
-		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 20.0
-		var r := Rect2(center - Vector2(w * 0.5, 13.0), Vector2(w, 26.0))
-		draw_colored_polygon(UI.rounded_rect_poly(r, 13.0), bg)
-		draw_string(f, Vector2(r.position.x, center.y + 5.0), text, HORIZONTAL_ALIGNMENT_CENTER, w, 14, fg)
+		var th := 26.0 if fs <= 14 else 30.0
+		var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 20.0 + (th - 26.0)
+		var r := Rect2(center - Vector2(w * 0.5, th * 0.5), Vector2(w, th))
+		draw_colored_polygon(UI.rounded_rect_poly(r, th * 0.5), bg)
+		if Kit.desktop and bg.a < 1.0:
+			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r, th * 0.5)), Color(UI.BRASS, 0.45), 1.0, true)
+		draw_string(f, Vector2(r.position.x, center.y + float(fs) * 0.36), text, HORIZONTAL_ALIGNMENT_CENTER, w, fs, fg)
+
+
+class TableArt extends Control:
+	## A computer: the half-moon table, drawn once per size (and when the
+	## limit on its plaque changes). The room's dark, a warm pool of light,
+	## the walnut and leather rail, the felt and its print, the dealer's
+	## tray, shoe and discard holder.
+	var table: TableView
+
+	func _draw() -> void:
+		var g := table.geo
+		if g.is_empty():
+			return
+		var full := Rect2(Vector2.ZERO, size)
+		var tx0: float = g["tx0"]
+		var tx1: float = g["tx1"]
+		var ty0: float = g["ty0"]
+		var L: float = g["L"]
+		var wd: float = g["wd"]
+		var band: float = g["band"]
+		# The room: a dark carpet falling away into the vignette.
+		CasinoDecor.carpet(self, full)
+		draw_rect(full, Color(UI.VIGNETTE, 0.55))
+		CasinoDecor.vignette(self, full, 0.9)
+		CasinoDecor.light_pool(self, Vector2(g["cx"], ty0 + float(g["D"]) * 0.45), float(g["tw"]) * 0.62, 0.12)
+		# The table's shadow on the floor.
+		var outer := _shape(g, 0.0, ty0)
+		for k in 3:
+			var o := Vector2(0, 5.0 + float(k) * 5.0)
+			var sh := PackedVector2Array()
+			for p in outer:
+				sh.append(p + o)
+			draw_colored_polygon(sh, Color(UI.INK, 0.3 - float(k) * 0.08))
+		# The padded leather armrest round the curve.
+		var n := int(L)
+		for i in n:
+			var gi := float(i)
+			var prof := sin(PI * pow((gi + 0.5) / float(n), 0.85))
+			var col := UI.LEATHER.darkened(0.4).lerp(UI.LEATHER.lerp(UI.STITCH, 0.45), prof)
+			draw_polyline(_rim(g, gi + 0.5, ty0), col, 1.6, true)
+		draw_polyline(_rim(g, L * 0.3, ty0), Color(UI.STITCH.lightened(0.35), 0.22), maxf(1.0, L * 0.18), true)   # sheen on the crown
+		_dashes(_rim(g, 4.0, ty0), 5.0, 4.0, Color(UI.STITCH, 0.85), 1.0)
+		_dashes(_rim(g, L - 4.0, ty0), 5.0, 4.0, Color(UI.STITCH, 0.85), 1.0)
+		draw_polyline(_rim(g, 0.5, ty0), Color(UI.INK, 0.8), 1.2, true)
+		# The walnut rail inside it.
+		var m := int(wd)
+		for i in m:
+			var gi := float(i)
+			var t := 0.5 + 0.5 * sin(gi * 1.3)
+			var prof := sin(PI * (gi + 0.5) / float(m))
+			var col := UI.WALNUT_DARK.lerp(UI.WALNUT, minf(1.0, prof * 1.2)).lerp(UI.WALNUT_GRAIN, t * 0.5 * prof)
+			draw_polyline(_rim(g, L + gi + 0.5, ty0), col, 1.6, true)
+		draw_polyline(_rim(g, L + 1.0, ty0), Color(UI.BRASS_GLINT, 0.18), 1.0, true)
+		# The felt: dark at the edge, a lamp in the middle, fine fibre.
+		var fp := _shape(g, L + wd, g["ftop"])
+		_felt(fp)
+		# Brass inlay where the felt meets the wood.
+		draw_polyline(_rim(g, L + wd - 0.5, g["ftop"]), Color(UI.BRASS_LO, 0.95), 1.6, true)
+		draw_polyline(_rim(g, L + wd + 1.0, g["ftop"]), Color(UI.INK, 0.35), 2.0, true)
+		# The dealer's edge: a straight walnut band along the top.
+		var br := Rect2(Vector2(tx0, ty0), Vector2(tx1 - tx0, band))
+		for i in int(band):
+			var gi := float(i)
+			var prof := sin(PI * (gi + 0.5) / band)
+			var col := UI.WALNUT_DARK.lerp(UI.WALNUT, prof).lerp(UI.WALNUT_GRAIN, (0.5 + 0.5 * sin(gi * 1.7)) * 0.45 * prof)
+			draw_line(Vector2(tx0 + 2.0, ty0 + gi + 0.5), Vector2(tx1 - 2.0, ty0 + gi + 0.5), col, 1.2)
+		draw_line(Vector2(tx0 + 4.0, ty0 + 1.0), Vector2(tx1 - 4.0, ty0 + 1.0), Color(UI.BRASS_GLINT, 0.3), 1.0)
+		draw_line(Vector2(tx0 + L + wd, br.end.y), Vector2(tx1 - L - wd, br.end.y), Color(UI.BRASS, 0.9), 1.6)
+		draw_line(Vector2(tx0 + L + wd, br.end.y + 2.0), Vector2(tx1 - L - wd, br.end.y + 2.0), Color(UI.INK, 0.35), 2.0)
+		_print(g)
+		_tray(g["tray"])
+		_shoe(g["shoe"])
+		_discard(g["disc"])
+		_plaque(g["plaque"])
+
+	func _shape(g: Dictionary, inset: float, top: float) -> PackedVector2Array:
+		## The table's outline `inset` px in: the straight dealer side at
+		## `top`, straight sides down, then half an ellipse round the front.
+		var pts := PackedVector2Array()
+		pts.append(Vector2(float(g["tx0"]) + inset, top))
+		pts.append(Vector2(float(g["tx1"]) - inset, top))
+		var arc := _rim(g, inset, top)
+		for i in range(1, arc.size() - 1):
+			pts.append(arc[i])
+		return pts
+
+	func _rim(g: Dictionary, inset: float, top: float) -> PackedVector2Array:
+		## The curved edge `inset` px in, as an open line: down the right
+		## side, round the front, up the left side.
+		var pts := PackedVector2Array()
+		var cx: float = g["cx"]
+		var cy: float = g["cy"]
+		var rx := float(g["rx"]) - inset
+		var ry := float(g["ry"]) - inset
+		pts.append(Vector2(cx + rx, top))
+		var seg := 96
+		for i in seg + 1:
+			var a := PI * float(i) / float(seg)
+			pts.append(Vector2(cx + rx * cos(a), cy + ry * sin(a)))
+		pts.append(Vector2(cx - rx, top))
+		return pts
+
+	func _felt(poly: PackedVector2Array) -> void:
+		var bb := Rect2(poly[0], Vector2.ZERO)
+		for p in poly:
+			bb = bb.expand(p)
+		var uv := PackedVector2Array()
+		var fuv := PackedVector2Array()
+		for p in poly:
+			uv.append((p - bb.position) / bb.size)
+			fuv.append(p / float(CasinoDecor.FIBRE_TILE))
+		draw_colored_polygon(poly, UI.FELT_EDGE)
+		draw_colored_polygon(poly, UI.FELT_MID, uv, CasinoDecor.radial_texture(0.6))
+		draw_colored_polygon(poly, Color(UI.FELT_LAMP, 0.6), uv, CasinoDecor.radial_texture(1.6))
+		draw_colored_polygon(poly, Color(1, 1, 1, 0.07), fuv, CasinoDecor.felt_texture())
+
+	func _print(g: Dictionary) -> void:
+		## The felt's print: the rules on two arcs and a double band, the
+		## betting spots, and a small sun under the dealer.
+		var ink: Color = UI.FELT_INK
+		var gold := Color(UI.BRASS_HI, 0.8)
+		var bet_r: float = g["bet_r"]
+		var sp: Array = g["spots"]
+		for i in sp.size():
+			var c: Vector2 = sp[i]
+			var main := i == 0
+			draw_circle(c, bet_r, Color(UI.INK, 0.14 if main else 0.08))
+			draw_arc(c, bet_r, 0.0, TAU, 64, Color(gold, 0.85 if main else 0.45), 2.0, true)
+			draw_arc(c, bet_r - 5.0, 0.0, TAU, 64, Color(gold, 0.35 if main else 0.2), 1.0, true)
+		if bool(g["arcs"]):
+			var ac: Vector2 = g["arc_c"]
+			var ar: float = g["arc_r"]
+			var fs: int = g["arc_fs"]
+			# Each line spread a little wider than it sets, like real print.
+			var pt := BlackjackPage.pays_text().to_upper()
+			var half := (UI.DISPLAY.get_string_size(pt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.62 + float(fs) * 2.0) / ar
+			var a0 := PI * 0.5 - half
+			var a1 := PI * 0.5 + half
+			draw_arc(ac, ar - float(fs) * 1.0, a0 - 0.04, a1 + 0.04, 96, Color(gold, 0.45), 1.2, true)
+			CasinoDecor.printed_arc_text(self, ac, ar, a0, a1, pt, fs, gold)
+			CasinoDecor.printed_arc_text(self, ac, ar + float(fs) * 1.35, a0 + 0.02, a1 - 0.02, BlackjackPage.stands_text().to_upper(), int(fs * 0.8), ink)
+			# Where real felt prints insurance (Sol has none): a plain double band.
+			var bb := ar + float(fs) * 2.35
+			draw_arc(ac, bb, a0 - 0.06, a1 + 0.06, 96, Color(gold, 0.5), 1.4, true)
+			draw_arc(ac, bb + 5.0, a0 - 0.065, a1 + 0.065, 96, Color(gold, 0.3), 1.0, true)
+
+	func _tray(r: Rect2) -> void:
+		## The dealer's chip rack: a recessed walnut box in a brass rim, with
+		## tubes of chips seen edge-on (stripes and inlaid spots).
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 4), r.size), 8.0), Color(UI.INK, 0.45))
+		draw_colored_polygon(UI.rounded_rect_poly(r, 8.0), UI.WALNUT_DARK)
+		CasinoDecor.brass_rect(self, r, 8.0, 3.0)
+		var inner := r.grow(-6.0)
+		var tubes := 8
+		var tw := inner.size.x / float(tubes)
+		var cols: Array = UI.CHIP_COL
+		for i in tubes:
+			var tr := Rect2(Vector2(inner.position.x + tw * float(i) + 1.0, inner.position.y), Vector2(tw - 2.0, inner.size.y))
+			draw_colored_polygon(UI.rounded_rect_poly(tr, minf(5.0, tr.size.x * 0.3)), UI.WALNUT_DARK.darkened(0.5))
+			var full := 0.62 + 0.35 * absf(sin(float(i) * 2.1 + 0.7))
+			var cr := Rect2(Vector2(tr.position.x + 1.5, tr.end.y - tr.size.y * full), Vector2(tr.size.x - 3.0, tr.size.y * full - 1.5))
+			var ti := i % 6
+			var col: Color = cols[ti]
+			var mark: Color = UI.INK if ti == 0 else UI.IVORY
+			draw_colored_polygon(UI.rounded_rect_poly(cr, minf(4.0, cr.size.x * 0.3)), col.darkened(0.15))
+			var y := cr.position.y + 2.0
+			var k := 0
+			while y < cr.end.y - 1.0:
+				draw_line(Vector2(cr.position.x + 1.0, y), Vector2(cr.end.x - 1.0, y), Color(UI.INK, 0.35), 1.0)
+				if k % 2 == 0:
+					var sx := cr.position.x + cr.size.x * (0.25 + 0.5 * float((k / 2) % 2))
+					draw_line(Vector2(sx - 1.5, y + 1.2), Vector2(sx + 1.5, y + 1.2), Color(mark, 0.75), 1.4)
+				y += 3.0
+				k += 1
+			draw_line(Vector2(cr.position.x + 1.5, cr.position.y + 1.0), Vector2(cr.position.x + 1.5, cr.end.y - 1.0), Color(UI.BRASS_GLINT, 0.18), 1.0)
+		draw_line(Vector2(inner.position.x, inner.position.y + 1.0), Vector2(inner.end.x, inner.position.y + 1.0), Color(UI.INK, 0.6), 2.0)
+
+	func _shoe(r: Rect2) -> void:
+		## The shoe: a dark box with a smoked glass top over the cards, brass
+		## trim, and the next card poking out of its mouth towards the players.
+		var cw := r.size.x * 0.74
+		var next := Rect2(Vector2(r.get_center().x - cw * 0.5, r.end.y - cw * 1.36 + cw * 0.3), Vector2(cw, cw * 1.36))
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(3, 7), r.size), 9.0), Color(UI.INK, 0.5))
+		BlackjackPage.draw_card(self, next, {}, false)
+		draw_colored_polygon(UI.rounded_rect_poly(r, 9.0), UI.SIDE)
+		draw_colored_polygon(UI.rounded_rect_poly(r.grow(-2.0), 8.0), UI.SIDE.lerp(UI.RAISED, 0.35))
+		var glass := Rect2(r.position + Vector2(7, 7), Vector2(r.size.x - 14.0, r.size.y * 0.66))
+		BlackjackPage.draw_card(self, glass, {}, false, false)
+		draw_colored_polygon(UI.rounded_rect_poly(glass, 5.0), Color(UI.INK, 0.55))   # smoked
+		for k in 4:   # card edges stacked at the back
+			var y := glass.position.y + 3.0 + float(k) * 2.0
+			draw_line(Vector2(glass.position.x + 3.0, y), Vector2(glass.end.x - 3.0, y), Color(UI.IVORY, 0.35 - float(k) * 0.07), 1.0)
+		draw_line(Vector2(glass.position.x + 4.0, glass.end.y - 6.0), Vector2(glass.end.x - 6.0, glass.position.y + 12.0), Color(UI.TEXT, 0.07), 7.0, true)   # glare
+		# The mouth: a lip with a finger notch.
+		var lip_y := glass.end.y + 6.0
+		draw_line(Vector2(r.position.x + 6.0, lip_y), Vector2(r.end.x - 6.0, lip_y), Color(UI.INK, 0.6), 2.0)
+		draw_arc(Vector2(r.get_center().x, r.end.y), r.size.x * 0.18, PI, TAU, 16, Color(UI.INK, 0.7), 3.0, true)
+		CasinoDecor.brass_rect(self, r, 9.0, 2.5)
+
+	func _discard(r: Rect2) -> void:
+		## The discard holder: a clear box with a few used cards in it.
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(2, 4), r.size), 6.0), Color(UI.INK, 0.35))
+		for k in 3:
+			var cr := Rect2(r.position + Vector2(5.0 + float(k), 5.0 + float(k) * 2.0), r.size - Vector2(10.0, 14.0))
+			BlackjackPage.draw_card(self, cr, {}, false, false)
+		draw_colored_polygon(UI.rounded_rect_poly(r, 6.0), Color(UI.TEXT, 0.06))
+		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r, 6.0)), Color(UI.TEXT, 0.3), 1.2, true)
+		draw_line(r.position + Vector2(5, 3), Vector2(r.end.x - 5.0, r.position.y + 3.0), Color(UI.TEXT, 0.35), 1.0, true)
+
+	func _plaque(r: Rect2) -> void:
+		## The table's limit on a small engraved brass plaque.
+		if table.limit <= 0.0 or r.position.x < float(table.geo["disc"].end.x) + 8.0:
+			return
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(1, 3), r.size), 5.0), Color(UI.INK, 0.45))
+		draw_colored_polygon(UI.rounded_rect_poly(r, 5.0), UI.BRASS)
+		CasinoDecor.brass_rect(self, r, 5.0, 2.0)
+		draw_string(UI.SEMI, Vector2(r.position.x, r.position.y + 14.0), "MAX BET", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 10, Color(UI.INK, 0.75))
+		draw_string(UI.DISPLAY, Vector2(r.position.x, r.position.y + 29.0), Game.money_short(table.limit), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, UI.INK)
+
+	func _dashes(pts: PackedVector2Array, dash: float, gap: float, col: Color, w: float) -> void:
+		var on := true
+		var left := dash
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var seg := a.distance_to(b)
+			var pos := 0.0
+			while pos < seg:
+				var st := minf(left, seg - pos)
+				if on:
+					draw_line(a.lerp(b, pos / seg), a.lerp(b, (pos + st) / seg), col, w, true)
+				pos += st
+				left -= st
+				if left <= 0.0:
+					on = not on
+					left = dash if on else gap
+
+
+class ChipSprite extends Control:
+	## A chip (or a short stack) on the move.
+	var r := 18.0
+	var tier := 0
+	var text := ""
+	var n := 1
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _ready() -> void:
+		size = Vector2(r * 2.4, r * 2.4)
+
+	func _draw() -> void:
+		var c := size * 0.5
+		if n > 1:
+			CasinoGame.draw_chip_stack(self, c, r, tier, text, n)
+		else:
+			CasinoGame.draw_chip(self, c, r, tier, text)
+
+
+class CardNode extends Control:
+	## One playing card, drawn in code (crisp at any size): cream stock, a
+	## soft shadow, pips or a court panel; the back in teal and brass.
+	var card: Dictionary = {}
+	var up := true
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		BlackjackPage.draw_card(self, Rect2(Vector2.ZERO, size), card, up)
+
+
+# ---- the card art (shared with video poker) ------------------------------------------
+
+static var _suits := {}
+
+
+static func _suit_poly(suit: String) -> Array:
+	## The suit's shape in a unit box (about 1 wide, centred on 0): a list
+	## of polygons, and circles as [centre, radius].
+	if _suits.has(suit):
+		return _suits[suit]
+	var parts: Array = []
+	match suit:
+		"hearts", "spades":
+			var heart := PackedVector2Array()
+			for i in 48:
+				var t := TAU * float(i) / 48.0
+				var x := 16.0 * pow(sin(t), 3.0)
+				var y := -(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
+				heart.append(Vector2(x, y + 2.5) / 33.0)
+			if suit == "spades":
+				var sp := PackedVector2Array()
+				for p in heart:
+					sp.append(Vector2(p.x, -p.y - 0.08))
+				parts.append(sp)
+				parts.append(PackedVector2Array([Vector2(0.0, 0.05), Vector2(0.2, 0.55), Vector2(-0.2, 0.55)]))
+			else:
+				parts.append(heart)
+		"diamonds":
+			var d := PackedVector2Array()
+			for i in 4:
+				var corners := [Vector2(0, -0.6), Vector2(0.44, 0), Vector2(0, 0.6), Vector2(-0.44, 0)]
+				var a: Vector2 = corners[i]
+				var b: Vector2 = corners[(i + 1) % 4]
+				for k in 8:   # slightly curved-in sides
+					var t := float(k) / 8.0
+					var p := a.lerp(b, t)
+					d.append(p * (1.0 - 0.09 * sin(PI * t)))
+			parts.append(d)
+		_:
+			parts.append([Vector2(0, -0.25), 0.25])
+			parts.append([Vector2(-0.26, 0.08), 0.25])
+			parts.append([Vector2(0.26, 0.08), 0.25])
+			parts.append(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.18, 0.56), Vector2(-0.18, 0.56)]))
+	_suits[suit] = parts
+	return parts
+
+
+static func draw_suit(ci: CanvasItem, suit: String, c: Vector2, s: float, col: Color, flip := false) -> void:
+	## A suit pip centred on c, s px wide (flip: upside down).
+	var k := -1.0 if flip else 1.0
+	for part in _suit_poly(suit):
+		if part is PackedVector2Array:
+			var pts := PackedVector2Array()
+			for p in part:
+				pts.append(c + Vector2(p.x, p.y * k) * s)
+			ci.draw_colored_polygon(pts, col)
+			ci.draw_polyline(CasinoDecor.closed(pts), col, 1.0, true)   # smooth edge
+		else:
+			var pc: Vector2 = part[0]
+			ci.draw_circle(c + Vector2(pc.x, pc.y * k) * s, float(part[1]) * s, col, true, -1.0, true)
+
+
+static func suit_color(suit: String) -> Color:
+	return UI.ROUL_RED if suit == "hearts" or suit == "diamonds" else UI.ROUL_BLACK
+
+
+# Pip spots for 2 to 10: [column (-1, 0, 1), row 0..1].
+const PIPS := {
+	2: [[0, 0.0], [0, 1.0]],
+	3: [[0, 0.0], [0, 0.5], [0, 1.0]],
+	4: [[-1, 0.0], [1, 0.0], [-1, 1.0], [1, 1.0]],
+	5: [[-1, 0.0], [1, 0.0], [0, 0.5], [-1, 1.0], [1, 1.0]],
+	6: [[-1, 0.0], [1, 0.0], [-1, 0.5], [1, 0.5], [-1, 1.0], [1, 1.0]],
+	7: [[-1, 0.0], [1, 0.0], [0, 0.25], [-1, 0.5], [1, 0.5], [-1, 1.0], [1, 1.0]],
+	8: [[-1, 0.0], [1, 0.0], [0, 0.25], [-1, 0.5], [1, 0.5], [0, 0.75], [-1, 1.0], [1, 1.0]],
+	9: [[-1, 0.0], [1, 0.0], [-1, 0.333], [1, 0.333], [0, 0.5], [-1, 0.667], [1, 0.667], [-1, 1.0], [1, 1.0]],
+	10: [[-1, 0.0], [1, 0.0], [0, 0.167], [-1, 0.333], [1, 0.333], [-1, 0.667], [1, 0.667], [0, 0.833], [-1, 1.0], [1, 1.0]],
+}
+
+
+static func draw_card(ci: CanvasItem, r: Rect2, card: Dictionary, up: bool, shadow := true) -> void:
+	## A card in rect r: shadow, cream stock and a fine edge, then the face
+	## (corner indices, pips or a court panel) or the back.
+	var w := r.size.x
+	var h := r.size.y
+	if w < 8.0 or h < 8.0:
+		return
+	var rad := maxf(3.0, w * 0.075)
+	if shadow:
+		ci.draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(w * 0.03, h * 0.035), r.size).grow(1.5), rad + 1.5), Color(UI.INK, 0.18))
+		ci.draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(w * 0.015, h * 0.02), r.size), rad), Color(UI.INK, 0.35))
+	ci.draw_colored_polygon(UI.rounded_rect_poly(r, rad), UI.IVORY.darkened(0.12))   # the card's edge
+	ci.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-1.0), rad - 1.0), UI.IVORY)
+	if not up or card.is_empty():
+		_card_back(ci, r.grow(-maxf(2.5, w * 0.06)), maxf(2.0, rad - w * 0.05))
+		return
+	var suit := String(card["suit"])
+	var rank := String(card["rank"])
+	var col := suit_color(suit)
+	# Corner index: the rank in Tanker with the suit under it, and the same
+	# turned round in the opposite corner.
+	var small := h < 110.0   # a phone's card: a bigger index, as on real small cards
+	var fs := int(maxf(11.0, h * (0.2 if small else 0.165)))
+	var iw := w * (0.2 if small else 0.17) if rank != "10" else w * (0.25 if small else 0.21)
+	for turn in [false, true]:
+		if turn:
+			ci.draw_set_transform(r.end, PI)
+		var o := Vector2.ZERO if turn else r.position
+		var ox := o.x + w * 0.035
+		ci.draw_string(UI.DISPLAY, Vector2(ox, o.y + h * 0.04 + float(fs) * 0.82), rank, HORIZONTAL_ALIGNMENT_CENTER, iw, fs if rank != "10" else int(fs * 0.86), col)
+		draw_suit(ci, suit, Vector2(ox + iw * 0.5, o.y + h * 0.04 + float(fs) * 1.3), w * 0.12, col)
+		if turn:
+			ci.draw_set_transform(Vector2.ZERO, 0.0)
+	var face := Rect2(r.position + Vector2(w * 0.32, h * 0.15), Vector2(w * 0.36, h * 0.7))
+	if rank in ["J", "Q", "K"]:
+		# A court card: a framed panel with a big letter and two pips.
+		var fr := Rect2(r.position + Vector2(w * 0.22, h * 0.1), Vector2(w * 0.56, h * 0.8))
+		ci.draw_colored_polygon(UI.rounded_rect_poly(fr, w * 0.04), Color(col, 0.07))
+		ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(fr, w * 0.04)), Color(UI.BRASS, 0.9), maxf(1.0, w * 0.012), true)
+		ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(fr.grow(-w * 0.03), w * 0.03)), Color(col, 0.35), 1.0, true)
+		var bf := int(h * 0.36)
+		ci.draw_string(UI.DISPLAY, Vector2(fr.position.x, fr.get_center().y + float(bf) * 0.36), rank, HORIZONTAL_ALIGNMENT_CENTER, fr.size.x, bf, col)
+		draw_suit(ci, suit, fr.position + Vector2(fr.size.x * 0.24, fr.size.y * 0.13), w * 0.12, col)
+		draw_suit(ci, suit, fr.end - Vector2(fr.size.x * 0.24, fr.size.y * 0.13), w * 0.12, col, true)
+		return
+	if rank == "A":
+		draw_suit(ci, suit, r.get_center(), w * (0.5 if suit == "spades" else 0.4), col)
+		return
+	var nv := int(rank)
+	if not PIPS.has(nv):
+		return
+	var ps := w * (0.18 if nv <= 8 else 0.16)
+	for spot in PIPS[nv]:
+		var px := face.get_center().x + float(spot[0]) * face.size.x * 0.5
+		var py := face.position.y + float(spot[1]) * face.size.y
+		draw_suit(ci, suit, Vector2(px, py), ps, col, float(spot[1]) > 0.55)
+
+
+static func _card_back(ci: CanvasItem, r: Rect2, rad: float) -> void:
+	## Deep teal with a brass lattice and a small gold sun in the middle.
+	ci.draw_colored_polygon(UI.rounded_rect_poly(r, rad), UI.FELT_EDGE)
+	var step := maxf(6.0, r.size.x * 0.16)
+	var lat := Color(UI.BRASS, 0.35)
+	var x := r.position.x - r.size.y
+	while x < r.end.x:
+		# Diagonals both ways, cut to the back's rect.
+		var a := Vector2(x, r.position.y)
+		var b := Vector2(x + r.size.y, r.end.y)
+		_clip_line(ci, r.grow(-1.0), a, b, lat)
+		_clip_line(ci, r.grow(-1.0), Vector2(x + r.size.y, r.position.y), Vector2(x, r.end.y), lat)
+		x += step
+	ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r.grow(-maxf(1.5, r.size.x * 0.05)), maxf(1.0, rad - 1.0))), Color(UI.BRASS_HI, 0.7), 1.0, true)
+	var c := r.get_center()
+	var sr := r.size.x * 0.16
+	if sr >= 3.0:
+		ci.draw_circle(c, sr * 1.5, UI.FELT_EDGE, true, -1.0, true)
+		for i in 12:
+			var d := Vector2.from_angle(TAU * float(i) / 12.0)
+			ci.draw_line(c + d * sr * 1.05, c + d * sr * 1.45, Color(UI.BRASS_HI, 0.8), maxf(1.0, sr * 0.12), true)
+		ci.draw_circle(c, sr, UI.BRASS_HI, true, -1.0, true)
+		ci.draw_circle(c - Vector2(sr, sr) * 0.3, sr * 0.35, Color(UI.BRASS_GLINT, 0.6), true, -1.0, true)
+
+
+static func _clip_line(ci: CanvasItem, r: Rect2, a: Vector2, b: Vector2, col: Color) -> void:
+	## A line from a to b, cut to rect r (Liang-Barsky).
+	var t0 := 0.0
+	var t1 := 1.0
+	var d := b - a
+	var p := [-d.x, d.x, -d.y, d.y]
+	var q := [a.x - r.position.x, r.end.x - a.x, a.y - r.position.y, r.end.y - a.y]
+	for i in 4:
+		if absf(p[i]) < 0.0001:
+			if q[i] < 0.0:
+				return
+			continue
+		var t: float = q[i] / p[i]
+		if p[i] < 0.0:
+			t0 = maxf(t0, t)
+		else:
+			t1 = minf(t1, t)
+	if t0 < t1:
+		ci.draw_line(a + d * t0, a + d * t1, col, 1.0, true)
