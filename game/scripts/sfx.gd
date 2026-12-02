@@ -62,6 +62,7 @@ var _amb_tw: Tween
 var _amb_out := false          # fading out (then stops)
 var _focused := true           # the window has focus and the app runs
 var _casino_loaded := false
+var _loops: Array = []         # loop_player()s: they follow mute, focus and away like the murmur
 
 
 func _ready() -> void:
@@ -220,6 +221,61 @@ func ambience_on() -> bool:
 	return _amb_want
 
 
+# ---- looping casino sounds (a reel's whirr) ----------------------------------------
+
+func loop_player(name: String) -> AudioStreamPlayer:
+	## A player that loops one casino sound (its first take) until
+	## loop_stop(). It follows the speaker, the volume, the window losing
+	## focus and you being away, like the murmur: silent then, back after.
+	## null when silent (headless) or the name is unknown.
+	if _players.is_empty() or not CASINO.has(name):
+		return null
+	_load_casino(name)
+	if not _streams.has(name):
+		return null
+	var st: AudioStream = (_streams[name][0] as AudioStream).duplicate()
+	if "loop" in st:
+		st.set("loop", true)
+	var p := AudioStreamPlayer.new()
+	p.stream = st
+	p.set_meta("snd", name)
+	add_child(p)
+	_loops.append(p)
+	_loop_sync(p)
+	return p
+
+
+func loop_stop(p: AudioStreamPlayer) -> void:
+	if p == null or not is_instance_valid(p):
+		return
+	_loops.erase(p)
+	p.stop()
+	p.queue_free()
+
+
+func _loop_sync(p: AudioStreamPlayer) -> void:
+	var name := String(p.get_meta("snd", ""))
+	var lv := 0.0 if (not _focused or casino_muted() or Game.desk_away()) else level(name)
+	if lv <= 0.0:
+		if p.get_meta("on", false):
+			p.stream_paused = true
+		return
+	p.volume_db = linear_to_db(lv) + float(CASINO[name][1])
+	if not p.get_meta("on", false):
+		p.set_meta("on", true)
+		p.play()
+	elif p.stream_paused:
+		p.stream_paused = false
+
+
+func _sync_loops() -> void:
+	for p in _loops.duplicate():
+		if is_instance_valid(p):
+			_loop_sync(p)
+		else:
+			_loops.erase(p)
+
+
 func amb_level() -> float:
 	## How loud the murmur should be now: 0 when the casino is shut, muted,
 	## the window is in the background or you are away from the computer.
@@ -229,6 +285,7 @@ func amb_level() -> float:
 
 
 func _amb_update() -> void:
+	_sync_loops()
 	var lv := amb_level()
 	if lv <= 0.0:
 		_amb_fade_out()

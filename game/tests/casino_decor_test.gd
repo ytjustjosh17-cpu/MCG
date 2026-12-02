@@ -78,6 +78,9 @@ func _run() -> void:
 	for nm in NAMES:
 		kit.sfx.play(nm)   # headless: silent, but no errors
 	kit.sfx.play("no_such_sound")
+	var lp = kit.sfx.loop_player("reel_spin")   # headless: none, and stopping none is safe
+	kit.sfx.loop_stop(lp)
+	_ok(kit.sfx.loop_player("no_such_sound") == null, "a loop of an unknown sound is none")
 
 	# The speaker button.
 	game.ui.erase("cas_mute")
