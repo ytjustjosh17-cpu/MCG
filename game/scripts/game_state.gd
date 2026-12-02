@@ -5643,12 +5643,11 @@ func save_game() -> void:
 	# a quit is heard twice: the same save a moment later is skipped.
 	var sig := _save_sig(text)
 	var ms := Time.get_ticks_msec()
-	if sig == _last_sig and ms - _last_save_ms < 1000 and not save_failing and FileAccess.file_exists(SAVE_PATH):
-		return
-	if not _write_save(text):
-		return
-	_last_sig = sig
-	_last_save_ms = ms
+	if not (sig == _last_sig and ms - _last_save_ms < 1000 and not save_failing and FileAccess.file_exists(SAVE_PATH)):
+		if not _write_save(text):
+			return
+		_last_sig = sig
+		_last_save_ms = ms
 	_dirty = false
 	_guard_note()
 	write_widget()
@@ -6457,8 +6456,8 @@ func _pick_save() -> Dictionary:
 
 
 func _drop_unknown(d: Dictionary) -> void:
-	## Ids this version doesn't know (a removed company, property, item, coin
-	## or tree node) and records of the wrong shape are dropped on load, so
+	## Ids this version doesn't know (a removed company, property, item or
+	## tree node) and records of the wrong shape are dropped on load, so
 	## nothing reads them every frame. A dropped tree node's RBP come back.
 	var bz = d.get("biz")
 	if typeof(bz) == TYPE_DICTIONARY:
@@ -6472,6 +6471,10 @@ func _drop_unknown(d: Dictionary) -> void:
 			b["units"] = clampi(int(b["units"]), 0, 1000000)
 			if typeof(b.get("name")) != TYPE_STRING:
 				b["name"] = String(info.get("name", ""))
+			if not _num(b.get("exp_until")):
+				b["exp_until"] = 0.0
+			if not _num(b.get("invested")):
+				b["invested"] = float(info.get("cost", 0.0))
 			var jb = b.get("job", {})
 			if typeof(jb) != TYPE_DICTIONARY or (not (jb as Dictionary).is_empty() and not (_num(jb.get("start")) and _num(jb.get("ends")) and _num(jb.get("pay")))):
 				b.erase("job")
@@ -6480,8 +6483,8 @@ func _drop_unknown(d: Dictionary) -> void:
 		if typeof(book) != TYPE_DICTIONARY:
 			continue
 		for sym in book.keys():
-			var known := not (_stock(String(sym)) if k == "shares" else _coin(String(sym))).is_empty()
-			if not known or typeof(book[sym]) != TYPE_DICTIONARY or not _num(book[sym].get("qty")):
+			# (Unknown symbols stay: old saves hold shares that left the market.)
+			if typeof(book[sym]) != TYPE_DICTIONARY or not _num(book[sym].get("qty")):
 				book.erase(sym)
 	var pr = d.get("props")
 	if typeof(pr) == TYPE_DICTIONARY:

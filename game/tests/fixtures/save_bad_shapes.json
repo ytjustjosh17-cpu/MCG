@@ -1,0 +1,12 @@
+{
+	"version": 26, "cash": 7000.0, "level": 99, "started_at": 1700000000.0, "saved_at": 1700000100.0,
+	"biz": {
+		"shop": {"name": "Sam's Shop", "stage": "two", "units": 3},
+		"food": {"stage": 2, "units": 1, "job": {"start": 1.0}}
+	},
+	"shares": {"NRV": 5, "OSB": {"qty": 2.0, "cost": 10.0}},
+	"props": {"1": {"held": 0.0}},
+	"bank": {"saved": 10.0, "loan": {"left": 2}},
+	"rewards": [7, {"key": "r1", "kind": "goal", "title": "Sam", "amount": 5.0}],
+	"payouts": [{"amount": 3.0}, {"amount": 4.0, "at": 4000000000.0}]
+}

@@ -1,0 +1,13 @@
+{
+	"version": 26, "cash": 5000.0, "level": 3, "started_at": 1700000000.0, "saved_at": 1700000100.0,
+	"biz": {
+		"shop": {"name": "Sam's Shop", "stage": 2, "units": 3, "exp_until": 0.0, "invested": 100.0, "cond": 1.0},
+		"gone_co": {"name": "Old Co", "stage": 2, "units": 3, "exp_until": 0.0, "invested": 100.0, "cond": 1.0}
+	},
+	"props": {
+		"0": {"imps": [false, false, false, false, false], "held": 0.0},
+		"999": {"imps": [false, false, false, false, false], "held": 0.0}
+	},
+	"items": {"watches:0": true, "watches:99": true, "nope:1": true},
+	"rebirth": {"count": 1, "earned": 50, "nodes": {"u_casino": true, "gone_node": true}}
+}

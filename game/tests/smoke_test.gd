@@ -1538,6 +1538,7 @@ func _run() -> void:
 		main.show_page(ti)
 		await process_frame
 	_check(true, "every tab opens with the old save")
+	_savefiles(game)
 	game.reset_game()
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -3581,3 +3582,191 @@ func _house(game) -> void:
 	game.biz["gaming"]["edge"] = 900.0
 	game.biz["gaming"]["lv"] = NAN
 	_check(game.house_edge() == Data.EDGE_MAX and is_equal_approx(game.house_level(), game.house_target()) and is_finite(game.biz_income("gaming")), "house: a damaged edge or visitor level reads safely")
+
+
+func _put(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func _file_cash(path: String) -> float:
+	## The cash in a save file (-1 when it doesn't parse).
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return float(d.get("cash", -1.0)) if typeof(d) == TYPE_DICTIONARY else -1.0
+
+
+func _savefiles(game) -> void:
+	## Fix-all review (save safety): the files on disk, not just the data.
+	## Failed writes, damaged files, a newer version, unknown ids and records
+	## of the wrong shape never cost a game or stop the game running.
+	game.restore_guard = false
+	game.sim_time = -1.0
+	game.reset_game(true)
+	var tmp_abs: String = ProjectSettings.globalize_path(game.SAVE_TMP)
+	var trouble := [0]
+	var on_trouble := func(_t): trouble[0] += 1
+	game.save_trouble.connect(on_trouble)
+	# Two saves a moment apart with nothing changed write once (L14).
+	game.cash = 111.0
+	game.save_game()
+	game.cash = 222.0
+	game.save_game()
+	game.save_game()
+	_check(_file_cash(game.SAVE_PATH) == 222.0 and _file_cash(game.SAVE_BAK) == 111.0, "the same save twice in a moment is written once (.bak keeps the one before)")
+	# A failed write (full disk): main and .bak stay, the game stays unsaved.
+	DirAccess.remove_absolute(tmp_abs)
+	DirAccess.make_dir_absolute(tmp_abs)   # a folder where the file goes: every write fails
+	game.cash = 333.0
+	game.save_game()
+	game.cash = 334.0
+	game.save_game()
+	_check(_file_cash(game.SAVE_PATH) == 222.0 and _file_cash(game.SAVE_BAK) == 111.0, "two failed writes keep both the main save and .bak (%.0f, %.0f)" % [_file_cash(game.SAVE_PATH), _file_cash(game.SAVE_BAK)])
+	_check(game._dirty and game.save_failing and trouble[0] == 1, "a failed write keeps the game unsaved and tells the player once (%d)" % trouble[0])
+	DirAccess.remove_absolute(tmp_abs)
+	game.save_game()
+	_check(not game.save_failing and _file_cash(game.SAVE_PATH) == 334.0 and _file_cash(game.SAVE_BAK) == 222.0, "the next save works again")
+	# A backup restore goes through the same checked write.
+	var rcode: String = game.backup_code()
+	DirAccess.make_dir_absolute(tmp_abs)
+	game.cash = 9.0
+	_check(not game.restore_code(rcode) and game.restore_error != "" and game.cash == 9.0 and _file_cash(game.SAVE_PATH) == 334.0, "a restore that can't write changes nothing")
+	DirAccess.remove_absolute(tmp_abs)
+	game.save_game()
+	# A damaged main with a good .bak: the .bak loads, the damaged one is kept aside.
+	game.cash = 444.0
+	game.save_game()
+	_put(game.SAVE_BAK, FileAccess.get_file_as_string(game.SAVE_PATH))
+	_put(game.SAVE_PATH, "{\"version\": 26, \"cash\": 1")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.SAVE_CORRUPT))
+	game.load_game()
+	_check(absf(game.cash - 444.0) < 1.0 and game.load_notice != "", "a damaged main save loads the .bak (%.0f, %s)" % [game.cash, game.load_notice])
+	_check(FileAccess.get_file_as_string(game.SAVE_CORRUPT).begins_with("{\"version\": 26, \"cash\": 1"), "the damaged save is kept aside (save.corrupt.json)")
+	game.cash = 445.0
+	game.save_game()
+	_check(_file_cash(game.SAVE_PATH) == 445.0 and _file_cash(game.SAVE_BAK) >= 444.0, "the next save never moves a damaged main over the good .bak")
+	# Wrong types: a main that fails the checks loads the .bak too.
+	_put(game.SAVE_PATH, "{\"version\": 26, \"cash\": \"lots\", \"level\": 3}")
+	game.load_game()
+	_check(absf(game.cash - 444.0) < 1.0, "a main save with a wrong-type cash loads the .bak (%.0f)" % game.cash)
+	# Both damaged: a new game, a copy kept, and the player's own code works
+	# (this phone's records of old games go with the lost save).
+	game.restore_guard = true
+	game.cash = 500.0
+	game.save_game()
+	var lost_code: String = game.backup_code()
+	game._guard[str(int(game.started_at))] = game.now() + 3600.0   # an hour on since the code
+	game._guard[str(int(game.started_at)) + "!"] = game.now() + 3600.0
+	game._guard_write()
+	_put(game.SAVE_PATH, "{\"cash\": 5")
+	_put(game.SAVE_BAK, "not json")
+	game.load_game()
+	_check(game.cash == 0.0 and game.load_notice.begins_with("Save damaged") and FileAccess.file_exists(game.SAVE_CORRUPT), "both files damaged: a new game, a copy kept, and a message")
+	_check(not FileAccess.file_exists(game.GUARD_PATH) and game.restore_code(lost_code) and absf(game.cash - 500.0) < 1.0, "after a lost save the player's own backup code restores")
+	# The guard still works otherwise (a reset is not a lost save).
+	game._guard[str(int(game.started_at))] = game.now() + 3600.0
+	game._guard_write()
+	game.reset_game()
+	_check(not game.restore_code(lost_code), "a reset still can't be undone with an older code")
+	game._guard = {}
+	game._guard_write()
+	game.restore_guard = false
+	# A save made by a newer Sol: not loaded, never overwritten.
+	game.reset_game(true)
+	game.cash = 555.0
+	var newer: Dictionary = JSON.parse_string(game.save_json())
+	newer["version"] = game.SAVE_VERSION + 1
+	newer["future_field"] = "kept"
+	_put(game.SAVE_PATH, JSON.stringify(newer))
+	game.load_game()
+	game.cash = 1.0
+	game.save_game()
+	var on_disk = JSON.parse_string(FileAccess.get_file_as_string(game.SAVE_PATH))
+	_check(game.save_blocked and game.load_notice == "Made by a newer Sol. Update first." and typeof(on_disk) == TYPE_DICTIONARY and on_disk.get("future_field") == "kept", "a newer save is not loaded or overwritten")
+	_check(not game.restore_code(_code_of(JSON.stringify(newer))) and game.restore_error == "Made by a newer Sol. Update first.", "a newer code says to update first")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.SAVE_PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.SAVE_BAK))
+	game.load_game()
+	_check(not game.save_blocked and game.load_notice == "", "no save at all: a quiet new game")
+	# Unknown ids (a company, property, item or tree node this version lacks)
+	# are dropped on load; nothing fails on the next frames.
+	var fx: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/save_unknown_ids.json"))
+	fx["saved_at"] = game.now()
+	_put(game.SAVE_PATH, JSON.stringify(fx))
+	game.load_game()
+	game._process(1.0)
+	game.recalc()
+	_check(game.biz.has("shop") and not game.biz.has("gone_co") and game.props.has("0") and not game.props.has("999"), "unknown companies and properties are dropped on load")
+	_check(game.items.has("watches:0") and game.items.size() == 1 and game.node_owned("u_casino") and not game.rebirth["nodes"].has("gone_node"), "unknown items and tree nodes are dropped on load")
+	_check(is_finite(game.net_worth()) and game.items_value() > 0.0 and game.income_per_hour > 0.0, "a save with unknown ids plays on")
+	# Records of the wrong shape: repaired or dropped, level clamped, no errors.
+	var fb: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/save_bad_shapes.json"))
+	fb["saved_at"] = game.now()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.SAVE_BAK))
+	_put(game.SAVE_PATH, JSON.stringify(fb))
+	game.load_game()
+	game._process(1.0)
+	game.recalc()
+	_check(game.level == Data.MAX_LEVEL and not game.biz.has("shop") and game.biz.has("food") and not game.biz["food"].has("job"), "wrong-shape companies are dropped or repaired, the level is clamped")
+	_check(not game.shares.has("NRV") and game.shares.has("OSB") and game.loan().is_empty() and not game.rewards.is_empty() and String(game.rewards[0].get("key")) == "r1" and game.payouts.size() == 1, "wrong-shape shares, loans, rewards and payouts are dropped (%s %s %s %s)" % [str(game.shares.keys()), str(game.loan()), str(game.rewards), str(game.payouts)])
+	_check(absf(game.cash - 7000.0) < 50.0 and is_finite(game.net_worth()), "a save with damaged records still loads its cash")
+	var part_loan: Dictionary = game.to_dict()
+	part_loan["bank"] = {"saved": 0.0, "loan": {"left": 2}}
+	_check(game.save_problem(part_loan) != "", "a code with half a loan is refused (M7)")
+	game.save_trouble.disconnect(on_trouble)
+	# Reset: the game before it is kept apart; Reinvest dividends is cleared.
+	game.reset_game(true)
+	game.cash = 777.0
+	game.div_reinvest = true
+	game.save_game()
+	game.reset_game()
+	_check(_file_cash(game.SAVE_PRE_RESET) == 777.0 and not game.div_reinvest, "a reset keeps the old game in save.pre_reset.json and clears Reinvest dividends")
+	# Codes stay short: the Stats chart goes in at a coarser step.
+	game.reset_game(true)
+	for i in game.HISTORY_MAX:
+		game.history.append([1.7e9 + i * 300.0, 1000.0 + i, 10.0 + i])
+	var hcode: String = game.backup_code()
+	var hd: Dictionary = _decode(hcode)
+	_check((hd.get("history", []) as Array).size() <= game.CODE_HISTORY_MAX and (hd["history"] as Array).back() == game.history.back(), "a backup code carries a thinned Stats chart (%d points, %d chars)" % [(hd.get("history", []) as Array).size(), hcode.length()])
+	# Rebirth brings back every kept field by name.
+	game.reset_game(true)
+	for k in game.REBIRTH_KEEP:
+		_check(k in game, "rebirth keeps a real field: %s" % k)
+	game.cash = 1.0e13
+	game.taps = 4321
+	game.streak = 9
+	game.sun_count = 2
+	game.div_hour = 7
+	game.house_seed = 12345
+	game.vibrate = false
+	var before: Dictionary = game.to_dict().duplicate(true)
+	game.do_rebirth()
+	var after: Dictionary = game.to_dict()
+	var differ: Array = []
+	for k in game.REBIRTH_KEEP:
+		if k in ["casino", "counters", "rebirth", "ui", "smart_spend", "daily", "weekly"]:   # changed on purpose (chips go, run counters, earn goals reset)
+			continue
+		if JSON.stringify(before[k]) != JSON.stringify(after[k]):
+			differ.append(k)
+	_check(differ.is_empty() and game.rebirths() == 1, "a rebirth keeps every REBIRTH_KEEP field as it was %s" % str(differ))
+	game.vibrate = true
+	# The free wheel and golden suns: an older code can't come back to re-roll them (a1 H3).
+	game.reset_game(true)
+	game.grant_node("u_casino")
+	game.casino.erase("wheel_day")
+	game.save_game()
+	var wcode: String = game.backup_code()
+	game.restore_guard = true
+	game.spin_wheel()
+	_check(not game.restore_code(wcode) and game.restore_error.contains("spin"), "a backup from before a wheel spin can't spin again")
+	game._guard = {}
+	game._guard_write()
+	var scode: String = game.backup_code()
+	game.catch_sun()
+	_check(not game.restore_code(scode) and game.restore_error.contains("sun"), "a backup from before a golden sun can't catch it again")
+	game._guard = {}
+	game._guard_write()
+	game.restore_guard = false
+	# Keep screen on: off by default (a2 H3); the Settings switch turns it on.
+	_check(ProjectSettings.get_setting("display/window/energy_saving/keep_screen_on") == false, "the screen may sleep unless Keep screen on is switched on")
+	game.reset_game(true)
