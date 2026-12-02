@@ -590,7 +590,7 @@ func _on_update_ready(version: String) -> void:
 		return
 	_toasted_version = version
 	if Kit.desktop:
-		Kit.toast("Update ready · it goes in when you close Sol, or click Restart at the top", true)
+		Kit.toast("Update ready · click Restart at the top", true)
 	else:
 		Kit.toast("Update ready · tap to install in Profile", true)
 

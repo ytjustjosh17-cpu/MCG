@@ -66,12 +66,13 @@ It's a game. There's no real money, no real shares and no real crypto here. Comp
 
 Every `Sol.apk` and `Sol.exe` is built by GitHub Actions from the code in this repo, never on a personal computer, and each release names the commit it was built from. Both carry a signed GitHub stamp you can check with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/Sol` (or `Sol.exe`). Each release lists both files' SHA-256, so you can compare them with your download, and the in-game Update does the same check before it uses anything. There's a VirusTotal link for each file too. Before every release, `Sol.exe` is started on a Windows machine in GitHub Actions to check that it loads and saves.
 
-The app asks for three permissions:
+The app asks for four permissions:
 
 | Permission | Why |
 |---|---|
 | Internet | To check this repo's releases for an update. Nothing else. |
 | Vibrate | Small taps of feedback. You can turn them off in Settings. |
+| Network state | To tell Wi-Fi from mobile data, so updates wait for Wi-Fi. |
 | Install apps | Only for Install in Profile, which installs a new `Sol.apk` from this repo's releases. |
 
 Android warns about any app that isn't from the Play Store. That's normal for apps you install yourself. Only install `Sol.apk` from this repo's Releases page.
