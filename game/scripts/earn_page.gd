@@ -834,7 +834,7 @@ func _spend_settings() -> Control:
 
 
 func _do_spend() -> void:
-	if Game.cash < 1.0:
+	if Game.smart_spendable() < 1.0:
 		Kit.toast("No cash to spend yet")
 		return
 	var got: Array = Game.spend_smart_now()

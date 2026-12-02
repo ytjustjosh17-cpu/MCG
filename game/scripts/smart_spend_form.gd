@@ -41,7 +41,12 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 			sw.custom_minimum_size = Vector2(56, Kit.ctrl_h())
 		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		# The row takes the tap (a live switch inside a live row would flip twice).
+		# These rows are built before they enter the tree, and Kit's hook
+		# makes every button entering the tree take taps again: so mark the
+		# switch as hooked, and set it again once it is in the tree.
+		sw.set_meta("kit_hooked", true)
 		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sw.ready.connect(func(): sw.mouse_filter = Control.MOUSE_FILTER_IGNORE)
 		r._h.add_child(sw)
 		# A very narrow row (a fold's cover) shows the switch alone, so the
 		# name fits (as Settings' own switch rows).

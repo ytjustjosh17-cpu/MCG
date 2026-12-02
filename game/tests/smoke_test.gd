@@ -2036,6 +2036,31 @@ func _smartspend(game) -> void:
 		"smart spend: a rebirth keeps the settings")
 	game.reset_game(true)
 	_check(not game.smart_spend_set(), "smart spend: a reset asks again")
+	# Auto deposit on, all cash spent: earnings go to savings, so cash sits at
+	# £0. Spend smart must draw on savings (a player was stuck at £0 here).
+	game.reset_game(true)
+	game.sim_time = 5000.0
+	game.cash = 2.0e6
+	game.open_business("shop", "Sam's Shop")
+	game.buy_units("shop", 3)
+	game.set_auto_deposit(true)
+	game.cash = 0.0
+	game.bank["saved"] = 5.0e5
+	var pool0: float = game.cash + game.savings()
+	_check(game.smart_spendable() >= 5.0e5 - 0.01, "smart spend: with auto deposit, savings count as spendable (%s)" % game.money_short(game.smart_spendable()))
+	var got_ad: Array = game.spend_smart(1.0, {"biz": true, "bank": true, "frac": 1.0, "set": true})
+	var spent_ad := 0.0
+	for x in got_ad:
+		spent_ad += float(x["spent"])
+	_check(not got_ad.is_empty() and spent_ad > 0.0 and absf(pool0 - spent_ad - (game.cash + game.savings())) < 0.01 and game.cash >= 0.0,
+		"smart spend: at £0 cash with auto deposit it buys from savings, and the rest stays in savings (spent %s)" % game.money_short(spent_ad))
+	var no_save := true
+	for x in got_ad:
+		if String(x["kind"]) == "savings":
+			no_save = false
+	_check(no_save, "smart spend: money taken from savings is never put straight back as a savings buy")
+	game.set_auto_deposit(false)
+	game.reset_game(true)
 	game.sim_time = -1.0
 
 

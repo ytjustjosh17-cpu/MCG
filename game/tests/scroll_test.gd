@@ -701,7 +701,8 @@ func _double_tap_checks(main, g) -> void:
 	var form = kit.find_child("SmartSpendForm", true, false)
 	var form_ok: bool = form != null
 	if form_ok:
-		await _wobble_tap(form.row_of("shares").get_global_rect().get_center())
+		# On the switch itself (not the row's name): it once flipped twice there.
+		await _wobble_tap(form.switch_of("shares").get_global_rect().get_center())
 		await _wobble_tap(form.seg.button(0).get_global_rect().get_center())
 		form_ok = form.switch_of("shares").on and form.row_of("shares").value_l.text == "On" and float(form.value["frac"]) == 0.25 and not g.smart_spend_set()
 	_ok(form_ok, "smart spend sheet: a wobbly tap flips Shares and picks A quarter (not saved yet)")
@@ -745,7 +746,7 @@ func _double_tap_checks(main, g) -> void:
 	var cr0: bool = bool(g.smart_spend["crypto"])
 	if sform != null:
 		await _bring(ssp.scroll, sform.row_of("crypto"))
-		await _wobble_tap(sform.row_of("crypto").get_global_rect().get_center())
+		await _wobble_tap(sform.switch_of("crypto").get_global_rect().get_center())   # the switch itself
 	_ok(sform != null and bool(g.smart_spend["crypto"]) != cr0 and sform.switch_of("crypto").on == bool(g.smart_spend["crypto"]), "settings: a wobbly tap on Smart spend > Crypto flips and saves it")
 	if sform != null:
 		await _bring(ssp.scroll, sform.seg)
