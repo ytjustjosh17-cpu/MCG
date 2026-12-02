@@ -115,7 +115,7 @@ func _ambience(leaving := false) -> void:
 static func sync_ambience(tree: SceneTree) -> void:
 	## On while any casino page (the lobby or a game) is on screen, else off.
 	## Safe to call any time; the lobby may call it too.
-	if tree == null or Kit.sfx == null:
+	if tree == null or tree.root == null or Kit.sfx == null:
 		return
 	var on := false
 	for n in tree.root.find_children("*", "Control", true, false):
@@ -964,8 +964,20 @@ class Room extends Control:
 		if big:
 			var t := table_rect()
 			if t.size.x > 40.0:
-				lights.position = t.position - Vector2(14, 14)
-				lights.size = t.size + Vector2(28, 28)
+				# Round the table, kept on the stage (clear of the header,
+				# the rail and the window's edge).
+				var ring := t.grow(14.0)
+				if game._stage != null and game._stage.is_inside_tree():
+					var st := game._stage.get_global_rect()
+					st.position -= get_global_rect().position
+					ring = ring.intersection(st.grow(DESK_GAP * 0.45))
+				var top := Page.HEADER_H if Kit.desktop else 0.0
+				if ring.position.y < top:
+					ring.size.y -= top - ring.position.y
+					ring.position.y = top
+				ring.size = ring.size.min(size - ring.position - Vector2(4, 4))
+				lights.position = ring.position
+				lights.size = ring.size
 				lights.visible = true
 				_lights_left = 2.6
 				if not Motion.reduced():
@@ -989,6 +1001,8 @@ class Room extends Control:
 		draw_rect(r, UI.VIGNETTE)
 		CasinoDecor.carpet(self, r)
 		draw_rect(r, Color(UI.VIGNETTE, 0.42))   # the room is dim; the lamp lifts the floor near the table
+		# The pattern shows at the edges, quiet in the middle (under and round the table).
+		draw_texture_rect(CasinoDecor.radial_texture(0.7), r.grow(r.size.x * 0.05), false, Color(UI.VIGNETTE, 0.55))
 		var t := table_rect()
 		if t.size.x > 40.0:
 			var c := t.get_center()
