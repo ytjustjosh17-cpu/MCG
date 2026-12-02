@@ -744,7 +744,7 @@ func _refresh_extras() -> void:
 		if _night.on != Game.night_on(id):
 			_night.set_on(Game.night_on(id))
 		var np := int(round((Data.NIGHT_MULT - 1.0) * Data.TWIST_BOOST * 100.0))
-		_tw_note.text = ("+%d%% pay 8pm to 6am. Wears faster." % np) + _lock_text()
+		_tw_note.text = ("+%d%% pay %s to %s. Wears faster." % [np, _clock_word(Data.NIGHT_FROM), _clock_word(Data.NIGHT_TO)]) + _lock_text()
 	if _tw_btn != null:
 		var gadgets := Game.twist_mode(id) == "gadgets"
 		_tw_btn.visible = gadgets
@@ -781,6 +781,13 @@ func _refresh_manager(stage: int) -> void:
 func _lock_text() -> String:
 	var l := Game.twist_lock_left(id)
 	return (" Change again in %s." % BusinessPage.clk(l)) if l > 0.0 else ""
+
+
+static func _clock_word(h: float) -> String:
+	## An hour of the day as players say it: 20.0 -> "8pm", 6.0 -> "6am", 12.0 -> "12pm".
+	var hh := int(h) % 24
+	var twelve := 12 if hh % 12 == 0 else hh % 12
+	return "%d%s" % [twelve, "am" if hh < 12 else "pm"]
 
 
 static func _num(v: float) -> String:

@@ -260,16 +260,26 @@ const INCOME_SCALE := 1.8  # 1.4: owner targets £10B in 10-12 days for a normal
 const ACH_BONUS := 0.002      # each achievement adds 0.2% to all income (cap lands near the last ones)
 const ACH_BONUS_CAP := 0.15   # but never more than +15% in total
 # ---- head office (1.1): one-off upgrades that change the rules -----------
+# What each one does (the text below reads these; game_state.gd pays the
+# same values, and smoke_test checks the two agree).
+const UP_TAP_X := 1.5        # Stronger taps: taps ×1.5
+const UP_DEALS := 0.25       # Dealmaker: deals come 25% sooner
+const UP_FAST := 0.15        # Fast builders and Express permits: each 15% quicker
+const UP_SUN := 1            # Lucky skies: +1 golden sun a day
+const UP_LOCK := 0.25        # Better vault: locked coins earn 25% more
+const UP_MINE := 0.25        # Cooler miners: miners earn 25% more
+const UP_MGR_CUT := 0.06     # Better managers: they take 6% (MANAGER_CUT without it)
+const MANAGER_CUT := 0.10        # share of that company's income they keep
 # id, name, what it does, cost
 const UPGRADES := [
-	["tap", "Stronger taps", "Taps earn ×1.5", 5.0e4],
-	["deals", "Dealmaker", "Deals come 25% sooner", 3.0e5],
-	["fast1", "Fast builders", "Expansions 15% quicker", 3.0e6],
-	["sun", "Lucky skies", "+1 golden sun a day", 2.0e7],
-	["lock", "Better vault", "Locked coins earn 25% more", 1.0e8],
-	["mine", "Cooler miners", "Miners earn 25% more", 1.0e9],
-	["fast2", "Express permits", "Expansions 15% quicker again", 2.0e11],
-	["mgr", "Better managers", "Managers take 6%, not 10%", 2.0e12],
+	["tap", "Stronger taps", "Taps earn ×%.1f" % UP_TAP_X, 5.0e4],
+	["deals", "Dealmaker", "Deals come %d%% sooner" % int(UP_DEALS * 100.0 + 0.5), 3.0e5],
+	["fast1", "Fast builders", "Expansions %d%% quicker" % int(UP_FAST * 100.0 + 0.5), 3.0e6],
+	["sun", "Lucky skies", "+%d golden sun a day" % UP_SUN, 2.0e7],
+	["lock", "Better vault", "Locked coins earn %d%% more" % int(UP_LOCK * 100.0 + 0.5), 1.0e8],
+	["mine", "Cooler miners", "Miners earn %d%% more" % int(UP_MINE * 100.0 + 0.5), 1.0e9],
+	["fast2", "Express permits", "Expansions %d%% quicker again" % int(UP_FAST * 100.0 + 0.5), 2.0e11],
+	["mgr", "Better managers", ("Managers take %d%%, " % int(UP_MGR_CUT * 100.0 + 0.5)) + ("not %d%%" % int(MANAGER_CUT * 100.0 + 0.5)), 2.0e12],
 ]
 # Away time (1.3.x, Head office): each step lets companies earn one more hour
 # while you're away, from OFFLINE_CAP_H (8 h) up to 14 h. The price of each
@@ -277,7 +287,6 @@ const UPGRADES := [
 # sinks. Resets on rebirth like the other Head office upgrades. (Replaced the
 # old Overnight crew, +2 h for £1M, and Weekend staff, +2 h for £20B.)
 const AWAY_STEP_PRICES := [1.0e5, 5.0e5, 5.0e7, 5.0e9, 5.0e11, 5.0e13]
-const MANAGER_CUT := 0.10        # share of that company's income they keep
 const MANAGER_COST_X := 1.5      # hire cost = this x the next expansion cost
 
 # ---- golden sun (a small surprise while playing) -------------------------
@@ -625,7 +634,9 @@ const TWISTS := {
 }
 const TWIST_BOOST := 2.0     # scales every twist's upside (tuning: effort pays)
 const JOB_PAY_SCALE := 2.0   # scales contract and project pay (tuning)
-const NIGHT_MULT := 1.20     # taxi night shift: pay 8pm to 6am
+const NIGHT_MULT := 1.20     # taxi night shift: pay NIGHT_FROM to NIGHT_TO
+const NIGHT_FROM := 20.0     # night shift starts at 8pm (hour of the day)
+const NIGHT_TO := 6.0        # ...and ends at 6am
 const NIGHT_WEAR := 1.5      # ...and wear while it is on
 const ELEC_WEAR := 1.6       # factory electronics wear
 const RESTOCK_S := 86400.0   # gadgets pay their bonus this long after a restock
@@ -695,16 +706,18 @@ static func business(id: String) -> Dictionary:
 
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.4"
+const BANK_RATE_H_OLD := 0.002   # savings an hour before 1.4 (What's new compares)
 const WHATS_NEW := [   # one change a line, in plain sentences
-	"Savings pay 4× the interest. Loans can pay for themselves.",
+	"Casino: new look on PC, real sounds, Sic Bo.",
+	"Savings pay %d× more. Loans can pay their way." % int(BANK_RATE_H / BANK_RATE_H_OLD + 0.5),
 	"Fixed terms pay far more.",
-	"Shares pay more the longer you hold, and per sector.",
-	"Rent and value grow each day you own a property.",
+	"Shares pay more held longer, and per sector.",
+	"Property rent and value grow each day.",
 	"Locked coins earn more.",
 	"Companies earn more.",
-	"A much bigger Rebirth tree.",
-	"New art for every collection item.",
-	"PC: new sidebar, Quit button, graphics settings, livelier scenes.",
+	"A bigger Rebirth tree.",
+	"New art for every item.",
+	"PC: new sidebar, Quit, graphics settings, livelier scenes.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.

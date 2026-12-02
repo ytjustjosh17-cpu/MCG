@@ -166,7 +166,7 @@ func refresh() -> void:
 	var pend := Game.rebirth_pending()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
-	_sub.text = "%d/%d nodes · RBP" % [owned, total]
+	_sub.text = "%d/%d nodes" % [owned, total]   # the number above already says RBP; "· RBP" wrapped beside "Tree complete"
 	if tree_complete():
 		# Nothing left to buy: a rebirth would wipe everything for nothing.
 		_go.text = "Tree complete"
@@ -204,9 +204,7 @@ static func later_line() -> String:
 	var later := Game.rbp_for(gain * 10.0)
 	var at := Game.run_start_worth() + gain * 10.0
 	var now_pts := Game.rebirth_pending()
-	if now_pts > 0 and later > now_pts:
-		return "Wait till %s: %s RBP, not %s" % [Game.money_short(at), Game.group(later), Game.group(now_pts)]
-	return "Wait till %s: %s RBP" % [Game.money_short(at), Game.group(later)]
+	return "At %s: %s points" % [Game.money_short(at), Game.group(later)]
 
 
 func _explain() -> void:
@@ -219,7 +217,8 @@ func _explain() -> void:
 # What a rebirth takes, as Game.do_rebirth() does it: the bank is reset
 # (savings and fixed terms go, an open loan is wiped), locked coins go with
 # the coins, and unclaimed rewards (finished terms among them) are cleared.
-const LOST := "Lost: cash, savings, fixed terms, companies, property, shares, coins (locked too), chips, items, level, unclaimed rewards.\nAn open loan is wiped."
+const LOST := "You lose: cash, savings, terms, companies, mergers, head office, property, shares, coins (locked too), miners, chips, items, level, auto clicker, rewards to claim. An open loan is wiped."
+const KEPT := "You keep: tree, points (RBP), achievements, settings."
 
 
 func _confirm() -> void:
@@ -235,7 +234,7 @@ func _confirm() -> void:
 		return
 	Kit.tick()
 	Kit.sheet("Rebirth for %s RBP?" % Game.group(pend),
-		later_line() + "\n\n" + LOST + "\nKept: tree, RBP, medals, settings.",
+		later_line() + "\n\n" + LOST + "\n" + KEPT,
 		[{"text": "Rebirth · +%s RBP" % Game.group(pend), "style": "primary", "call": _do_rebirth},
 		 {"text": "Not yet", "style": "plain"}])
 
@@ -267,7 +266,7 @@ func _on_node(id: String) -> void:
 		Kit.sheet("Sol", "The centre of your tree.", [{"text": "Close", "style": "plain"}])
 		return
 	var cost := int(n["cost"])
-	var kinds := {"small": "", "notable": "Notable · ", "key": "Keystone · ", "unlock": "Unlock · "}
+	var kinds := {"small": "", "notable": "Big · ", "key": "Huge · ", "unlock": "Unlock · "}
 	var body := String(kinds.get(n["kind"], "")) + RebirthTree.describe(n["fx"])
 	var actions: Array = []
 	if Game.node_owned(id):
@@ -314,7 +313,7 @@ class KeyBar extends Control:
 class KeyStrip extends Control:
 	## Desktop: the map's key, drawn as on the map, in a grid that fits the
 	## panel: every state the map draws (Legend.ITEMS), then the four shapes.
-	const SHAPES := [["Node", "small"], ["Notable", "notable"], ["Keystone", "key"], ["Unlock", "unlock"]]
+	const SHAPES := [["Node", "small"], ["Big", "notable"], ["Huge", "key"], ["Unlock", "unlock"]]
 	const ROW := 26.0
 	const COL_W := 80.0
 
@@ -476,7 +475,7 @@ func _build_desk() -> void:
 	var hp := DeskPanel.new("How it works")
 	_d_side.add_child(hp)
 	_d_help = hp.body
-	var how := UI.label("Start again once this run adds %s. Richer pays more RBP.\nBuy nodes next to ones you own. They stay forever.\nMove: drag or arrows. Zoom: wheel or + −.\nHome centres. Ctrl+F finds a node." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
+	var how := UI.label("Rebirth once this run adds %s. Richer pays more.\nBuy nodes next to yours. They stay forever.\nDrag to move, wheel to zoom, Ctrl+F to find." % Game.money_short(Data.REBIRTH_MIN), Kit.fs_secondary(), UI.sub())
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_help.add_child(how)
 	# What the looks mean (on a computer the key sits here, not on the map).
@@ -670,7 +669,7 @@ func _desk_node_panel() -> void:
 		_d_leads.text = ""
 		_d_buy.visible = false
 		return
-	var kinds := {"small": "Node", "notable": "Notable", "key": "Keystone", "unlock": "Unlock"}
+	var kinds := {"small": "Node", "notable": "Big", "key": "Huge", "unlock": "Unlock"}
 	var br := ""
 	for b in RebirthTree.BRANCHES:
 		if String(b[0]) == String(n["branch"]):

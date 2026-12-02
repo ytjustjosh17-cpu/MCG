@@ -1284,7 +1284,7 @@ class Layer extends Control:
 class Legend:
 	## What the node looks mean, drawn on the map's bottom-left panel (and
 	## in one line on a computer's narrow panel). Every state the map draws.
-	const ITEMS := [["Owned", 2], ["Can buy", 1], ["Too dear", 0], ["Locked", -1]]
+	const ITEMS := [["Owned", 2], ["Can buy", 1], ["Can't afford", 0], ["Locked", -1]]
 	const GAP := 12.0
 	const FS := 13
 	const ROW := 22.0

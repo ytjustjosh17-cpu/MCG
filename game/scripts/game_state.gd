@@ -967,7 +967,7 @@ func _twist_raw(id: String) -> float:
 				"festival":
 					return 1.40 if wd == 5 or wd == 6 or wd == 0 else 0.90
 		"taxi":
-			if night_on(id) and (h >= 20.0 or h < 6.0):
+			if night_on(id) and (h >= Data.NIGHT_FROM or h < Data.NIGHT_TO):
 				return Data.NIGHT_MULT
 		"factory":
 			match twist_mode(id):

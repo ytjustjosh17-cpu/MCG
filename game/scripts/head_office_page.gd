@@ -126,7 +126,7 @@ static func change_line(uid: String, fallback: String) -> String:
 			if m > 0.0:
 				return "Mining " + BusinessPage.change_text(m, _with_up(uid, func(): return Game.mining_value_per_hour()))
 		"fast2":
-			return "Another 15% quicker"
+			return "Another %d%% quicker" % int(round(Data.UP_FAST * 100.0))
 		"mgr":
 			return "Manager cut %d%% → %d%%" % [int(round(Game.manager_cut() * 100.0)), int(round(_with_up(uid, func(): return Game.manager_cut()) * 100.0))]
 	return fallback

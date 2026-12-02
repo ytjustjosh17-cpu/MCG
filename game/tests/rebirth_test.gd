@@ -284,10 +284,16 @@ func _map() -> void:
 	var pend: int = g.rebirth_pending()
 	var later: int = g.rbp_for(maxf(g.net_worth(), load("res://scripts/data.gd").REBIRTH_MIN) * 10.0)
 	var line: String = page_script.later_line()
-	_ok(pend > 0 and line.contains("%s RBP, not %s" % [g.group(later), g.group(pend)]), "waiting is worded as points instead of today's (%s)" % line)
+	var at: float = g.run_start_worth() + maxf(g.run_gain(), load("res://scripts/data.gd").REBIRTH_MIN) * 10.0
+	_ok(pend > 0 and line == "At %s: %s points" % [g.money_short(at), g.group(later)], "waiting is worded as the points paid later, read from the game (%s)" % line)
 	g.cash = keep_cash
 	var lost: String = page_script.LOST
 	_ok(lost.contains("savings") and lost.contains("loan") and lost.contains("locked"), "the Lost list says what happens to savings, a loan and locked coins")
+	var kept: String = page_script.KEPT
+	for w in ["cash", "terms", "companies", "mergers", "head office", "property", "shares", "coins", "miners", "chips", "items", "level", "auto clicker", "rewards"]:
+		_ok(lost.contains(w) and not kept.contains(w), "the rebirth sheet lists %s as lost" % w)
+	for w in ["tree", "points", "achievements", "settings"]:
+		_ok(kept.contains(w) and not lost.contains(w), "the rebirth sheet lists %s as kept" % w)
 	tv.queue_free()
 	g.rebirth = keep
 	g._rb_cache = {}
