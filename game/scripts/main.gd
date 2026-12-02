@@ -142,8 +142,10 @@ func _ready() -> void:
 	# Soft fade so list rows melt away behind the floating tab bar.
 	var fade := TextureRect.new()
 	var grad := Gradient.new()
+	# Dense under the bar: text behind it must not read through the glass (a3 M10).
 	grad.set_color(0, Color(UI.BG, 0.0))
-	grad.set_color(1, Color(UI.BG, 0.92))
+	grad.set_color(1, Color(UI.BG, 1.0))
+	grad.add_point(0.45, Color(UI.BG, 0.94))
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad
 	gt.fill_from = Vector2(0, 0)
@@ -178,6 +180,7 @@ func _ready() -> void:
 	top_fade.offset_bottom = Kit.top_inset + 56.0
 	top_fade.name = "TopFade"
 	add_child(top_fade)
+	_build_top_strip()
 	add_child(_nav)
 	_nav.tab_selected.connect(tab_request)
 	# Back sits next to the tab bar on the right, where the thumb rests.
@@ -662,6 +665,7 @@ func _layout_frame() -> void:
 	var fade := get_node_or_null("BottomFade")
 	if fade != null:
 		fade.visible = not r
+		fade.offset_top = -(120.0 + bottom)
 	_place_stack(Kit.pane_open)
 	var x0 := left + 12.0 + Kit.RAIL_W if r else 0.0
 	_content.anchor_left = 0.0
@@ -799,6 +803,79 @@ func _place_bar() -> void:
 	back_btn.offset_left = group * 0.5 - 64.0
 
 
+# ---- top strip (phones): once a page scrolls, a solid strip with its name -----
+# The cash pill floats top right; on a scrolled page it once sat over the
+# page's own controls with the title gone (a3 M9). The strip is solid and
+# takes taps, so nothing hides under the pill, and it says where you are.
+const STRIP_H := 52.0
+const STRIP_AT := 40.0     # scrolled this far: the page title has gone
+var _strip: ColorRect
+var _strip_l: Label
+
+
+func _build_top_strip() -> void:
+	_strip = ColorRect.new()
+	_strip.name = "TopStrip"
+	_strip.color = UI.BG
+	_strip.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap here never reaches a hidden control
+	_strip.visible = false
+	_strip_l = UI.label("", 17, UI.TEXT, true)
+	_strip_l.name = "TopStripTitle"
+	_strip_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_strip_l.clip_text = true
+	_strip_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_strip.add_child(_strip_l)
+	var line := ColorRect.new()   # a hairline under it
+	line.color = UI.RAISED
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.anchor_top = 1.0
+	line.anchor_bottom = 1.0
+	line.anchor_right = 1.0
+	line.offset_top = -1.0
+	_strip.add_child(line)
+	add_child(_strip)
+
+
+func _strip_page() -> Control:
+	## The page under the cash pill: the open page, else the tab page.
+	if not _stack.is_empty():
+		return _stack.back()
+	return _pages[_current] if _current < _pages.size() else null
+
+
+func _process(_d: float) -> void:
+	if Kit.desktop or _strip == null:
+		set_process(false)
+		return
+	_sync_strip()
+
+
+func _sync_strip() -> void:
+	var p := _strip_page()
+	var sc: ScrollContainer = p.get("scroll") if p != null and "scroll" in p else null
+	var on: bool = cash_pill != null and cash_pill.visible and sc != null and is_instance_valid(sc) and sc.is_visible_in_tree() and sc.scroll_vertical > STRIP_AT
+	if on != _strip.visible:
+		_strip.visible = on
+		var tf := get_node_or_null("TopFade")
+		if tf != null:
+			tf.visible = cash_pill.visible and not on   # the strip is the edge now
+	if not on:
+		return
+	var r := p.get_global_rect()
+	var x0 := r.position.x - global_position.x
+	var h := Kit.top_inset + STRIP_H
+	if _strip.position != Vector2(x0, 0.0) or _strip.size != Vector2(size.x - x0, h):
+		_strip.position = Vector2(x0, 0.0)
+		_strip.size = Vector2(size.x - x0, h)
+	var t := String(p.get("title")) if "title" in p else ""
+	if _strip_l.text != t:
+		_strip_l.text = t
+	var left := maxf(Kit.margin(), (r.size.x - Kit.column_width()) * 0.5 + 4.0)
+	var right := cash_pill.get_global_rect().position.x - global_position.x - x0 - 12.0
+	_strip_l.position = Vector2(left, Kit.top_inset)
+	_strip_l.size = Vector2(maxf(0.0, right - left), STRIP_H)
+
+
 var _cash_len := -1
 var _cash_bank: Icon   # the bank icon in the cash pill (Auto deposit is banking)
 
@@ -815,8 +892,10 @@ func _update_cash() -> void:
 	# Goals and Spend buttons: it only shows over pages that scroll.
 	var tf := get_node_or_null("TopFade")
 	if tf != null:
-		tf.visible = cash_pill.visible
+		tf.visible = cash_pill.visible and not (_strip != null and _strip.visible)
 	if not cash_pill.visible:
+		if _strip != null:
+			_strip.visible = false
 		return
 	var t := Game.cash_text(Game.cash)
 	var bk := Game.banking()

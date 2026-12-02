@@ -56,9 +56,9 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 - Turning, folding or resizing re-lays out live and never rebuilds. Settings > Auto-rotate turns rotation off on phones; Settings > Text size makes everything bigger or smaller.
 - Cards: `PANEL`, radius 16, 12 px between cards. Rows 56 px (60 with a sub-line), dividers inset to the text.
 - Buttons and controls are at least 48 px each way (Android's 48 dp touch target): primary 52, secondary 48, segmented 48, drop-downs 48; the casino's main button is 56.
-- The tab bar floats over content. Pages keep 104 px of bottom space, and a soft fade sits behind the bar.
+- The tab bar floats over content. Pages keep 104 px of bottom space, and a fade sits behind the bar that is solid under the bar itself, so no text reads through the glass.
 - Every pushed page gets the back button in the bottom bar, on the right where the thumb rests. It never scrolls away (rule R10, `main.gd`).
-- Cash you can spend is always shown: big on Earn, and as a small glass pill at the top right on every other screen (`main.gd`), fixed while you scroll.
+- Cash you can spend is always shown: big on Earn, and as a small glass pill at the top right on every other screen (`main.gd`), fixed while you scroll. Once a page scrolls past its title, a solid strip with the page name slides under the pill (`TopStrip`): the pill never covers a control and you always know where you are. It takes taps, so nothing hidden under it can be pressed.
 - Rows are 56 px, or 60 px with a sub-line. `Row` sets this itself; pages don't set their own row heights.
 - Buttons: `UI.primary_btn()` (52 px, one per screen), `UI.secondary_btn()` (48 px, no fill, a 1 px `DIM` edge: `UI.paint_outline()`; one filled shape per screen), `UI.text_btn()` for quiet actions (Close, Not now, Sell company). On/off settings use `Switch` (`switch.gd`); chevrons are only for rows that open something.
 - Every pressable thing is at least 48 x 48 px. The touch test measures what is on screen on each tab and the main detail pages.
@@ -121,7 +121,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Business tab: one row, "+ New" and a "More ▾" drop-down (Fill all, Expand N, Mergers).
 - Tap a goal to go where you can do it.
 - Settings live on their own page (Profile > Settings): Less motion, Pop-ups drop-down (All / Deals only / None), Keep screen on, Backup, Reset.
-- Tap combo counter on the tower ("25 COMBO") is just for fun and pays nothing extra.
+- Tap combo counter on the tower ("25 COMBO"): keep tapping without a pause and from a 10 combo each tap pays a little more, up to `Data.COMBO_MAX_MULT` at a 100 combo (`Game.combo_mult()`). The auto clicker never gets it.
 - A golden sun sometimes drifts across the tower (max 4 a day, only while playing). Tap it for a small prize.
 - Filters and sorts are drop-downs (`Kit.drop_pill()` + `Kit.pick()`), never rows of chips. `Kit.pick()` and sheets that offer amounts show plain rows (label left, value right, a bare tick on the current one), not stacked pills. Lists don't jump while you look at them.
 - Earn shows cash to the penny (£1,385.62) as the big number; income and net worth sit below it. One quiet next-step line under income (`Game.next_step()`), tappable, never a card.

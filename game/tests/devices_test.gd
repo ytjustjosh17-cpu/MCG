@@ -149,7 +149,8 @@ func _screen_size_ok(where: String, d: Dictionary, v: Vector2) -> void:
 	if unit_dp > normal + 0.002:
 		bad.append("a unit is %.3f dp, more than %.3f" % [unit_dp, normal])
 	if unit_dp < normal - 0.002:
-		var why := absf(side - float(kit.min_side(Vector2(root.size)))) < 1.0 or absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 or absf(side - float(kit.NARROWEST)) < 1.0
+		# The visible rect is whole units, so the floor can read one under.
+		var why := absf(side - float(kit.min_side(Vector2(root.size)))) <= 1.01 or absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 or absf(side - float(kit.NARROWEST)) < 1.0
 		if not why:
 			bad.append("a unit shrank to %.3f dp for no reason" % unit_dp)
 		if absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 and side > float(kit.min_side(Vector2(root.size))) + 1.0:

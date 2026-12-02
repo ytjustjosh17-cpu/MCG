@@ -528,9 +528,34 @@ func _run() -> void:
 	_ok(pp3._rank_l.text == String(g.rank_title()["title"]) and pp3._show_box.get_child_count() == Data.SHOWCASE_MAX and pp3._days_row.title_l.text == "Days played", "profile: rank title, four showcase slots and days played")
 	await _company_double_taps(g, main)
 	await _casino_edge(g, main)
+	await _top_strip(g, main)
 	await _double_tap_checks(main, g)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _top_strip(g, main) -> void:
+	## a3 M9: once a page scrolls, a solid strip with its name sits under the
+	## cash pill, so the pill never covers a control and the page is named.
+	await _settle(main)
+	main.show_page(1)
+	await create_timer(0.4).timeout
+	var bd = BusinessDetail.new("shop")
+	main.push(bd)
+	await create_timer(0.8).timeout
+	var strip: Control = main.get_node_or_null("TopStrip")
+	_ok(strip != null and not strip.visible, "top strip: hidden while the page title shows")
+	bd.scroll.scroll_vertical = 400
+	await create_timer(0.3).timeout
+	var pill: Rect2 = main.cash_pill.get_global_rect()
+	var ok: bool = strip != null and strip.visible and strip.get_global_rect().encloses(pill) and strip.mouse_filter == Control.MOUSE_FILTER_STOP
+	var lbl: Label = strip.find_child("TopStripTitle", true, false) if strip != null else null
+	_ok(ok and lbl != null and lbl.text == bd.title and lbl.get_global_rect().end.x <= pill.position.x, "top strip: scrolled, a solid strip names the page (%s) and holds the cash pill" % (lbl.text if lbl != null else "-"))
+	bd.scroll.scroll_vertical = 0
+	await create_timer(0.3).timeout
+	_ok(strip != null and not strip.visible, "top strip: gone again at the top")
+	main.pop()
+	await create_timer(0.5).timeout
 
 
 func _double_tap(p: Vector2) -> void:
