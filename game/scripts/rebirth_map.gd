@@ -34,6 +34,7 @@ var pan := Vector2.ZERO:      # screen offset of the centre from the view middle
 	set(v):
 		pan = v
 		_moved()
+var home_pan := Vector2.ZERO   # phone: the start view centres the tree left of the zoom buttons (a3 M12)
 var home_zoom := 0.62   # the starting zoom: smaller on a short (sideways) map so names have room
 var desk := false       # a computer: search, minimap, keys, a card under the pointer
 var selected := ""      # desktop: the node shown in the panel
@@ -160,7 +161,21 @@ static func swatch(ci: CanvasItem, c: Vector2, st: int, r := 6.0) -> void:
 	if st == 1:
 		ci.draw_circle(c, r + 3.0, Color(UI.GOLD, 0.18))
 	ci.draw_circle(c, r, lk[0])
-	ci.draw_arc(c, r, 0.0, TAU, 24, lk[1], 1.5, true)
+	if st < 0:
+		for k in 6:   # locked: dashed, as the map draws it
+			var a := TAU * float(k) / 6.0
+			ci.draw_arc(c, r, a, a + TAU / 12.0, 4, lk[1], 1.5, true)
+	else:
+		ci.draw_arc(c, r, 0.0, TAU, 24, lk[1], 1.5, true)
+
+
+static func dashes(pts: PackedVector2Array) -> PackedVector2Array:
+	## Every other segment of a closed outline, as pairs for draw_multiline.
+	var out := PackedVector2Array()
+	for k in range(0, pts.size() - 1, 2):
+		out.append(pts[k])
+		out.append(pts[k + 1])
+	return out
 
 
 func _init(on_desk := false) -> void:
@@ -214,7 +229,7 @@ func _init(on_desk := false) -> void:
 		b.pressed.connect(func():
 			Kit.haptic("selection")
 			if f == 0.0:
-				_glide_to(Vector2.ZERO, home_zoom)
+				_glide_to(home_pan, home_zoom)
 			else:
 				zoom_step(f))
 		col.add_child(b)
@@ -236,6 +251,10 @@ func _notification(what: int) -> void:
 		if _btns != null:
 			_btns.size = _btns.get_combined_minimum_size()
 			_btns.position = Vector2(size.x - _btns.size.x - 8.0, 8.0)
+			var hp := Vector2(-(_btns.size.x + 8.0) * 0.5, 0.0)
+			if pan.is_equal_approx(home_pan):
+				pan = hp   # still at the start view: keep it clear of the buttons
+			home_pan = hp
 		if _mini != null:
 			var side := clampf(minf(size.x, size.y) * 0.22, 120.0, 220.0)
 			_mini.size = Vector2(side, side)
@@ -376,7 +395,7 @@ func fit() -> void:
 
 
 func home() -> void:
-	_glide_to(Vector2.ZERO, home_zoom)
+	_glide_to(home_pan, home_zoom)
 
 
 func centre_on(id: String, z := -1.0) -> void:
@@ -712,7 +731,7 @@ func _find() -> void:
 		var n := RebirthTree.node(id)
 		var st := _state(id)
 		var b := Button.new()
-		b.text = "%s   %s" % [n["name"], "Owned" if st == 2 else "%s RBP" % Game.group(int(n["cost"]))]
+		b.text = "%s   %s" % [n["name"], "Owned" if st == 2 else "%s points" % Game.group(int(n["cost"]))]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(240, 32)
 		b.focus_mode = Control.FOCUS_NONE
@@ -791,7 +810,10 @@ func _paint_tile(t: Tile) -> void:
 			t.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, p) * (unit[0] as PackedVector2Array), Color(UI.GOLD, 0.18))
 		var xf := Transform2D(0.0, Vector2(r, r), 0.0, p)
 		t.draw_colored_polygon(xf * (unit[0] as PackedVector2Array), look[0])
-		t.draw_polyline(xf * (unit[1] as PackedVector2Array), look[1], (2.0 if st >= 0 else 1.2) / z, true)
+		if st >= 0:
+			t.draw_polyline(xf * (unit[1] as PackedVector2Array), look[1], 2.0 / z, true)
+		else:
+			t.draw_multiline(dashes(xf * (unit[1] as PackedVector2Array)), look[1], 1.2 / z, true)   # locked: a dashed rim, not only a dimmer one (a3 M8)
 		if kind == "unlock":
 			t.draw_arc(p, r + 5.0 / z, 0.0, TAU, 40, Color(look[1], 0.6), 2.0 / z, true)   # unlocks: an outer ring in the state's rim
 		elif kind == "key":
@@ -953,7 +975,7 @@ func _names(c: Control, vis: Array, clear: Clear, taken: Array) -> void:
 		var i: int = j[1]
 		var p: Vector2 = j[2]
 		var is_price: bool = j[3]
-		var txt := Game.group(int(RebirthTree.nodes()[i]["cost"])) + " RBP" if is_price else String(RebirthTree.nodes()[i]["name"])
+		var txt := Game.group(int(RebirthTree.nodes()[i]["cost"])) + " points" if is_price else String(RebirthTree.nodes()[i]["name"])
 		var font: Font = f if is_price or _kind[i] != "small" else UI.REG
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var th := 15.0
@@ -999,12 +1021,12 @@ func _paint_card(c: Control, id: String) -> void:
 			tail = "Owned"
 			tail_col = UI.TEXT
 		elif st == 1:
-			tail = "%s RBP" % Game.group(int(n["cost"]))
+			tail = "%s points" % Game.group(int(n["cost"]))
 			tail_col = UI.TEXT
 		elif st == 0:
-			tail = "%s RBP · You have %s" % [Game.group(int(n["cost"])), Game.group(Game.rbp_free())]
+			tail = "%s points · You have %s" % [Game.group(int(n["cost"])), Game.group(Game.rbp_free())]
 		else:
-			tail = "%s RBP · Buy a linked node first" % Game.group(int(n["cost"]))
+			tail = "%s points · Buy a linked node first" % Game.group(int(n["cost"]))
 	var w := 280.0
 	var pad := 12.0
 	var tf: Font = UI.SEMI

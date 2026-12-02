@@ -162,11 +162,11 @@ func refresh() -> void:
 		return
 	if _rbp == null:
 		return
-	_rbp.text = "%s RBP" % Game.group(Game.rbp_free())
+	_rbp.text = "%s points" % Game.group(Game.rbp_free())
 	var pend := Game.rebirth_pending()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
-	_sub.text = "%d/%d nodes" % [owned, total]   # the number above already says RBP; "· RBP" wrapped beside "Tree complete"
+	_sub.text = "%d of %d nodes bought" % [owned, total]
 	if tree_complete():
 		# Nothing left to buy: a rebirth would wipe everything for nothing.
 		_go.text = "Tree complete"
@@ -178,10 +178,11 @@ func refresh() -> void:
 		_go.text = "At %s" % Game.money_short(Game.rebirth_at())
 		Page.set_enabled(_go, false)
 	# First rebirth: say on the page (not only in the sheets) that waiting pays.
-	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
-	_wait.visible = first
-	if first:
-		_wait.text = later_line()
+	# What the points would buy (a6 #14); the first time, also that waiting pays.
+	var ready := pend > 0 and not tree_complete()
+	_wait.visible = ready
+	if ready:
+		_wait.text = buys_line(pend) + ("\n" + later_line() if Game.rebirths() == 0 else "")
 	if _view:
 		_view.queue_redraw()
 
@@ -210,7 +211,7 @@ static func later_line() -> String:
 func _explain() -> void:
 	Kit.tick()
 	Kit.sheet("Rebirth",
-		"Start again once this run adds %s.\nYou get points (RBP). Richer pays more.\n%s\nNodes stay forever.\nDrag to move. Pinch to zoom." % [Game.money_short(Data.REBIRTH_MIN), later_line()],
+		"Start again once this run adds %s.\nYou get points to spend on the tree. Richer pays more.\n%s\nNodes stay forever.\nDrag to move. Pinch to zoom." % [Game.money_short(Data.REBIRTH_MIN), later_line()],
 		[{"text": "Got it", "style": "plain"}])
 
 
@@ -218,7 +219,7 @@ func _explain() -> void:
 # (savings and fixed terms go, an open loan is wiped), locked coins go with
 # the coins, and unclaimed rewards (finished terms among them) are cleared.
 const LOST := "You lose: cash, savings, terms, companies, mergers, head office, property, shares, coins (locked too), miners, chips, items, level, auto clicker, rewards to claim. An open loan is wiped."
-const KEPT := "You keep: tree, points (RBP), achievements, settings."
+const KEPT := "You keep: tree, points, achievements, settings."
 
 
 func _confirm() -> void:
@@ -233,10 +234,98 @@ func _confirm() -> void:
 			Kit.toast("Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 		return
 	Kit.tick()
-	Kit.sheet("Rebirth for %s RBP?" % Game.group(pend),
-		later_line() + "\n\n" + LOST + "\n" + KEPT,
-		[{"text": "Rebirth · +%s RBP" % Game.group(pend), "style": "primary", "call": _do_rebirth},
-		 {"text": "Not yet", "style": "plain"}])
+	var head := buys_line(pend)
+	if Game.rebirths() == 0:
+		head += "\n" + later_line()
+	Kit.sheet("Rebirth for %s points?" % Game.group(pend), head,
+		[{"text": "Rebirth · +%s points" % Game.group(pend), "style": "primary", "call": _do_rebirth},
+		 {"text": "Not yet", "style": "plain"}], true, lose_keep())
+
+
+# The confirm's two short rows (a3 H3). Each sums up its full list above in
+# a few words and stays true: "everything from this run" is what LOST names.
+const LOSE_SHORT := "Everything from this run: money, companies, investments, items"
+const KEEP_SHORT := "Tree, points, achievements, settings"
+
+
+static func lose_keep() -> Control:
+	## Lose and Keep as two icon rows, and the full list one tap away.
+	var box := VBoxContainer.new()
+	box.name = "LoseKeep"
+	box.add_theme_constant_override("separation", 10)
+	for spec in [["close", "Lose", LOSE_SHORT, UI.sub()], ["check", "Keep", KEEP_SHORT, UI.TEXT]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		box.add_child(h)
+		var ic := Icon.new(String(spec[0]), spec[3], 22.0)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		h.add_child(ic)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		v.add_child(UI.label(String(spec[1]), 15, UI.TEXT, true))
+		var l := UI.label(String(spec[2]), 15, UI.sub())
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	var more := UI.text_btn("Full list")
+	more.name = "FullList"
+	more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	more.pressed.connect(func():
+		Kit.tick()
+		Kit.sheet("What a rebirth takes", LOST + "\n\n" + KEPT, [{"text": "Close", "style": "plain"}]))
+	Kit.press_fx(more)
+	box.add_child(more)
+	return box
+
+
+static func buy_plan(points: int) -> Array:
+	## What `points` more would buy on the tree now: the cheapest open node,
+	## again and again, with the rules buy_node() uses (linked to one you
+	## own, its own cost, spent from what you have). Ids in buying order.
+	var owned := {}
+	for n in RebirthTree.nodes():
+		if Game.node_owned(String(n["id"])):
+			owned[String(n["id"])] = true
+	var left := Game.rbp_free() + maxi(0, points)
+	var out: Array = []
+	while out.size() < 200:
+		var best := ""
+		var best_c := 0
+		for n in RebirthTree.nodes():
+			var nid := String(n["id"])
+			if owned.has(nid):
+				continue
+			var c := int(n["cost"])
+			if c > left or (best != "" and c >= best_c):
+				continue
+			for l in n.get("links", []):
+				if owned.has(String(l)):
+					best = nid
+					best_c = c
+					break
+		if best == "":
+			break
+		owned[best] = true
+		left -= best_c
+		out.append(best)
+	return out
+
+
+static func buys_line(points: int) -> String:
+	## "Buys 3 nodes, like Sol Casino": what a rebirth's points get you now.
+	var plan := buy_plan(points)
+	if plan.is_empty():
+		return "Not enough for a node yet"
+	var pick := String(plan[0])
+	for nid in plan:
+		if String(RebirthTree.node(String(nid))["kind"]) != "small":
+			pick = String(nid)   # a big step or an unlock says more than a small one
+			break
+	var nm := String(RebirthTree.node(pick)["name"])
+	if plan.size() == 1:
+		return "Buys 1 node: %s" % nm
+	return "Buys %d nodes, like %s" % [plan.size(), nm]
 
 
 func _do_rebirth() -> void:
@@ -247,7 +336,7 @@ func _do_rebirth() -> void:
 		return
 	Kit.haptic("success")
 	Kit.sound("fanfare")
-	Kit.toast("Reborn · +%s RBP" % Game.group(got), true)
+	Kit.toast("Reborn · +%s points" % Game.group(got), true)
 	if not Motion.reduced():
 		var c := Confetti.new(Vector2(get_viewport_rect().size.x * 0.5, 200.0), 80)
 		get_tree().root.get_node("Kit").add_child(c)
@@ -272,9 +361,9 @@ func _on_node(id: String) -> void:
 	if Game.node_owned(id):
 		body += "\nOwned"
 	elif not Game.node_open(id):
-		body += "\n%d RBP · Buy a linked node first" % cost
+		body += "\n%d points · Buy a linked node first" % cost
 	else:
-		body += "\n%d RBP · You have %s" % [cost, Game.group(Game.rbp_free())]
+		body += "\n%d points · You have %s" % [cost, Game.group(Game.rbp_free())]
 	# Where it leads: the next nodes along that you don't own yet.
 	var ahead: Array = []
 	for l in n["links"]:
@@ -284,7 +373,7 @@ func _on_node(id: String) -> void:
 	if not ahead.is_empty():
 		body += "\nLeads to: " + ", ".join(ahead.slice(0, 2))
 	if not Game.node_owned(id) and Game.node_open(id) and Game.rbp_free() >= cost:
-		actions.append({"text": "Buy · %d RBP" % cost, "style": "primary", "call": func():
+		actions.append({"text": "Buy · %d points" % cost, "style": "primary", "call": func():
 			if Game.buy_node(id):
 				Kit.haptic("success")
 				Kit.sound("buy")
@@ -588,14 +677,14 @@ func _refresh_desk() -> void:
 	var free := Game.rbp_free()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
-	_d_pts.text = "%s RBP" % Game.group(free)
-	_d_nodes.text = "%d/%d nodes" % [owned, total]
+	_d_pts.text = "%s points" % Game.group(free)
+	_d_nodes.text = "%d of %d nodes" % [owned, total]
 	var pend := Game.rebirth_pending()
 	if tree_complete():
 		_go.text = "Complete" if size.x < 560.0 else "Tree complete"   # narrow: the title keeps its room
 		Page.set_enabled(_go, false)
 	elif pend > 0:
-		_go.text = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s RBP") % Game.group(pend)
+		_go.text = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s points") % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
 		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Game.rebirth_at())
@@ -605,12 +694,15 @@ func _refresh_desk() -> void:
 	if done:
 		_d_pend.set_value("None", UI.sub())   # nothing left to buy, so no rebirth
 	else:
-		_d_pend.set_value(("+%s RBP" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
+		_d_pend.set_value(("+%s points" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
 	_d_owned.set_value("%d / %d" % [owned, total])
 	_d_count.set_value(Game.group(Game.rebirths()))
 	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
-	_wait.visible = first or pend <= 0
-	_wait.text = later_line() if first else ("%s RBP to spend" % Game.group(free) if pend <= 0 and free > 0 else ("Opens at %s net worth" % Game.money_short(Game.rebirth_at()) if pend <= 0 else ""))
+	if pend > 0 and not done:
+		_wait.text = buys_line(pend) + ("\n" + later_line() if first else "")   # what the points would buy (a6 #14)
+	else:
+		_wait.text = "%s points to spend" % Game.group(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
+	_wait.visible = not done
 	var rows: Array = []
 	for br in RebirthTree.BRANCHES:
 		var have := 0
@@ -682,11 +774,11 @@ func _desk_node_panel() -> void:
 		_d_state.text = "Owned"
 		_d_state.add_theme_color_override("font_color", UI.TEXT)
 	elif not Game.node_open(id):
-		_d_state.text = "%d RBP · Buy a linked node first" % cost
+		_d_state.text = "%d points · Buy a linked node first" % cost
 		_d_state.add_theme_color_override("font_color", UI.sub())
 	else:
 		buy = true
-		_d_state.text = "%d RBP · You have %s" % [cost, Game.group(Game.rbp_free())]
+		_d_state.text = "%d points · You have %s" % [cost, Game.group(Game.rbp_free())]
 		_d_state.add_theme_color_override("font_color", UI.sub())
 	var ahead: Array = []
 	for l in n["links"]:
@@ -697,9 +789,9 @@ func _desk_node_panel() -> void:
 	_d_leads.visible = _d_leads.text != ""
 	_d_buy.visible = buy
 	if buy:
-		_d_buy.text = "Buy · %d RBP" % cost
+		_d_buy.text = "Buy · %d points" % cost
 		Page.set_enabled(_d_buy, Game.rbp_free() >= cost)
-		_d_buy.tooltip_text = "" if Game.rbp_free() >= cost else "Needs %s more RBP" % Game.group(cost - Game.rbp_free())
+		_d_buy.tooltip_text = "" if Game.rbp_free() >= cost else "Needs %s more points" % Game.group(cost - Game.rbp_free())
 
 
 func _desk_buy() -> void:
@@ -709,7 +801,7 @@ func _desk_buy() -> void:
 		return
 	if Game.rbp_free() < int(n["cost"]):
 		Motion.shake(_d_buy)
-		Kit.toast("Needs %s more RBP" % Game.group(int(n["cost"]) - Game.rbp_free()))
+		Kit.toast("Needs %s more points" % Game.group(int(n["cost"]) - Game.rbp_free()))
 		return
 	if Game.buy_node(id):
 		Kit.sound("buy")

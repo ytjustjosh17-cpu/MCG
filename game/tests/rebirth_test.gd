@@ -307,6 +307,33 @@ func _map() -> void:
 		_ok(lost.contains(w) and not kept.contains(w), "the rebirth sheet lists %s as lost" % w)
 	for w in ["tree", "points", "achievements", "settings"]:
 		_ok(kept.contains(w) and not lost.contains(w), "the rebirth sheet lists %s as kept" % w)
+	# a3 H3: the confirm's short Keep row names every kept thing; Lose says "everything from this run".
+	var ks: String = page_script.KEEP_SHORT
+	_ok(ks.to_lower().contains("tree") and ks.to_lower().contains("points") and ks.to_lower().contains("achievements") and ks.to_lower().contains("settings") and String(page_script.LOSE_SHORT).begins_with("Everything from this run"), "the short Lose and Keep rows stay complete")
+	var lk_box: Control = page_script.lose_keep()
+	_ok(lk_box.find_child("FullList", true, false) != null, "the full list is one tap away on the confirm")
+	lk_box.free()
+	# a6 #14: what a rebirth's points would buy, bought for real in that order.
+	var keep_nodes: Dictionary = (g.rebirth["nodes"] as Dictionary).duplicate()
+	var keep_earned := int(g.rebirth.get("earned", 0))
+	g.rebirth["nodes"] = {}
+	g.rebirth["earned"] = 0
+	g._rb_cache = {}
+	var plan: Array = page_script.buy_plan(40)
+	var line40: String = page_script.buys_line(40)
+	g.rebirth["earned"] = 40
+	var bought := 0
+	for nid in plan:
+		if g.buy_node(String(nid)):
+			bought += 1
+	var more := false   # nothing cheaper was left open after the plan
+	for n in RebirthTree.nodes():
+		if g.node_open(String(n["id"])) and int(n["cost"]) <= g.rbp_free():
+			more = true
+	_ok(not plan.is_empty() and bought == plan.size() and not more, "40 points: the preview's %d nodes all buy, and nothing more fits (%s)" % [plan.size(), line40])
+	g.rebirth["nodes"] = keep_nodes
+	g.rebirth["earned"] = keep_earned
+	g._rb_cache = {}
 	tv.queue_free()
 	g.rebirth = keep
 	g._rb_cache = {}

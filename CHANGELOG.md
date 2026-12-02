@@ -50,6 +50,9 @@
 - Text size Large and Extra now really make text bigger on every phone, small ones too.
 - Phone: once you scroll, a solid strip with the page name sits under your cash, so the cash never covers a button.
 - Phone: no more text showing through the tab bar.
+- Rebirth says "points" everywhere (no more "RBP"), and shows what your points would buy now ("Buys 3 nodes, like Sol Casino").
+- The rebirth check is two short rows, Lose and Keep, with the full list one tap away.
+- Rebirth tree: the start view sits clear of the zoom buttons, and locked nodes have a dashed ring, not just a darker one.
 
 ## Smart spend fixes
 
