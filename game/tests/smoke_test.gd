@@ -179,7 +179,7 @@ func _run() -> void:
 	game.cash = 0.0
 	game.recalc()
 	var e: String = game.eta(game.income_per_hour * 0.5)
-	_check(e.begins_with("~") and e.ends_with("min"), "waiting time reads like ~30 min (%s)" % e)
+	_check(e.substr(0, 1).is_valid_int() and e.ends_with("min"), "waiting time reads like 30 min (%s)" % e)
 	_check(game.eta(-1.0) == "", "no waiting time when you can afford it")
 	var tday: int = game._today()
 	game.streak_day = tday - 1
@@ -2548,7 +2548,7 @@ func _fixwave(game) -> void:
 	var need: float = game.tap_pace_per_s() * 200.0
 	var plan: Dictionary = game.afford_plan(need)
 	var want_s: float = need / (game.tap_pace_per_s() + game.income_per_hour / 3600.0)
-	_check(bool(plan["tap"]) and absf(float(plan["s"]) - want_s) < 0.01 and game.afford_text(need) == "~%d min of tapping" % int(ceil(want_s / 60.0)) and game.eta(need) == game.afford_text(need), "a day-1 wait is tapping time (%s)" % game.afford_text(need))
+	_check(bool(plan["tap"]) and absf(float(plan["s"]) - want_s) < 0.01 and game.afford_text(need) == "%d min of tapping" % int(ceil(want_s / 60.0)) and game.eta(need) == game.afford_text(need), "a day-1 wait is tapping time (%s)" % game.afford_text(need))
 	# Paid through the real path: that many seconds of plain taps at the pace
 	# (no combo; crits only add) plus the income meanwhile cover the cost.
 	game._tap_heat = 0.0
@@ -2561,7 +2561,7 @@ func _fixwave(game) -> void:
 	var far: float = game.tap_pace_per_s() * game.tap_fresh_s() * 3.0
 	_check(not game.afford_text(far).contains("tapping"), "never promises more tapping than a hand lasts (%s)" % game.afford_text(far))
 	game.income_per_hour = 1.0e9
-	_check(not game.tapping_beats_income() and game.afford_text(game.income_per_hour * 3.0) == "~3 h", "with real income the wait is income time (%s)" % game.afford_text(game.income_per_hour * 3.0))
+	_check(not game.tapping_beats_income() and game.afford_text(game.income_per_hour * 3.0) == "3 h", "with real income the wait is income time (%s)" % game.afford_text(game.income_per_hour * 3.0))
 	game.recalc()
 	# 8. Opening a company: the preview is what one unit really pays.
 	game.cash = 1.0e9

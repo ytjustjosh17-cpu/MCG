@@ -89,30 +89,29 @@ static func dur(s: float) -> String:
 
 static func long_wait(s: float) -> String:
 	## An estimate of a long wait that still reads: up to about 60 days as a
-	## duration ("~12d"), then in months ("~5 months") and years ("~4.5
-	## years"), past a century "over 100 years". `s` in seconds; the caller
-	## adds the "~" for short waits it formats itself.
+	## duration ("12d"), then in months ("5 months") and years ("4.5
+	## years"), past a century "over 100 years". `s` in seconds. No "~":
+	## every wait is an estimate, and the sign is one more thing to read.
 	var days := s / 86400.0
 	if days < 60.0:
-		return "~" + dur(s)
+		return dur(s)
 	if days < 365.0:
-		return "~%d months" % int(round(days / 30.44))
+		return "%d months" % int(round(days / 30.44))
 	var y := days / 365.25
 	if y >= 100.0:
 		return "over 100 years"
 	if y < 10.0:
 		var t := str(snappedf(y, 0.5)).trim_suffix(".0")
-		return "~1 year" if t == "1" else "~%s years" % t
-	return "~%d years" % int(round(y))
+		return "1 year" if t == "1" else "%s years" % t
+	return "%d years" % int(round(y))
 
 
 static func wait_fix(wait: String) -> String:
-	## A wait from ItemsPage.wait_text() ("~1636d") turned into a long-wait
-	## phrase when it runs past about 60 days; anything else comes back as is.
-	var t := wait.strip_edges()
-	if not t.begins_with("~"):
-		return wait
-	var n := t.substr(1).trim_suffix(" days").trim_suffix("d")
+	## A wait from ItemsPage.wait_text() ("1636d", "1636 days") turned into
+	## a long-wait phrase when it runs past about 60 days; anything else
+	## comes back as is.
+	var t := wait.strip_edges().trim_prefix("~")
+	var n := t.trim_suffix(" days").trim_suffix("d")
 	if n.is_valid_int() and int(n) >= 60:
 		return long_wait(float(int(n)) * 86400.0)
 	return wait

@@ -176,7 +176,7 @@ func now() -> float:
 # ==== tapping and levels =================================================
 
 func tap_value() -> float:
-	return (Data.tap_base(level) + income_per_hour * Data.TAP_INCOME_SHARE) * (1.5 if has_up("tap") else 1.0) * (1.0 + rb("tap"))
+	return (Data.tap_base(level) + income_per_hour * Data.TAP_INCOME_SHARE) * (Data.UP_TAP_X if has_up("tap") else 1.0) * (1.0 + rb("tap"))
 
 
 static func combo_mult(combo: int) -> float:
@@ -302,13 +302,13 @@ func buy_away_step() -> bool:
 
 
 func sun_per_day() -> int:
-	return Data.SUN_PER_DAY + (1 if has_up("sun") else 0) + int(rb("sun"))
+	return Data.SUN_PER_DAY + (Data.UP_SUN if has_up("sun") else 0) + int(rb("sun"))
 
 
 func manager_cut() -> float:
 	if rb("mgr0") > 0.0:
 		return 0.0
-	return 0.06 if has_up("mgr") else Data.MANAGER_CUT
+	return Data.UP_MGR_CUT if has_up("mgr") else Data.MANAGER_CUT
 
 
 func crit_chance() -> float:
@@ -1245,7 +1245,7 @@ func tick_deals(dt: float) -> void:
 		return
 	deal_wait -= dt
 	if deal_wait <= 0.0:
-		deal_wait = randf_range(Data.DEAL_EVERY_MIN[0], Data.DEAL_EVERY_MIN[1]) * 60.0 * (0.75 if has_up("deals") else 1.0) * (1.0 - minf(0.5, rb("deals")))
+		deal_wait = randf_range(Data.DEAL_EVERY_MIN[0], Data.DEAL_EVERY_MIN[1]) * 60.0 * (1.0 - Data.UP_DEALS if has_up("deals") else 1.0) * (1.0 - minf(0.5, rb("deals")))
 		deal = roll_deal()
 		if not deal.is_empty():
 			deal_ready.emit(deal)
@@ -1522,7 +1522,7 @@ func expansion_cost(id: String) -> float:
 
 
 func expansion_seconds(id: String) -> float:
-	var k := (0.85 if has_up("fast1") else 1.0) * (0.85 if has_up("fast2") else 1.0) * (1.0 - minf(0.5, rb("speed")))
+	var k := (1.0 - Data.UP_FAST if has_up("fast1") else 1.0) * (1.0 - Data.UP_FAST if has_up("fast2") else 1.0) * (1.0 - minf(0.5, rb("speed")))
 	return Data.expansion_minutes(Data.business(id), int(biz[id]["stage"])) * 60.0 * k if biz.has(id) else 0.0
 
 
@@ -1677,7 +1677,7 @@ func stake_left(sym: String) -> float:
 
 func stake_rate(sym: String) -> float:
 	var c := _coin(sym)
-	return (float(c[4]) if c.size() > 4 else 0.0) * Data.STAKE_RATE_X * (1.25 if has_up("lock") else 1.0) * (1.0 + rb("stake"))
+	return (float(c[4]) if c.size() > 4 else 0.0) * Data.STAKE_RATE_X * (1.0 + Data.UP_LOCK if has_up("lock") else 1.0) * (1.0 + rb("stake"))
 
 
 func stake(sym: String, fraction: float) -> bool:
@@ -1908,7 +1908,7 @@ func _mine_raw_value() -> float:
 	## whichever coin it digs, so switching coins never changes what you earn.
 	if mine_target == "" or rigs_total() <= 0:
 		return 0.0
-	return float(miners.get("hash", 0.0)) * Data.MINE_YIELD * float(mine_eff.get(mine_target, 1.0)) * (1.25 if has_up("mine") else 1.0) \
+	return float(miners.get("hash", 0.0)) * Data.MINE_YIELD * float(mine_eff.get(mine_target, 1.0)) * (1.0 + Data.UP_MINE if has_up("mine") else 1.0) \
 		* (1.0 + float(Data.MINER_UPS["speed"]["step"]) * miner_up_level("speed"))
 
 
@@ -2787,7 +2787,7 @@ func eta(cost: float) -> String:
 func afford_text(cost: float) -> String:
 	## Roughly how long until you can afford something. Early on, when tapping
 	## for a couple of minutes beats an hour of company income, it says how
-	## long to tap ("~4 min of tapping"), but only if a steady pace gets there
+	## long to tap ("4 min of tapping"), but only if a steady pace gets there
 	## before your hand tires; otherwise it's the wait from income alone.
 	## Empty if you can already afford it, or there's no way to say.
 	var plan := afford_plan(cost)
@@ -2795,19 +2795,19 @@ func afford_text(cost: float) -> String:
 	if s <= 0.0 or s == INF:
 		return ""
 	if Kit.desktop:
-		# A computer: the one duration style ("~45m", "~3h 20m", "~2d 5h").
-		return "~" + UI.dur(s) + (" of tapping" if bool(plan["tap"]) else "")
+		# A computer: the one duration style ("45m", "3h 20m", "2d 5h").
+		return UI.dur(s) + (" of tapping" if bool(plan["tap"]) else "")
 	if bool(plan["tap"]):
 		if s < 60.0:
 			return "under a minute of tapping"
-		return "~%d min of tapping" % int(ceil(s / 60.0))
+		return "%d min of tapping" % int(ceil(s / 60.0))
 	if s < 60.0:
 		return "under a minute"
 	if s < 3600.0:
-		return "~%d min" % int(ceil(s / 60.0))
+		return "%d min" % int(ceil(s / 60.0))
 	if s < 48.0 * 3600.0:
-		return "~%d h" % int(ceil(s / 3600.0))
-	return "~%d days" % int(ceil(s / 86400.0))
+		return "%d h" % int(ceil(s / 3600.0))
+	return "%d days" % int(ceil(s / 86400.0))
 
 
 func tap_pace_per_s() -> float:
@@ -2934,8 +2934,9 @@ func _buy_text(o: Array) -> String:
 
 
 static func _hours_text(h: float) -> String:
-	## A whole number of hours: "8 h" on phones (as always), "8h" on a computer.
-	return UI.dur(h * 3600.0) if Kit.desktop else "%d h" % int(h)
+	## A whole number of hours: "8h", one style on phones and computers
+	## (the away card shows it beside UI.dur's own).
+	return UI.dur(h * 3600.0)
 
 
 static func tap_words() -> String:

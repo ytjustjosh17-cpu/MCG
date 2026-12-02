@@ -359,7 +359,7 @@ static func clk(s: float) -> String:
 
 static func eta(cost: float) -> String:
 	## Roughly how long until you can afford something (Game.eta's words);
-	## on a computer its time in the one style ("~3h", "~4m of tapping"),
+	## on a computer its time in the one style ("3h", "4m of tapping"),
 	## from the same plan Game.eta reads.
 	if not Kit.desktop:
 		return Game.eta(cost)
@@ -367,7 +367,7 @@ static func eta(cost: float) -> String:
 	var s := float(plan["s"])
 	if s <= 0.0 or s == INF:
 		return ""
-	return ("~%s of tapping" if bool(plan["tap"]) else "~%s") % UI.dur(s)
+	return ("%s of tapping" if bool(plan["tap"]) else "%s") % UI.dur(s)
 
 
 static var _desk_cols := {}

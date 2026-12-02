@@ -1805,7 +1805,7 @@ func _dur_cases() -> void:
 	_ok(g._wait_text(3660.0) == "1h 1m" and g._wait_text(30.0) == "30s" and g._hours_text(8.0) == "8h" and g.clock(7620.0) == "2h 7m" and g.clock(119.0) == "2m",
 		"Game's waits, hours and clock use UI.dur on a computer (%s, %s, %s, %s, %s)" % [g._wait_text(3660.0), g._wait_text(30.0), g._hours_text(8.0), g.clock(7620.0), g.clock(119.0)])
 	var at: String = g.afford_text(g.cash + g.income_per_hour * 3.0)
-	_ok(at == "" or (at.begins_with("~") and one.search(at.trim_prefix("~").trim_suffix(" of tapping")) != null), "a wait reads like UI.dur on a computer (%s)" % at)
+	_ok(at == "" or (not at.begins_with("~") and one.search(at.trim_suffix(" of tapping")) != null), "a wait reads like UI.dur on a computer, no ~ (%s)" % at)
 
 
 static var _dur_res: Array = []

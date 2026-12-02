@@ -48,7 +48,7 @@ static func wait_text(cost: float) -> String:
 	## Roughly how long until you can afford it. Game.afford_text() counts
 	## tapping too (day 1: "a few minutes of tapping"); older games: income only.
 	if Kit.desktop and Game.has_method("afford_plan"):
-		# A computer: the one duration style (UI.dur), "~1d 5h", "~45m of tapping".
+		# A computer: the one duration style (UI.dur), "1d 5h", "45m of tapping".
 		var plan: Dictionary = Game.call("afford_plan", cost)
 		var s := float(plan.get("s", 0.0))
 		if s <= 0.0 or s == INF:
@@ -59,8 +59,8 @@ static func wait_text(cost: float) -> String:
 		elif s >= 2.0 * 3600.0:
 			s = roundf(s / 3600.0) * 3600.0
 		if s > 60.0 * 86400.0:
-			return Plain.long_wait(s)   # "~4.5 years", not "~1636d"
-		return "~" + UI.dur(s) + (" of tapping" if bool(plan.get("tap", false)) else "")
+			return Plain.long_wait(s)   # "4.5 years", not "1636d"
+		return UI.dur(s) + (" of tapping" if bool(plan.get("tap", false)) else "")
 	if Game.has_method("afford_text"):
 		return String(Game.call("afford_text", cost))
 	return Game.eta(cost)
@@ -395,7 +395,7 @@ class CollectionPage extends Page:
 				if sub == "":
 					sub = "Next"
 				if not can and wait != "":
-					sub = "Afford in " + wait   # one idea per line, so "~4 min of tapping" fits
+					sub = "Afford in " + wait   # one idea per line, so "4 min of tapping" fits
 			r.set_texts(it[0], sub)
 			# Only the next one, when you can pay, is a filled pill (the list's one
 			# action); every other price is plain text, dimmer when out of reach.
