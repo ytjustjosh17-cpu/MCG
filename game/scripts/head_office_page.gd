@@ -26,7 +26,7 @@ func build() -> void:
 		_dv = DeskView.new()
 		body.add_child(_dv)
 		return
-	var hint := UI.label("Each upgrade stays until you rebirth.", 15, UI.SUB)
+	var hint := UI.label("Kept until you rebirth.", 15, UI.SUB)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
 	# Each group (heading and card) is one block; blocks go one under another
@@ -91,7 +91,7 @@ func refresh() -> void:
 	if _away != null:
 		var st := Game.away_steps()
 		var hn := int(st["hours_now"])
-		_away.set_texts("Away time", "Earn while away up to %s" % hrs(hn))
+		_away.set_texts("Away time", "Up to %s" % hrs(hn))
 		if int(st["level"]) >= int(st["max"]):
 			BusinessPage.plain_value(_away, "Full: %s" % hrs(hn))
 		else:
@@ -166,13 +166,13 @@ static func _on_away() -> void:
 	var st := Game.away_steps()
 	var hn := int(st["hours_now"])
 	if int(st["level"]) >= int(st["max"]):
-		Kit.sheet("Away time", "Full: companies earn for up to %s while you're away.\nResets when you rebirth." % hrs(hn),
+		Kit.sheet("Away time", "Full: earn while away for up to %s.\nResets when you rebirth." % hrs(hn),
 			[{"text": "Close", "style": "plain"}])
 		return
 	var price := float(st["next_price"])
 	var can := Game.cash >= price
 	var wait := BusinessPage.eta(price)
-	Kit.sheet("Away time", "Companies earn for up to %s while you're away.\nNext step: %s. Resets when you rebirth." % [hrs(hn), hrs(int(st["next_hours"]))], [
+	Kit.sheet("Away time", "Earn while away for up to %s.\nNext: %s. Resets when you rebirth." % [hrs(hn), hrs(int(st["next_hours"]))], [
 		{"text": ("Buy +%s · %s" % [hrs(int(st["next_hours"]) - hn) if Kit.desktop else "1 h", Game.money_short(price)]) if can else ("Need %s more" % Game.money_short(price - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_away_step():
 				Kit.haptic("success")
@@ -217,7 +217,7 @@ class DeskView extends VBoxContainer:
 		_side.add_theme_constant_override("separation", 12)
 		_list_panel = DeskPanel.new("Upgrades", true)
 		_list_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		_list_panel.header_right.add_child(UI.label("Each stays until you rebirth", Kit.fs_caption(), BusinessPage.dsub()))
+		_list_panel.tooltip_text = "Each stays until you rebirth"
 		# Summary: how many you have, and what the rest cost.
 		_sum = DeskPanel.new("Head office")
 		var g := HBoxContainer.new()
@@ -242,9 +242,7 @@ class DeskView extends VBoxContainer:
 		_away_bar.add_theme_stylebox_override("background", UI.box(UI.TRACK, 2))
 		_away_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 2))
 		_away.body.add_child(_away_bar)
-		var at := UI.label("Companies earn while you're away, up to this many hours. Each step adds one.", Kit.fs_secondary(), BusinessPage.dsub())
-		at.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_away.body.add_child(at)
+		_away.tooltip_text = "Companies earn while you're away, up to this many hours. Each step adds one"
 		_away_btn = DeskUI.button("", "secondary")
 		_away_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		_away_btn.pressed.connect(func(): HeadOfficePage._on_away())
@@ -294,7 +292,7 @@ class DeskView extends VBoxContainer:
 		if set_name == "full":
 			cols.append({"key": "name", "title": "Upgrade", "semibold": true, "min": 100, "tip": "Click to buy"})
 			cols.append({"key": "group", "title": "For", "width": 110})
-			cols.append({"key": "does", "title": "What it does now", "min": 60, "ratio": 1.6, "tip": "Worked out from your game now, where it can be"})
+			cols.append({"key": "does", "title": "Effect", "min": 60, "ratio": 1.6, "tip": "What it does for you now, where it can be worked out"})
 		else:
 			# Narrow (the inspector): the name with what it does under it, so
 			# neither is cut short.
@@ -375,7 +373,7 @@ class DeskView extends VBoxContainer:
 		var st := Game.away_steps()
 		var hn := int(st["hours_now"])
 		var full := int(st["level"]) >= int(st["max"])
-		_away_val.text = HeadOfficePage.hrs(hn)
+		_away_val.text = "Up to " + HeadOfficePage.hrs(hn)
 		_away_bar.max_value = float(maxi(1, int(st["max"])))
 		_away_bar.value = float(st["level"])
 		if full:

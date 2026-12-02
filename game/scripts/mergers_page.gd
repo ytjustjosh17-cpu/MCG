@@ -23,7 +23,7 @@ func build() -> void:
 		return
 	_hero = Stack.new()
 	body.add_child(_hero)
-	var intro := UI.label("Join companies to lift their income. The bonus stays until you rebirth.", 15, UI.SUB)
+	var intro := UI.label("Bonuses last until you rebirth.", 15, UI.SUB)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
 	pin_left(_hero)   # sideways: pictures and intro stand on the left, the list scrolls
@@ -137,7 +137,8 @@ func refresh() -> void:
 		var done := Game.mergers.has(m["id"])
 		(row.lead as Icon).visible = done
 		(entry[5] as Label).text = "×" + str(snappedf(float(m["mult"]), 0.1))
-		row.set_texts(m["name"], _effect(m), "Merged" if done else Game.money_short(float(m["cost"])))
+		# Open, the card under it names every company: the row's line goes.
+		row.set_texts(m["name"], "" if m["id"] == open else _effect(m), "Merged" if done else Game.money_short(float(m["cost"])))
 		row.title_l.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING   # short names; the chip sits right after
 		row.value_l.add_theme_color_override("font_color", UI.SUB if done else UI.TEXT)
 		(entry[2] as Control).visible = m["id"] == open
@@ -153,19 +154,17 @@ func refresh() -> void:
 		btn.text = "Merge · " + Game.money_short(float(m["cost"]))
 		Page.set_enabled(btn, Game.merger_ready(m) and Game.cash >= float(m["cost"]))
 		var reason: Label = entry[6]
-		reason.text = _reason(m) if not done else ""
+		reason.text = _short_reason(m) if not done else ""
 		reason.visible = reason.text != ""
 
 
-func _reason(m: Dictionary) -> String:
-	## Everything still missing, one per line in plain words, or the cash
-	## still needed.
-	return "\n".join(_reasons(m))
-
-
-static func _reason_text(m: Dictionary) -> String:
-	return "
-".join(_reasons(m))
+static func _short_reason(m: Dictionary) -> String:
+	## Why Merge is off, in a few words: the ticks above list what is
+	## missing (a tooltip or toast spells it out), else the cash still needed.
+	for n in m["needs"]:
+		if not Game.need_status(n)[0]:
+			return "Tick all first"
+	return BusinessPage._need_text(float(m["cost"]))
 
 
 static func _reasons(m: Dictionary) -> Array:
@@ -174,8 +173,7 @@ static func _reasons(m: Dictionary) -> Array:
 		if not Game.need_status(n)[0]:
 			out.append(_todo(n))
 	if out.is_empty() and Game.cash < float(m["cost"]):
-		var wait := BusinessPage.eta(float(m["cost"]))
-		out.append("%s more to go" % Game.money_short(float(m["cost"]) - Game.cash) + ("" if wait == "" else ", about " + wait))
+		out.append(BusinessPage._need_text(float(m["cost"])))
 	return out
 
 
@@ -490,9 +488,7 @@ class DeskView extends VBoxContainer:
 				_hero.muted = bool(kinds[0][2])
 				_hero.queue_redraw()
 		var x := "×" + str(snappedf(float(m["mult"]), 0.1))
-		var nn := (m["needs"] as Array).size()
-		_lifts.text = ("Tick all %d to merge. Then every company earns %s." % [nn, x]) if (m["boost"] as Array).is_empty() \
-			else ("Tick all %d to merge. The companies marked %s then earn %s their income." % [nn, x, x])
+		_lifts.text = ("Income %s for every company" % x) if (m["boost"] as Array).is_empty() else ("Income %s for the marked ones" % x)
 		var sig := id
 		if sig != _need_sig:
 			_need_sig = sig
@@ -514,7 +510,7 @@ class DeskView extends VBoxContainer:
 			var n: Array = r[0]
 			if String(n[0]) == "lift":
 				(r[2] as Label).text = String(Data.business(n[1])["name"])
-				(r[3] as Label).text = "Not needed · also gets %s" % x
+				(r[3] as Label).text = "Bonus only"
 				DeskUI.tip(r[2] as Label, "Not needed to merge; earns %s once merged" % x)
 				continue
 			var ok: bool = done or Game.need_status(n)[0]
@@ -529,7 +525,7 @@ class DeskView extends VBoxContainer:
 		var can := Game.merger_ready(m) and Game.cash >= float(m["cost"])
 		Page.set_enabled(_btn, can)
 		_btn.tooltip_text = "Pay once; the bonus stays until you rebirth" if can else ""
-		_reason.text = "Merged: the bonus is on until you rebirth." if done else MergersPage._reason_text(m)
+		_reason.text = "Merged" if done else MergersPage._short_reason(m)
 		_reason.add_theme_color_override("font_color", BusinessPage.dsub() if done else UI.TEXT)
 		_reason.visible = _reason.text != ""
 

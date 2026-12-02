@@ -107,7 +107,7 @@ func build() -> void:
 	var first: Dictionary = Data.BUSINESSES[0]
 	var er := Row.new("business")
 	er.custom_minimum_size = Vector2(0, 72)
-	er.set_texts("Open a company", "Earns while you're away", Game.money_short(float(first["cost"])))
+	er.set_texts("Open a company", "", Game.money_short(float(first["cost"])))
 	er.pressed.connect(func():
 		Kit.tick()
 		push_page.emit(StartBusinessPage.new()))
@@ -133,7 +133,7 @@ func refresh() -> void:
 		_boost.set_texts("×2 income on", "", "")
 		plain_value(_boost, clk(Game.ibost_left()) + " left", UI.TEXT)
 	elif Game.ibost_ready():
-		_boost.set_texts("×2 income", "4 hours, then it rests", "")
+		_boost.set_texts("×2 income", "For " + _boost_len(), "")
 		price_pill(_boost, "Start", false)   # a quiet pill: the action, not a second primary
 	else:
 		_boost.set_texts("×2 income", "", "")
@@ -247,11 +247,16 @@ func _on_expand_all() -> void:
 func _on_boost() -> void:
 	if Game.start_ibost():
 		Kit.tick(20)
-		Kit.toast(("×2 income for " + UI.dur(Game.IBOOST_LEN_S)) if Kit.desktop else "×2 income for 4 h", true)
+		Kit.toast("×2 income for " + _boost_len(), true)
 	elif Game.companies() == 0:
 		Kit.toast("Open a company first")
 	elif not Game.ibost_active():
 		Kit.toast("Ready in " + clk(Game.ibost_cooldown_left()))
+
+
+static func _boost_len() -> String:
+	## How long ×2 income lasts, from the game's own number ("4 h"; "4h" on a computer).
+	return UI.dur(Game.IBOOST_LEN_S) if Kit.desktop else "%d h" % int(round(Game.IBOOST_LEN_S / 3600.0))
 
 
 # ---- one-shot buttons -------------------------------------------------------
@@ -557,7 +562,7 @@ func _build_desk() -> void:
 	_d_panel.body.add_child(em)
 	var first: Dictionary = Data.BUSINESSES[0]
 	_d_empty.add_child(UI.label("No companies yet", Kit.fs_section(), UI.TEXT, true))
-	var et := UI.label("A company earns every hour, even while you're away. The first costs %s." % Game.money_short(float(first["cost"])), Kit.fs_body(), dsub())
+	var et := UI.label("The first costs %s." % Game.money_short(float(first["cost"])), Kit.fs_body(), dsub())
 	et.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_empty.add_child(et)
 	_d_first_btn = DeskUI.button("Choose a company", "secondary")
@@ -805,7 +810,7 @@ func _d_refresh() -> void:
 		_d_boost_btn.text = "×2 on · %s" % clk(Game.ibost_left())
 		UI.paint_off(_d_boost_btn, 8)
 	elif Game.ibost_ready():
-		_d_boost_btn.text = "Start ×2 income"
+		_d_boost_btn.text = "Start ×2"
 		UI.paint_outline(_d_boost_btn, UI.TEXT, 8)
 	else:
 		_d_boost_btn.text = "×2 in %s" % clk(Game.ibost_cooldown_left())
@@ -1062,11 +1067,11 @@ func _d_build_extras() -> void:
 	km.add_child(kv)
 	var bonus := int(round(Data.WELL_KEPT * 100.0))
 	var base := int(round(Data.SERVICE_AT * 100.0))
-	kv.add_child(_d_key_line(null, "Type", "What kind of company it is. Mergers and New company use these names."))
-	kv.add_child(_d_key_line(null, "Units", "Units filled of the room this stage has. Full means expand for more."))
-	kv.add_child(_d_key_line(null, "Condition", "%d%% is normal pay. A service lifts it to 100%% for up to +%d%% pay, which fades over a few days." % [base, bonus]))
+	# Only the marks: the columns explain themselves in their tooltips.
 	var warn := UI.label("▼ amber", Kit.fs_secondary(), UI.WARN, true)
-	kv.add_child(_d_key_line(warn, "", "Amber: a serviced company is losing its bonus. Service it from Earn or its page."))
+	var wl := _d_key_line(warn, "", "Bonus fading: service it")
+	wl.tooltip_text = "%d%% is normal pay. A service lifts it to 100%% for up to +%d%% pay, which fades over a few days" % [base, bonus]
+	kv.add_child(wl)
 	var medals := HBoxContainer.new()
 	medals.add_theme_constant_override("separation", 4)
 	for i in CompanyBadge.STAGES.size():
@@ -1076,8 +1081,8 @@ func _d_build_extras() -> void:
 		medals.add_child(bd)
 	var tiers: Array = []
 	for i in CompanyBadge.STAGES.size():
-		tiers.append("%s at stage %d" % [String(CompanyBadge.NAMES[i]).to_lower(), int(CompanyBadge.STAGES[i])])
-	kv.add_child(_d_key_line(medals, "", "Medals before a name: " + ", ".join(tiers) + "."))
+		tiers.append(str(int(CompanyBadge.STAGES[i])))
+	kv.add_child(_d_key_line(medals, "", "Medals at stage " + ", ".join(tiers.slice(0, tiers.size() - 1)) + " and " + String(tiers[-1])))
 	for p in [_d_split_panel, _d_key_panel]:
 		(p as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(p as Control).size_flags_vertical = Control.SIZE_FILL
@@ -1200,14 +1205,14 @@ func _d_refresh_next(picks: Array) -> void:
 	var unit := String(nb["what"]) == "unit"
 	var stage := int(Game.biz[id]["stage"])
 	var can := Game.cash >= cost
-	_d_next_cap.text = "Best next step: " + String(Game.biz[id]["name"])
+	_d_next_cap.text = String(Game.biz[id]["name"])
 	_d_next_pay.text = "Pays back in " + payback_text(cost, float(nb["gain"]))
 	var t := ("Buy 1 %s · %s" % [String(Data.business(id).get("unit", "unit")), Game.money_short(cost)]) if unit \
 		else ("Expand to stage %d · %s" % [stage + 1, Game.money_short(cost)])
 	if _d_next_btn.text != t:
 		_d_next_btn.text = t
 	Plain.desk_enabled(_d_next_btn, can, true)
-	_d_next_btn.tooltip_text = "%s: +%s%s" % [String(Game.biz[id]["name"]), per_h(float(nb["gain"])), "" if can else "\n" + _need_text(cost)]
+	_d_next_btn.tooltip_text = "Best next step · %s: +%s%s" % [String(Game.biz[id]["name"]), per_h(float(nb["gain"])), "" if can else "\n" + _need_text(cost)]
 
 
 func _d_buy_next(id: String) -> void:

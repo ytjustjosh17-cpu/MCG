@@ -159,7 +159,7 @@ func _pick(id: String) -> void:
 	var per_h := open_income(id)   # the number it really pays once open
 	Kit.sheet(
 		"Open %s?" % nm,
-		("1 unit · %s/h\nEarns while you're away" if Kit.desktop else "1 unit · %s /h\nEarns while you're away") % Game.money_short(per_h),
+		("1 unit · %s/h" if Kit.desktop else "1 unit · %s /h") % Game.money_short(per_h),
 		[
 			{"text": "Open · " + Game.money_short(float(b["cost"])), "style": "primary", "call": func(): _open(id, nm)},
 			{"text": "New name", "style": "secondary", "call": func():
