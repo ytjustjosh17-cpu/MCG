@@ -9,10 +9,14 @@ extends CasinoGame
 ## Each tab shows the chips on it. Chips and Clear, then Undo, Spin and Rebet
 ## or Double, in thumb reach. When you spin, the wheel (real pocket order, a
 ## ball that orbits, drops and settles) rises over the mat, then steps aside.
-## A computer (Kit.desktop, beside its rail) has no tabs: one whole mat as on
-## a real table (zero, three rows of twelve, the columns at the row ends, the
-## dozens, then the six even bets), with the wheel standing in the room above
-## it and the result beside the wheel (_full).
+## A computer (Kit.desktop, beside its rail) has no tabs: one real table fills
+## the stage (_full). A walnut rail round the felt; at the head the wheel (a
+## wooden bowl, brass frets, an ivory ball that runs, drops, hops a few frets
+## and settles), the chip rack on its left and the number board on its right;
+## under them the printed layout (zero, three rows of twelve, the columns at
+## the row ends, the dozens, then the six even bets). Chips slide onto the
+## felt; after a spin the losing chips are swept to the rack and winners get
+## a short fan of chips. All of it is art: the maths decided first.
 ##
 ## Money: the whole table is staked with one Game.casino_stake() and the
 ## result paid with Game.casino_pay() BEFORE the wheel spins, so both are
@@ -59,12 +63,15 @@ var _hide_t: Tween
 # A computer beside its rail: the whole mat and the wheel above it.
 var _full := false
 var _board: Control       # the felt the mat sits on
-var _wheel_slot: Control  # the room above the mat: the wheel and the result
-var _wheel_info: VBoxContainer
-var _hist_cap: Label
-var _last_cap: Label
+var _wheel_slot: Control  # the head of the table: rack, wheel, number board
+var _mat_panel: PanelContainer
+var _hboard: NumberBoard  # the lit board beside the wheel: the last number and the ones before
+var _fx: Control          # throwaway chips for the sweep and the pay fan (never takes a click)
+var _rack_rect := Rect2() # the chip rack, in the area's space (sweeps go here, pays come from here)
+var _dolly := -1          # the number the dolly marks on the felt until the next bet
 const FULL_COLS := 14     # zero, twelve numbers, the column bets
-const WHEEL_MAX := 500.0
+const WHEEL_MAX := 660.0
+const MAT_MAX_W := 1320.0 # the printed layout's widest; the felt round it stays plain
 
 
 func _init() -> void:
@@ -111,6 +118,7 @@ func build_game() -> void:
 	board.mouse_filter = Control.MOUSE_FILTER_PASS
 	area.add_child(board)
 	var mp := PanelContainer.new()
+	_mat_panel = mp
 	mp.add_theme_stylebox_override("panel", UI.box(UI.FELT, 16, 0, 0))
 	mp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	board.add_child(mp)
@@ -129,6 +137,9 @@ func build_game() -> void:
 		var r := Rect2(Vector2.ZERO, _mat.size)
 		if r.size.x < 24.0 or r.size.y < 24.0:
 			return   # not laid out yet
+		if _full:
+			_draw_print()   # a computer: the layout printed on the table's felt
+			return
 		_mat.draw_colored_polygon(UI.rounded_rect_poly(r, 10.0), UI.FELT.darkened(0.2))
 		_mat.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-1.0), 9.0), UI.FELT.darkened(0.08))
 		_mat.draw_polyline(UI.rounded_rect_poly(r.grow(-1.0), 9.0), Color(UI.GOLD, 0.35), 1.0, true))
@@ -157,7 +168,18 @@ func build_game() -> void:
 	_wheel.custom_minimum_size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
 	_wheel.size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
 	_over.add_child(_wheel)
-	_over.resized.connect(func(): _wheel.position = (_over.size - _wheel.size) * 0.5)
+	_over.resized.connect(func():
+		if _wheel.get_parent() == _over:   # a computer's table holds it at its head
+			_wheel.position = (_over.size - _wheel.size) * 0.5)
+	if Kit.desktop:
+		# The table under everything (walnut rail, felt, lamps, the rack) and a
+		# layer over the mat for the sweep and the pay fan.
+		area.draw.connect(_draw_table)
+		area.resized.connect(area.queue_redraw)
+		_fx = Control.new()
+		_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fx.z_index = 2
+		board.add_child(_fx)
 	# Dock, two rows: the chips and Clear, then [Undo][Spin][Rebet].
 	var rail := HBoxContainer.new()
 	rail.add_theme_constant_override("separation", 8)
@@ -229,7 +251,7 @@ func desk_board_max() -> Vector2:
 	return FULL_MAX
 
 
-const FULL_MAX := Vector2(1100, 1000)
+const FULL_MAX := Vector2(1800, 1400)   # the table fills the stage
 const FULL_MIN_W := 520.0   # the whole mat needs this (cells about 34 wide); else the tabs
 const TABS_MAX := Vector2(880, 7.0 * ROW_MAX + 8.0 * GAP + 24.0)   # the tabbed mat: wide and low
 
@@ -276,7 +298,7 @@ func game_id() -> String:
 
 
 func details_text(_extra := "") -> String:
-	return super("One zero on the wheel. Pays include your bet back. With chips down, Rebet doubles them.")
+	return super("One zero. Pays include your bet. With chips down, Rebet doubles them.")
 
 
 func info_content() -> Control:
@@ -284,20 +306,35 @@ func info_content() -> Control:
 
 
 func rail_info_content() -> Control:
-	## The rail shows only beside the whole mat: no halves there.
-	return _info(false)
+	## The rail beside the whole table: the pays only (the how-to is in Rules).
+	return _pays()
 
 
 func _info(halves: bool) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
-	var mid := "Numbers and Outside are the two halves of the table." if halves else "Columns sit at the end of the rows; dozens and even bets below."
-	box.add_child(how_to(["Pick a chip, tap the mat, then spin.", mid, "Rebet puts your last bets back."]))
+	var lines := ["Pick a chip, tap the table, spin."]
+	if halves:
+		lines.append("Numbers and Outside: the two halves.")
+	lines.append("Rebet: your last bets again.")
+	box.add_child(how_to(lines))
 	var gap := Control.new()   # a small gap before the pays
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
-	for p in [["A number", "36×"], ["Dozen or column", "3×"], ["Red, black, odd, even", "2×"], ["1-18 or 19-36", "2×"]]:
-		box.add_child(pay_line(p[0], p[1]))
+	box.add_child(_pays())
+	return box
+
+
+static func pays_x(type: String, arg) -> int:
+	## What a bet pays per chip, bet included: 36 over the numbers it covers.
+	return int(round(36.0 / float(maxi(1, RouletteMath.covered(type, arg).size()))))
+
+
+func _pays() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	for p in [["A number", "straight", 7], ["Dozen or column", "dozen", 1], ["Red, black, odd, even", "red", null], ["1-18 or 19-36", "low", null]]:
+		box.add_child(pay_line(p[0], "%d×" % pays_x(p[1], p[2])))
 	return box
 
 
@@ -386,19 +423,21 @@ func _put(key: String, r: Rect2) -> void:
 	var m: ChipMark = _marks[key]
 	m.z_index = 0
 	m.size = Vector2(26, 26)
-	m.position = Vector2(r.size.x - 28.0, r.size.y * 0.5 - 13.0)
+	m.home = Vector2(r.size.x - 28.0, r.size.y * 0.5 - 13.0)
 	if r.size.y > 120.0:   # the tall zero: the chip sits under the number
-		m.position = Vector2(r.size.x * 0.5 - 13.0, r.size.y * 0.5 + 18.0)
-	elif _full and key.begins_with("straight:"):
-		# A number on the whole mat: a smaller chip in its lower right
-		# corner, so the number stays readable.
-		var d := floorf(clampf(minf(r.size.x, r.size.y) * 0.4, 18.0, 26.0))
+		m.home = Vector2(r.size.x * 0.5 - 13.0, r.size.y * 0.5 + 18.0)
+	elif _full:
+		# The whole table: the chips sit in the cell's lower right, so the
+		# printed number or word stays readable.
+		var d := floorf(clampf(minf(r.size.x, r.size.y) * 0.44, 20.0, 34.0))
 		m.size = Vector2(d, d)
-		m.position = r.size - Vector2(d + 2.0, d + 2.0)
+		m.home = r.size - Vector2(d + 3.0, d + 5.0)
 		m.z_index = 1
+	m.stack = _full
+	m.position = m.home
 
 
-# ---- a computer: the whole mat, the wheel above it --------------------------------
+# ---- a computer: the whole table ---------------------------------------------------
 
 static func red_tone() -> Color:
 	## The red numbers. A computer takes the sun's own red, deepened toward
@@ -412,53 +451,39 @@ static func green_tone() -> Color:
 
 
 func _build_wheel_slot() -> void:
-	## The room above the whole mat: the wheel (it spins here, never over the
-	## mat), and beside it what the last spin was and the numbers before it.
+	## The head of the table: the wheel in the middle (it spins here, never
+	## over the mat), the number board on its right. The rack on its left is
+	## drawn with the table (_draw_table).
 	_wheel_slot = Control.new()
 	_wheel_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_wheel_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wheel_slot.visible = false
 	_wheel_slot.resized.connect(_place_wheel)
 	area.add_child(_wheel_slot)
-	_wheel_info = VBoxContainer.new()
-	_wheel_info.add_theme_constant_override("separation", 6)
-	_wheel_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_last_cap = DeskUI.caption("Last spin")
-	_wheel_info.add_child(_last_cap)
-	_hist_cap = DeskUI.caption("Before that")
-	_wheel_info.add_child(_hist_cap)
-	_wheel_info.minimum_size_changed.connect(_place_wheel.call_deferred)
-	_wheel_slot.add_child(_wheel_info)
+	_hboard = NumberBoard.new(self)
+	_wheel_slot.add_child(_hboard)
 
 
 func _set_full(on: bool) -> void:
-	## Moves the wheel, the result and the history between the phone's
-	## places (over the mat, the result line) and the whole mat's.
+	## Moves the wheel between the phone's place (over the mat) and the head
+	## of the whole table, and swaps the mat's look (cells or printed felt).
 	if _wheel_slot == null or on == _full:
 		return
 	_full = on
+	_clear_fx()
 	_stage.cap = FULL_MAX if on else TABS_MAX
 	_stage.queue_sort()
 	_tabs.visible = not on
 	_top.visible = not on
 	_wheel_slot.visible = on
 	if on:
-		_move(_win_l, _wheel_info)
-		_wheel_info.move_child(_win_l, 1)
-		_move(_hist_box, _wheel_info)
-		_win_l.add_theme_font_size_override("font_size", Kit.fs_figure())
-		_win_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_move(_wheel, _wheel_slot)
+		_wheel_slot.move_child(_wheel, 0)
 		_wheel.custom_minimum_size = Vector2.ZERO
 		_over.visible = false
 		_board.size_flags_vertical = Control.SIZE_FILL
+		_mat_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	else:
-		_move(_win_l, _top)
-		_top.move_child(_win_l, 0)
-		_move(_hist_box, _top)
-		_win_l.add_theme_font_size_override("font_size", 15)
-		_win_l.autowrap_mode = TextServer.AUTOWRAP_OFF
-		_win_l.custom_minimum_size.x = 0.0
 		_move(_wheel, _over)
 		_wheel.visible = true
 		_wheel.custom_minimum_size = Vector2(WHEEL_SIDE, WHEEL_SIDE)
@@ -466,11 +491,16 @@ func _set_full(on: bool) -> void:
 		_wheel.position = (_over.size - _wheel.size) * 0.5
 		_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_board.custom_minimum_size.y = 0.0
-		for k in _cells.keys():
-			var b: Button = _cells[k]
-			b.add_theme_font_size_override("font_size", int(b.get_meta("fs")))
+		_mat_panel.add_theme_stylebox_override("panel", UI.box(UI.FELT, 16, 0, 0))
+	for k in _cells.keys():
+		var b: Button = _cells[k]
+		b.add_theme_font_size_override("font_size", int(b.get_meta("fs")))
+		b.text = "" if on else String(b.get_meta("label"))   # the felt prints it
+		_paint_cell(b, b.get_meta("bg"), _winners.has(k))
+	_update_marks()
 	_draw_history()
 	_layout_mat()
+	area.queue_redraw()
 	_relayout_soon()
 
 
@@ -485,49 +515,81 @@ func _relayout_soon() -> void:
 		_layout_mat()
 
 
+func _rail_w() -> float:
+	## The walnut rail round the whole table.
+	return floorf(clampf(area.size.x * 0.02, 16.0, 30.0))
+
+
+func _pad() -> float:
+	## Felt between the rail and what sits on it.
+	return floorf(clampf(area.size.x * 0.022, 14.0, 30.0))
+
+
 func _place_wheel() -> void:
-	## The wheel as big as the room above the mat allows (up to WHEEL_MAX),
-	## the result to its right, the pair centred.
+	## The head of the table: the wheel as big as the room allows (up to
+	## WHEEL_MAX), centred; the number board on its right and the chip rack
+	## on its left, each about a fifth of the width.
 	if not _full or _wheel_slot == null:
 		return
 	var s := _wheel_slot.size
 	if s.x < 10.0 or s.y < 10.0:
 		return
-	var info_w := floorf(clampf(s.x * 0.34, 180.0, 260.0))
-	var side := floorf(minf(minf(s.y - 8.0, s.x - info_w - 40.0), WHEEL_MAX))
-	_wheel.visible = side >= 120.0   # a very short window: the result alone
+	var inset := _rail_w() + _pad()
+	var band := Rect2(Vector2(inset, _rail_w() + _pad() * 0.6), Vector2(s.x - inset * 2.0, s.y - _rail_w() - _pad() * 0.6 - 4.0))
+	var side_w := floorf(clampf(band.size.x * 0.2, 130.0, 300.0))
+	var gap := floorf(clampf(band.size.x * 0.03, 16.0, 48.0))
+	var d := floorf(minf(minf(band.size.y, band.size.x - 2.0 * (side_w + gap)), WHEEL_MAX))
+	_wheel.visible = d >= 120.0   # a very short window: the board alone
 	if not _wheel.visible:
-		side = 0.0
-	var gap := 40.0 if side > 0.0 else 0.0
-	var x0 := floorf((s.x - side - gap - info_w) * 0.5)
-	_wheel.size = Vector2(side, side)
-	_wheel.position = Vector2(x0, floorf((s.y - side) * 0.5))
-	_wheel_info.custom_minimum_size.x = info_w
-	_win_l.custom_minimum_size.x = info_w
-	var ih := _wheel_info.get_combined_minimum_size().y
-	_wheel_info.size = Vector2(info_w, ih)
-	_wheel_info.position = Vector2(x0 + side + gap, floorf((s.y - ih) * 0.5))
+		d = 0.0
+	var cx := band.position.x + band.size.x * 0.5
+	_wheel.size = Vector2(d, d)
+	_wheel.position = Vector2(floorf(cx - d * 0.5), floorf(band.position.y + (band.size.y - d) * 0.5))
+	# The board: a tall lit panel, as high as the wheel (or the band).
+	var bh := floorf(clampf(maxf(d, band.size.y * 0.8) * 0.92, 120.0, band.size.y))
+	var bw := floorf(minf(side_w, bh * 0.62))
+	var bx := band.end.x - bw if d <= 0.0 else floorf(minf(band.end.x - bw, cx + d * 0.5 + gap + (side_w - bw) * 0.5))
+	_hboard.size = Vector2(bw, bh)
+	_hboard.position = Vector2(bx, floorf(band.position.y + (band.size.y - bh) * 0.5))
+	_hboard.queue_redraw()
+	# The rack: a tray of chip tubes, mirrored on the left.
+	var rw := floorf(minf(side_w, bh * 0.75))
+	var rh := floorf(clampf(rw * 0.95, 90.0, bh))
+	var rx := floorf(maxf(band.position.x, cx - d * 0.5 - gap - rw - (side_w - rw) * 0.5))
+	_rack_rect = Rect2(_wheel_slot.position + Vector2(rx, band.position.y + (band.size.y - rh) * 0.5), Vector2(rw, rh))
 	_wheel.queue_redraw()
+	area.queue_redraw()
 
 
 func _layout_full() -> void:
 	## The whole mat: zero on the left down three rows; the numbers in twelve
 	## columns of three (3 at the top, 1 at the bottom); each row's column bet
 	## at its end; under them the dozens, then the six even bets. Where each
-	## outside bet goes comes from the numbers it covers.
+	## outside bet goes comes from the numbers it covers. The layout is printed
+	## on the table's felt: the panel round it only keeps it off the rail.
+	var inset := _rail_w() + _pad()
+	var bottom := _rail_w() + _pad() * 0.8
+	var mm := _mat_panel.get_theme_stylebox("panel") as StyleBoxEmpty
+	if mm == null or absf(mm.content_margin_left - inset) > 0.5 or absf(mm.content_margin_bottom - bottom) > 0.5:
+		mm = StyleBoxEmpty.new()
+		mm.content_margin_left = inset
+		mm.content_margin_right = inset
+		mm.content_margin_top = 4.0
+		mm.content_margin_bottom = bottom
+		_mat_panel.add_theme_stylebox_override("panel", mm)
 	var w := _mat.size.x
-	var cw := (w - GAP * float(FULL_COLS + 1)) / float(FULL_COLS)
-	var rh := floorf(clampf(cw * 1.05, 36.0, 76.0))
-	var oh := floorf(clampf(rh * 0.72, 30.0, 52.0))
-	var need := 3.0 * rh + 2.0 * oh + 6.0 * GAP
-	if absf(_board.custom_minimum_size.y - need) > 0.5:
-		_board.custom_minimum_size.y = need
+	var mw := minf(w, MAT_MAX_W)
+	_ox = floorf((w - mw) * 0.5)
+	var cw := (mw - GAP * float(FULL_COLS + 1)) / float(FULL_COLS)
+	var rh := floorf(clampf(cw * 0.95, 36.0, 78.0))
+	var oh := floorf(clampf(rh * 0.66, 30.0, 52.0))
+	var need := 3.0 * rh + 2.0 * oh + 6.0 * GAP + 10.0
+	var board_h := need + 4.0 + bottom
+	if absf(_board.custom_minimum_size.y - board_h) > 0.5:
+		_board.custom_minimum_size.y = board_h
 		_mat.custom_minimum_size.y = need
-	var nfs := 20 if cw >= 46.0 else 16
 	for k in _cells.keys():
-		var b: Button = _cells[k]
-		b.visible = true
-		b.add_theme_font_size_override("font_size", nfs if String(k).begins_with("straight:") else int(b.get_meta("fs")))
+		(_cells[k] as Button).visible = true
 	var out_y := _full_y(3, rh)
 	_put("straight:0", _full_rect(0, 0, _full_y(0, rh), 3.0 * rh + 2.0 * GAP, cw))
 	for n in range(1, 37):
@@ -544,14 +606,17 @@ func _layout_full() -> void:
 		_put(ev[i], _full_rect(1 + 2 * i, 2 + 2 * i, out_y + oh + GAP, oh, cw))
 
 
+var _ox := 0.0   # the whole mat's left edge in the felt (it is centred)
+
+
 func _full_y(r: int, rh: float) -> float:
-	return GAP + float(r) * (rh + GAP)
+	return 5.0 + GAP + float(r) * (rh + GAP)
 
 
 func _full_rect(c0: int, c1: int, y: float, h: float, cw: float) -> Rect2:
 	## Columns c0 to c1 of the whole mat, at y, h high.
-	var x0 := GAP + float(c0) * (cw + GAP)
-	return Rect2(x0, y, GAP + float(c1) * (cw + GAP) + cw - x0, h)
+	var x0 := _ox + GAP + float(c0) * (cw + GAP)
+	return Rect2(x0, y, _ox + GAP + float(c1) * (cw + GAP) + cw - x0, h)
 
 
 func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) -> void:
@@ -564,13 +629,12 @@ func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) 
 	b.mouse_filter = Control.MOUSE_FILTER_PASS   # lets the mat scroll; a still tap still presses
 	b.set_meta("bg", bg)
 	b.set_meta("fs", fsize)
+	b.set_meta("label", text)
 	_paint_cell(b, bg, false)
 	if Kit.desktop:
 		# What the bet pays, from the maths (36 over the numbers it covers).
-		var nums := RouletteMath.covered(type, arg)
-		var pays := int(round(36.0 / float(maxi(1, nums.size()))))
 		var what := ("Number %s" % text) if type == "straight" else text
-		b.tooltip_text = "%s · pays %d× your chip (wins pay %d%%)" % [what, pays, 100 - int(round(Data.JP_TRIM * 100.0))]
+		b.tooltip_text = "%s · pays %d× (wins pay %d%%)" % [what, pays_x(type, arg), 100 - int(round(Data.JP_TRIM * 100.0))]
 	b.pressed.connect(func(): _place(key, type, arg))
 	_mat.add_child(b)
 	_cells[key] = b
@@ -581,6 +645,19 @@ func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) 
 
 
 func _paint_cell(b: Button, bg: Color, win: bool) -> void:
+	if _full:
+		# Printed on the felt (_draw_print): the button is only a light under
+		# the mouse, and a brass edge on a winner.
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			var a := {"normal": 0.0, "hover": 0.12, "pressed": 0.2, "disabled": 0.0}[st] as float
+			var sb := UI.box(Color(UI.LAMP_WARM, a), 4)
+			if win:
+				sb.bg_color = Color(UI.BRASS_HI, 0.14 + a * 0.5)
+				sb.border_color = UI.BRASS_HI
+				sb.set_border_width_all(2)
+			b.add_theme_stylebox_override(st, sb)
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		return
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		var fill := bg.lerp(UI.INK, 0.2) if st == "pressed" else bg
 		if st == "hover" and Kit.desktop:
@@ -597,6 +674,142 @@ func _paint_cell(b: Button, bg: Color, win: bool) -> void:
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		b.add_theme_color_override(k, UI.TEXT)
+
+
+# ---- a computer: the table's art -----------------------------------------------------
+
+func _draw_table() -> void:
+	## Under the whole table (area.draw): the walnut rail, the felt, a warm
+	## downlight over the wheel and one over the layout, and the chip rack.
+	if not _full:
+		return
+	var r := Rect2(Vector2.ZERO, area.size)
+	if r.size.x < 200.0 or r.size.y < 200.0:
+		return
+	var rw := _rail_w()
+	var rad := floorf(clampf(r.size.x * 0.035, 24.0, 56.0))
+	CasinoDecor.wood_rail(area, r, rad, rw)
+	var felt := r.grow(-rw)
+	CasinoDecor.felt(area, felt, rad - rw)
+	area.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(felt.grow(0.5), rad - rw + 0.5)), Color(UI.BRASS_LO, 0.9), 1.4, true)
+	if _wheel.visible and _wheel.size.x > 0.0:
+		var wc := _wheel_slot.position + _wheel.position + _wheel.size * 0.5
+		CasinoDecor.light_pool(area, wc, _wheel.size.x * 0.75, 0.1)
+	var mat_c := _board.position + _board.size * 0.5
+	CasinoDecor.light_pool(area, mat_c, minf(_board.size.x * 0.5, 700.0), 0.06)
+	_draw_rack()
+
+
+func _draw_rack() -> void:
+	## The dealer's chip rack: a walnut tray with a brass lip and tubes of
+	## chips standing on their edges, each tube rounded like a cylinder.
+	var rr := _rack_rect
+	if rr.size.x < 60.0 or rr.size.y < 60.0:
+		return
+	var rad := 10.0
+	area.draw_colored_polygon(UI.rounded_rect_poly(rr.grow(3.0), rad + 3.0), Color(UI.INK, 0.35))   # its shadow on the felt
+	CasinoDecor.wood_rail(area, rr, rad, 8.0)
+	var inner := rr.grow(-8.0)
+	area.draw_colored_polygon(UI.rounded_rect_poly(inner, rad - 6.0), UI.WALNUT_DARK.darkened(0.45))
+	var n := 5
+	var gap := 5.0
+	var th := (inner.size.y - gap * float(n + 1)) / float(n)
+	for i in n:
+		var tube := Rect2(inner.position + Vector2(gap, gap + float(i) * (th + gap)), Vector2(inner.size.x - gap * 2.0, th))
+		var tier := 1 + (n - 1 - i) % (UI.CHIP_COL.size() - 1)   # every colour but the white
+		var col: Color = UI.CHIP_COL[tier]
+		area.draw_colored_polygon(UI.rounded_rect_poly(tube, th * 0.5), Color(UI.INK, 0.7))   # the empty groove
+		var fill := tube.size.x * (0.6 + 0.35 * float((i * 3) % 4) / 3.0)   # not every tube full
+		var cw := clampf(th * 0.3, 5.0, 10.0)
+		var x := tube.position.x + 1.0
+		var k := 0
+		while x + cw <= tube.position.x + fill:
+			var c := Rect2(Vector2(x, tube.position.y + 1.0), Vector2(cw - 1.0, th - 2.0))
+			area.draw_rect(c, col.darkened(0.1 if k % 2 == 0 else 0.0))
+			if k % 2 == 0:   # an inlay spot on every other edge
+				area.draw_rect(Rect2(c.position + Vector2(0, c.size.y * 0.4), Vector2(c.size.x, c.size.y * 0.2)), Color(UI.IVORY, 0.75))
+			x += cw
+			k += 1
+		# Round: light along the top of the tube, shade along the bottom.
+		var lit := Rect2(tube.position + Vector2(0, 1), Vector2(x - tube.position.x, th * 0.22))
+		var dark := Rect2(tube.position + Vector2(0, th * 0.7), Vector2(x - tube.position.x, th * 0.3 - 1.0))
+		area.draw_rect(lit, Color(UI.BRASS_GLINT, 0.22))
+		area.draw_rect(dark, Color(UI.INK, 0.4))
+	CasinoDecor.brass_rect(area, rr.grow(-5.0), rad - 4.0, 2.0)
+
+
+func _draw_print() -> void:
+	## The layout printed on the felt (_mat.draw on a computer): cream ink
+	## round every box, the numbers on red and black, zero a pointed green
+	## end, words in the big type, red and black as diamonds, and the dolly
+	## on the last winning number. The cells over it are clear buttons.
+	var ink: Color = UI.FELT_INK
+	var all := Rect2()
+	var first := true
+	for k in _cells.keys():
+		var r := (_cells[k] as Control).get_rect()
+		all = r if first else all.merge(r)
+		first = false
+	if all.size.x < 40.0:
+		return
+	var f: Font = UI.DISPLAY
+	var nfs := int(clampf((_cells["straight:1"] as Control).size.y * 0.42, 15.0, 34.0))
+	var ofs := int(clampf((_cells["red"] as Control).size.y * 0.42, 13.0, 24.0))
+	for k in _cells.keys():
+		var b: Control = _cells[k]
+		var r := b.get_rect()
+		var line := r.grow(GAP * 0.5)
+		var key := String(k)
+		if key == "straight:0":
+			# Zero: a long box with a pointed end, green.
+			var tip := Vector2(line.position.x - minf(18.0, line.size.x * 0.35), line.get_center().y)
+			var pts := PackedVector2Array([Vector2(line.position.x + line.size.x, line.position.y), line.end, Vector2(line.position.x, line.end.y), tip, line.position])
+			var fill := PackedVector2Array([Vector2(r.end.x - 3.0, r.position.y + 3.0), r.end - Vector2(3, 3), Vector2(r.position.x + 1.0, r.end.y - 3.0), tip + Vector2(5, 0), r.position + Vector2(1, 3)])
+			_mat.draw_colored_polygon(fill, Color(green_tone(), 0.95))
+			_mat.draw_polyline(CasinoDecor.closed(pts), ink, 1.5, true)
+			_print_text(f, "0", r, nfs + 4, UI.IVORY)
+			continue
+		_mat.draw_polyline(CasinoDecor.closed(UI.rect_poly(line)), ink, 1.5, true)
+		if key.begins_with("straight:"):
+			var n := int(key.get_slice(":", 1))
+			var col: Color = red_tone() if RouletteMath.color(n) == "red" else UI.ROUL_BLACK
+			_mat.draw_colored_polygon(UI.rounded_rect_poly(r.grow(-3.0), 4.0), Color(col, 0.92))
+			_mat.draw_polyline(_top_line(r.grow(-3.0)), Color(UI.IVORY, 0.12), 1.0, true)
+			_print_text(f, str(n), r, nfs, UI.IVORY)
+		elif key == "red" or key == "black":
+			# Red and black as diamonds, the way a real felt prints them.
+			var c := r.get_center()
+			var hw := minf(r.size.x * 0.3, r.size.y * 0.75)
+			var hh := r.size.y * 0.3
+			var dia := PackedVector2Array([c + Vector2(-hw, 0), c + Vector2(0, -hh), c + Vector2(hw, 0), c + Vector2(0, hh)])
+			_mat.draw_colored_polygon(dia, red_tone() if key == "red" else UI.ROUL_BLACK)
+			_mat.draw_polyline(CasinoDecor.closed(dia), ink, 1.2, true)
+		elif key.begins_with("column:"):
+			_print_text(UI.SEMI, "%d×" % pays_x("column", 1), r, ofs, ink)
+		else:
+			_print_text(f, String(b.get_meta("label")).to_upper(), r, ofs, ink)
+	if _dolly >= 0 and _cells.has("straight:%d" % _dolly):
+		_draw_dolly((_cells["straight:%d" % _dolly] as Control).get_rect())
+
+
+func _print_text(f: Font, t: String, r: Rect2, fs: int, col: Color) -> void:
+	var asc := f.get_ascent(fs) - f.get_descent(fs) * 0.2
+	_mat.draw_string(f, Vector2(r.position.x, r.get_center().y + asc * 0.42), t, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, col)
+
+
+static func _top_line(r: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(r.position.x + 4.0, r.position.y + 0.5), Vector2(r.end.x - 4.0, r.position.y + 0.5)])
+
+
+func _draw_dolly(r: Rect2) -> void:
+	## The dealer's marker on the winning number: a short brass cylinder with
+	## a clear cap, on the upper left of the cell (the chips sit lower right).
+	var d := clampf(minf(r.size.x, r.size.y) * 0.22, 7.0, 14.0)
+	var c := r.position + Vector2(d + 4.0, d + 4.0)
+	_mat.draw_circle(c + Vector2(d * 0.15, d * 0.35), d * 1.05, Color(UI.INK, 0.5))
+	CasinoDecor.brass_ring(_mat, c, d * 0.55, d)
+	_mat.draw_circle(c, d * 0.55, Color(UI.IVORY, 0.85))
+	_mat.draw_circle(c + Vector2(-d * 0.2, -d * 0.2), d * 0.2, Color(UI.BRASS_GLINT, 0.9))
 
 
 func _table_total() -> float:
@@ -629,13 +842,31 @@ func _place(key: String, type: String, arg) -> void:
 		return
 	_clear_winners()
 	_undo.append(_bets.duplicate(true))
-	if not _bets.has(key):
+	var fresh := not _bets.has(key)
+	if fresh:
 		_bets[key] = {"type": type, "arg": arg, "amount": 0.0}
 	_bets[key]["amount"] = float(_bets[key]["amount"]) + _chip
 	Kit.haptic("selection")
-	Kit.sound("tap")
 	_update_marks()
+	if _full:
+		_slide_chip(key, fresh)   # the chip slides from your stack (its own sound)
+	else:
+		Kit.sound("chip")
 	refresh()
+
+
+func _slide_chip(key: String, fresh: bool) -> void:
+	## A computer: a new bet's chip slides from the chosen chip in the rail;
+	## another chip on a bet drops onto its stack.
+	var m: ChipMark = _marks[key]
+	var from := m.home - Vector2(0, 12)
+	if fresh:
+		for o in _chip_row.get_children():
+			if o is ChipButton and (o as ChipButton).selected:
+				var b: Control = _cells[key]
+				from = (o as Control).get_global_rect().get_center() - b.global_position - m.size * 0.5
+	m.position = from
+	CasinoDecor.chip_slide(m, m.home, 0.0, "chip" if fresh else "chip_stack")
 
 
 func _update_marks() -> void:
@@ -659,6 +890,18 @@ func _clear_winners() -> void:
 			var b: Button = _cells[k]
 			_paint_cell(b, b.get_meta("bg"), false)
 	_winners = []
+	_clear_fx()
+	if _dolly >= 0:
+		_dolly = -1   # the dealer lifts the dolly: bets are open again
+		_mat.queue_redraw()
+
+
+func _clear_fx() -> void:
+	## Ends the sweep and the pay fan at once (a new bet, a spin, a resize).
+	if _fx == null:
+		return
+	for ch in _fx.get_children():
+		ch.queue_free()
 
 
 func _on_undo() -> void:
@@ -741,6 +984,7 @@ func _on_spin() -> void:
 	_last_bets = _bets.duplicate(true)
 	_shown_chips = before - total
 	_spinning = true
+	_clear_winners()
 	hold_taps()
 	Kit.haptic("medium")
 	status.clear_win()
@@ -783,10 +1027,17 @@ func _finish(n: int, paid: float, total: float) -> void:
 	_show_wheel(false)
 	# Winning bets get a gold edge until the next chip goes down.
 	_winners = []
+	var losers: Array = []
 	for k in _bets.keys():
 		var bt: Dictionary = _bets[k]
 		if RouletteMath.payout(String(bt["type"]), bt["arg"], n) > 0.0:
 			_winners.append(k)
+		else:
+			losers.append(k)
+	if _full:
+		_sweep_and_pay(losers, _winners.duplicate(), n)
+		_dolly = n
+		_mat.queue_redraw()
 	if not _winners.has("straight:%d" % n):
 		_winners.append("straight:%d" % n)
 	for k in _winners:
@@ -818,6 +1069,10 @@ func _finish(n: int, paid: float, total: float) -> void:
 		_win_l.text = said + ", no win"
 		_win_l.add_theme_color_override("font_color", UI.SUB)
 	var at := _wheel.get_global_rect().get_center() if _wheel.is_visible_in_tree() else Vector2.INF
+	if is_real_win(paid, total) and paid < total * 10.0 and Game.jackpot_pending() <= 0.0:
+		Kit.sound("win_small")   # a big win gets win_fx's fanfare instead
+	if paid > 0.0 and not _full:
+		Kit.sound("chip_pay")    # a computer's pay fan plays it as the chips land
 	win_fx(paid, total, 10.0, at)
 	_draw_history()
 	refresh()
@@ -831,14 +1086,13 @@ func _pocket_col(n: int) -> Color:
 
 
 func _draw_history() -> void:
-	## The last numbers, newest first and a little bigger (as many as fit).
+	## The last numbers, newest first and a little bigger (as many as fit). A
+	## computer's table shows them on its number board instead.
 	for ch in _hist_box.get_children():
 		ch.queue_free()
-	if _hist_cap != null:   # the whole mat: "Before that" once there is a before
-		_last_cap.visible = not _history.is_empty()
-		_hist_cap.visible = _full and _history.size() > 1
-		_hist_box.visible = not _full or _history.size() > 1
-	for i in range(1 if _full else 0, mini(_history.size(), 7 if _full else 6)):
+	if _hboard != null:
+		_hboard.queue_redraw()
+	for i in range(0, mini(_history.size(), 6)):
 		var n: int = _history[i]
 		var p := PanelContainer.new()
 		p.custom_minimum_size = Vector2(32, 28) if i == 0 else Vector2(26, 22)
@@ -848,6 +1102,69 @@ func _draw_history() -> void:
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		p.add_child(l)
 		_hist_box.add_child(p)
+
+
+func _sweep_and_pay(losers: Array, winners: Array, n: int) -> void:
+	## A computer, after the ball settles: copies of the chips play it out
+	## while the real table is already clear for the next bet. Losing chips
+	## slide to the rack and fade; a winning stack stays and a short fan of
+	## chips slides out of the rack to it. Clicks pass through; the next bet
+	## or spin ends it (_clear_fx). Less motion: the chips simply go.
+	_clear_fx()
+	if Motion.reduced():   # reduced-checked
+		if not winners.is_empty():
+			Kit.sound("chip_pay")
+		return
+	var rack := area.global_position + _rack_rect.get_center() - _fx.global_position
+	var swept := false
+	for k in losers + winners:
+		var m: ChipMark = _marks[k]
+		if not m.visible:
+			continue
+		var g := FlyChip.new(m.amount, m.size.x * 0.5)
+		g.position = m.global_position - _fx.global_position
+		_fx.add_child(g)
+		if losers.has(k):
+			swept = true
+			var t := g.create_tween().set_parallel(true)
+			t.tween_property(g, "position", rack - g.size * 0.5, Motion.d(0.5)).set_delay(0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			t.tween_property(g, "modulate:a", 0.0, Motion.d(0.2)).set_delay(0.65)
+			t.chain().tween_callback(g.queue_free)
+			continue
+		# A winner: its stack stays lit, the pay fans in beside it.
+		g.won = true
+		var x := RouletteMath.payout(String(k.get_slice(":", 0)), _arg_of(k), n)
+		var fan := clampi(int(round(sqrt(x))) + 1, 2, 6)
+		for i in fan:
+			var c := FlyChip.new(m.amount, m.size.x * 0.5)
+			c.position = rack - c.size * 0.5
+			_fx.add_child(c)
+			var to := g.position + Vector2(-(float(i) + 1.0) * m.size.x * 0.42, -float(i % 2) * 3.0)
+			CasinoDecor.chip_slide(c, to, 0.55 + float(i) * 0.04, "")
+	if swept:
+		_after(0.4, func(): Kit.sound("chip"))
+	if not winners.is_empty():
+		_after(0.75, func(): Kit.sound("chip_pay"))
+	# Everything on the felt fades after a moment.
+	var keep := _fx.get_children()
+	_after(2.2, func():
+		for c in keep:
+			if is_instance_valid(c):
+				var t := (c as Control).create_tween()
+				t.tween_property(c, "modulate:a", 0.0, Motion.d(0.3))
+				t.tween_callback((c as Node).queue_free))
+
+
+func _arg_of(key: String):
+	## A bet key's argument: "straight:17" is 17, "dozen:2" is 2, "red" none.
+	return int(key.get_slice(":", 1)) if key.contains(":") else null
+
+
+func _after(s: float, call: Callable) -> void:
+	## Runs call after s seconds if this page is still here.
+	get_tree().create_timer(s).timeout.connect(func():
+		if is_instance_valid(self) and is_inside_tree():
+			call.call())
 
 
 # ---- chips --------------------------------------------------------------------
@@ -899,10 +1216,14 @@ func refresh() -> void:
 
 # ---- pieces ---------------------------------------------------------------------
 
+
 class ChipMark extends Control:
-	## The chip stack sitting on a bet, showing how much is on it.
+	## The chips sitting on a bet, showing how much is on it. On a computer's
+	## table a short stack (more chips for more on it).
 	var amount := 0.0
 	var tier := 0
+	var home := Vector2.ZERO   # where it sits in its cell (a slide ends here)
+	var stack := false
 
 	func _init() -> void:
 		size = Vector2(26, 26)
@@ -918,146 +1239,464 @@ class ChipMark extends Control:
 			return
 		var c := size * 0.5
 		var r := size.x * 0.5   # 13 (a smaller one on a computer's whole mat)
+		if stack:
+			var ds := CasinoGame.denoms(Game.casino_max_bet())
+			var unit := float(ds[mini(tier, ds.size() - 1)]) if not ds.is_empty() else amount
+			CasinoGame.draw_chip_stack(self, c, r, tier, CasinoGame.chip_text(amount), clampi(int(amount / maxf(unit, 0.01)), 1, 4))
+			return
 		draw_circle(c + Vector2(0, 3), r, Color(UI.INK, 0.5))
 		CasinoGame.draw_chip(self, c, r, tier, CasinoGame.chip_text(amount))
 
 
+class FlyChip extends Control:
+	## A copy of a stack for the sweep and the pay fan: art only, never a click.
+	var amount := 0.0
+	var tier := 0
+	var won := false
+	var r := 13.0
+
+	func _init(a: float, rad: float) -> void:
+		amount = a
+		tier = CasinoGame.chip_tier(a)
+		r = rad
+		size = Vector2(rad, rad) * 2.0
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		if won:
+			draw_circle(c, r + 3.0, Color(UI.BRASS_HI, 0.9))
+		CasinoGame.draw_chip_stack(self, c, r, tier, CasinoGame.chip_text(amount), 2)
+
+
+class NumberBoard extends Control:
+	## The lit board beside the wheel, as on a real table: the last number
+	## big in its pocket's colour, what it meant, then the numbers before it
+	## in three lanes (black left, zero in the middle, red right).
+	var page: RoulettePage
+
+	func _init(p: RoulettePage) -> void:
+		page = p
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		if r.size.x < 60.0 or r.size.y < 100.0:
+			return
+		CasinoDecor.wood_rail(self, r, 12.0, 8.0)
+		var g := r.grow(-8.0)
+		draw_colored_polygon(UI.rounded_rect_poly(g, 5.0), UI.VIGNETTE)
+		CasinoDecor.brass_rect(self, g, 5.0, 2.0)
+		var inner := g.grow(-10.0)
+		var hist: Array = page._history
+		var top_h := floorf(inner.size.y * 0.34)
+		var cc := Vector2(inner.get_center().x, inner.position.y + top_h * 0.5)
+		var rad := floorf(minf(inner.size.x * 0.34, top_h * 0.44))
+		var f: Font = UI.DISPLAY
+		if hist.is_empty():
+			CasinoDecor.brass_ring(self, cc, rad - 2.0, rad + 1.0)
+			draw_circle(cc, rad - 2.0, UI.FELT_EDGE)
+			CasinoGame.draw_ball(self, cc, maxf(4.0, rad * 0.16), UI.IVORY)
+		else:
+			var n: int = hist[0]
+			var col := page._pocket_col(n)
+			draw_circle(cc, rad + 8.0, Color(col.lightened(0.3), 0.12))   # the lit glass round it
+			CasinoDecor.brass_ring(self, cc, rad - 2.0, rad + 1.0)
+			draw_circle(cc, rad - 2.0, col)
+			var fs := int(rad * 1.05)
+			draw_string(f, Vector2(cc.x - rad, cc.y + float(fs) * 0.36), str(n), HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0, fs, UI.IVORY)
+		# What it meant (or the croupier's call), in one short line.
+		var say := page._win_l.text
+		var sc := page._win_l.get_theme_color("font_color")
+		var sfs := int(clampf(inner.size.x * 0.09, 12.0, 19.0))
+		while sfs > 10 and UI.SEMI.get_string_size(say, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs).x > inner.size.x:
+			sfs -= 1
+		var y := inner.position.y + top_h + float(sfs) * 1.1
+		draw_string(UI.SEMI, Vector2(inner.position.x, y), say, HORIZONTAL_ALIGNMENT_CENTER, inner.size.x, sfs, sc)
+		y += float(sfs) * 0.9
+		draw_line(Vector2(inner.position.x + 6.0, y), Vector2(inner.end.x - 6.0, y), Color(UI.BRASS_LO, 0.9), 1.0)
+		y += 8.0
+		# The numbers before it, newest at the top.
+		var lane := inner.size.x / 3.0
+		var row_h := floorf(clampf(inner.size.x * 0.15, 18.0, 30.0))
+		var nfs := int(row_h * 0.62)
+		# Lane marks: which colour runs down each lane, faint in the glass.
+		for k in 3:
+			var lc: Color = [UI.ROUL_BLACK, RoulettePage.green_tone(), RoulettePage.red_tone()][k]
+			var lx := inner.position.x + lane * (float(k) + 0.5)
+			draw_line(Vector2(lx, y + row_h * 0.5), Vector2(lx, inner.end.y - 4.0), Color(UI.IVORY, 0.04), 1.0)
+			draw_circle(Vector2(lx, y + 4.0), 3.5, lc)
+			draw_arc(Vector2(lx, y + 4.0), 3.5, 0.0, TAU, 12, Color(UI.IVORY, 0.3), 1.0, true)
+		y += 14.0
+		for i in range(1, hist.size()):
+			if y + row_h > inner.end.y:
+				break
+			var n: int = hist[i]
+			var k := 1 if n == 0 else (2 if RouletteMath.color(n) == "red" else 0)
+			var pr := Rect2(Vector2(inner.position.x + lane * float(k) + lane * 0.12, y), Vector2(lane * 0.76, row_h - 4.0))
+			var a := clampf(1.0 - float(i - 1) * 0.06, 0.45, 1.0)   # older numbers dim a little
+			draw_colored_polygon(UI.rounded_rect_poly(pr, pr.size.y * 0.5), Color(page._pocket_col(n), a))
+			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(pr, pr.size.y * 0.5)), Color(UI.IVORY, 0.3 * a), 1.0, true)
+			draw_string(f, Vector2(pr.position.x, pr.get_center().y + float(nfs) * 0.36), str(n), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, nfs, Color(UI.IVORY, a))
+			y += row_h
+
+
 class WheelView extends Control:
-	## The wheel in real European order. spin_to() turns the wheel one way and
-	## runs the ball the other, then drops it into the pocket.
+	## The wheel in real European order, in layers so a spin redraws only the
+	## ball: the bowl (still), the rotor (pockets, frets, numbers; turned by
+	## its rotation), the still brass rings and cone, the turret's arms
+	## (turned) and the ball. spin_to() turns the rotor one way and runs the
+	## ball the other along the track; it spirals down, knocks a diamond,
+	## hops a few frets and rests in the pocket the maths already chose.
+	const TRACK := 0.875      # radii as a share of the wheel's radius
+	const DEFLECT := 0.79
+	const RIM_IN := 0.735     # the rotor's edge
+	const NUM_IN := 0.6
+	const POCKET_IN := 0.47
+	const POCKET := 0.535     # the ball at rest
+	const LEN := 4.7          # seconds (the tests wait 5.4 s for the result)
+	const U_DROP := 0.5       # leaves the track
+	const U_HIT := 0.6        # knocks a diamond
+	const U_CATCH := 0.7      # lands among the pockets
+	const HOPS := 3           # frets it hops before it rests
+	const HOP_LEN := [0.3, 0.26, 0.2]   # shares of the time after the catch
+	const PW := TAU / 37.0    # one pocket
+	const LIGHT := -PI * 0.75 # lit from the top left, like all the brass
+
 	var wheel_ang := 0.0
-	var ball_ang := -PI / 2.0
-	var ball_r := 0.0        # 0 = no ball shown, else fraction of the radius
+	var ball_ang := 0.0
+	var ball_r := POCKET      # 0 = no ball shown, else a share of the radius
 	var _t := 0.0
-	var _len := 0.0
 	var _w0 := 0.0
 	var _w_total := 0.0
 	var _b0 := 0.0
 	var _b_total := 0.0
+	var _pocket := 0.0
 	var _done: Callable
 	var _running := false
+	var _whirr := 0.0
+	var _ticks := 0
+	var _trail := 0.0         # the ball's last step, for its blur
+	var _rotor := Control.new()
+	var _fixed := Control.new()
+	var _arms := Control.new()
+	var _ball := Control.new()
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_process(false)
+		for l in [_rotor, _fixed, _arms, _ball]:
+			(l as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(l)
+		_rotor.draw.connect(_draw_rotor)
+		_fixed.draw.connect(_draw_fixed)
+		_arms.draw.connect(_draw_arms)
+		_ball.draw.connect(_draw_ball)
+		resized.connect(_fit)
+
+	func _notification(what: int) -> void:
+		## A size set before the wheel is on screen sends no resized signal.
+		if what == NOTIFICATION_READY or what == NOTIFICATION_ENTER_TREE:
+			_fit()
+
+	func _fit() -> void:
+		for l in [_rotor, _fixed, _arms, _ball]:
+			var c := l as Control
+			c.position = Vector2.ZERO
+			c.size = size
+			c.pivot_offset = size * 0.5
+			c.queue_redraw()
+		_sync()
+
+	func _sync() -> void:
+		if _rotor.size != size:
+			_fit()
+			return
+		_rotor.rotation = wheel_ang
+		_arms.rotation = wheel_ang
+		_ball.queue_redraw()
 
 	static func pocket_ang(i: int) -> float:
 		return TAU * float(i) / 37.0
 
+	func _wheel_at(u: float) -> float:
+		return _w0 + _w_total * (1.0 - pow(1.0 - u, 2.0))
+
 	func spin_to(n: int, done: Callable) -> void:
 		var idx := RouletteMath.pocket_index(n)
 		_done = done
+		_pocket = pocket_ang(idx)
 		_w0 = wheel_ang
-		_w_total = TAU * 2.0 + randf() * PI
-		var w_end := _w0 + _w_total
-		var target := w_end + pocket_ang(idx)
-		# The ball runs the other way, four to five turns, and ends in the pocket.
-		_b0 = ball_ang
-		_b_total = _b0 - target
-		while _b_total < TAU * 4.0:
-			_b_total += TAU
-		if Motion.reduced():   # Less motion: show the result at once
-			wheel_ang = w_end
-			ball_ang = target
-			ball_r = 0.67
-			queue_redraw()
+		_w_total = TAU * (1.1 + randf() * 0.5)
+		if Motion.reduced():   # reduced-checked: the ball is simply in its pocket
+			wheel_ang = _w0 + _w_total
+			ball_ang = wheel_ang + _pocket
+			ball_r = POCKET
+			_sync()
+			Kit.sound("ball_drop")
 			_done.call()
 			return
-		_len = 4.6
+		# Planned backwards: where it must be when it lands among the pockets
+		# (a few frets short of its own), then four or five turns before that
+		# against the rotor, slowing all the way.
+		var b_catch := _wheel_at(U_CATCH) + _pocket + float(HOPS) * PW
+		_b0 = ball_ang
+		_b_total = _b0 - b_catch
+		while _b_total < TAU * 4.5:
+			_b_total += TAU
+		while _b_total > TAU * 5.5:
+			_b_total -= TAU
 		_t = 0.0
-		ball_r = 0.915
+		_whirr = 0.0
+		_ticks = 0
+		_trail = 0.0
+		ball_r = TRACK
 		_running = true
 		set_process(true)
-		Kit.sound("tap")
 
 	func _process(delta: float) -> void:
 		if not _running:
 			set_process(false)
 			return
-		_t = minf(_len, _t + delta)
-		var p := _t / _len
-		var e := 1.0 - pow(1.0 - p, 3.0)
-		wheel_ang = _w0 + _w_total * e
-		ball_ang = _b0 - _b_total * (1.0 - pow(1.0 - p, 2.4))
-		# The ball rides the rim, then falls into the pockets with small bounces.
-		if p < 0.62:
-			ball_r = 0.915
+		_t = minf(LEN, _t + delta)
+		var u := _t / LEN
+		var before := ball_ang
+		wheel_ang = _wheel_at(u)
+		if u < U_CATCH:
+			var x := u / U_CATCH
+			ball_ang = _b0 - _b_total * (1.0 - pow(1.0 - x, 2.0))
+			if u < U_DROP:
+				ball_r = TRACK
+			elif u < U_HIT:
+				ball_r = lerpf(TRACK, DEFLECT, smoothstep(0.0, 1.0, (u - U_DROP) / (U_HIT - U_DROP)))
+			else:   # knocked off a diamond, then down the cone of the apron
+				var v := (u - U_HIT) / (U_CATCH - U_HIT)
+				ball_r = lerpf(DEFLECT, RIM_IN - 0.02, v) + sin(PI * minf(1.0, v * 1.6)) * 0.045 * (1.0 - v)
+				_tick_at(1)
+			if _t >= _whirr:   # the wheel's whirr, again while it runs fast
+				Kit.sound("wheel_spin")
+				_whirr += 1.1
 		else:
-			var q := (p - 0.62) / 0.38
-			ball_r = lerpf(0.915, 0.67, minf(1.0, q * 1.6)) + absf(sin(q * 14.0)) * 0.06 * (1.0 - q)
-		queue_redraw()
-		if _t >= _len:
+			var v := (u - U_CATCH) / (1.0 - U_CATCH)
+			var rel := _pocket
+			var start := 0.0
+			var hopped := false
+			for j in HOPS:
+				var l: float = HOP_LEN[j]
+				if v < start + l:
+					var t := (v - start) / l
+					rel = _pocket + PW * (float(HOPS - j) - smoothstep(0.0, 1.0, t))
+					var base := lerpf(RIM_IN - 0.02, POCKET, t) if j == 0 else POCKET
+					ball_r = base + sin(PI * t) * [0.075, 0.05, 0.03][j]
+					_tick_at(1 + j)
+					hopped = true
+					break
+				start += l
+			if not hopped:   # rocks once in its pocket and lies still
+				_tick_at(1 + HOPS)
+				var t2 := (v - start) / maxf(0.01, 1.0 - start)
+				rel = _pocket + PW * 0.14 * sin(t2 * TAU) * (1.0 - t2)
+				ball_r = POCKET
+			ball_ang = wheel_ang + rel
+		_trail = clampf(ball_ang - before, -0.35, 0.35)
+		_sync()
+		if _t >= LEN:
 			_running = false
-			ball_r = 0.67
-			queue_redraw()
+			ball_ang = wheel_ang + _pocket
+			ball_r = POCKET
+			_trail = 0.0
+			_sync()
+			Kit.sound("ball_drop")
 			if _done.is_valid():
 				_done.call()
 
+	func _tick_at(k: int) -> void:
+		## A click as the ball lands (each fret hop, the diamond): once each.
+		if _ticks < k:
+			_ticks = k
+			Kit.sound("ball_tick")
+
+	# ---- art -------------------------------------------------------------------
+
+	func _geo() -> Array:
+		return [size * 0.5, minf(size.x, size.y) * 0.5]
+
+	static func _band(ci: CanvasItem, c: Vector2, ri: float, ro: float, cin: Color, cout: Color) -> void:
+		## A ring from ri to ro shading from cin (inside) to cout.
+		var n := maxi(2, int((ro - ri) / 1.5))
+		var w := (ro - ri) / float(n)
+		var seg := clampi(int(ro * 0.6), 48, 160)
+		for i in n:
+			var t := (float(i) + 0.5) / float(n)
+			ci.draw_arc(c, ri + w * (float(i) + 0.5), 0.0, TAU, seg, cin.lerp(cout, t), w + 0.8, true)
+
+	static func _arc_poly(c: Vector2, ri: float, ro: float, a0: float, a1: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		var k := 4
+		for i in k + 1:
+			pts.append(c + Vector2.from_angle(lerpf(a0, a1, float(i) / float(k))) * ro)
+		for i in k + 1:
+			pts.append(c + Vector2.from_angle(lerpf(a1, a0, float(i) / float(k))) * ri)
+		return pts
+
 	func _draw() -> void:
-		var c := size * 0.5
-		var R := minf(size.x, size.y) * 0.5
-		var gold_dim := UI.GOLD.lerp(UI.SIDE, 0.45)
-		# Bowl: a dark outer edge and a bevelled wooden rim lit from the top left.
-		draw_circle(c + Vector2(0, R * 0.03), R, Color(UI.INK, 0.6))
-		draw_circle(c, R, UI.SIDE)
-		for k in 4:
-			var t := float(k) / 4.0
-			draw_circle(c, R * (0.985 - t * 0.03), UI.SIDE.lerp(UI.RAISED, 0.55 - t * 0.12))
-		draw_arc(c, R * 0.975, PI * 1.0, PI * 1.6, 24, Color(UI.TEXT, 0.22), 1.5, true)
-		draw_arc(c, R * 0.975, PI * 0.05, PI * 0.6, 24, Color(UI.INK, 0.5), 1.5, true)
-		# Ball track: a dark sloping ring with a thin lip of light.
-		draw_circle(c, R * 0.94, UI.SIDE.darkened(0.25))
-		draw_circle(c, R * 0.89, UI.SIDE.lerp(UI.FELT, 0.25))
-		draw_arc(c, R * 0.935, PI * 1.05, PI * 1.55, 24, Color(UI.TEXT, 0.12), 1.0, true)
-		# Deflector diamonds on the track (fixed; the wheel turns under them).
+		## The bowl, drawn once: its shadow on the felt, the walnut rim, a
+		## brass bead, the polished ball track with its one sharp highlight,
+		## the sloped apron and its eight brass diamonds.
+		var g := _geo()
+		var c: Vector2 = g[0]
+		var R: float = g[1]
+		if R < 20.0:
+			return
+		draw_circle(c + Vector2(R * 0.02, R * 0.05), R * 1.015, Color(UI.INK, 0.55))
+		# The rim: walnut rings with a grain, lit on the top left.
+		var n := maxi(3, int(R * 0.075))
+		var seg := clampi(int(R * 0.6), 48, 160)
+		for i in n:
+			var gi := float(i)
+			var t := 0.5 + 0.5 * sin(gi * 0.9 + sin(gi * 0.23) * 3.0)
+			var prof := sin(PI * (gi + 0.5) / float(n))
+			var col := UI.WALNUT_DARK.lerp(UI.WALNUT, minf(1.0, prof * 1.2)).lerp(UI.WALNUT_GRAIN, t * 0.45 * prof)
+			draw_arc(c, R * (1.0 - 0.075 * (gi + 0.5) / float(n)), 0.0, TAU, seg, col, R * 0.075 / float(n) + 0.8, true)
+		draw_arc(c, R * 0.965, LIGHT - 1.1, LIGHT + 1.1, 40, Color(UI.BRASS_GLINT, 0.16), R * 0.04, true)
+		draw_arc(c, R * 0.965, LIGHT + PI - 1.0, LIGHT + PI + 1.0, 40, Color(UI.INK, 0.3), R * 0.05, true)
+		draw_arc(c, R * 0.997, LIGHT - 0.8, LIGHT + 0.8, 30, Color(UI.BRASS_GLINT, 0.35), 1.2, true)
+		var h := 7
+		for k in 10:   # grain: short streaks round the rim, the same every time
+			h = (h * 1103515245 + 12345) & 0x7fffffff
+			var a := float(h % 6283) / 1000.0
+			var rr := R * (0.935 + float((h >> 6) % 50) / 1000.0)
+			draw_arc(c, rr, a, a + 0.25 + float((h >> 3) % 40) / 100.0, 10, Color(UI.WALNUT_GRAIN.lightened(0.15), 0.22), 1.0, true)
+		CasinoDecor.brass_ring(self, c, R * 0.912, R * 0.93)
+		# The ball track: lighter, polished, a sharp highlight stripe.
+		_band(self, c, R * 0.84, R * 0.912, UI.WALNUT.darkened(0.2), UI.WALNUT_GRAIN.darkened(0.1))
+		draw_arc(c, R * 0.893, LIGHT - 1.0, LIGHT + 1.0, 40, Color(UI.BRASS_GLINT, 0.45), maxf(1.0, R * 0.006), true)
+		draw_arc(c, R * 0.893, LIGHT + PI - 1.2, LIGHT + PI + 1.2, 40, Color(UI.INK, 0.25), maxf(1.0, R * 0.02), true)
+		draw_arc(c, R * 0.84, 0.0, TAU, seg, Color(UI.INK, 0.55), 1.5, true)
+		# The apron: slopes down to the rotor, dark at its foot.
+		_band(self, c, R * RIM_IN, R * 0.84, UI.WALNUT_DARK.darkened(0.4), UI.WALNUT.darkened(0.3))
+		# Eight diamonds, alternately long and flat, lit on their top-left faces.
 		for k in 8:
 			var a := TAU * float(k) / 8.0 + PI / 8.0
-			var p := c + Vector2(cos(a), sin(a)) * R * 0.915
-			var d := Vector2(cos(a), sin(a)) * R * 0.035
-			var e := Vector2(-sin(a), cos(a)) * R * 0.018
-			draw_colored_polygon(PackedVector2Array([p - d, p + e, p + d, p - e]), gold_dim)
-			draw_line(p - d, p + e, Color(UI.TEXT, 0.4), 1.0, true)
-		var r_out := R * 0.86
-		var r_num := R * 0.74
-		var r_in := R * 0.6
-		var f: Font = UI.SEMI
-		var fs := int(clampf(R * 0.085, 8.0, 12.0 if not Kit.desktop else 16.0))   # pocket numbers: wheel art, the big number is in the strip
-		var bw := maxf(20.0, float(fs) * 1.8)
+			var d := Vector2.from_angle(a)
+			var e := d.orthogonal()
+			var p := c + d * R * DEFLECT
+			var lo := R * (0.045 if k % 2 == 0 else 0.02)
+			var wi := R * (0.015 if k % 2 == 0 else 0.035)
+			var pts := PackedVector2Array([p - d * lo, p + e * wi, p + d * lo, p - e * wi])
+			var sh := Vector2(R * 0.006, R * 0.012)
+			draw_colored_polygon(PackedVector2Array([pts[0] + sh, pts[1] + sh, pts[2] + sh, pts[3] + sh]), Color(UI.INK, 0.5))
+			draw_colored_polygon(pts, UI.BRASS)
+			# The two faces nearer the light are bright, the other two dark.
+			var lit := Vector2.from_angle(LIGHT)
+			for f in 4:
+				var q0 := pts[f]
+				var q1 := pts[(f + 1) % 4]
+				var mid := (q0 + q1) * 0.5 - p
+				var face := PackedVector2Array([p, q0, q1])
+				draw_colored_polygon(face, UI.BRASS_HI if mid.dot(lit) > 0.0 else UI.BRASS_LO)
+			draw_line(pts[0], pts[2], Color(UI.BRASS_GLINT, 0.5), 1.0, true)
+
+	func _draw_rotor() -> void:
+		## The rotor, drawn once and turned: number band, pockets (deeper at
+		## their foot), brass frets between them and the numbers in cream.
+		var g := _geo()
+		var c: Vector2 = g[0]
+		var R: float = g[1]
+		if R < 20.0:
+			return
+		var ci := _rotor
+		var f: Font = UI.DISPLAY
+		var fs := int(clampf(R * 0.08, 9.0, 30.0))
 		for i in 37:
 			var n: int = RouletteMath.WHEEL[i]
-			var a0 := wheel_ang + pocket_ang(i) - PI / 37.0 - PI / 2.0
-			var a1 := a0 + TAU / 37.0
+			var am := pocket_ang(i) - PI / 2.0
+			var a0 := am - PW * 0.5
+			var a1 := am + PW * 0.5
 			var col: Color = RoulettePage.green_tone() if n == 0 else (RoulettePage.red_tone() if RouletteMath.color(n) == "red" else UI.ROUL_BLACK)
-			var u0 := Vector2(cos(a0), sin(a0))
-			var u1 := Vector2(cos(a1), sin(a1))
-			# Number band, then the pocket floor a shade deeper.
-			draw_colored_polygon(PackedVector2Array([c + u0 * r_num, c + u0 * r_out, c + u1 * r_out, c + u1 * r_num]), col)
-			draw_colored_polygon(PackedVector2Array([c + u0 * r_in, c + u0 * r_num, c + u1 * r_num, c + u1 * r_in]), col.darkened(0.35))
-			# The fret between pockets: a gold wall with its lit side.
-			draw_line(c + u0 * r_in, c + u0 * r_out, gold_dim, 1.6, true)
-			draw_line(c + u0 * r_in + u0.orthogonal() * 0.8, c + u0 * r_num + u0.orthogonal() * 0.8, Color(UI.TEXT, 0.18), 0.8, true)
-			# Number, upright along the radius.
-			var am := (a0 + a1) * 0.5
-			draw_set_transform(c + Vector2(cos(am), sin(am)) * R * 0.8, am + PI / 2.0)
-			draw_string(f, Vector2(-bw * 0.5, fs * 0.4), str(n), HORIZONTAL_ALIGNMENT_CENTER, bw, fs, UI.TEXT)
-			draw_set_transform(Vector2.ZERO, 0.0)
-		draw_arc(c, r_out, 0.0, TAU, 96, gold_dim, 1.5, true)
-		draw_arc(c, r_num, 0.0, TAU, 96, Color(gold_dim, 0.7), 1.0, true)
-		# The cone: wooden, lit from the top left, falling into shade.
-		draw_circle(c, r_in, UI.FELT.darkened(0.35))
-		for k in 5:
-			var t := float(k + 1) / 6.0
-			draw_circle(c + Vector2(-1, -1) * R * 0.04 * t, r_in * (1.0 - t * 0.55), UI.FELT.darkened(0.35).lerp(UI.FELT.lightened(0.08), t))
-		draw_arc(c, r_in, 0.0, TAU, 72, UI.GOLD.lerp(UI.SIDE, 0.3), 2.0, true)
-		# The turret turns with the wheel: four arms with knobs.
+			ci.draw_colored_polygon(_arc_poly(c, R * NUM_IN, R * RIM_IN, a0, a1), col)
+			# The pocket: its colour, deeper towards the cone.
+			ci.draw_colored_polygon(_arc_poly(c, R * 0.535, R * NUM_IN, a0, a1), col.darkened(0.3))
+			ci.draw_colored_polygon(_arc_poly(c, R * POCKET_IN, R * 0.535, a0, a1), col.darkened(0.55))
+			# The number, its foot toward the middle (it turns with the wheel).
+			ci.draw_set_transform(c + Vector2.from_angle(am) * R * 0.668, am + PI / 2.0)
+			ci.draw_string(f, Vector2(-R * 0.1, float(fs) * 0.36), str(n), HORIZONTAL_ALIGNMENT_CENTER, R * 0.2, fs, UI.IVORY)
+			ci.draw_set_transform(Vector2.ZERO, 0.0)
+			# The fine line between numbers, then the fret: a raised brass wall.
+			var u := Vector2.from_angle(a0)
+			ci.draw_line(c + u * R * NUM_IN, c + u * R * RIM_IN, Color(UI.BRASS_LO, 0.9), 1.0, true)
+			var o := u.orthogonal() * maxf(0.8, R * 0.006)
+			ci.draw_line(c + u * R * POCKET_IN - o, c + u * R * NUM_IN - o, Color(UI.INK, 0.55), maxf(1.0, R * 0.008), true)
+			ci.draw_line(c + u * R * POCKET_IN, c + u * R * NUM_IN, UI.BRASS, maxf(1.4, R * 0.012), true)
+			ci.draw_line(c + u * R * POCKET_IN + o * 0.6, c + u * R * NUM_IN + o * 0.6, Color(UI.BRASS_GLINT, 0.5), 1.0, true)
+
+	func _draw_fixed() -> void:
+		## Still over the rotor: the brass rings (round, so they look the same
+		## turning), the pockets' shade and the walnut cone lit from the top left.
+		var g := _geo()
+		var c: Vector2 = g[0]
+		var R: float = g[1]
+		if R < 20.0:
+			return
+		var ci := _fixed
+		var seg := clampi(int(R * 0.6), 48, 160)
+		ci.draw_arc(c, R * (POCKET_IN + 0.02), 0.0, TAU, seg, Color(UI.INK, 0.35), R * 0.04, true)   # depth at the pockets' foot
+		ci.draw_arc(c, R * (RIM_IN - 0.012), LIGHT + PI - 1.2, LIGHT + PI + 1.2, 40, Color(UI.INK, 0.3), R * 0.03, true)
+		CasinoDecor.brass_ring(ci, c, R * (RIM_IN - 0.006), R * (RIM_IN + 0.012))
+		CasinoDecor.brass_ring(ci, c, R * (NUM_IN - 0.008), R * (NUM_IN + 0.006))
+		CasinoDecor.brass_ring(ci, c, R * (POCKET_IN - 0.022), R * POCKET_IN)
+		# The cone: walnut, rising to the turret, the light on its upper left.
+		var cr := R * (POCKET_IN - 0.022)
+		for k in 14:
+			var t := float(k) / 13.0
+			var off := Vector2.from_angle(LIGHT) * cr * 0.18 * t
+			ci.draw_circle(c + off, cr * (1.0 - t * 0.72), UI.WALNUT_DARK.lerp(UI.WALNUT_GRAIN, t * 0.85))
+		var hl := c + Vector2.from_angle(LIGHT) * cr * 0.45
+		ci.draw_texture_rect(CasinoDecor.radial_texture(1.6), Rect2(hl - Vector2(cr, cr) * 0.5, Vector2(cr, cr)), false, Color(UI.BRASS_GLINT, 0.16))
+		CasinoDecor.brass_ring(ci, c, R * 0.1, R * 0.15)
+
+	func _draw_arms() -> void:
+		## The turret's four arms, turning with the rotor.
+		var g := _geo()
+		var c: Vector2 = g[0]
+		var R: float = g[1]
+		if R < 20.0:
+			return
+		var ci := _arms
 		for k in 4:
-			var a := wheel_ang + TAU * float(k) / 4.0
-			var tip := c + Vector2(cos(a), sin(a)) * r_in * 0.55
-			draw_line(c + Vector2(1, 1.5), tip + Vector2(1, 1.5), Color(UI.INK, 0.45), 3.5, true)
-			draw_line(c, tip, UI.GOLD, 3.0, true)
-			CasinoGame.draw_ball(self, tip, R * 0.035, UI.GOLD)
-		CasinoGame.draw_ball(self, c, R * 0.1, UI.GOLD)
-		draw_circle(c, R * 0.045, UI.GOLD.darkened(0.3))
-		if ball_r > 0.0:
-			var bp := c + Vector2(cos(ball_ang - PI / 2.0), sin(ball_ang - PI / 2.0)) * R * ball_r
-			CasinoGame.draw_ball(self, bp, maxf(4.5, R * 0.042))
+			var d := Vector2.from_angle(TAU * float(k) / 4.0)
+			var tip := c + d * R * 0.3
+			ci.draw_line(c + Vector2(R * 0.01, R * 0.02), tip + Vector2(R * 0.01, R * 0.02), Color(UI.INK, 0.45), maxf(2.0, R * 0.03), true)
+			ci.draw_line(c, tip, UI.BRASS_LO, maxf(2.0, R * 0.028), true)
+			ci.draw_line(c, tip, UI.BRASS, maxf(1.2, R * 0.016), true)
+			ci.draw_circle(tip, R * 0.034, UI.BRASS_LO)
+			ci.draw_circle(tip, R * 0.027, UI.BRASS)
+
+	func _draw_ball() -> void:
+		## Still: the turret's cap and the glints on the arms' knobs (so the
+		## light stays put), then the ivory ball with its contact shadow and,
+		## while it runs fast, a faint blur behind it.
+		var g := _geo()
+		var c: Vector2 = g[0]
+		var R: float = g[1]
+		if R < 20.0:
+			return
+		var ci := _ball
+		for k in 4:
+			var tip := c + Vector2.from_angle(TAU * float(k) / 4.0 + wheel_ang) * R * 0.3
+			ci.draw_circle(tip + Vector2(-R * 0.008, -R * 0.009), R * 0.011, Color(UI.BRASS_GLINT, 0.8))
+		CasinoGame.draw_ball(ci, c, R * 0.085, UI.BRASS_HI)
+		if ball_r <= 0.0:
+			return
+		var br := maxf(3.5, R * 0.036)
+		var a := ball_ang - PI / 2.0
+		for j in range(3, 0, -1):
+			if absf(_trail) < 0.03:
+				break
+			var p := c + Vector2.from_angle(a - _trail * float(j) * 0.7) * R * ball_r
+			ci.draw_circle(p, br * 0.9, Color(UI.IVORY, 0.1 / float(j)))
+		var bp := c + Vector2.from_angle(a) * R * ball_r
+		ci.draw_circle(bp + Vector2(br * 0.35, br * 0.55), br * 1.05, Color(UI.INK, 0.55))
+		ci.draw_circle(bp, br, UI.IVORY.darkened(0.3))
+		ci.draw_circle(bp + Vector2(-br * 0.1, -br * 0.1), br * 0.86, UI.IVORY)
+		ci.draw_circle(bp + Vector2(-br * 0.36, -br * 0.38), br * 0.3, Color(UI.IVORY.lightened(0.6), 0.95))
