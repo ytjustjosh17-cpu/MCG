@@ -70,6 +70,8 @@ var _fx: Control          # throwaway chips for the sweep and the pay fan (never
 var _rack_rect := Rect2() # the chip rack, in the area's space (sweeps go here, pays come from here)
 var _fx_gen := 0         # bumped by _clear_fx
 var _dolly := -1          # the number the dolly marks on the felt until the next bet
+var _fx_until := 0        # msec: the sweep and the pay fan run until then (is_busy)
+var _tip_sig := ""        # the chip and the win cap the cells' tooltips were written for
 const FULL_COLS := 14     # zero, twelve numbers, the column bets
 const WHEEL_MAX := 660.0
 const MAT_MAX_W := 1320.0 # the printed layout's widest; the felt round it stays plain
@@ -266,7 +268,8 @@ func _wants_full(land: bool) -> bool:
 
 
 func desk_keys_text() -> String:
-	return "Space spin  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet  ·  I rules"
+	## The first four first: the rail's one line shows those, the rest go in its tooltip.
+	return "Space spin  ·  I rules  ·  Esc back  ·  M mute  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet or ×2"
 
 
 func desk_key(code: Key) -> bool:
@@ -547,7 +550,7 @@ func _place_wheel() -> void:
 	_wheel.size = Vector2(d, d)
 	_wheel.position = Vector2(floorf(cx - d * 0.5), floorf(band.position.y + (band.size.y - d) * 0.5))
 	# The board: a tall lit panel, as high as the wheel (or the band).
-	var bh := floorf(clampf(maxf(d, band.size.y * 0.8) * 0.92, 120.0, band.size.y))
+	var bh := floorf(clampf(maxf(d, band.size.y * 0.8) * 0.8, 120.0, band.size.y))   # a little shorter than the wheel
 	var bw := floorf(minf(side_w, bh * 0.62))
 	var bx := band.end.x - bw if d <= 0.0 else floorf(minf(band.end.x - bw, cx + d * 0.5 + gap + (side_w - bw) * 0.5))
 	_hboard.size = Vector2(bw, bh)
@@ -633,9 +636,7 @@ func _cell(key: String, text: String, bg: Color, fsize: int, type: String, arg) 
 	b.set_meta("label", text)
 	_paint_cell(b, bg, false)
 	if Kit.desktop:
-		# What the bet pays, from the maths (36 over the numbers it covers).
-		var what := ("Number %s" % text) if type == "straight" else text
-		b.tooltip_text = "%s · pays %d× (wins pay %d%%)" % [what, pays_x(type, arg), 100 - int(round(Data.JP_TRIM * 100.0))]
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND   # its tooltip: _tip_cells()
 	b.pressed.connect(func(): _place(key, type, arg))
 	_mat.add_child(b)
 	_cells[key] = b
@@ -675,6 +676,25 @@ func _paint_cell(b: Button, bg: Color, win: bool) -> void:
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		b.add_theme_color_override(k, UI.TEXT)
+
+
+func _tip_cells() -> void:
+	## A computer: each cell's tooltip says what the chosen chip there pays,
+	## the jackpot's share already taken (Game.casino_net: what is paid).
+	if not Kit.desktop or _chip <= 0.0:
+		return
+	var sig := "%s|%s" % [_chip, Game.casino_max_win()]
+	if sig == _tip_sig:
+		return
+	_tip_sig = sig
+	for k in _cells.keys():
+		var key := String(k)
+		var b: Button = _cells[key]
+		var type := key.get_slice(":", 0)
+		var label := String(b.get_meta("label"))
+		var what := ("Number %s" % label) if type == "straight" else label
+		var back := Game.casino_net(_chip * float(pays_x(type, _arg_of(key))))
+		b.tooltip_text = "%s · %s pays %s" % [what, Game.money_short(_chip), Game.money_short(back)]
 
 
 # ---- a computer: the table's art -----------------------------------------------------
@@ -804,9 +824,10 @@ static func _top_line(r: Rect2) -> PackedVector2Array:
 
 func _draw_dolly(r: Rect2) -> void:
 	## The dealer's marker on the winning number: a short brass cylinder with
-	## a clear cap, on the upper left of the cell (the chips sit lower right).
-	var d := clampf(minf(r.size.x, r.size.y) * 0.22, 7.0, 14.0)
-	var c := r.position + Vector2(d + 4.0, d + 4.0)
+	## a clear cap, small in the cell's top right corner (the number stays
+	## readable; the chips sit lower right).
+	var d := clampf(minf(r.size.x, r.size.y) * 0.13, 4.5, 8.5)
+	var c := Vector2(r.end.x - d - 4.0, r.position.y + d + 4.0)
 	_mat.draw_circle(c + Vector2(d * 0.15, d * 0.35), d * 1.05, Color(UI.INK, 0.5))
 	CasinoDecor.brass_ring(_mat, c, d * 0.55, d)
 	_mat.draw_circle(c, d * 0.55, Color(UI.IVORY, 0.85))
@@ -913,6 +934,7 @@ func _clear_winners() -> void:
 func _clear_fx() -> void:
 	## Ends the sweep and the pay fan at once (a new bet, a spin, a resize).
 	_fx_gen += 1   # late sounds and reveals of the old fx do nothing
+	_fx_until = 0
 	for k in _marks.keys():
 		(_marks[k] as Control).modulate.a = 1.0
 	if _fx == null:
@@ -977,9 +999,33 @@ func _on_again() -> void:
 	refresh()
 
 
+func is_busy() -> bool:
+	## From the spin until the ball rests and the chips have moved, so the
+	## rail never tells the result before the table does.
+	return _spinning or Time.get_ticks_msec() < _fx_until
+
+
+func _rebet_total() -> float:
+	## A computer with an empty table: what the last spin's bets cost again,
+	## if they can go down now (else 0). The main button then rebets and spins.
+	if not Kit.desktop or _spinning or not _bets.is_empty() or _last_bets.is_empty():
+		return 0.0
+	var t := 0.0
+	for k in _last_bets.keys():
+		t += float(_last_bets[k]["amount"])
+	if t > Game.casino_max_bet() + 0.001 or t > Game.chips() + 0.001:
+		return 0.0
+	return t
+
+
 func _on_spin() -> void:
 	if _spinning:
+		# A computer: Space or a click mid-spin puts the ball in its pocket.
+		if Kit.desktop and _wheel.skip():
+			hold_taps(TAP_HOLD_MS * 2)   # the same key again never starts a paid spin
 		return
+	if _table_total() <= 0.0 and _rebet_total() > 0.0:
+		_on_again()   # the last bets back (its own checks), then spin them
 	var total := _table_total()
 	if total <= 0.0:
 		Kit.toast("Place a bet first")
@@ -1144,8 +1190,8 @@ func _sweep_and_pay(losers: Array, winners: Array, n: int) -> void:
 		if losers.has(k):
 			swept = true
 			var t := g.create_tween().set_parallel(true)
-			t.tween_property(g, "position", rack - g.size * 0.5, Motion.d(0.5)).set_delay(0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			t.tween_property(g, "modulate:a", 0.0, Motion.d(0.2)).set_delay(0.65)
+			t.tween_property(g, "position", rack - g.size * 0.5, Motion.d(0.5)).set_delay(Motion.d(0.35)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			t.tween_property(g, "modulate:a", 0.0, Motion.d(0.2)).set_delay(Motion.d(0.65))
 			t.chain().tween_callback(g.queue_free)
 			continue
 		# A winner: its stack stays lit, the pay fans in beside it.
@@ -1158,20 +1204,21 @@ func _sweep_and_pay(losers: Array, winners: Array, n: int) -> void:
 			c.modulate.a = 0.0   # still in the rack until its turn
 			_fx.add_child(c)
 			var to := g.position + Vector2(-(float(i) + 1.0) * m.size.x * 0.42, -float(i % 2) * 3.0)
-			CasinoDecor.chip_slide(c, to, 0.55 + float(i) * 0.04, "")
-			c.create_tween().tween_property(c, "modulate:a", 1.0, Motion.d(0.06)).set_delay(0.55 + float(i) * 0.04)
+			CasinoDecor.chip_slide(c, to, Motion.d(0.55 + float(i) * 0.04), "")
+			c.create_tween().tween_property(c, "modulate:a", 1.0, Motion.d(0.06)).set_delay(Motion.d(0.55 + float(i) * 0.04))
 	var gen := _fx_gen
+	_fx_until = Time.get_ticks_msec() + int(Motion.d(1.2) * 1000.0)   # the last pay chip has landed
 	if swept:
-		_after(0.4, func():
+		_after(Motion.d(0.4), func():
 			if gen == _fx_gen:
 				Kit.sound("chip"))
 	if not winners.is_empty():
-		_after(0.75, func():
+		_after(Motion.d(0.75), func():
 			if gen == _fx_gen:
 				Kit.sound("chip_pay"))
 	# Everything on the felt fades after a moment.
 	var keep := _fx.get_children()
-	_after(2.2, func():
+	_after(Motion.d(2.2), func():
 		if gen != _fx_gen:
 			return
 		for c in keep:
@@ -1216,6 +1263,7 @@ func _rebuild_chips() -> void:
 			Kit.haptic("selection")
 			_chip = v
 			CasinoGame.save_bet("roulette_chip", v)
+			_tip_cells()
 			for o in _chip_row.get_children():
 				if o is ChipButton:
 					(o as ChipButton).selected = is_equal_approx((o as ChipButton).value, v)
@@ -1231,11 +1279,15 @@ func refresh() -> void:
 	status.set_chips(shown)
 	_again_b.text = "Rebet" if _bets.is_empty() else "×2"
 	var total := _table_total()
+	var again := _rebet_total() if total <= 0.0 else 0.0
 	if _spinning:
 		_spin_b.text = "Spinning"
+	elif again > 0.0:
+		_spin_b.text = "Rebet · " + Game.money_short(again)
 	else:
 		_spin_b.text = "Spin · " + Game.money_short(total) if total > 0.0 else "Place a bet to spin"
-	set_go(_spin_b, not _spinning and total > 0.0)
+	set_go(_spin_b, not _spinning and (total > 0.0 or again > 0.0))
+	_tip_cells()
 	for b in [_undo_b, _clear_b, _again_b]:
 		(b as Control).modulate.a = 0.4 if _spinning else 1.0
 
@@ -1347,20 +1399,26 @@ class NumberBoard extends Control:
 		y += float(sfs) * 0.9
 		draw_line(Vector2(inner.position.x + 6.0, y), Vector2(inner.end.x - 6.0, y), Color(UI.BRASS_LO, 0.9), 1.0)
 		y += 8.0
-		# The numbers before it, newest at the top.
+		# The numbers before it, newest at the top: a scoreboard of the last
+		# ones (HISTORY in all), its rows ruled before any spin.
 		var lane := inner.size.x / 3.0
-		var row_h := floorf(clampf(inner.size.x * 0.15, 18.0, 30.0))
+		var rows := RoulettePage.HISTORY - 1
+		var row_h := floorf(clampf((inner.end.y - y - 14.0) / float(rows), 14.0, 30.0))
 		var nfs := int(row_h * 0.62)
 		# Lane marks: which colour runs down each lane, faint in the glass.
 		for k in 3:
 			var lc: Color = [UI.ROUL_BLACK, RoulettePage.green_tone(), RoulettePage.red_tone()][k]
 			var lx := inner.position.x + lane * (float(k) + 0.5)
-			draw_line(Vector2(lx, y + row_h * 0.5), Vector2(lx, inner.end.y - 4.0), Color(UI.IVORY, 0.04), 1.0)
 			draw_circle(Vector2(lx, y + 4.0), 3.5, lc)
 			draw_arc(Vector2(lx, y + 4.0), 3.5, 0.0, TAU, 12, Color(UI.IVORY, 0.3), 1.0, true)
 		y += 14.0
+		for i in rows:
+			var ry := y + float(i + 1) * row_h - 2.0
+			if ry > inner.end.y:
+				break
+			draw_line(Vector2(inner.position.x + 6.0, ry), Vector2(inner.end.x - 6.0, ry), Color(UI.IVORY, 0.06), 1.0)
 		for i in range(1, hist.size()):
-			if y + row_h > inner.end.y:
+			if y + row_h > inner.end.y + 0.5:
 				break
 			var n: int = hist[i]
 			var k := 1 if n == 0 else (2 if RouletteMath.color(n) == "red" else 0)
@@ -1405,7 +1463,7 @@ class WheelView extends Control:
 	var _pocket := 0.0
 	var _done: Callable
 	var _running := false
-	var _whirr := 0.0
+	var _whirr: AudioStreamPlayer   # the wheel's run: one looping player (P10), quieter as it slows
 	var _ticks := 0
 	var _trail := 0.0         # the ball's last step, for its blur
 	var _rotor := Control.new()
@@ -1429,6 +1487,40 @@ class WheelView extends Control:
 		## A size set before the wheel is on screen sends no resized signal.
 		if what == NOTIFICATION_READY or what == NOTIFICATION_ENTER_TREE:
 			_fit()
+		elif what == NOTIFICATION_EXIT_TREE:
+			_whirr_level(0.0)
+
+	func _whirr_level(a: float) -> void:
+		## The run's loop at a (0 stops it), following the volume and the
+		## casino's mute every frame. Silent on headless runs.
+		if a <= 0.0 or Sfx.casino_muted() or Sfx.level("wheel_spin") <= 0.0:
+			if _whirr != null and _whirr.playing:
+				_whirr.stop()
+			return
+		if _whirr == null:
+			if DisplayServer.get_name() == "headless":
+				return
+			var path := Sfx.CASINO_DIR + str(Sfx.CASINO["wheel_spin"][0][0]) + ".ogg"
+			if not ResourceLoader.exists(path):
+				return
+			var st: AudioStream = (load(path) as AudioStream).duplicate()   # its own copy: Sfx plays the same file once
+			if st is AudioStreamOggVorbis:
+				(st as AudioStreamOggVorbis).loop = true
+			_whirr = AudioStreamPlayer.new()
+			_whirr.stream = st
+			add_child(_whirr)
+		_whirr.volume_db = linear_to_db(Sfx.level("wheel_spin") * a) + float(Sfx.CASINO["wheel_spin"][1])
+		if not _whirr.playing:
+			_whirr.play()
+
+	func skip() -> bool:
+		## Space or a click mid-spin: the ball is in its pocket now (true if
+		## a spin was running). The result was decided before it started.
+		if not _running:
+			return false
+		_t = LEN
+		_process(0.0)
+		return true
 
 	func _fit() -> void:
 		for l in [_rotor, _fixed, _arms, _ball]:
@@ -1478,7 +1570,6 @@ class WheelView extends Control:
 		while _b_total > TAU * 5.5:
 			_b_total -= TAU
 		_t = 0.0
-		_whirr = 0.0
 		_ticks = 0
 		_trail = 0.0
 		ball_r = TRACK
@@ -1504,9 +1595,6 @@ class WheelView extends Control:
 				var v := (u - U_HIT) / (U_CATCH - U_HIT)
 				ball_r = lerpf(DEFLECT, RIM_IN - 0.02, v) + sin(PI * minf(1.0, v * 1.6)) * 0.045 * (1.0 - v)
 				_tick_at(1)
-			if _t >= _whirr:   # the wheel's whirr, again while it runs fast
-				Kit.sound("wheel_spin")
-				_whirr += 1.1
 		else:
 			var v := (u - U_CATCH) / (1.0 - U_CATCH)
 			var rel := _pocket
@@ -1530,9 +1618,11 @@ class WheelView extends Control:
 				ball_r = POCKET
 			ball_ang = wheel_ang + rel
 		_trail = clampf(ball_ang - before, -0.35, 0.35)
+		_whirr_level(clampf(1.0 - u * 0.85, 0.0, 1.0) if u < 1.0 else 0.0)   # fades as it slows, stops as it lands
 		_sync()
 		if _t >= LEN:
 			_running = false
+			_whirr_level(0.0)
 			ball_ang = wheel_ang + _pocket
 			ball_r = POCKET
 			_trail = 0.0
@@ -1592,12 +1682,17 @@ class WheelView extends Control:
 		draw_arc(c, R * 0.965, LIGHT - 1.1, LIGHT + 1.1, 40, Color(UI.BRASS_GLINT, 0.16), R * 0.04, true)
 		draw_arc(c, R * 0.965, LIGHT + PI - 1.0, LIGHT + PI + 1.0, 40, Color(UI.INK, 0.3), R * 0.05, true)
 		draw_arc(c, R * 0.997, LIGHT - 0.8, LIGHT + 0.8, 30, Color(UI.BRASS_GLINT, 0.35), 1.2, true)
+		for k in 6:   # grain rings: fine light and dark lines round the turned rim
+			var rr := R * (0.937 + 0.0095 * float(k))
+			var gc: Color = UI.WALNUT_GRAIN.lightened(0.12) if k % 2 == 0 else UI.WALNUT_DARK.darkened(0.2)
+			draw_arc(c, rr, 0.0, TAU, seg, Color(gc, 0.2), 1.0, true)
 		var h := 7
-		for k in 10:   # grain: short streaks round the rim, the same every time
+		for k in 26:   # grain: streaks along the rings, the same every time
 			h = (h * 1103515245 + 12345) & 0x7fffffff
 			var a := float(h % 6283) / 1000.0
-			var rr := R * (0.935 + float((h >> 6) % 50) / 1000.0)
-			draw_arc(c, rr, a, a + 0.25 + float((h >> 3) % 40) / 100.0, 10, Color(UI.WALNUT_GRAIN.lightened(0.15), 0.22), 1.0, true)
+			var rr := R * (0.935 + float((h >> 6) % 55) / 1000.0)
+			var gc: Color = UI.WALNUT_GRAIN.lightened(0.18) if k % 3 != 0 else UI.WALNUT_DARK.darkened(0.25)
+			draw_arc(c, rr, a, a + 0.2 + float((h >> 3) % 50) / 100.0, 12, Color(gc, 0.26), 1.0, true)
 		CasinoDecor.brass_ring(self, c, R * 0.912, R * 0.93)
 		# The ball track: lighter, polished, a sharp highlight stripe.
 		_band(self, c, R * 0.84, R * 0.912, UI.WALNUT.darkened(0.2), UI.WALNUT_GRAIN.darkened(0.1))
@@ -1717,6 +1812,12 @@ class WheelView extends Control:
 			var tip := c + Vector2.from_angle(TAU * float(k) / 4.0 + wheel_ang) * R * 0.3
 			ci.draw_circle(tip + Vector2(-R * 0.008, -R * 0.009), R * 0.011, Color(UI.BRASS_GLINT, 0.8))
 		CasinoGame.draw_ball(ci, c, R * 0.085, UI.BRASS_HI)
+		# The turret's glint: a bright point and a soft four-way star on its cap.
+		var gl := c + Vector2(-R * 0.03, -R * 0.033)
+		var star := Color(UI.IVORY.lightened(0.6), 0.55)
+		ci.draw_line(gl - Vector2(R * 0.045, 0), gl + Vector2(R * 0.045, 0), star, maxf(1.0, R * 0.004), true)
+		ci.draw_line(gl - Vector2(0, R * 0.045), gl + Vector2(0, R * 0.045), star, maxf(1.0, R * 0.004), true)
+		ci.draw_circle(gl, maxf(1.5, R * 0.013), Color(UI.IVORY.lightened(0.6), 0.95))
 		if ball_r <= 0.0:
 			return
 		var br := maxf(3.5, R * 0.036)
