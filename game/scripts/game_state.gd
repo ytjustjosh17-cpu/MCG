@@ -546,7 +546,7 @@ func merger_mult(id: String) -> float:
 
 
 func milestone_mult(id: String) -> float:
-	## Owning 10, 25 and 50 units of a company each lift its income.
+	## Owning 5, 25 and 50 units of a company each lift its income (Data.MILESTONES).
 	if not biz.has(id):
 		return 1.0
 	var m := 1.0
@@ -1410,6 +1410,7 @@ func claim_breakdown() -> Dictionary:
 const SMART_KINDS := ["biz", "shares", "crypto", "bank", "prop"]
 const SMART_FRACS := [0.25, 0.5, 1.0]
 const SMART_NOTHING_H := 100000.0   # payback past this (about 11 years) counts as paying nothing
+const SMART_FULL := 40              # a2 M4: company buys between full re-ranks
 
 
 static func smart_defaults() -> Dictionary:
@@ -1461,20 +1462,35 @@ func _smart_options(limit: float) -> Array:
 	## [payback hours, kind, id, price] for every buy within `limit`.
 	var out: Array = []
 	for id in biz.keys():
-		var now_inc := biz_income(id)
-		var s: Dictionary = biz[id]
-		if int(s["units"]) < capacity(id):
-			var uo := _smart_unit_opt(id, limit, now_inc)
-			if not uo.is_empty():
-				out.append(uo)
-		elif not expanding(id) and int(s["stage"]) < Data.MAX_STAGE:
-			var ec := expansion_cost(id)
-			var eg := _income_if(id, func(d: Dictionary): d["stage"] = int(d["stage"]) + 1) - now_inc
-			if ec <= limit and eg > 0.0:
-				out.append([ec / eg, "expand", id, ec])
-		var nx := biz_up_next(id)
-		if not nx.is_empty() and bool(nx["ready"]) and float(nx["cost"]) <= limit and float(nx["gain_now"]) > 0.0:
-			out.append([float(nx["cost"]) / float(nx["gain_now"]), "step", id, float(nx["cost"])])
+		out.append_array(_smart_biz_opts(id, limit))
+	out.append_array(_smart_office(limit))
+	return out
+
+
+func _smart_biz_opts(id: String, limit: float) -> Array:
+	## One company's options: its next unit or expansion, and its next step.
+	var out: Array = []
+	if not biz.has(id):
+		return out
+	var now_inc := biz_income(id)
+	var s: Dictionary = biz[id]
+	if int(s["units"]) < capacity(id):
+		var uo := _smart_unit_opt(id, limit, now_inc)
+		if not uo.is_empty():
+			out.append(uo)
+	elif not expanding(id) and int(s["stage"]) < Data.MAX_STAGE:
+		var ec := expansion_cost(id)
+		var eg := _income_if(id, func(d: Dictionary): d["stage"] = int(d["stage"]) + 1) - now_inc
+		if ec <= limit and eg > 0.0:
+			out.append([ec / eg, "expand", id, ec])
+	var nx := biz_up_next(id)
+	if not nx.is_empty() and bool(nx["ready"]) and float(nx["cost"]) <= limit and float(nx["gain_now"]) > 0.0:
+		out.append([float(nx["cost"]) / float(nx["gain_now"]), "step", id, float(nx["cost"])])
+	return out
+
+
+func _smart_office(limit: float) -> Array:
+	var out: Array = []
 	for u in Data.UPGRADES:
 		# Head office upgrades have no plain income, so only cheap ones (a
 		# tenth of the budget) are bought, first.
@@ -1558,46 +1574,56 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	var order: Array = []
 	smart_ranks = 0
 	var buys := 0
+	# a2 M4: every option is priced once, then after a company buy only that
+	# company's options are priced again (no other company's income moves);
+	# everything is ranked afresh after any other buy and every SMART_FULL
+	# company buys (caps follow income). It was all of it after every buy:
+	# up to 3000 full re-ranks, about 2 s on a late game.
+	var opts: Array = []
+	var since_full := SMART_FULL
 	while buys < 3000:
-		var opts := _smart_all(cash - keep, ok_kinds)
-		smart_ranks += 1
+		var lim := cash - keep
+		if since_full >= SMART_FULL:
+			opts = _smart_all(lim, ok_kinds)
+			smart_ranks += 1
+			since_full = 0
+		else:
+			var res_k := float(ok_kinds.get("reserve", 0.0))
+			opts = opts.filter(func(x): return float(x[3]) <= (lim if String(x[1]) in ["unit", "expand", "step", "office"] else lim - res_k))
 		if opts.is_empty():
 			break
 		var o: Array = opts[0]
 		for x in opts:
 			if float(x[0]) < float(o[0]):
 				o = x
-		# a2 M4: units of one company are bought in a run while each still
-		# pays back no slower than the next best option, re-pricing only that
-		# company, then everything is ranked again (it was every buy: 3000
-		# full re-ranks on a late game took up to 2 s).
-		var next_best := INF
-		for x in opts:
-			if not (String(x[1]) == String(o[1]) and String(x[2]) == String(o[2])):
-				next_best = minf(next_best, float(x[0]))
-		var stop := false
-		var run := 0
-		while true:
-			var c0 := cash
-			var bought := _smart_buy(o)
-			if bought.is_empty() or not (c0 - cash > 0.0):
-				stop = run == 0   # the best buy failed: stop; a run's later unit: rank again
-				break
-			run += 1
-			buys += 1
-			var label := String(bought[0])
-			if not got.has(label):
-				got[label] = [0, 0.0, String(o[1]) == "unit", String(bought[1]), String(bought[2])]
-				order.append(label)
-			got[label][0] += 1
-			got[label][1] += c0 - cash
-			if String(o[1]) != "unit" or buys >= 3000:
-				break
-			o = _smart_unit_opt(String(o[2]), cash - keep)
-			if o.is_empty() or float(o[0]) > next_best:
-				break
-		if stop:
-			break
+		var c0 := cash
+		var bought := _smart_buy(o)
+		if bought.is_empty() or not (c0 - cash > 0.0):
+			if since_full == 0:
+				break   # freshly ranked and the best still failed: stop
+			since_full = SMART_FULL
+			continue
+		buys += 1
+		var label := String(bought[0])
+		if not got.has(label):
+			got[label] = [0, 0.0, String(o[1]) == "unit", String(bought[1]), String(bought[2])]
+			order.append(label)
+		got[label][0] += 1
+		got[label][1] += c0 - cash
+		if String(o[1]) in ["unit", "expand", "step"]:
+			var id := String(o[2])
+			opts = opts.filter(func(x): return not (String(x[1]) in ["unit", "expand", "step"] and String(x[2]) == id))
+			opts.append_array(_smart_biz_opts(id, cash - keep).filter(func(x): return float(x[0]) <= SMART_NOTHING_H))
+			since_full += 1
+		elif String(o[1]) in ["prop", "imp"]:
+			# A property or improvement moves only rent: price the property list again.
+			opts = opts.filter(func(x): return not (String(x[1]) in ["prop", "imp"]))
+			var pl := cash - keep - float(ok_kinds.get("reserve", 0.0))
+			if pl >= 1.0:
+				opts.append_array(_smart_props(pl).filter(func(x): return float(x[0]) <= SMART_NOTHING_H))
+			since_full += 1
+		else:
+			since_full = SMART_FULL
 	if from_bank > 0.0:
 		# Savings first get back what wasn't spent; cash keeps the rest.
 		var back := clampf(cash, 0.0, from_bank)
@@ -2749,9 +2775,9 @@ func dividends_per_hour() -> float:
 
 # ---- reasons to hold shares (1.4) --------------------------------------------
 # Each holding counts the days you have kept it ("held", seconds of paid time:
-# play, and time away up to the away cap; see _accrue). +10% dividends a day
-# up to +100% at 10 days. Every sector you hold after the first adds +5% to all
-# dividends. Together the bonuses pay at most DIV_BONUS_CAP of company income
+# play, and time away up to the away cap; see _accrue). +15% dividends a day
+# up to +150% at 10 days. Every sector you hold after the first adds +8% to all
+# dividends (Data.SHARE_*). Together the bonuses pay at most DIV_BONUS_CAP of company income
 # (base dividends are never cut, so no save earns less than before).
 
 var _sb_live := {}   # _share_bonus_parts() worked out once while dividends_per_hour runs
@@ -2797,7 +2823,7 @@ func share_sectors_held() -> Array:
 
 func share_sector_bonus() -> float:
 	## Extra dividends on every share from holding several sectors, before
-	## the cap: +5% for each after the first.
+	## the cap: +8% for each after the first (Data.SHARE_SECTOR_STEP).
 	return Data.SHARE_SECTOR_STEP * float(maxi(0, share_sectors_held().size() - 1))
 
 
@@ -3183,7 +3209,7 @@ func prop_held_days(i: int) -> float:
 
 func property_rent_growth(i: int) -> float:
 	## How much a property's rent has grown since you bought it (1.4, settled
-	## tenants): 0.0 to 0.5 (+50% after 25 days).
+	## tenants): 0.0 to 1.0 (+4% a day, double after 25 days).
 	return Data.PROP_RENT_GROW * prop_held_days(i)
 
 
@@ -5335,7 +5361,8 @@ func loan_owed() -> float:
 
 
 func take_loan(amount: float) -> bool:
-	## One loan at a time; paid back in set payments, the first after 4 h.
+	## One loan at a time; paid back in set payments, the first after 8 h
+	## (Data.LOAN_EVERY_H; a loan taken before 1.4 keeps its 4 h).
 	if not is_finite(amount) or loan_block_reason() != "" or amount < 1.0 or amount > loan_limit() + 0.01:
 		return false
 	var total := amount * (1.0 + Data.LOAN_FEE)

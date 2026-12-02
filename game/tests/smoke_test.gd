@@ -1925,6 +1925,7 @@ func _test_v13(game) -> void:
 	_smartspend(game)
 	_rbfix(game)
 	_house(game)
+	_w2fix(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
@@ -3880,3 +3881,238 @@ func _savefiles(game) -> void:
 	# Keep screen on: off by default (a2 H3); the Settings switch turns it on.
 	_check(ProjectSettings.get_setting("display/window/energy_saving/keep_screen_on") == false, "the screen may sleep unless Keep screen on is switched on")
 	game.reset_game(true)
+
+func _w2fix(game) -> void:
+	## 1.5.x full review, economy (W2): each fix holds.
+	game.restore_guard = false
+	# a1 L14: a second Rush adds its time on, never cuts a running one short.
+	_eco14_setup(game)
+	game.rush_until = game.now() + 500.0
+	game.frenzy_until = 0.0
+	var ok_rush := true
+	for k in 40:
+		game._tap_rng.seed = k
+		var r0: float = game.rush_until
+		var f0: float = game.frenzy_until
+		game.catch_sun()
+		if game.last_sun == "rush":
+			ok_rush = ok_rush and absf(game.rush_until - (r0 + Data.RUSH_S)) < 0.01
+		elif game.last_sun == "frenzy":
+			ok_rush = ok_rush and absf(game.frenzy_until - (maxf(f0, game.now()) + Data.FRENZY_S)) < 0.01
+	_check(ok_rush, "a1 L14: a Rush or Frenzy from a sun adds on to one already running")
+	# a2 L13: rewards go through safe_money too.
+	game.cash = 1.0e299
+	game._pay(INF)
+	_check(is_finite(game.cash) and game.cash <= game.MONEY_MAX and is_finite(game.total_earned), "a2 L13: a huge reward can't make cash infinite")
+	game._pay(NAN)
+	_check(not is_nan(game.cash), "a2 L13: a NaN reward pays nothing")
+	# a1 M12: an ended term waiting in the claim list still counts in net worth.
+	_eco14_setup(game)
+	var t0: float = game.now()
+	game.open_term(1, 1.0e6)
+	var nw0: float = game.net_worth()
+	game.sim_time = t0 + 86400.0 + 10.0
+	game._tick_terms()
+	var waiting: float = game.terms_waiting()
+	_check(waiting > 1.0e6 and game.terms_total() == 0.0 and game.net_worth() >= nw0 + waiting - 1.0e6 - 1.0, "a1 M12: a matured term counts in net worth until claimed (%s)" % game.money_short(waiting))
+	var nw1: float = game.net_worth()
+	game.claim_all("term")
+	_check(absf(game.net_worth() - nw1) < 1.0, "a1 M12: claiming it doesn't change net worth")
+	# a1 L16: rewards are sized without dividends.
+	_eco14_setup(game)
+	game._income_parts["div"] = game.cap_income() * 5.0
+	game.income_per_hour = float(game._income_parts["biz"]) + float(game._income_parts["div"]) + float(game._income_parts["rent"])
+	_check(absf(game.daily_reward() - maxf(Data.DAILY_REWARD_MIN, game.cap_income() * Data.DAILY_REWARD_H)) < 0.01 and game.reward_income() < game.base_income(), "a1 L16: a daily goal pays hours of company income and rent, not dividends")
+	game.recalc()
+	# a2 M10: a clock set back pulls the x2 income boost back too.
+	_eco14_setup(game)
+	game.sim_time = -1.0
+	game.ibost_until = game.now() + 600.0
+	game._last_now = game.now() + 3600.0   # the clock just went back an hour
+	game._process(0.016)
+	_check(game.ibost_until < game.now() - 2000.0, "a2 M10: a clock set back pulls the x2 income boost back with it")
+	game.ibost_until = 0.0
+	game._last_now = 0.0
+	# a2 M9: clock_seen is trusted at most 2 days ahead; terms wait while the clock is behind.
+	_eco14_setup(game)
+	var ct: float = game.now()
+	game.counters["clock_seen"] = ct + 400.0 * 86400.0   # a phone once set a year ahead
+	game._tick_terms()
+	_check(absf(float(game.counters["clock_seen"]) - (ct + Data.CLOCK_TRUST_S)) < 1.0, "a2 M9: the latest time seen is trusted at most 2 days ahead")
+	_check(game.clock_behind_s() > 86400.0 and game.term_block_reason() != "" and not game.open_term(1, 1000.0), "a2 M9: no term starts while the clock is behind (%s)" % game.term_block_reason())
+	_check(_ss_first(game, 1.0, _ss_allow(["bank"])) != "term", "a2 M9: Smart spend opens no term then either")
+	game.away_notes = []
+	game.counters["clock_note"] = 0.0
+	game.apply_offline(0.0)
+	_check(game.away_unseen and str(game.away_notes).contains("behind"), "a1 M11: the away card says the clock is behind (%s)" % str(game.away_notes))
+	game.away_notes = []
+	game.apply_offline(0.0)
+	_check(not str(game.away_notes).contains("behind"), "a1 M11: and says it once")
+	game.sim_time = ct + Data.CLOCK_TRUST_S + 60.0
+	game._tick_terms()
+	_check(game.clock_behind_s() == 0.0 and game.term_block_reason() == "" and game.open_term(1, 1000.0), "a2 M9: two days on, all is normal again")
+	# a1 M6: managers start expansions during time away, when the pay covered them.
+	_eco14_setup(game)
+	var mid := "shop"
+	game.biz[mid]["units"] = game.capacity(mid)
+	game.cash = 1.0e30
+	game.hire_manager(mid)
+	game.recalc()
+	var ec: float = game.expansion_cost(mid)
+	var es: float = game.expansion_seconds(mid)
+	game.cash = ec   # enough at the start: the expansion starts as you leave
+	var gap: float = 8.0 * 3600.0
+	var st0: int = int(game.biz[mid]["stage"])
+	game.sim_time += gap
+	game.apply_offline(gap)
+	var paid_h: float = (game.away_earned) / maxf(1.0, game.income_per_hour)
+	var exp_left: float = game.expansion_left(mid) if game.expanding(mid) else 0.0
+	_check(int(game.away_parts.get("managers_started", 0)) >= 1 and (int(game.biz[mid]["stage"]) > st0 or exp_left < es - 1.0), "a1 M6: a manager started the expansion while you were away (%.0f s left of %.0f, cost %s, pay %.1f h)" % [exp_left, es, game.money_short(ec), paid_h])
+	# a1 M7 / a3 M7 / M13: see the auto clicker and mining checks; tree sums stay at their caps.
+	var sums := {}
+	for n in RebirthTree.nodes():
+		for k in (n["fx"] as Dictionary).keys():
+			sums[k] = float(sums.get(k, 0.0)) + float(n["fx"][k])
+	_check(absf(float(sums["rbp"]) - 0.5) < 1e-6 and absf(float(sums["speed"]) - 0.5) < 1e-6 and 1 + int(round(float(sums["level"]))) == Data.MAX_LEVEL, "a1 M13: RBP, speed and start level add up to exactly their caps (%s, %s, %s)" % [str(sums["rbp"]), str(sums["speed"]), str(sums["level"])])
+	_eco14_setup(game)
+	var cap0: float = game.mine_cap()
+	game.rebirth["nodes"] = {"dig_g": true, "dig_t3": true}
+	game._rb_cache = {}
+	_check(game.mine_cap() > cap0 and absf(game.mine_cap() - cap0 - Data.MINE_CAP_TREE * game.rb("mine")) < 1e-9, "a1 M13: the tree's mining lifts the mining cap")
+	game.rebirth["nodes"] = {}
+	game._rb_cache = {}
+	# H5: every node costs no more than before 1.5.x, so no save goes below zero.
+	var dear := 0
+	for n in RebirthTree.nodes():
+		if String(n["kind"]) in ["core", "unlock"]:
+			continue
+		if int(n["cost"]) > int(round(_old_cost(n))):
+			dear += 1
+	_check(dear == 0, "H5: no tree node got dearer (%d did)" % dear)
+	# a6 #6: always-on twists slow expansions; Normal and timed ones don't.
+	_eco14_setup(game)
+	game.biz["shop"]["tw"] = "auto"
+	var e_norm: float = game.expansion_seconds("shop")
+	game.biz["shop"]["tw"] = "snacks"
+	var e_snack: float = game.expansion_seconds("shop")
+	game.biz["shop"]["tw"] = "seasonal"
+	var e_season: float = game.expansion_seconds("shop")
+	game.biz["taxi"]["night"] = true
+	var e_night: float = game.expansion_seconds("taxi")
+	game.biz["taxi"]["night"] = false
+	_check(absf(e_snack / e_norm - Data.TWIST_SLOW_EXP) < 1e-6 and e_season == e_norm and absf(e_night / game.expansion_seconds("taxi") - Data.TWIST_SLOW_EXP) < 1e-6, "a6 #6: Snacks and night shift slow expansions x%s; Normal and Seasonal don't" % str(Data.TWIST_SLOW_EXP))
+	var notes_ok := true
+	for tid in Data.TWISTS.keys():
+		for t in Data.TWISTS[tid]:
+			if String(t[0]) in Data.TWIST_STEADY:
+				notes_ok = notes_ok and String(t[2]).contains("slower")
+	_check(notes_ok, "a6 #6: every always-on choice says it expands slower")
+	game.biz["shop"]["tw"] = "auto"
+	game.biz["shop"]["tw"] = "auto"
+	# a1 M9: Smart spend keeps the next big step's price from shares, crypto, bank and property.
+	_eco14_setup(game)
+	var res: float = game.smart_reserve()
+	_check(res > 0.0, "a1 M9: there is a next big step to keep for (%s)" % game.money_short(res))
+	game.cash = res * 0.9
+	var got: Array = game.spend_smart(1.0, _ss_allow(["shares", "crypto", "bank", "prop"]))
+	_check(got.is_empty() and absf(game.cash - res * 0.9) < 1.0, "a1 M9: below the reserve, shares, crypto, bank and property buy nothing")
+	game.cash = res * 1.5
+	got = game.spend_smart(1.0, _ss_allow(["shares", "crypto", "bank", "prop"]))
+	_check(not got.is_empty() and game.cash >= res - 1.0, "a1 M9: above it they spend only what is over (cash %s, reserve %s)" % [game.money_short(game.cash), game.money_short(res)])
+	# a2 M4: a late game press re-ranks a few times, not once a buy.
+	_eco14_setup(game)
+	for id in game.biz.keys():
+		game.biz[id]["units"] = 0
+	game.cash = 1.0e15
+	game.recalc()
+	got = game.spend_smart(1.0, _ss_allow(["biz", "shares", "crypto", "bank", "prop"]))
+	var units_now := 0
+	for id in game.biz.keys():
+		units_now += int(game.biz[id]["units"])
+	_check(units_now >= 50 and game.smart_ranks * 5 <= n_buys_all(got), "a2 M4: %d buys with %d full re-ranks (was one a buy)" % [n_buys_all(got), game.smart_ranks])
+	# The same picks as ranking everything after every buy (the old way), on the same game.
+	_eco14_setup(game)
+	for id in game.biz.keys():
+		game.biz[id]["units"] = 0
+	game.cash = 3.0e9
+	game.recalc()
+	var keep_state: Dictionary = game.biz.duplicate(true)
+	var fast: Array = game.spend_smart(1.0, _ss_allow(["biz"]))
+	var fast_units := {}
+	for id in game.biz.keys():
+		fast_units[id] = int(game.biz[id]["units"])
+	game.biz = keep_state.duplicate(true)
+	game.cash = 3.0e9
+	game.recalc()
+	for guard in 3000:
+		var op: Array = game._smart_all(game.cash, _ss_allow(["biz"]))
+		if op.is_empty():
+			break
+		var bo: Array = op[0]
+		for x in op:
+			if float(x[0]) < float(bo[0]):
+				bo = x
+		if game._smart_buy(bo).is_empty():
+			break
+	var diff := 0
+	for id in game.biz.keys():
+		diff += absi(int(game.biz[id]["units"]) - int(fast_units[id]))
+	_check(not fast.is_empty() and diff <= 2, "a2 M4: the quick way buys the same units as re-ranking every buy (%d apart)" % diff)
+	# a1 M8: the casino company pays more but still less per £ than its peers (checked in _house); a rough count.
+	_eco14_setup(game)
+	game.rebirth["nodes"] = {"u_casino": true}
+	game._rb_cache = {}
+	game.cash = 1.0e12
+	game.open_business("gaming", "Casino")
+	game.biz["gaming"]["units"] = 37
+	game.recalc()
+	var vis: float = game.house_visitors()
+	var s2 := str(int(vis))
+	_check(vis > 100.0 and s2.substr(2).replace("0", "") == "", "a1 M8: visitors read as a rough count (%s)" % s2)
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game._house_visitors(3.0 * 3600.0)
+	game.set_edge(game.house_edge() + 6)
+	_check(int(game.house_compare()["edge"]) > 0 and not bool(game.house_compare()["ready"]), "a6 #12: the last edge is kept; the word waits for 2 h")
+	game._house_visitors(3.0 * 3600.0)
+	var hc: Dictionary = game.house_compare()
+	_check(bool(hc["ready"]) and String(hc["word"]) in ["more", "less", "about the same"], "a6 #12: after 2 h it says how the last edge did (%s)" % str(hc))
+	game.rebirth["nodes"] = {}
+	game._rb_cache = {}
+	game.sim_time = -1.0
+	game.reset_game(true)
+
+
+func n_buys_all(got: Array) -> int:
+	var n := 0
+	for gg in got:
+		var t := String(gg["text"])
+		var m := t.rfind(": ")
+		if m >= 0 and (t.ends_with(" units") or t.ends_with(" unit")):
+			n += int(t.substr(m + 2).split(" ")[0])
+		else:
+			n += 1
+	return n
+
+
+func _old_cost(n: Dictionary) -> float:
+	## A node's price before 1.5.x (rebirth_tree.gd's formulas with scale 1).
+	var id := String(n["id"])
+	var kind := String(n["kind"])
+	var mult := 1.0 if kind == "small" else (2.0 if kind == "notable" else 4.0)
+	var parts := id.split("_")
+	var path := parts[1] if parts.size() > 1 else ""
+	var letter := path.substr(0, 1)
+	var k := int(path.substr(1)) if path.length() > 1 and path.substr(1).is_valid_int() else 0
+	if id.begins_with("side_"):
+		return RebirthTree.SIDE_COST
+	if parts.size() == 2 and letter in ["x", "y"] and k > 0:
+		return RebirthTree.SPUR_COST * pow(RebirthTree.SPUR_GROW, k - 1) * mult
+	if parts.size() == 2 and letter == "d" and k > 0:
+		return RebirthTree.FAR_COST * pow(RebirthTree.FAR_GROW, k - 1) * mult
+	if parts.size() == 2 and letter in ["e", "f", "h"] and k > 0:
+		return RebirthTree.FORK_COST * pow(RebirthTree.FORK_GROW, k - 1) * mult
+	if parts.size() == 2 and letter == "r" and path.substr(1).is_valid_int():
+		var off := k - 6
+		var to_spur := mini(absi(off - 4), absi(off + 4))
+		return RebirthTree.RIM_COST * pow(RebirthTree.RIM_GROW, to_spur) * mult
+	return RebirthTree.COST_BASE * pow(RebirthTree.COST_GROWTH, float(int(n["depth"]) - 1)) * mult

@@ -154,6 +154,12 @@ const LEG := 0.92            # one step along a path, as on the old arms
 # price and grows outwards; notables x2, keystones x4 (as before). Old nodes
 # keep their own prices (_cost), so no save loses points.
 const OUT_KIND := {"small": 1.0, "notable": 2.0, "key": 4.0}
+# 1.5.x (owner: the whole tree in about 2 to 3 months, not about 400 days):
+# every price is scaled down, the outer tree most. Prices only ever go down
+# (mini with the old price), so an old save gets the difference back as free
+# RBP (rbp_spent() reads today's prices) and nothing goes below zero.
+const INNER_SCALE := 1.0
+const OUTER_SCALE := 1.0
 const SIDE_COST := 40.0      # side roads (the arm smalls beside them cost 28 to 36)
 const SPUR_COST := 66.0      # first spur node (the arm keystone's small price is 64)
 const SPUR_GROW := 1.2
@@ -196,7 +202,7 @@ static func _cost(depth: int, kind: String) -> int:
 		c *= 2.0
 	elif kind == "key":
 		c *= 4.0
-	return maxi(1, int(round(c)))
+	return mini(maxi(1, int(round(c))), maxi(1, int(round(c * INNER_SCALE))))
 
 
 static func _add(id: String, name: String, kind: String, branch: String, pos: Vector2, fx: Dictionary, depth: int, icon: String) -> void:
@@ -209,7 +215,8 @@ static func _add(id: String, name: String, kind: String, branch: String, pos: Ve
 static func _add_out(id: String, name: String, kind: String, branch: String, pos: Vector2, fx: Dictionary, depth: int, icon: String, small_cost: float) -> void:
 	## An outer-tree node (1.4): its price comes from its path, not _cost().
 	_add(id, name, kind, branch, pos, fx, depth, icon)
-	_by_id[id]["cost"] = maxi(1, int(round(small_cost * float(OUT_KIND[kind]))))
+	var c := small_cost * float(OUT_KIND[kind])
+	_by_id[id]["cost"] = mini(maxi(1, int(round(c))), maxi(1, int(round(c * OUTER_SCALE))))
 
 
 static func reach() -> float:
