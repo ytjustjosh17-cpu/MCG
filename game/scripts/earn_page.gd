@@ -482,8 +482,6 @@ func _set_titles() -> void:
 
 static func _dur(s: float) -> String:
 	if Kit.desktop:
-		if s >= 60.0 and s < 3600.0 and int(s) % 60 == 0:
-			return "%d min" % (int(s) / 60)   # "1 min", never "1m" (reads like a million)
 		return UI.dur(s)   # the one computer style
 	if s >= 60.0 and int(s) % 60 == 0:
 		return "%d min" % (int(s) / 60)
@@ -1492,7 +1490,7 @@ static func _num(f: float) -> String:
 static func _span(s: float) -> String:
 	## A wait in words: "an hour", "10 min", "2 min".
 	if Kit.desktop:
-		return _dur(s)   # the one computer style ("1h", "10 min")
+		return UI.dur(s)   # the one computer style ("1h", "10m")
 	if s >= 3600.0 and int(s) % 3600 == 0:
 		return "an hour" if int(s) == 3600 else "%d hours" % (int(s) / 3600)
 	return _dur(s)

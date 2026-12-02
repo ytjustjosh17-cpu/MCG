@@ -681,8 +681,10 @@ static func risk_name(kind: String, sym: String) -> String:
 
 
 static func _span(s: float) -> String:
-	## A wait in words: under an hour in whole minutes ("56 min", never "56m",
-	## which reads like millions), longer in the page's duration style.
+	## A wait in words: phones say "56 min" under an hour; a computer keeps
+	## the one style (UI.dur, which desktop_test holds every page to).
+	if Kit.desktop:
+		return UI.dur(s)
 	if s < 3600.0:
 		return "%d min" % maxi(1, int(ceil(s / 60.0)))
 	return Plain.dur(s)
