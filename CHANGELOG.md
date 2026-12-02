@@ -14,6 +14,21 @@
 - The screen can sleep again unless Keep screen on is switched on.
 - Android may now back up Sol with your phone. A backup code is still the sure way.
 - Reset keeps a copy of the old game, and clears Reinvest dividends.
+- Taps pay half as much as before (owner's call), in every run and with the tree.
+- Tired taps rest more slowly and stay tired if you close and reopen Sol.
+- The auto clicker gets tired on its own now: it slows to 2 taps a second and never tires your thumb. A higher level always pays more.
+- Managers start expansions while you are away, not only when you come back.
+- The Casino company pays twice as much (still less than its neighbours). Visitors show as a rough count.
+- Snacks, Market, Parts, Electronics and the taxi night shift now make expansions take longer.
+- Smart spend keeps cash for your next merger, company or expansion before it buys shares, crypto, bank or property. A press is much quicker.
+- The rebirth tree costs far less (about 12,000 points in all, was 256,000). Points you spent come back.
+- No dead tree nodes: points, speed and start level add up to their caps; mining nodes lift the mining cap.
+- A full miner farm can't buy a miner that adds nothing.
+- An ended fixed term counts in net worth until you claim it.
+- Rewards no longer grow with dividends.
+- A second Rush or Frenzy adds its time instead of cutting the first short.
+- A new game's first calendar gift waits until the guide ends.
+- If your clock goes back, the away card says so, and it never blocks away pay for more than 2 days.
 
 ## Smart spend fixes
 

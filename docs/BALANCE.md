@@ -7,24 +7,25 @@ All tuning numbers live in `game/scripts/data.gd`. The rules that use them live 
 
 ## Pace targets
 
-Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a day, about 15 minutes of play, tapping 3 times a second, buying sensibly, taking deals and hiring managers. Since 1.4 it also uses the bank, shares, property and crypto as a sensible player would (see "1.4 economy"); `SIM_OLDECO=1` plays as before.
+This is the one current table (1.5.x full review). Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a day, about 15 minutes of play, tapping 3 times a second, buying sensibly, taking deals and hiring managers, using the bank, shares, property and crypto as a sensible player would (see "1.4 economy"). Seeds 1, 2 and 3, 40 days.
 
-| Milestone | Target day | Last measured |
+| Milestone | Target day | Last measured (seeds 1 / 2 / 3) |
 |---|---|---|
 | First company | under 0.5 | 0.3 |
-| £10B net worth | 10 to 12 | 11.3 to 11.8 |
-| 25% complete | 6 to 10 | 6.5 to 7.5 |
-| 50% complete | 12 to 16 (proposed 9 to 12) | 10.3 to 10.8 |
-| 75% complete | 19 to 25 (proposed 14 to 18) | 15.5 to 15.8 |
-| 90% complete | 23 to 30 (proposed 17 to 22) | 18.3 to 18.5 |
-| All 6 mergers | 35 to 50 | 17.8 to 18.3 (see below) |
-| All 17 companies | 35 to 45 | 16.5 to 17.3 (see below) |
+| £10B net worth | 12 to 14 | 13.3 / 13.5 / 12.5 |
+| 25% complete | 6.5 to 8.5 | 7.5 / 6.9 / 7.8 |
+| 50% complete | 10.5 to 12 | 10.9 / 10.8 / 11.3 |
+| 75% complete | 17 to 19.5 | 17.8 / 18.8 / 17.8 |
+| 90% complete | 20.5 to 22.5 | 21.3 / 21.9 / 20.8 |
+| All 6 mergers | 19.5 to 21.5 | 20.5 / 21.3 / 19.8 |
+| All 17 companies | 18.5 to 20.5 | 19.5 / 20.3 / 18.8 |
+| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 60 to 90 (owner: 2 to 3 months) | 78.8 (seed 1) |
 
-Last measured: 1.4 economy (seeds 1, 2 and 3, 40 days; see "1.4 economy" below). The owner moved £10B to 10 to 12 days, so every later milestone came earlier with it. The proposed ranges scale the old ones by the same amount; they wait for the owner's yes. Mergers and companies were already ahead of their ranges before 1.4 (an open question).
+Why these numbers (owner, 1.5.x): taps now pay half as much, so every milestone moved about 2 to 3 days later; the targets are set to what the robot shows now, with about a day of room. The old table mixed three eras (targets from 1.2, a "proposed" column and 1.4 numbers), and mergers and companies were far ahead of their 35 to 50 day targets; those old targets are gone. The first rebirth day was given five different ways in this file; it is now only in "Whole game, 100%", for one robot (rate rule).
 
 A change that moves any milestone outside its range needs a reason, written in the commit message. Earlier than the range is not allowed (the game must never get easier); later is fine with a reason.
 
-1.2 batch 3 (season, upgrade paths, fixed terms, days played), measured on seeds 1234, 99, 7 and the greedy robot: 90% day 28.3, 27.3, 27.8, greedy 28.3, rate+gamble+loan 27.3 (before: 29.3, 29.3). Each feature was tuned down until no seed landed before day 27:
+History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade paths, fixed terms, days played), measured on seeds 1234, 99, 7 and the greedy robot: 90% day 28.3, 27.3, 27.8, greedy 28.3, rate+gamble+loan 27.3 (before: 29.3, 29.3). Each feature was tuned down until no seed landed before day 27:
 - Weekly season bar: daily goal +10 points, weekly +25, golden sun +2, the day's first tap +5. Milestones 30 (1 h of income), 70 (Rush), 120 (2 h), 180 (Frenzy), 250 (4 h). Cash is fixed when reached and waits in the claim list. At 2/4/8 h it cost about half a day.
 - Company upgrade paths: five named steps per company, +6% of its income each, opening at stages 2/4/6/8/10. Price = the extra income x the slower of 90 h and 1.5 x a unit's payback at that stage, so a step never beats a unit. At +25% / 30 h the robot finished at day 24.3; at +10% / 60 h, 26.3 to 27.8 with the rest. The spend counts in `invested` (net worth and the sell price), like units.
 - Fixed terms: 1 / 3 / 7 days at 20% / 66% / 170% (raised so locking beats dividends: the best share pays about 5% a day). You cannot open one while a loan runs, so borrowing to lock never pays. At most a day of base income locked (floor `TERM_CAP_MIN` £1K since 1.3.x; it was £10K, which early on let a 1-day chain pay about half a day of income a day), so a term adds at most about a fifth of a day's income per day. Robot with these rates (rate rebirths, 60 days): 90% day 28.8 and 29.5 (seeds 1234, 99), greedy 28.8 (was 29.3). Terms run on the wall clock (a forward-set clock can win only a few hours of income); a clock set back never pays early. Breaking early returns 95%, no interest. The robot locks 7 days when cash is four times the room left.
@@ -141,7 +142,7 @@ Exploits checked: buying and selling at once loses the 0.5% spread (smoke); topp
 - Dividends compounded late (open since 1.3.x). Fixed in 1.4: all dividends together pay at most company income (`DIV_CAP` 1.0, floor £2K an hour; see "Dividend cap" below).
 - The 50%, 75% and 90% targets: proposed new ranges in the table at the top.
 - Quick players speed up with everyone: the 11-minute boost-chaser reaches £10B on day 3.8 (was 4.9) and six 30-minute visits on 4.8 (was 5.8). The last fix wave slowed the chaser on purpose.
-- Rebirth pace (rate robot, seed 1234, 120 days): first rebirth day 18.5 (+77 RBP), then 32.9, 43.5, 53.9 and 88.5 (+1,770). Before 1.4 the first came on day 58.3 (+1,356). The tree is reached much sooner; the bigger tree in 1.4 should be checked against this.
+- (History, 1.4) Rebirth pace (rate robot, seed 1234, 120 days): first rebirth day 18.5 (+77 RBP). Current numbers: "Whole game, 100%".
 - The gambler persona never reaches the casino in 40 days (it opens after a rebirth), so the casino was not re-measured.
 
 ## Review fixes (1.4, after the first renders)
@@ -297,7 +298,7 @@ Robot (the worst case: it sets the save's true sweet spot the moment it opens th
 - Only what the run adds counts (1.4.x fix): the tree's start cash (up to £728B with every "start" node) is taken off net worth before RBP are worked out (`run_gain()`, `run_start_worth()`; the start cash is kept in `counters["run_start_cash"]` at each rebirth, and an older save works it out from the tree). Before, a run that started above £10B could be reborn again at once for 39 to 62 RBP a tap. Honest play is unchanged: £10T earned still gives 100, and late runs end near £100Qi, so £728B is lost in the rounding. Smoke `_rbfix` checks no rebirth on the start cash alone, nor after spending all of it at once.
 - Rebirth clears money and assets (`REBIRTH_RESET`), including rewards not yet claimed, the waiting deal and the daily gift, so nothing is carried into a new run. It keeps the market, achievements, stats, settings, goal and streak timers and the tree (`REBIRTH_KEEP`). An unfinished "Earn £X" goal is set again from the new income (`_redo_earn_goals()`), and the day's wheel spin stays used.
 - Once the whole tree is owned (`tree_complete()`), there is no rebirth (`can_rebirth()` is false): it would wipe the run for nothing. RBP is clamped before it becomes a whole number, so an edited huge net worth can't wrap below zero.
-- The tree: 669 nodes since 1.4 (256,189 RBP in all; an older estimate said about 7 more rebirths and 79.5 days buy the rest once the first ring is owned, but the robot needs about 400 days and 130 rebirths in all: see "Whole game, 100%" below). 1.2 to 1.3: 229 nodes (a 9-node deep path on every branch, ~19,000 RBP in all); before that 157 nodes plus Sol (8 branches, a ring of gates, 8 bridges, 24 notables, 16 keystones, 5 unlocks), 7,509 RBP in all.
+- The tree: 669 nodes since 1.4. 1.5.x (owner: the whole tree in 2 to 3 months, not about 400 days): every node costs `PRICE_BASE` 2 x `PRICE_GROWTH` 1.10^(depth - 1), notables x2, keystones x4, one gentle curve from the centre out, and never more than its old price; 12,253 RBP in all (was 256,189, of which the outer tree was 237,000). Old saves get what they paid over the new price back as free RBP (`rbp_spent()` reads today's prices; smoke `_w2fix` checks no node got dearer). See "Whole game, 100%" below. Before 1.5.x: 256,189 RBP in all. 1.2 to 1.3: 229 nodes (a 9-node deep path on every branch, ~19,000 RBP in all); before that 157 nodes plus Sol (8 branches, a ring of gates, 8 bridges, 24 notables, 16 keystones, 5 unlocks), 7,509 RBP in all.
 - Unlock nodes (gold stars, 3 slots still free for future unlocks): Sol Casino 6, High tables 20, Island estates 45 (3 properties £50B to £160B), Relic hunters 50 (a 7th collection, £2B to £2T, +8% when complete), Frontier 60 (Fusion plant £1.5T and Orbital yards £20T, about 2% of price an hour per unit like Space launch). Their content is never counted in completion % or achievements (`businesses()`, `property_count()`, `collections()` are the lists in play; completion uses the base lists). Cost = 3 × 1.32^(depth - 1), notables ×2, keystones ×4. Effects of one stat add up (never multiply each other). The tree is not part of completion %, so the pace targets above are for the first run.
 - Guard rails it moves: away cap up to +14.75 h, two more golden suns a day (so 7 at most with Head office), big taps ×10 with Thunder taps, managers' cut 0 with Loyal staff.
 - 1.5.x (a1 M13): no node is dead any more. RBP bonus adds to exactly its +50% cap (Reborn +11%, was +20%), expansion speed to its 50% (Fast crews 14%, was 15%), start level to level 25 (Born ready +8, was +10), and the tree's mining lifts the mining cap (see "How money flows").
@@ -312,7 +313,24 @@ Robot (the worst case: it sets the save's true sweet spot the moment it opens th
 - The rebirth card shows what ten times the net worth gained this run would give, so waiting is visible.
 - With the unlock nodes (Frontier raises late net worth a lot): never-rebirth run unchanged; rate robot rebirths on days 70, 115, 136, 159, whole tree day 158.5 (was 163). Gambler + rate: whole tree day 169.8, so the casino slows the tree, never speeds it.
 
-## Whole game, 100% (1.4.165, measured; fixed in 1.4.x)
+## Whole game, 100% (1.5.x: 2 to 3 months)
+
+1.5.x (owner: "make the outer rings cheaper so the whole tree takes about 2 to 3 months"). `SIM_FULL=1`, `SIM_REBIRTH=rate`, with every 1.5.x change in (half taps too). The first run is long for this robot now (its rate rule waits for RBP per day to stop rising, and half taps make that later), so most of the tree comes in the last month:
+
+| Tree prices | Total RBP | Seed | 1st rebirth | Whole tree | 100% | Rebirths |
+|---|---|---|---|---|---|---|
+| Before (1.4), old taps | 256,189 | 1 | 16.5 (+40) | 403.3 | 412.3 | 131 |
+| Inner x0.5, outer x0.125 | 39,261 | 1 | 43.8 (+1,176) | not by day 105 (13,274 RBP; stopped) | | |
+| Inner x0.33, outer x0.08 | 25,357 | 1 | 43.8 | not by day 101 (14,516 RBP; stopped) | | |
+| Inner x0.25, outer x0.05 | 16,733 | 1 | 43.8 | 94.3 | 106.9 | 11 |
+| Curve 2 x 1.12^d | 18,189 | 1 | 43.8 | 87.8 | 99.9 | 11 |
+| **Curve 2 x 1.10^d (shipped)** | **12,253** | 1 | 43.8 (+1,176) | **78.8** | 95.9 | 8 |
+| **Curve 2 x 1.10^d (shipped)** | **12,253** | 2 | SEED2_FIRST | SEED2_TREE | SEED2_FULL | SEED2_REB |
+
+- The scaled versions made outer nodes cheaper than the inner ones next to them; the curve keeps prices rising outwards. With the curve the inner tree (old 18,847 RBP) costs about 1,700, so the first rebirth buys most of it and later runs start strong.
+- 100% still needs "Net worth £100Qi" in the final run, about 2 to 3 weeks after the tree.
+
+### Before 1.5.x (1.4.165, measured; fixed in 1.4.x)
 
 Owner: "how long would a normal player take to buy the whole tree and unlock everything?" `SIM_FULL=1` is the completionist: it plays as the normal robot, and once a run has its 6 mergers it sells a quarter of the mined coin until crypto profit passes £1B and buys any synergy that is ready and under a fifth of cash (real `sell_asset` and `buy_synergy` calls, no shortcut). It stops when the whole tree is owned and `completion()` is at its ceiling, and prints `GAPS` (what is still missing). Rebirths by the `rate` rule (rebirth once RBP per day of the run stops rising), 730 days at most.
 

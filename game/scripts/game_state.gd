@@ -450,6 +450,18 @@ func tap_tired() -> bool:
 	return _hand_heat_now() > Data.TAP_HEAT_MAX
 
 
+func tap_heat_excess() -> float:
+	## How far the thumb's heat is over the tired line (0 when not tired),
+	## for the Earn page's rest bar (it read _tap_heat and _heat_ms itself).
+	return maxf(0.0, _hand_heat_now() - Data.TAP_HEAT_MAX)
+
+
+func auto_rate_now() -> float:
+	## Taps a second the auto clicker really makes now: its level's rate, or
+	## AUTO_TIRED_RATE once it is tired (a1 M7).
+	return minf(auto_rate(), Data.AUTO_TIRED_RATE) if auto_tired() else auto_rate()
+
+
 func auto_tired() -> bool:
 	## The auto clicker has run long enough to slow to AUTO_TIRED_RATE.
 	var h := _auto_heat
@@ -1615,12 +1627,18 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 			opts = opts.filter(func(x): return not (String(x[1]) in ["unit", "expand", "step"] and String(x[2]) == id))
 			opts.append_array(_smart_biz_opts(id, cash - keep).filter(func(x): return float(x[0]) <= SMART_NOTHING_H))
 			since_full += 1
-		elif String(o[1]) in ["prop", "imp"]:
-			# A property or improvement moves only rent: price the property list again.
-			opts = opts.filter(func(x): return not (String(x[1]) in ["prop", "imp"]))
-			var pl := cash - keep - float(ok_kinds.get("reserve", 0.0))
-			if pl >= 1.0:
-				opts.append_array(_smart_props(pl).filter(func(x): return float(x[0]) <= SMART_NOTHING_H))
+		elif String(o[1]) != "office":
+			# Shares, crypto, the bank and property never move a company's
+			# income, nor each other much: price again only the group just
+			# bought from, and any group that no longer fits the cash left.
+			var lim2 := cash - keep - float(ok_kinds.get("reserve", 0.0))
+			var redo := {String(SMART_GROUP.get(String(o[1]), "")): true}
+			for x in opts:
+				if SMART_GROUP.has(String(x[1])) and float(x[3]) > lim2:
+					redo[String(SMART_GROUP[String(x[1])])] = true
+			opts = opts.filter(func(x): return not redo.has(String(SMART_GROUP.get(String(x[1]), "-"))))
+			for gk in redo.keys():
+				opts.append_array(_smart_other(cash - keep, ok_kinds, String(gk)))
 			since_full += 1
 		else:
 			since_full = SMART_FULL
@@ -1696,8 +1714,25 @@ func _smart_all(limit: float, ok: Dictionary) -> Array:
 	if not (limit >= 1.0):
 		return out
 	if bool(ok.get("biz", true)):
-		out = _smart_options(limit)
+		out = _smart_options(limit).filter(func(o): return float(o[0]) <= SMART_NOTHING_H)
+	out.append_array(_smart_other(limit, ok))
+	return out
+
+
+const SMART_GROUP := {"prop": "prop", "imp": "prop", "savings": "bank", "term": "bank", "crypto": "crypto", "shares": "shares"}
+
+
+func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
+	## The options that aren't company buys: property, the bank, crypto locks
+	## and shares, within `limit` less the reserve (a1 M9). `only`: just one
+	## group ("prop", "bank", "crypto" or "shares"; see SMART_GROUP).
+	var out: Array = []
 	limit -= float(ok.get("reserve", 0.0))   # a1 M9: the rest stays for the next big step
+	if only != "":
+		var one := ok.duplicate()
+		for k in ["prop", "bank", "crypto", "shares"]:
+			one[k] = bool(ok.get(k, false)) and k == only
+		ok = one
 	if bool(ok.get("prop", false)) and limit >= 1.0:
 		out.append_array(_smart_props(limit))
 	if bool(ok.get("bank", false)) and loan().is_empty() and cash > 0.0 and limit >= 1.0:
