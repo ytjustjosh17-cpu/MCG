@@ -2550,6 +2550,9 @@ func _review_keys() -> void:
 		if not listed.contains(k) and not (k.is_valid_int() and listed.contains("1 to 9")):
 			miss.append(k)
 	_ok(miss.is_empty(), "the key sheet lists every sidebar key %s" % str(miss))
+	g.grant_node("u_casino")   # (the casino edge check shuts it again)
+	await _settle(1.2)          # the sidebar sees it open within a second
+	var opened: bool = not sb.is_locked(6)
 	var got: Array = []
 	for k in [KEY_0, KEY_R, KEY_C, KEY_P]:
 		main.set("_last_tab_ms", -100000)
@@ -2559,6 +2562,7 @@ func _review_keys() -> void:
 		await _settle(0.3)
 		got.append(_current())
 	_ok(got == [13, 14, 6, 4], "0, R, C and P open Stats, Rebirth, Casino and Profile (%s; casino locked %s, in a game %s)" % [str(got), sb.is_locked(6), sb.key_focus.in_game()])
+	_ok(opened, "a Casino that opens mid-game shows open in the sidebar within a second")
 	main.show_page(0)
 	await _settle(0.3)
 	await _key(KEY_F1)

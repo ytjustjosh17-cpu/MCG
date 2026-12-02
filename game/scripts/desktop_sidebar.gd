@@ -129,6 +129,14 @@ func _ready() -> void:
 	outer.add_child(_quit())
 	resized.connect(_fit_height)
 	set_active(0)
+	# Casino opens mid-game (the Rebirth tree): show it open within a second.
+	var t := Timer.new()
+	t.wait_time = 1.0
+	t.autostart = true
+	t.timeout.connect(func():
+		if _locked.has(6) and Game.casino_open():
+			set_shown(6, true))
+	add_child(t)
 	key_focus = DeskFocus.new()
 	key_focus.name = "KeyFocus"
 	add_child(key_focus)
@@ -167,7 +175,7 @@ func _item(it: Array) -> Button:
 	b.tooltip_text = String(it[2]) + ("  (%s)" % k if k != "" else "")
 	_tips[i] = b.tooltip_text
 	b.pressed.connect(func():
-		if _locked.has(i):
+		if _locked.has(i) and not (i == 6 and Game.casino_open()):
 			_open_locked(i)
 		else:
 			section_selected.emit(i))
@@ -348,7 +356,7 @@ func set_shown(i: int, on: bool) -> void:
 	## where its key goes, so the player knows it is there.
 	if not _btns.has(i):
 		return
-	if on == not _locked.has(i):
+	if on != _locked.has(i):   # already shown that way
 		return
 	if on:
 		_locked.erase(i)
@@ -363,16 +371,11 @@ func set_shown(i: int, on: bool) -> void:
 	if lk == null and not on:
 		lk = Icon.new("lock", UI.faint(), 13.0)
 		lk.name = "Lock"
-		lk.anchor_left = 1.0
-		lk.anchor_right = 1.0
-		lk.offset_left = -12.0 - 13.0
-		lk.offset_right = -12.0
-		lk.anchor_top = 0.5
-		lk.anchor_bottom = 0.5
-		lk.offset_top = -6.5
-		lk.offset_bottom = 6.5
 		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(lk)
+		var place := func(): lk.position = Vector2(b.size.x - 12.0 - 13.0, (b.size.y - 13.0) * 0.5).round()
+		b.resized.connect(place)
+		place.call()
 	if lk != null:
 		lk.visible = not on and _full
 	_paint(i, b.is_hovered())
