@@ -849,7 +849,8 @@ func _spend_settings() -> Control:
 
 func _do_spend() -> void:
 	if Game.smart_spendable() < 1.0:
-		Kit.toast("No cash to spend yet")
+		# Savings are never spent by themselves: say where the money is.
+		Kit.toast("No cash. Withdraw from the bank first" if Game.savings() >= 1.0 else "No cash to spend yet")
 		return
 	var got: Array = Game.spend_smart_now()
 	if got.is_empty():

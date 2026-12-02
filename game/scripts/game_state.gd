@@ -1566,20 +1566,11 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	## [{"text", "spent", "kind", "id"}], grouped (e.g. "Taxi company: 6 units").
 	## kind: "biz" (with the company id), "office", "shares", "crypto",
 	## "savings", "term", "prop" or "imp" (a property improvement).
-	# With auto deposit on, every pound earned goes to savings and cash stays
-	# at what it was (often £0 after a spend), so Smart spend draws on savings
-	# too: they move into cash for the buys, and what isn't spent goes back.
-	# A withdrawal is free and instant anyway, so this adds no new power.
-	var from_bank := 0.0
-	if auto_deposit and loan().is_empty() and savings() > 0.0:
-		from_bank = savings()
-	if not (frac > 0.0) or not (cash + from_bank > 0.0):
+	# Smart spend only ever spends cash, never the bank (the owner's rule: to
+	# spend savings, withdraw them first). Every other buy works the same way.
+	if not (frac > 0.0) or not (cash > 0.0):
 		return []
 	var ok_kinds := smart_clean(smart_spend if allow.is_empty() else allow)
-	if from_bank > 0.0:
-		ok_kinds["savings_off"] = true   # the money came from savings: never put it straight back as a "buy"
-		bank["saved"] = 0.0
-		cash += from_bank
 	frac = minf(frac, 1.0)
 	var keep := cash * (1.0 - frac)
 	# a1 M9: shares, crypto, the bank and property leave the next big step's
@@ -1681,11 +1672,6 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 		else:
 			since_full = SMART_FULL
 	_gm_live = -1.0
-	if from_bank > 0.0:
-		# Savings first get back what wasn't spent; cash keeps the rest.
-		var back := clampf(cash, 0.0, from_bank)
-		cash -= back
-		bank["saved"] = safe_money(savings() + back)
 	recalc()
 	_save_soon = true
 	var out: Array = []
@@ -1701,12 +1687,8 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 
 
 func smart_spendable() -> float:
-	## What Spend smart can use: cash, plus savings while auto deposit is on
-	## (earnings go there, so cash alone may sit at £0).
-	var v := maxf(cash, 0.0)
-	if auto_deposit and loan().is_empty():
-		v += savings()
-	return v
+	## What Spend smart can use: cash only (savings must be withdrawn first).
+	return maxf(cash, 0.0)
 
 
 func spend_smart_now() -> Array:
@@ -1777,7 +1759,7 @@ func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
 	if bool(ok.get("bank", false)) and loan().is_empty() and cash > 0.0 and limit >= 1.0:
 		# Savings: the full rate up to the full-rate line (above it, nothing).
 		var room := minf(limit, auto_deposit_room())
-		if room >= 1.0 and not bool(ok.get("savings_off", false)):
+		if room >= 1.0:
 			out.append([1.0 / Data.BANK_RATE_H, "savings", "", room])
 		# Fixed terms pay at the end: hours = days x 24 / the rate. A term
 		# blocks a loan, so none while a loan would pay for itself.
