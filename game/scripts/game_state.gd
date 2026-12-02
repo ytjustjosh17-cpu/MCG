@@ -17,6 +17,8 @@ signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop wh
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
+const SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
+const SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
 const SAVE_VERSION := 26   # 25: the Casino company's seed (house_seed); 26: Smart spend settings
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
@@ -1741,6 +1743,8 @@ func catch_sun() -> float:
 	## buff: Frenzy (taps ×5 for 20 s) or Rush (+1× income for 10 min).
 	## Returns the cash paid (0 for a buff); last_sun says which it was.
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
+	if sim_time < 0.0:
+		_guard_strict()   # an older backup can't come back to catch it again
 	_bump("suns")
 	counters["suns_today"] = float(suns_caught_today() + 1)
 	counters["suns_today_day"] = float(_today())
@@ -5620,28 +5624,103 @@ static func _finite(v):
 	return v
 
 
+# Save safety: what went wrong is said once, in a few words, never as a
+# pop-up during play (main.gd shows it as a toast).
+signal save_trouble(text: String)
+var load_notice := ""        # set by load_game when the save had a problem; main shows it once
+var save_blocked := false    # the save on disk was made by a newer Sol: never overwrite it
+var save_failing := false    # the last write failed (full disk); cleared by the next good one
+var _main_good := false      # the main file loaded well or was written this session
+var _last_sig := 0
+var _last_save_ms := -100000
+
+
 func save_game() -> void:
-	if sim_time >= 0.0:
+	if sim_time >= 0.0 or save_blocked:
 		return
-	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
-	if f == null:
-		GameLog.error("save", "Could not write save: error %d" % FileAccess.get_open_error())
+	var text := save_json()
+	# Going to the background sends two notices (focus out, then paused) and
+	# a quit is heard twice: the same save a moment later is skipped.
+	var sig := _save_sig(text)
+	var ms := Time.get_ticks_msec()
+	if sig == _last_sig and ms - _last_save_ms < 1000 and not save_failing and FileAccess.file_exists(SAVE_PATH):
 		return
-	f.store_string(save_json())
-	f.close()
-	var tmp := ProjectSettings.globalize_path(SAVE_TMP)
-	var main := ProjectSettings.globalize_path(SAVE_PATH)
-	var bak := ProjectSettings.globalize_path(SAVE_BAK)
-	if FileAccess.file_exists(SAVE_PATH):
-		if FileAccess.file_exists(SAVE_BAK):
-			DirAccess.remove_absolute(bak)
-		DirAccess.rename_absolute(main, bak)
-	DirAccess.rename_absolute(tmp, main)
-	if not FileAccess.file_exists(SAVE_PATH):
-		GameLog.error("save", "Save file missing after write")
+	if not _write_save(text):
+		return
+	_last_sig = sig
+	_last_save_ms = ms
 	_dirty = false
 	_guard_note()
 	write_widget()
+
+
+static func _save_sig(text: String) -> int:
+	## The save's fingerprint without its time stamp.
+	var i := text.find("\"saved_at\":")
+	var j := text.find(",", i)
+	return hash(text.substr(0, i) + text.substr(j)) if i >= 0 and j > i else hash(text)
+
+
+func _write_save(text: String) -> bool:
+	## The one way a save reaches the disk (autosaves and backup restores).
+	## The text goes to .tmp and is read back; only then does the old main
+	## become .bak (never a main that failed to load: .bak keeps the last good
+	## one) and .tmp the main. If any step fails, main and .bak stay as they
+	## were, the game stays unsaved (so it tries again) and the player is told.
+	var why := _write_tmp(text)
+	if why == "":
+		why = _swap_in()
+	if why != "":
+		GameLog.error("save", "Save failed: %s" % why)
+		_dirty = true
+		if not save_failing:
+			save_failing = true
+			save_trouble.emit("Can't save. Free some space.")
+		return false
+	if save_failing:
+		GameLog.info("save", "Saving works again")
+	save_failing = false
+	_main_good = true
+	return true
+
+
+func _write_tmp(text: String) -> String:
+	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
+	if f == null:
+		return "can't open the file (error %d)" % FileAccess.get_open_error()
+	var ok := f.store_string(text)
+	f.flush()
+	var err := f.get_error()
+	f.close()
+	if not ok or err != OK:
+		return "write error %d" % err
+	if FileAccess.get_file_as_string(SAVE_TMP) != text:
+		return "the file read back differs"
+	return ""
+
+
+func _swap_in() -> String:
+	var tmp := ProjectSettings.globalize_path(SAVE_TMP)
+	var main := ProjectSettings.globalize_path(SAVE_PATH)
+	var bak := ProjectSettings.globalize_path(SAVE_BAK)
+	var moved := false
+	if FileAccess.file_exists(SAVE_PATH):
+		if _main_good:
+			if FileAccess.file_exists(SAVE_BAK):
+				DirAccess.remove_absolute(bak)
+			if DirAccess.rename_absolute(main, bak) != OK:
+				return "can't keep the old save as .bak"
+			moved = true
+		else:
+			# A main that never loaded this session (damaged, or a fresh game
+			# after a lost save): .bak keeps the last good save, and the bad
+			# one was copied aside by load_game.
+			DirAccess.remove_absolute(main)
+	if DirAccess.rename_absolute(tmp, main) != OK or not FileAccess.file_exists(SAVE_PATH):
+		if moved and not FileAccess.file_exists(SAVE_PATH):
+			DirAccess.rename_absolute(bak, main)
+		return "can't move the new save in"
+	return ""
 
 
 # ---- home screen widget ------------------------------------------------------
@@ -5772,9 +5851,24 @@ func backup_code() -> String:
 	var dc: Dictionary = (d["casino"] as Dictionary).duplicate(true)
 	dc.erase("jp_salt")
 	d["casino"] = dc
+	d["history"] = _thin(history, CODE_HISTORY_MAX)   # the Stats chart, at a coarser step: the code stays short
 	var raw := JSON.stringify(d).to_utf8_buffer()
 	var packed := raw.compress(FileAccess.COMPRESSION_GZIP)
 	return BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(packed)
+
+
+const CODE_HISTORY_MAX := 300
+
+
+static func _thin(list: Array, most: int) -> Array:
+	## At most `most` points, evenly spread, always keeping the newest.
+	if list.size() <= most:
+		return list
+	var out: Array = []
+	var step := float(list.size() - 1) / float(most - 1)
+	for i in most:
+		out.append(list[int(round(i * step))])
+	return out
 
 
 func restore_code(text: String) -> bool:
@@ -5798,20 +5892,22 @@ func restore_code(text: String) -> bool:
 	var d = JSON.parse_string(raw.get_string_from_utf8())
 	if typeof(d) != TYPE_DICTIONARY or not d.has("version") or not d.has("cash"):
 		return false
+	if _num(d["version"]) and float(d["version"]) > float(SAVE_VERSION) and float(d["version"]) < 1.0e6:
+		restore_error = "Made by a newer Sol. Update first."
+		GameLog.info("save", "Restore refused: made by a newer version (v%d)" % int(d["version"]))
+		return false
 	var bad_why := save_problem(d)
 	if bad_why != "":
 		restore_error = "Code damaged. Game kept."
 		GameLog.warn("save", "Restore refused: %s" % bad_why)
 		return false
-	if int(d["version"]) > SAVE_VERSION:
-		return false  # made by a newer version of the game
 	if restore_guard and sim_time < 0.0:
 		_guard_load()
 		var gk := str(int(float(d.get("started_at", 0.0))))
 		# After a casino bet, no older backup of this game may come back, with
 		# no 10-minute allowance (else: back up, gamble, restore if down).
 		if _guard.has(gk + "!") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "!"]):
-			restore_error = "Older than a casino bet. Use it on a new device."
+			restore_error = "Older than a bet, spin or sun. Use it on a new device."
 			GameLog.info("save", "Restore refused: older than a casino bet")
 			return false
 		if _guard.has(gk + "t") and float(d.get("saved_at", 0.0)) <= float(_guard[gk + "t"]):
@@ -5822,9 +5918,6 @@ func restore_code(text: String) -> bool:
 			restore_error = "Older than this game. Use it on a new device."
 			GameLog.info("save", "Restore refused: older backup of this same game")
 			return false
-	var f := FileAccess.open(SAVE_TMP, FileAccess.WRITE)
-	if f == null:
-		return false
 	# The game as it was just before the restore, kept apart from the normal
 	# save rotation, so a restore can always be undone by hand.
 	if FileAccess.file_exists(SAVE_PATH):
@@ -5847,13 +5940,11 @@ func restore_code(text: String) -> bool:
 	# Fresh jackpot luck: a restored backup can't replay a known run of rolls.
 	if typeof(d.get("casino")) == TYPE_DICTIONARY:
 		d["casino"]["jp_salt"] = _new_salt()
-	f.store_string(_json_finite(d))
-	f.close()
-	if FileAccess.file_exists(SAVE_PATH):
-		if FileAccess.file_exists(SAVE_BAK):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_BAK))
-		DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_BAK))
-	DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TMP), ProjectSettings.globalize_path(SAVE_PATH))
+	# A restore is the player's choice: it may replace a save made by a newer
+	# Sol (that one is kept in save.pre_restore.json).
+	if not _write_save(_json_finite(d)):
+		restore_error = "Can't save. Game kept."
+		return false
 	load_game()
 	recalc()
 	GameLog.info("save", "Restored from backup code (%s)" % GameLog.bytes(n))
@@ -5972,6 +6063,10 @@ func save_problem(d: Dictionary) -> String:
 	# properties (read clamped, but must be numbers).
 	var ln = (d.get("bank", {}) as Dictionary).get("loan", {}) if typeof(d.get("bank", {})) == TYPE_DICTIONARY else {}
 	if typeof(ln) == TYPE_DICTIONARY:
+		if not (ln as Dictionary).is_empty():
+			for f in ["amount", "payment", "left", "next"]:
+				if not _num(ln.get(f)):
+					return "the loan is damaged"
 		for f in ["payments", "every_h"]:
 			if (ln as Dictionary).has(f) and (not _num(ln[f]) or float(ln[f]) < 1.0 or float(ln[f]) > 100.0):
 				return "the loan has a bad %s" % f
@@ -6239,6 +6334,7 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 func _reset_state() -> void:
 	_heavy_cache.clear()
 	auto_deposit = false
+	div_reinvest = false   # a game choice, like auto deposit (vibrate and motion are the phone's)
 	smart_spend = smart_defaults()
 	last_banked = 0.0
 	_bank_pot = 0.0
@@ -6311,25 +6407,135 @@ func _reset_state() -> void:
 	house_seed = _house_seed_for(started_at)
 
 
+func _pick_save() -> Dictionary:
+	## The save to load: the main file if it reads and passes the same checks
+	## as a backup code, else .bak. If both read but fail a check, the main
+	## loads anyway (repaired), never a new game. A damaged main is copied to
+	## save.corrupt.json first. Sets load_notice, save_blocked and _main_good.
+	var lenient := {}
+	var damaged := false
+	var seen := false
+	for path in [SAVE_PATH, SAVE_BAK]:
+		if not FileAccess.file_exists(path):
+			continue
+		seen = true
+		var r := _read_save(path)
+		var why := "it can't be read" if r.is_empty() else ""
+		if why == "" and _num(r.get("version")) and float(r["version"]) > float(SAVE_VERSION):
+			# An older Sol (an old Sol.exe in Downloads) must not load and
+			# re-save it: that would drop what the newer one added.
+			GameLog.warn("save", "Save made by a newer version (v%d): not loaded, not overwritten" % int(r["version"]))
+			save_blocked = true
+			load_notice = "Made by a newer Sol. Update first."
+			return {}
+		if why == "":
+			r = _migrate(r)
+			why = save_problem(r)
+		if why == "":
+			_main_good = path == SAVE_PATH
+			if damaged:
+				load_notice = "Save damaged. Loaded the last good copy."
+			return r
+		GameLog.warn("save", "%s: %s" % [path.get_file(), why])
+		if path == SAVE_PATH:
+			damaged = true
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_CORRUPT))
+		if not r.is_empty() and lenient.is_empty():
+			lenient = r
+			_main_good = path == SAVE_PATH
+	if not lenient.is_empty():
+		GameLog.warn("save", "Loading the save as far as it goes")
+		return lenient
+	if seen:
+		# Files were there but none could be used: the player's own backup
+		# code must work now, so this phone's records of old games go.
+		GameLog.warn("save", "No usable save: new game, damaged file kept")
+		load_notice = "Save damaged. Kept a copy. Restore from a backup code?"
+		_guard = {}
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(GUARD_PATH))
+	return {}
+
+
+func _drop_unknown(d: Dictionary) -> void:
+	## Ids this version doesn't know (a removed company, property, item, coin
+	## or tree node) and records of the wrong shape are dropped on load, so
+	## nothing reads them every frame. A dropped tree node's RBP come back.
+	var bz = d.get("biz")
+	if typeof(bz) == TYPE_DICTIONARY:
+		for id in bz.keys():
+			var b = bz[id]
+			var info := Data.business(String(id))
+			if info.is_empty() or typeof(b) != TYPE_DICTIONARY or not _num(b.get("stage")) or not _num(b.get("units")):
+				bz.erase(id)
+				continue
+			b["stage"] = clampi(int(b["stage"]), 1, Data.MAX_STAGE)
+			b["units"] = clampi(int(b["units"]), 0, 1000000)
+			if typeof(b.get("name")) != TYPE_STRING:
+				b["name"] = String(info.get("name", ""))
+			var jb = b.get("job", {})
+			if typeof(jb) != TYPE_DICTIONARY or (not (jb as Dictionary).is_empty() and not (_num(jb.get("start")) and _num(jb.get("ends")) and _num(jb.get("pay")))):
+				b.erase("job")
+	for k in ["shares", "coins"]:
+		var book = d.get(k)
+		if typeof(book) != TYPE_DICTIONARY:
+			continue
+		for sym in book.keys():
+			var known := not (_stock(String(sym)) if k == "shares" else _coin(String(sym))).is_empty()
+			if not known or typeof(book[sym]) != TYPE_DICTIONARY or not _num(book[sym].get("qty")):
+				book.erase(sym)
+	var pr = d.get("props")
+	if typeof(pr) == TYPE_DICTIONARY:
+		var n_props := Data.PROPERTIES.size() + Data.ISLES.size()
+		for id in pr.keys():
+			var ok := String(id).is_valid_int() and int(id) >= 0 and int(id) < n_props and typeof(pr[id]) == TYPE_DICTIONARY
+			if ok and typeof(pr[id].get("imps")) != TYPE_ARRAY:
+				pr[id]["imps"] = [false, false, false, false, false]
+			if not ok:
+				pr.erase(id)
+	var it = d.get("items")
+	if typeof(it) == TYPE_DICTIONARY:
+		for id in it.keys():
+			var parts := String(id).split(":")
+			var col := collection(parts[0]) if parts.size() == 2 else {}
+			if col.is_empty() or not parts[1].is_valid_int() or int(parts[1]) < 0 or int(parts[1]) >= (col["items"] as Array).size():
+				it.erase(id)
+	var rbd = d.get("rebirth")
+	if typeof(rbd) == TYPE_DICTIONARY and typeof(rbd.get("nodes")) == TYPE_DICTIONARY:
+		for id in rbd["nodes"].keys():
+			if RebirthTree.node(String(id)).is_empty():
+				rbd["nodes"].erase(id)
+	elif typeof(rbd) == TYPE_DICTIONARY:
+		rbd["nodes"] = {}
+	var bk = d.get("bank")
+	if typeof(bk) == TYPE_DICTIONARY:
+		var ln = bk.get("loan", {})
+		if typeof(ln) != TYPE_DICTIONARY or (not (ln as Dictionary).is_empty() and not (_num(ln.get("amount")) and _num(ln.get("payment")) and _num(ln.get("left")) and _num(ln.get("next")))):
+			bk["loan"] = {}
+	for k in ["rewards", "payouts"]:
+		var list = d.get(k)
+		if typeof(list) == TYPE_ARRAY:
+			d[k] = (list as Array).filter(func(r): return typeof(r) == TYPE_DICTIONARY and (typeof(r.get("key")) == TYPE_STRING if k == "rewards" else _num(r.get("amount")) and _num(r.get("at"))))
+
+
 func load_game() -> void:
 	_reset_state()
-	var d := _read_save(SAVE_PATH)
-	if d.is_empty() and FileAccess.file_exists(SAVE_PATH):
-		GameLog.warn("save", "Main save unreadable, trying backup")
+	load_notice = ""
+	save_blocked = false
+	_main_good = false
+	var d := _pick_save()
 	if d.is_empty():
-		d = _read_save(SAVE_BAK)
-	if d.is_empty():
-		GameLog.info("save", "No save found, new game")
+		if not save_blocked and load_notice == "":
+			GameLog.info("save", "No save found, new game")
 		_init_market()
 		recalc()
 		_record_history()
 		_start_visit()
 		return
-	d = _migrate(d)
+	_drop_unknown(d)
 	GameLog.info("save", "Loaded save v%d (%s)" % [int(_field(d, "version", 1)), GameLog.bytes(GameLog.file_size(SAVE_PATH))])
 	cash = float(_field(d, "cash", 0.0))
 	total_earned = float(_field(d, "total_earned", 0.0))
-	level = int(_field(d, "level", 1))
+	level = clampi(int(_field(d, "level", 1)), 1, Data.MAX_LEVEL)
 	taps = int(_field(d, "taps", 0))
 	boost_until = float(_field(d, "boost_until", 0.0))
 	boost_ready_at = float(_field(d, "boost_ready_at", 0.0))
@@ -6407,6 +6613,10 @@ func load_game() -> void:
 
 func reset_game(fresh_market := false) -> void:
 	GameLog.info("game", "Progress reset")
+	# The game as it was, kept apart from the save rotation, so a reset can
+	# be undone by hand.
+	if sim_time < 0.0 and FileAccess.file_exists(SAVE_PATH):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(SAVE_PRE_RESET))
 	if fresh_market:
 		# Tests and the robot: a brand new market, so seeds repeat exactly.
 		_reset_state()
@@ -6548,6 +6758,8 @@ func spin_wheel() -> Dictionary:
 	## Spins the free wheel: {index, kind ("cash"/"chips"), amount}. Saved at once.
 	if not wheel_ready():
 		return {}
+	if sim_time < 0.0:
+		_guard_strict()   # an older backup can't come back to spin again
 	var total := 0
 	for w in Data.WHEEL:
 		total += int(w[2])
@@ -6925,46 +7137,15 @@ func do_rebirth() -> int:
 	for rk in ["tower_round", "crash_round"]:
 		(keep["ui"] as Dictionary).erase(rk)
 	_reset_state()
-	total_earned = float(keep["total_earned"])
-	taps = int(keep["taps"])
-	boosts_used = int(keep["boosts_used"])
-	prices = keep["prices"]
-	price_hist = keep["price_hist"]
-	hist_q = keep["hist_q"]
-	hist_h = keep["hist_h"]
-	moods = keep["moods"]
-	coin_shift = keep["coin_shift"]
-	trends = keep["trends"]
-	fair_log = keep["fair_log"]
-	news = keep["news"]
-	mine_eff = keep["mine_eff"]
-	achieved = keep["achieved"]
-	counters = keep["counters"]
+	# Every kept field comes back by its own name (a field added to
+	# REBIRTH_KEEP can't be forgotten here); only the casino is special.
+	for k in REBIRTH_KEEP:
+		if k != "casino":
+			set(k, keep[k])
 	for ck in counters.keys():
 		if String(ck).begins_with("lift_"):
 			counters.erase(ck)   # a new run starts with no share-sector lift
-	daily = keep["daily"]
-	weekly = keep["weekly"]
-	season = keep["season"]
-	calendar = keep["calendar"]   # the calendar, monthly goals and visit notes carry on through a rebirth
-	monthly = keep["monthly"]
-	visits = keep["visits"]
-	deal_wait = float(keep["deal_wait"])
-	div_hour = int(keep["div_hour"])
-	ui = keep["ui"]
-	streak = int(keep["streak"])
-	streak_day = int(keep["streak_day"])
-	sun_wait = float(keep["sun_wait"])
-	sun_day = int(keep["sun_day"])
-	sun_count = int(keep["sun_count"])
-	vibrate = bool(keep["vibrate"])
-	div_reinvest = bool(keep.get("div_reinvest", false))
-	auto_deposit = bool(keep.get("auto_deposit", false))   # the setting stays; the bank itself is emptied
-	smart_spend = smart_clean(keep.get("smart_spend", {}))   # a setting: it stays
-	reduce_motion = bool(keep["reduce_motion"])
-	started_at = float(keep["started_at"])
-	house_seed = int(keep["house_seed"])   # the casino's sweet spot stays the same run after run
-	rebirth = keep["rebirth"]
+	smart_spend = smart_clean(smart_spend)   # a setting: it stays
 	# Chips are money: they go (the tree keeps the unlock). The day's wheel spin
 	# and the jackpot salt stay, so a rebirth never gives a second spin that day.
 	var kc: Dictionary = keep["casino"]

@@ -40,8 +40,14 @@ var quit_fn: Callable = func(): get_tree().quit()
 
 
 func _ready() -> void:
-	if bool(Game.ui.get("keep_awake", false)):
-		DisplayServer.screen_set_keep_on(true)
+	# The Settings switch decides, both ways (the project default is off).
+	DisplayServer.screen_set_keep_on(bool(Game.ui.get("keep_awake", false)))
+	# Save trouble is said in a toast, never a pop-up: once at start (a
+	# damaged or newer save), and when a write fails.
+	if not Game.save_trouble.is_connected(Kit.toast):
+		Game.save_trouble.connect(Kit.toast)
+	if Game.load_notice != "":
+		get_tree().create_timer(1.0).timeout.connect(Kit.toast.bind(Game.load_notice))
 	# Default font for everything, including overlays.
 	var th := Theme.new()
 	th.default_font = UI.REG
