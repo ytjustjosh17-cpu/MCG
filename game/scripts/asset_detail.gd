@@ -757,7 +757,7 @@ func _refresh_desk() -> void:
 		_dk_pays_cap.text = "Locked earns" if locked > 0.0 else "Lock pays"
 		var when := "%s lock" % Plain.hours(Data.STAKE_LOCK_H)
 		if locked > 0.0:
-			when = ("unlocks in " + Plain.dur(left)) if left > 0.0 else "unlocked"
+			when = ("Unlocks in " + Plain.dur(left)) if left > 0.0 else "Unlocked"
 		_dk_pays.text = "%s a day · %s" % [pct_text(float(la["day"])), when]
 		(_dk_pays.get_parent() as Control).tooltip_text = lock_earn_text(la) + (("\n" + lock_limit_text()) if bool(la["capped"]) else "")
 	# Sell: the button keeps its name; why it can't be used is in its tooltip.
