@@ -602,7 +602,7 @@ func _refresh_desk() -> void:
 		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Game.rebirth_at())
 		Page.set_enabled(_go, false)
 	var done := tree_complete()
-	_go.tooltip_text = "Every node owned" if done else ("Kept: tree, RBP, medals, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
+	_go.tooltip_text = "Every node owned" if done else ("You keep: tree, points, achievements, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 	if done:
 		_d_pend.set_value("None", UI.sub())   # nothing left to buy, so no rebirth
 	else:

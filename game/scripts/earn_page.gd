@@ -675,7 +675,7 @@ static func _n(n: int, one: String, many: String) -> String:
 
 
 func _waiting_text(cb: Dictionary) -> String:
-	## What the claim holds, in a few words: "Day 3 gift, 3 goals, 24 medals".
+	## What the claim holds, in a few words: "Day 3 gift, 3 goals, 24 achievements".
 	var out: Array = []
 	var cal := int(cb.get("calendar", 0))
 	if cal == 1:
@@ -685,7 +685,7 @@ func _waiting_text(cb: Dictionary) -> String:
 				break
 	elif cal > 1:
 		out.append(_n(cal, "calendar gift", "calendar gifts"))
-	var parts := [["gifts", "gift", "gifts"], ["goals", "goal", "goals"], ["achievements", "medal", "medals"],
+	var parts := [["gifts", "gift", "gifts"], ["goals", "goal", "goals"], ["achievements", "achievement", "achievements"],
 		["terms", "term", "terms"], ["jobs", "contract", "contracts"], ["season", "season prize", "season prizes"],
 		["days", "days played gift", "days played gifts"], ["other", "more", "more"]]
 	for p in parts:

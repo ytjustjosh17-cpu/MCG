@@ -689,10 +689,10 @@ func _refresh_condition() -> void:
 	_cond_bar.value = c
 	# Bright while it earns a bonus, quiet when it doesn't (never red).
 	_cond_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT if bonus > 0 else UI.sub(), 2))
-	_cond_cap.text = ("condition · +%d%% pay" % bonus) if bonus > 0 else "condition"
+	_cond_cap.text = ("condition · Well kept +%d%%" % bonus) if bonus > 0 else "condition"
 	var line1 := "Wears %d%% a day" % int(round(Game.wear_per_day(id) * 100.0))
 	if bonus <= 0:
-		line1 += " · service for +%d%%" % int(round(Data.WELL_KEPT * 100.0))
+		line1 += " · Service: Well kept +%d%%" % int(round(Data.WELL_KEPT * 100.0))
 	_cond_note.text = line1
 	var cost := Game.service_cost(id)
 	_service_btn.visible = c < 0.995

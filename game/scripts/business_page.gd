@@ -694,11 +694,11 @@ static func _desk_columns(set_name: String) -> Array:
 		cols.append({"key": "type", "title": "Type", "min": 128, "ratio": 1.0,
 			"tip": "The kind of company. Mergers and New company use these names"})
 	if set_name == "full":
-		cols.append({"key": "stage", "title": "Stage", "min": 52, "ratio": 0.6, "align": "right", "tip": "Stage of %d. A medal at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
+		cols.append({"key": "stage", "title": "Stage", "min": 52, "ratio": 0.6, "align": "right", "tip": "Stage of %d. A badge at %s" % [Data.MAX_STAGE, ", ".join(CompanyBadge.STAGES.map(func(v): return str(v)))]})
 	cols.append({"key": "units", "title": "Units", "min": 70 if small else 84, "align": "right", "tip": "Units filled of the room this stage has"})
 	if not small:
 		cols.append({"key": "cond", "title": "Condition", "min": 90, "align": "right",
-			"tip": "%d%% is normal pay. A service takes it to 100%% for up to +%d%% pay, fading over a few days. Amber ▼: a serviced company is losing that bonus" % [int(round(Data.SERVICE_AT * 100.0)), int(round(Data.WELL_KEPT * 100.0))]})
+			"tip": "%d%% is normal pay. A service takes it to 100%%: Well kept, up to +%d%%, fading over a few days. Amber ▼: Well kept is fading" % [int(round(Data.SERVICE_AT * 100.0)), int(round(Data.WELL_KEPT * 100.0))]})
 	cols.append({"key": "inc", "title": "Income/h", "min": 84, "align": "right", "semibold": true, "tip": "What it earns an hour now, every bonus in"})
 	cols.append({"key": "next", "title": "Next buy", "min": 90 if small else 112, "ratio": 1.1, "align": "right", "tip": "The next unit, or the expansion once it's full"})
 	cols.append({"key": "act", "title": "", "width": ACT_W, "align": "right", "sortable": false, "tip": "Buy it here"})
@@ -955,11 +955,11 @@ func _d_row(id: String) -> Dictionary:
 	if Game.has_manager(id):
 		notes.append("Manager " + ("on" if Game.manager_on(id) else "off"))
 	var tier := CompanyBadge.tier_for(stage)
-	var medal_t := (" · %s" % String(CompanyBadge.NAMES[tier]).to_lower()) if tier >= 0 else ""
-	var cond_line := "condition %d%%" % int(round(cond * 100.0)) + ((" (+%d%% pay)" % bonus) if bonus > 0 else "") + (", bonus fading: service it" if fading else "")
+	var medal_t := (" · %s" % String(CompanyBadge.NAMES[tier])) if tier >= 0 else ""
+	var cond_line := "Condition %d%%" % int(round(cond * 100.0)) + ((" · Well kept +%d%%" % bonus) if bonus > 0 else "") + (", fading: service it" if fading else "")
 	var all := Game.business_per_hour()
 	var share_t := (" (%d%% of company income)" % int(round(inc / all * 100.0))) if all > 0.0 else ""
-	var tip := "%s (%s) · stage %d of %d%s · %d/%d %s\n%s%s · %s\n%s" % [String(s["name"]), String(b["name"]), stage, Data.MAX_STAGE, medal_t, units, cap, unit_word,
+	var tip := "%s (%s) · Stage %d of %d%s · %d/%d %s\n%s%s · %s\n%s" % [String(s["name"]), String(b["name"]), stage, Data.MAX_STAGE, medal_t, units, cap, unit_word,
 		per_h(inc), share_t, cond_line, tip_next]
 	if not notes.is_empty():
 		tip += "\n" + " · ".join(notes)
@@ -1069,8 +1069,8 @@ func _d_build_extras() -> void:
 	var base := int(round(Data.SERVICE_AT * 100.0))
 	# Only the marks: the columns explain themselves in their tooltips.
 	var warn := UI.label("▼ amber", Kit.fs_secondary(), UI.WARN, true)
-	var wl := _d_key_line(warn, "", "Bonus fading: service it")
-	wl.tooltip_text = "%d%% is normal pay. A service lifts it to 100%% for up to +%d%% pay, which fades over a few days" % [base, bonus]
+	var wl := _d_key_line(warn, "", "Well kept fading: service it")
+	wl.tooltip_text = "%d%% is normal pay. A service lifts it to 100%%: Well kept, up to +%d%%, fading over a few days" % [base, bonus]
 	kv.add_child(wl)
 	var medals := HBoxContainer.new()
 	medals.add_theme_constant_override("separation", 4)
@@ -1082,7 +1082,7 @@ func _d_build_extras() -> void:
 	var tiers: Array = []
 	for i in CompanyBadge.STAGES.size():
 		tiers.append(str(int(CompanyBadge.STAGES[i])))
-	kv.add_child(_d_key_line(medals, "", "Medals at stage " + (", ".join(tiers.slice(0, tiers.size() - 1)) + " and " if tiers.size() > 1 else "") + String(tiers[-1])))
+	kv.add_child(_d_key_line(medals, "", "Badges at stage " + (", ".join(tiers.slice(0, tiers.size() - 1)) + " and " if tiers.size() > 1 else "") + String(tiers[-1])))
 	for p in [_d_split_panel, _d_key_panel]:
 		(p as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(p as Control).size_flags_vertical = Control.SIZE_FILL
