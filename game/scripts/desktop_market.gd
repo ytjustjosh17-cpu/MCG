@@ -749,8 +749,8 @@ func _refresh_chart() -> void:
 	if a.is_empty():
 		return
 	_c_name.text = String(a[1])
-	_c_info.text = sym if _coins() else "%s · %s" % [sym, a[4]]
-	_c_name.tooltip_text = ("%s, %s risk: typically moves about %d%% a day; news can move it more" % [a[1], risk_name(kind, sym), int(round(Game.coin_day_swing(sym)))]) if _coins() else "%s, %s risk" % [a[1], risk_name(kind, sym)]
+	_c_info.text = sym   # the sector is in the filter tabs and the tooltip: "Brightwave Media" was cut off at 1366 and 1440
+	_c_name.tooltip_text = ("%s, %s risk: typically moves about %d%% a day; news can move it more" % [a[1], risk_name(kind, sym), int(round(Game.coin_day_swing(sym)))]) if _coins() else "%s, %s, %s risk" % [a[1], a[4], risk_name(kind, sym)]
 	if not _scrub:
 		_c_price.text = AssetDetail.price_text(Game.price(sym))
 		_c_price.add_theme_font_override("font", UI.caps_font(_c_price.text))
