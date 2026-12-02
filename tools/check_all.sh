@@ -121,7 +121,8 @@ for l in "${LANES[@]}"; do
 		if [ "$code" != 0 ] || [ -z "$res" ] || [ "$res" != "Failures: 0" ]; then
 			FAIL=1
 			echo "FAIL $t ($res, exit $code)"
-			grep -E "^FAIL|SCRIPT ERROR" "$WORK/$t.log" | grep -v "Compile Error" | head -8 | sed 's/^/    /'
+			# Each FAIL line with the detail lines printed just above it (indented), so a flake says why.
+			grep -E -B6 "^FAIL|SCRIPT ERROR" "$WORK/$t.log" | grep -E "^FAIL|SCRIPT ERROR|^  " | grep -v "Compile Error" | head -16 | sed 's/^/    /'
 		else
 			echo "ok   $t"
 		fi
