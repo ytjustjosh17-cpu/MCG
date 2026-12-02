@@ -202,6 +202,7 @@ func _roulette(kit) -> void:
 	var status_t: String = rp._status.text
 	var saved_ok: bool = absf(file_now - (before - total + paid)) < 0.01
 	_ok(spinning and saved_ok, "stake and result are saved before the ball settles (file %.2f)" % file_now)
+	_ok(rp.is_busy(), "roulette: busy while the ball runs (the rail waits)")
 	_ok(status_t.find(g.money(before - total)) >= 0, "the chips shown wait for the ball (%s vs %s)" % [status_t.replace("\n", " "), g.money(before - total)])
 	await create_timer(2.0).timeout
 	await _shot("40b_roulette_spin")   # the wheel over the mat
@@ -436,6 +437,10 @@ func _sicbo(_kit) -> void:
 	checked_n = 0
 	_check_targets(sp, small)
 	_ok(small.is_empty() and checked_n > 10, "every sic bo button is at least 48 px (%d checked) %s" % [checked_n, str(small.slice(0, 6))])
+	# Small, Big and any triple: one of them wins every roll, so the chips
+	# left on the felt always have something to show.
+	sp._place("big", "big", null)
+	sp._place("any_triple", "any_triple", null)
 	var before: float = g.chips()
 	var won0 := _won()
 	var total: float = sp._table_total()
@@ -443,8 +448,14 @@ func _sicbo(_kit) -> void:
 	var file_now := _saved_chips()
 	var paid := _won() - won0
 	_ok(sp._rolling and absf(file_now - (before - total + paid)) < 0.01, "sic bo: stake and result are saved before the dice show (file %.2f)" % file_now)
+	_ok(sp.is_busy(), "sic bo: busy while the dice roll (the rail waits)")
 	await create_timer(3.0).timeout
 	_ok(not sp._rolling and absf(g.chips() - (before - total + paid)) < 0.01, "sic bo: chips are exactly before - stake + paid (%s, paid %s)" % [g.money(g.chips()), g.money(paid)])
+	var shown := 0.0
+	for k in sp._paid.keys():
+		shown += float(sp._paid[k])
+	_ok(paid > 0.0 and absf(shown - paid) < 0.01, "sic bo: the winning chips show what was paid (%s, paid %s)" % [g.money(shown), g.money(paid)])
+	_ok(not sp.is_busy(), "sic bo: not busy once the dice rest and the chips have moved")
 	await _shot("42_sicbo_result")
 	await _tap(sp._again_b)
 	_ok(absf(sp._table_total() - total) < 0.01, "sic bo: Rebet puts the last bets back")

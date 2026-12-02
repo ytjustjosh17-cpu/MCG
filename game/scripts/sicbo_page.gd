@@ -4,7 +4,8 @@ extends CasinoGame
 ## then roll. Rules and pays live in SicBoMath (every label reads them).
 ##
 ## A computer (Kit.desktop, beside its rail): one whole table, as in Macau.
-## The top band holds the sign and the last roll, the dome on its brass
+## The SIC BO sign hangs on the wall above the rail. The top band holds the
+## last roll (and what the box under the mouse pays), the dome on its brass
 ## plinth, and the history rail; below it five printed rows:
 ##   Small · Odd · Even · Big
 ##   six doubles · any triple · six triples
@@ -59,7 +60,9 @@ var _band_box: VBoxContainer  # the last roll in words
 var _band_total: Label
 var _band_tags: Label
 var _band_cap: Label
+var _band_hover: Label        # what the box under the mouse pays, at once (no tooltip wait)
 var _rail_hist: HistoryRail
+var _foot_fade: Control            # phone: a soft fade at the felt's foot while more boxes are below
 
 var _cells := {}              # bet key -> Cell
 var _marks := {}              # bet key -> ChipMark
@@ -78,6 +81,8 @@ var _last: Array = []         # the last roll's dice
 var _full := false
 var _sweep_t: Tween
 var _over_t: Tween
+var _fx_until := 0            # msec: the losing chips are still sliding off (is_busy)
+var _tip_sig := ""            # the chip and the win cap the tooltips were written for
 
 
 func _init() -> void:
@@ -142,12 +147,19 @@ func build_game() -> void:
 	_board.resized.connect(_layout)
 	var vb := _mat_scroll.get_v_scroll_bar()
 	vb.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
-	vb.add_theme_stylebox_override("grabber", UI.box(Color(UI.TEXT, 0.35), 3))
-	vb.add_theme_stylebox_override("grabber_highlight", UI.box(Color(UI.TEXT, 0.5), 3))
-	vb.add_theme_stylebox_override("grabber_pressed", UI.box(Color(UI.TEXT, 0.5), 3))
+	vb.add_theme_stylebox_override("grabber", UI.box(Color(UI.TEXT, 0.5), 3))
+	vb.add_theme_stylebox_override("grabber_highlight", UI.box(Color(UI.TEXT, 0.65), 3))
+	vb.add_theme_stylebox_override("grabber_pressed", UI.box(Color(UI.TEXT, 0.65), 3))
 	vb.custom_minimum_size.x = 5
 	for b in SicBoMath.all_bets():
 		_cell(String(b[0]), b[1])
+	# A short phone: the felt scrolls, and its foot fades while more is below.
+	_foot_fade = Control.new()
+	_foot_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_foot_fade.draw.connect(_draw_fade)
+	_board.add_child(_foot_fade)
+	vb.value_changed.connect(func(_v: float): _foot_fade.queue_redraw())
+	vb.changed.connect(_foot_fade.queue_redraw)
 	# The dome: over the felt on a phone, in the top band on a computer.
 	_over = Control.new()
 	_over.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -213,6 +225,12 @@ func _build_band() -> void:
 	_band_tags = UI.label("Place your bets", Kit.fs_body(), ink(0.95), true)
 	_band_box.add_child(_band_tags)
 	_board.add_child(_band_box)
+	_band_hover = UI.label("", Kit.fs_secondary(), ink(0.9))
+	_band_hover.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_band_hover.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_band_hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_band_hover.visible = false
+	_board.add_child(_band_hover)
 	_rail_hist = HistoryRail.new()
 	_rail_hist.visible = false
 	_board.add_child(_rail_hist)
@@ -266,7 +284,9 @@ func _set_full(on: bool) -> void:
 	_tabs.visible = not on
 	_top.visible = not on
 	_band_box.visible = on
+	_band_hover.visible = on
 	_rail_hist.visible = on
+	_table.lights.visible = false   # _layout_full shows it again
 	if on:
 		_move(_dome, _board)
 		_dome.visible = true
@@ -390,23 +410,44 @@ func _layout_tabs() -> void:
 		_put_row(row, y, rh, 0.0, w)
 		y += rh + GAP
 	_table.mat_rect = Rect2(_mat_scroll.position, _mat_scroll.size)
+	_foot_fade.position = Vector2(_mat_scroll.position.x, _mat_scroll.position.y + _mat_scroll.size.y - 28.0)
+	_foot_fade.size = Vector2(_mat_scroll.size.x, 28.0)
+	_foot_fade.queue_redraw()
+
+
+func _draw_fade() -> void:
+	## A phone whose felt scrolls: its foot fades while more boxes are below.
+	if _full or _foot_fade.size.y <= 0.0:
+		return
+	var vb := _mat_scroll.get_v_scroll_bar()
+	if vb.max_value - vb.page <= 1.0 or vb.value >= vb.max_value - vb.page - 1.0:
+		return
+	var w := _foot_fade.size.x - 6.0   # clear of the scrollbar
+	var h := _foot_fade.size.y
+	var clear := Color(UI.FELT_EDGE, 0.0)
+	var deep := Color(UI.FELT_EDGE, 0.92)
+	_foot_fade.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]), PackedColorArray([clear, clear, deep, deep]))
 
 
 func _layout_full() -> void:
-	## A computer: the table keeps a table's shape (never taller than wide
-	## allows), the top band over five printed rows.
+	## A computer: the SIC BO sign on the wall above the rail, then the table
+	## (never taller than a table's shape allows): the top band over five
+	## printed rows.
 	_mat_scroll.position = Vector2.ZERO
 	_mat_scroll.size = _board.size
 	_mat.custom_minimum_size.y = 0.0
+	_foot_fade.size = Vector2.ZERO
 	var s := _board.size
-	var h := minf(s.y, s.x * 0.82)
-	var r := Rect2(Vector2(0, floorf((s.y - h) * 0.5)), Vector2(s.x, h))
+	var sign_h := floorf(clampf(s.y * 0.085, 46.0, 76.0))
+	var rail := clampf(s.x * 0.018, 14.0, 24.0)
+	var top := floorf(sign_h - rail * 0.5)   # the sign stands on the rail, its foot over the wood
+	var h := minf(s.y - top, s.x * 0.82)
+	var r := Rect2(Vector2(0, top + floorf((s.y - top - h) * 0.5)), Vector2(s.x, h))
 	_table.felt_rect = r
-	var rail := clampf(r.size.x * 0.018, 14.0, 24.0)
 	var felt := r.grow(-rail)
 	var pad := clampf(felt.size.x * 0.025, 14.0, 30.0)
 	var inner := felt.grow(-pad)
-	var band_h := floorf(clampf(inner.size.y * 0.34, 150.0, 300.0))
+	var band_h := floorf(clampf(inner.size.y * 0.3, 130.0, 280.0))
 	_table.band_rect = Rect2(inner.position, Vector2(inner.size.x, band_h))
 	var mat := Rect2(inner.position + Vector2(0, band_h + 10.0), Vector2(inner.size.x, inner.size.y - band_h - 10.0 - pad * 0.3))
 	_table.mat_rect = mat
@@ -422,25 +463,34 @@ func _layout_full() -> void:
 		var rh := floorf(unit * float(row[1]))
 		_put_row(row[0], y, rh, mat.position.x, mat.size.x)
 		y += rh + GAP
-	# The band: the dome in the middle, the last roll left, history right.
+	# The sign: centred over the table, its bulbs chasing in `lights`.
+	var sw := floorf(minf(sign_h * 3.6, s.x * 0.4))
+	var sr := Rect2(Vector2(floorf((s.x - sw) * 0.5), r.position.y + rail * 0.5 - sign_h), Vector2(sw, sign_h))
+	_table.sign_rect = sr
+	_table.lights.visible = sr.size.x >= 80.0
+	_table.lights.position = sr.position
+	_table.lights.size = sr.size
+	# The band: the dome in the middle, the last roll top left (where the
+	# sign was), what the box under the mouse pays under it, history right.
 	var band := _table.band_rect
 	var d := floorf(band.size.x * 0.34)
 	_dome.size = Vector2(d, band.size.y)
 	_dome.position = Vector2(floorf(band.get_center().x - d * 0.5), band.position.y)
 	var side_w := floorf((band.size.x - d) * 0.5) - 24.0
-	var sign_h := _table.sign_h(band)
-	var big := int(clampf((band.size.y - sign_h) * 0.4, 34.0, 84.0))
+	var big := int(clampf(band.size.y * 0.36, 34.0, 84.0))
 	_band_total.add_theme_font_size_override("font_size", big)
 	_band_cap.add_theme_font_size_override("font_size", Kit.fs_caption())
-	_band_cap.modulate.a = 1.0 if band.size.y >= 200.0 else 0.0   # a short band: the number says enough
 	_band_box.custom_minimum_size.x = side_w
 	var bh := _band_box.get_combined_minimum_size().y
 	_band_box.size = Vector2(side_w, bh)
-	_band_box.position = Vector2(band.position.x + 8.0, band.position.y + sign_h + floorf((band.size.y - sign_h - bh) * 0.5))
+	_band_box.position = Vector2(band.position.x + 8.0, band.position.y + 4.0)
+	var hy := _band_box.position.y + bh + 8.0   # a clear gap under "Big · Odd"
+	_band_hover.size = Vector2(side_w, maxf(0.0, band.end.y - hy))
+	_band_hover.custom_minimum_size = Vector2(side_w, 0.0)
+	_band_hover.position = Vector2(band.position.x + 8.0, hy)
 	_rail_hist.position = Vector2(band.end.x - side_w, band.position.y)
 	_rail_hist.size = Vector2(side_w, band.size.y)
 	_rail_hist.queue_redraw()
-	_table.sign_rect = Rect2(Vector2(band.position.x + 4.0, band.position.y + 2.0), Vector2(minf(side_w, sign_h * 3.2), sign_h - 10.0))
 
 
 func _put_row(row: Array, y: float, h: float, x0: float, w: float) -> void:
@@ -463,8 +513,16 @@ func _put(key: String, r: Rect2) -> void:
 	b.queue_redraw()
 	var m: ChipMark = _marks[key]
 	var d := floorf(clampf(minf(r.size.x, r.size.y) * 0.46, 18.0, 28.0))
-	m.size = Vector2(d, d)
-	m.home = r.size - Vector2(d + 3.0, d + 3.0)
+	if _full:
+		# A computer: the chips sit in the middle of the box, half as big
+		# again, always above its pay line.
+		var top_h := r.size.y - Cell.pay_h(r.size)
+		d = floorf(minf(d * 1.5, minf(top_h - 4.0, r.size.x - 8.0)))
+		m.size = Vector2(d, d)
+		m.home = Vector2(floorf((r.size.x - d) * 0.5), floorf((top_h - d) * 0.5) + 1.0)
+	else:
+		m.size = Vector2(d, d)
+		m.home = r.size - Vector2(d + 3.0, d + 3.0)
 	m.position = m.home
 
 
@@ -475,7 +533,9 @@ func _cell(kind: String, arg) -> void:
 	var b := Cell.new(kind, arg)
 	b.mouse_filter = Control.MOUSE_FILTER_PASS   # lets the felt scroll; a still tap still presses
 	if Kit.desktop:
-		b.tooltip_text = "%s · pays %s  (wins pay %d%%)" % [Cell.long_name(kind, arg), Cell.pay_text(kind, arg, true), 100 - int(round(Data.JP_TRIM * 100.0))]
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND   # its tooltip: _tip_cells()
+		b.mouse_entered.connect(func(): _show_hover(key))
+		b.mouse_exited.connect(func(): _show_hover(""))
 	b.pressed.connect(func(): _place(key, kind, arg))
 	_mat.add_child(b)
 	_cells[key] = b
@@ -483,6 +543,41 @@ func _cell(kind: String, arg) -> void:
 	m.visible = false
 	b.add_child(m)
 	_marks[key] = m
+
+
+func _what_pays(key: String) -> String:
+	## "Small: 4 to 10 · £1K pays £1.96K": the chosen chip on this box, what
+	## a win gives back with the jackpot's share taken (what is really paid).
+	var p := SicBoMath.parse(key)
+	var kind := String(p[0])
+	var arg = p[1]
+	var c := Game.money_short(_chip)
+	var outs: Array = []
+	if kind == "single":
+		for x in SicBoMath.SINGLE_PAYS:
+			outs.append(Game.money_short(Game.casino_net(_chip * float(int(x) + 1))))
+		return "%s · %s pays %s" % [Cell.long_name(kind, arg), c, " or ".join([", ".join(outs.slice(0, 2)), outs[2]])]
+	return "%s · %s pays %s" % [Cell.long_name(kind, arg), c, Game.money_short(Game.casino_net(_chip * float(SicBoMath.back_x(kind, arg))))]
+
+
+func _tip_cells() -> void:
+	## A computer: every box's tooltip says what the chosen chip pays there.
+	if not Kit.desktop or _chip <= 0.0:
+		return
+	var sig := "%s|%s" % [_chip, Game.casino_max_win()]
+	if sig == _tip_sig:
+		return
+	_tip_sig = sig
+	for k in _cells.keys():
+		(_cells[k] as Control).tooltip_text = _what_pays(String(k))
+
+
+func _show_hover(key: String) -> void:
+	## A computer: the box under the mouse, what it is and pays, in the band
+	## at once (a tooltip waits).
+	if _band_hover == null:
+		return
+	_band_hover.text = _what_pays(key) if key != "" and _chip > 0.0 else ""
 
 
 func _table_total() -> float:
@@ -547,6 +642,9 @@ func _update_marks() -> void:
 
 
 func _clear_winners() -> void:
+	if _sweep_t and _sweep_t.is_valid():
+		_sweep_t.kill()   # a new bet ends the sweep at once
+	_fx_until = 0
 	for k in _winners:
 		if _cells.has(k):
 			(_cells[k] as Cell).set_won(false)
@@ -614,9 +712,33 @@ func _on_again() -> void:
 
 # ---- a roll --------------------------------------------------------------------
 
+func is_busy() -> bool:
+	## From the roll until the dice rest and the losing chips have gone, so
+	## the rail never tells the result before the table does.
+	return _rolling or Time.get_ticks_msec() < _fx_until
+
+
+func _rebet_total() -> float:
+	## A computer with an empty table: what the last roll's bets cost again,
+	## if they can go down now (else 0). The main button then rebets and rolls.
+	if not Kit.desktop or _rolling or not _bets.is_empty() or _last_bets.is_empty():
+		return 0.0
+	var t := 0.0
+	for k in _last_bets.keys():
+		t += float(_last_bets[k]["amount"])
+	if t > Game.casino_max_bet() + 0.001 or t > Game.chips() + 0.001:
+		return 0.0
+	return t
+
+
 func _on_roll() -> void:
 	if _rolling:
+		# A computer: Space or a click mid-roll shows the dice at once.
+		if Kit.desktop and _dome.skip():
+			hold_taps(TAP_HOLD_MS * 2)   # the same key again never starts a paid roll
 		return
+	if _table_total() <= 0.0 and _rebet_total() > 0.0:
+		_on_again()   # the last bets back (its own checks), then roll them
 	var total := _table_total()
 	if total <= 0.0:
 		Kit.toast("Place a bet first")
@@ -685,6 +807,10 @@ func _finish(dice: Array, paid: float, total: float) -> void:
 	_winners = []
 	_paid = {}
 	var losers: Array = []
+	# Each winning chip shows what it really paid: its share of `paid` (the
+	# jackpot's share taken, the win cap applied), so they add up to it.
+	var gross := SicBoMath.settle(_bets_list(), dice)
+	var share := paid / gross if gross > 0.0 else 0.0
 	for b in SicBoMath.all_bets():
 		var k := SicBoMath.key(String(b[0]), b[1])
 		if SicBoMath.wins(String(b[0]), b[1], dice):
@@ -693,7 +819,7 @@ func _finish(dice: Array, paid: float, total: float) -> void:
 		var bt: Dictionary = _bets[k]
 		var back := float(bt["amount"]) * SicBoMath.payout(String(bt["type"]), bt["arg"], dice)
 		if back > 0.0:
-			_paid[k] = back
+			_paid[k] = back * share
 		else:
 			losers.append(k)
 	for k in _winners:
@@ -710,11 +836,12 @@ func _finish(dice: Array, paid: float, total: float) -> void:
 	_say(tags, col)
 	_draw_history()
 	var at := _dome.get_global_rect().get_center() if _dome.is_visible_in_tree() else Vector2.INF
-	if is_real_win(paid, total):
+	if paid > 0.0:
 		Kit.sound("chip_pay")
-		Kit.sound("win_big" if paid >= total * BIG_X else "win_small")
-		if paid >= total * BIG_X:
-			_table.flash()
+	if is_real_win(paid, total) and paid < total * 10.0 and Game.jackpot_pending() <= 0.0:
+		Kit.sound("win_small")   # a big win gets win_fx's fanfare instead
+	if is_real_win(paid, total) and paid >= total * BIG_X:
+		_table.flash()
 	win_fx(paid, total, 10.0, at)
 	refresh()
 
@@ -735,6 +862,7 @@ func _sweep(keys: Array) -> void:
 		_update_marks()
 		return
 	_sweep_t = create_tween().set_parallel(true)
+	_fx_until = Time.get_ticks_msec() + int(Motion.d(0.45) * 1000.0)
 	var to := _dome.get_global_rect().get_center()
 	for m in marks:
 		var mm: ChipMark = m
@@ -770,20 +898,8 @@ func _say(text: String, col: Color) -> void:
 
 
 func _draw_history() -> void:
-	for ch in _hist_box.get_children():
-		ch.queue_free()
-	for i in range(1, mini(_history.size(), 6)):
-		var d: Array = _history[i]
-		var t := SicBoMath.total(d)
-		var p := PanelContainer.new()
-		p.custom_minimum_size = Vector2(28, 24)
-		var trip := SicBoMath.is_triple(d)
-		p.add_theme_stylebox_override("panel", UI.box(UI.GOLD if trip else (UI.FELT_LINE if t >= 11 else UI.RAISED), 12))
-		var l := UI.label(str(t), 13, UI.INK if trip else UI.TEXT, true)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		p.add_child(l)
-		_hist_box.add_child(p)
+	## A computer's band lists the last rolls. A phone's result line shows
+	## only the last roll (a lone total badge beside it said nothing).
 	if _rail_hist != null:
 		_rail_hist.rolls = _history
 		_rail_hist.queue_redraw()
@@ -812,6 +928,7 @@ func _rebuild_chips() -> void:
 			Kit.sound("chip_stack")
 			_chip = v
 			CasinoGame.save_bet("sicbo_chip", v)
+			_tip_cells()
 			for o in _chip_row.get_children():
 				if o is ChipButton:
 					(o as ChipButton).selected = is_equal_approx((o as ChipButton).value, v)
@@ -827,17 +944,22 @@ func refresh() -> void:
 	status.set_chips(shown)
 	_again_b.text = "Rebet" if _bets.is_empty() else "×2"
 	var total := _table_total()
+	var again := _rebet_total() if total <= 0.0 else 0.0
 	if _rolling:
 		_roll_b.text = "Rolling"
+	elif again > 0.0:
+		_roll_b.text = "Rebet · " + Game.money_short(again)
 	else:
 		_roll_b.text = "Roll · " + Game.money_short(total) if total > 0.0 else "Place a bet to roll"
-	set_go(_roll_b, not _rolling and total > 0.0)
+	set_go(_roll_b, not _rolling and (total > 0.0 or again > 0.0))
+	_tip_cells()
 	for b in [_undo_b, _clear_b, _again_b]:
 		(b as Control).modulate.a = 0.4 if _rolling else 1.0
 
 
 func desk_keys_text() -> String:
-	return "Space roll  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet  ·  I rules"
+	## The first four first: the rail's one line shows those, the rest go in its tooltip.
+	return "Space roll  ·  I rules  ·  Esc back  ·  M mute  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet or ×2"
 
 
 func desk_key(code: Key) -> bool:
@@ -965,8 +1087,15 @@ class Cell extends Button:
 	static func pay_text(k: String, a, long := false) -> String:
 		if k == "single":
 			var s := SicBoMath.SINGLE_PAYS
-			return ("%d×, %d× or %d×" if long else "%d·%d·%d×") % [s[0] + 1, s[1] + 1, s[2] + 1]
+			return ("%d×, %d× or %d×" if long else "%d×  %d×  %d×") % [s[0] + 1, s[1] + 1, s[2] + 1]
 		return "%d×" % SicBoMath.back_x(k, a)
+
+	static func pay_fs(sz: Vector2) -> int:
+		return int(clampf(sz.y * 0.2, 13.0, 15.0))
+
+	static func pay_h(sz: Vector2) -> float:
+		## The strip at the box's foot that holds what it pays (0: no room).
+		return float(pay_fs(sz)) + 6.0 if sz.y >= 42.0 and sz.x >= 34.0 else 0.0
 
 	static func long_name(k: String, a) -> String:
 		match k:
@@ -1016,18 +1145,21 @@ class Cell extends Button:
 			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r.grow(-4.0), maxf(2.0, rad - 3.0))), Color(UI.GOLD, a), 3.0, true)
 		var cream := UI.IVORY
 		var pay := pay_text(kind, arg)
-		var pay_fs := int(clampf(r.size.y * 0.2, 11.0, 15.0))
-		var show_pay := r.size.y >= 42.0 and r.size.x >= 34.0
-		var top_h := r.size.y - (float(pay_fs) + 6.0 if show_pay else 0.0)
+		var pay_fs := Cell.pay_fs(r.size)
+		var show_pay := pay_h(r.size) > 0.0
+		var top_h := r.size.y - pay_h(r.size)
 		var mid := Vector2(r.size.x * 0.5, top_h * 0.5 + 2.0)
 		match kind:
 			"small", "big", "odd", "even":
 				var word := kind.to_upper()
 				var fs := int(clampf(minf(r.size.y * 0.34, r.size.x / float(word.length()) * 0.95), 14.0, 34.0))
 				_text(UI.DISPLAY, word, Vector2(0, mid.y + fs * 0.35 - (fs * 0.18 if kind in ["small", "big"] and r.size.y > 60.0 else 0.0)), fs, cream)
-				if kind in ["small", "big"] and r.size.y > 60.0:
+				if kind in ["small", "big"]:
 					var sub := "4 to 10" if kind == "small" else "11 to 17"
-					_text(UI.SEMI, sub, Vector2(0, mid.y + fs * 0.35 + fs * 0.55), int(clampf(fs * 0.4, 11.0, 14.0)), ink)
+					if r.size.y > 60.0:
+						_text(UI.SEMI, sub, Vector2(0, mid.y + fs * 0.35 + fs * 0.55), int(clampf(fs * 0.4, 13.0, 14.0)), ink)
+					else:
+						pay = sub + "  ·  " + pay   # a short box: the range shares the pay line
 			"total":
 				var fs := int(clampf(minf(top_h * 0.62, r.size.x * 0.5), 14.0, 34.0))
 				_text(UI.DISPLAY, str(int(arg)), Vector2(0, mid.y + fs * 0.36), fs, cream)
@@ -1052,15 +1184,16 @@ class Cell extends Button:
 				if r.size.x > s * 5.0 and r.size.y >= 44.0:
 					for i in 3:
 						SicBoPage.draw_die(self, mid + Vector2((float(i) - 1.0) * s * 1.15, -s * 0.35), s, i * 2 + 1)
-					_text(UI.SEMI, "ANY TRIPLE", Vector2(0, mid.y + s * 0.65 + 8.0), int(clampf(s * 0.62, 10.0, 13.0)), cream)
+					_text(UI.SEMI, "ANY TRIPLE", Vector2(0, mid.y + s * 0.65 + 8.0), 13, cream)
 				else:
 					var fs := int(clampf(r.size.y * 0.26, 12.0, 18.0))
 					_text(UI.DISPLAY, "ANY TRIPLE", Vector2(0, mid.y + fs * 0.35), fs, cream)
 		if show_pay:
-			# A chip in the corner: the pay moves left of it, never under it.
+			# A chip in the corner (a phone): the pay moves left of it, never
+			# under it. A computer's chips sit above the pay line.
 			var room := r.size.x
 			for ch in get_children():
-				if ch is Control and (ch as Control).visible:
+				if ch is Control and (ch as Control).visible and (ch as Control).position.y + (ch as Control).size.y > top_h:
 					room = minf(room, (ch as Control).position.x - 2.0)
 			var pw := UI.SEMI.get_string_size(pay, HORIZONTAL_ALIGNMENT_LEFT, -1, pay_fs).x
 			var x := (r.size.x - pw) * 0.5
@@ -1127,7 +1260,7 @@ class DiceRow extends Control:
 
 class HistoryRail extends Control:
 	## A computer's band: the last rolls, newest at the top, each its three
-	## dice, the total and a printed tag (S, B or T for a triple).
+	## dice, the total and what it was in a word (Small, Big or Triple).
 	var rolls: Array = []
 
 	func _init() -> void:
@@ -1142,8 +1275,13 @@ class HistoryRail extends Control:
 			draw_string(UI.REG, Vector2(0, fs_cap * 2.0 + 14.0), "No rolls yet", HORIZONTAL_ALIGNMENT_RIGHT, size.x, Kit.fs_secondary(), Color(ink, 0.6))
 			return
 		var top := float(fs_cap) + 12.0
-		var row_h := clampf((size.y - top) / 6.0, 18.0, 30.0)
-		var cols := 2 if size.x >= 300.0 else 1
+		var row_h := clampf((size.y - top) / 6.0, 20.0, 30.0)
+		var s := row_h * 0.62
+		var wfs := int(clampf(s * 0.8, 13.0, 16.0))
+		var word_w := UI.SEMI.get_string_size("Triple", HORIZONTAL_ALIGNMENT_LEFT, -1, wfs).x
+		var tot_w := s * 1.5
+		var need := word_w + 8.0 + tot_w + 6.0 + s * 3.3
+		var cols := 2 if size.x >= need * 2.0 + 24.0 else 1
 		var per := int(floorf((size.y - top) / row_h))
 		var col_w := size.x / float(cols)
 		for i in mini(rolls.size(), per * cols):
@@ -1152,17 +1290,16 @@ class HistoryRail extends Control:
 			var ri := i % per
 			var x1 := size.x - float(ci) * col_w
 			var y := top + float(ri) * row_h + row_h * 0.5
-			var s := row_h * 0.62
 			var a := 1.0 if i == 0 else 0.78
 			var t := SicBoMath.total(d)
 			var trip := SicBoMath.is_triple(d)
-			var tag := "T" if trip else ("B" if t >= 11 else "S")
-			var tag_col: Color = UI.GOLD if trip else (cream if t >= 11 else UI.FELT_LINE.lightened(0.25))
-			draw_circle(Vector2(x1 - s * 0.6, y), s * 0.6, Color(tag_col, 0.22 * a))
-			draw_string(UI.SEMI, Vector2(x1 - s * 1.2, y + s * 0.36), tag, HORIZONTAL_ALIGNMENT_CENTER, s * 1.2, int(s * 0.9), Color(tag_col, a))
-			draw_string(UI.DISPLAY, Vector2(x1 - s * 3.6, y + s * 0.42), str(t), HORIZONTAL_ALIGNMENT_RIGHT, s * 2.0, int(s * 1.1), Color(cream, a))
+			var word := "Triple" if trip else ("Big" if t >= 11 else "Small")
+			var word_col: Color = UI.GOLD if trip else (cream if t >= 11 else UI.FELT_LINE.lightened(0.35))
+			draw_string(UI.SEMI, Vector2(x1 - word_w, y + float(wfs) * 0.36), word, HORIZONTAL_ALIGNMENT_LEFT, -1, wfs, Color(word_col, a))
+			var tx := x1 - word_w - 8.0
+			draw_string(UI.DISPLAY, Vector2(tx - tot_w, y + s * 0.42), str(t), HORIZONTAL_ALIGNMENT_RIGHT, tot_w, int(s * 1.1), Color(cream, a))
 			for k in 3:
-				SicBoPage.draw_die(self, Vector2(x1 - s * 4.4 - float(2 - k) * s * 1.12, y), s, int(d[k]), 0.0, a)
+				SicBoPage.draw_die(self, Vector2(tx - tot_w - 6.0 - s * 0.5 - float(2 - k) * s * 1.12, y), s, int(d[k]), 0.0, a)
 
 
 class DomeView extends Control:
@@ -1193,6 +1330,15 @@ class DomeView extends Control:
 
 	func _len() -> float:
 		return T_ON + T_SHAKE + T_OFF + T_LAND * 2.0 + 0.3
+
+	func skip() -> bool:
+		## Space or a click mid-roll: the dice show now (true if a roll was
+		## running). The roll was decided before it started.
+		if not _running:
+			return false
+		_t = _len()
+		_process(0.0)
+		return true
 
 	func roll_to(d: Array, done: Callable) -> void:
 		_final = d.duplicate()
@@ -1357,9 +1503,9 @@ class DomeView extends Control:
 class _Table extends Control:
 	## The table under the boxes, all CasinoDecor: a walnut rail, deep felt
 	## under its lamp, a brass inlay, the printed frame, and on a computer a
-	## warm spotlight under the dome and the SIC BO sign (a marquee whose
-	## bulbs chase in `lights`, a CasinoDecor.Lights over it). Static: it
-	## redraws only on a resize.
+	## warm spotlight under the dome and the SIC BO sign on the wall above the
+	## rail (a marquee whose bulbs chase in `lights`, a CasinoDecor.Lights
+	## over it, placed by _layout_full). Static: it redraws only on a resize.
 	var page: SicBoPage
 	var felt_rect := Rect2()
 	var band_rect := Rect2()
@@ -1373,9 +1519,6 @@ class _Table extends Control:
 		lights = CasinoDecor.Lights.new(SIGN_BULBS, SIGN_INSET)
 		lights.visible = false
 		add_child(lights)
-
-	func sign_h(band: Rect2) -> float:
-		return floorf(clampf(band.size.y * 0.4, 62.0, 104.0))
 
 	func flash() -> void:
 		## A big win: the sign's bulbs flash (Reduce Motion: they stay lit).
@@ -1396,7 +1539,6 @@ class _Table extends Control:
 		# The brass inlay where the felt meets the wood, lit along the top.
 		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(felt.grow(0.5), fr + 0.5)), Color(UI.BRASS_LO, 0.9), 1.4, true)
 		draw_polyline(CasinoGame._top_edge(felt.grow(0.5), fr + 0.5), Color(UI.BRASS_HI, 0.55), 1.0, true)
-		lights.visible = full and sign_rect.size.x >= 80.0
 		if not full:
 			return
 		# Printed: a double line round the boxes.
@@ -1410,7 +1552,7 @@ class _Table extends Control:
 		_sign()
 
 	func _sign() -> void:
-		## SIC BO in red neon in a small lit sign: a dark box in a brass
+		## SIC BO in red neon in a lit sign above the table: a dark box in a brass
 		## frame, bulb sockets round it (`lights` draws the bulbs and chases
 		## them), the word in neon as big as the box allows.
 		var s := sign_rect
@@ -1428,7 +1570,5 @@ class _Table extends Control:
 			fs = maxi(12, int(float(fs) * (room.size.x - 8.0) / tw))
 		var base := room.position.y + room.size.y * 0.5 + float(fs) * 0.36
 		CasinoDecor.neon_text(self, f, Vector2(s.position.x, base), "SIC BO", fs, UI.NEON, 1.0, s.size.x)
-		lights.position = s.position
-		lights.size = s.size
 
 
