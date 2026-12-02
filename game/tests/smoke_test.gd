@@ -182,6 +182,40 @@ func _run() -> void:
 	_check(e.substr(0, 1).is_valid_int() and e.ends_with("min"), "waiting time reads like 30 min (%s)" % e)
 	_check(game.eta(-1.0) == "", "no waiting time when you can afford it")
 	var tday: int = game._today()
+	# a3 M6: a brand-new game holds the day's calendar gift while the guide runs.
+	var ui_keep: Dictionary = game.ui.duplicate()
+	var taps_keep: int = game.taps
+	var biz_keep: Dictionary = game.biz.duplicate(true)
+	var cal_keep: Dictionary = game.calendar.duplicate(true)
+	var cdays: float = float(game.counters.get("days_played", 0.0))
+	game.ui.erase("guide_done")
+	game.ui["guide_step"] = 0
+	game.streak_day = tday - 1
+	game.calendar["day"] = tday - 1
+	var rw_n: int = game.rewards.size()
+	game._check_streak()
+	_check(game.rewards.size() == rw_n, "a3 M6: the day's gift waits while the first-time guide runs")
+	game.ui["guide_done"] = true
+	game._check_streak()
+	_check(game.rewards.size() == rw_n + 1 and int(game.calendar.get("day", -1)) == tday, "a3 M6: the gift comes the moment the guide ends, the same day")
+	game._check_streak()
+	_check(game.rewards.size() == rw_n + 1, "a3 M6: and only once")
+	game.ui = {}
+	game.taps = 0
+	game.biz = {}
+	game.counters["days_played"] = 0.0
+	game.streak_day = tday - 1
+	game.calendar["day"] = tday - 1
+	_check(game._guide_holds_gifts(), "a3 M6: a brand-new game (no taps, no company) holds it before the guide shows")
+	game.taps = 5
+	_check(not game._guide_holds_gifts(), "a3 M6: a game with taps and no guide (the robot, tests) is never held")
+	game.ui = ui_keep
+	game.ui["guide_done"] = true
+	game.taps = taps_keep
+	game.biz = biz_keep
+	game.calendar = cal_keep
+	game.counters["days_played"] = cdays
+	game.recalc()
 	game.streak_day = tday - 1
 	game.streak = 2
 	game.calendar["day"] = tday - 1   # (today's calendar box already filled when the game loaded)
@@ -731,16 +765,21 @@ func _run() -> void:
 	for k in 10:
 		game.buy_miner_up("cool")
 		game.buy_miner_up("speed")
+		for j in 10:
+			game.buy_miner()   # a3 M7: past the cap only up to the next cooling level
 	_check(game.miner_up_level("cool") == Data.MINER_UPS["cool"]["max"] and game.miner_up_level("speed") == Data.MINER_UPS["speed"]["max"] and game.miner_up_cost("speed") == 0.0, "miner upgrades stop at their max")
 	var mk_raw: float = game._mine_raw_value()
 	_check(absf(mk_raw - float(game.miners["hash"]) * Data.MINE_YIELD * float(game.mine_eff.get(game.mine_target, 1.0)) * 1.75) < 1.0, "five chip levels mine 75% faster")
 	var mup_old: Dictionary = game.to_dict()
 	mup_old["miners"] = {"n": 3, "hash": 100.0}
 	_check(int(mup_old["miners"].get("speed", 0)) == 0, "old saves have no miner upgrades")
-	for k in 20:
-		game.cash = 1.0e30
-		game.buy_miner()
-	_check(game.rigs_total() == Data.RIG_MAX and not game.buy_miner(), "never more than %d miners" % Data.RIG_MAX)
+	# a3 M7: at the cap with cooling maxed, one more miner adds nothing: not sold.
+	game.cash = 1.0e30
+	var m_keep: int = game.rigs_total()
+	var c_keep: float = game.cash
+	_check(game.mining_capped() and game.miner_gain() <= 0.0 and game.miner_block_reason() != "" and not game.buy_miner() and game.rigs_total() == m_keep and game.cash == c_keep, "a3 M7: a capped miner can't be bought (%s)" % game.miner_block_reason())
+	game.miners["n"] = Data.RIG_MAX
+	_check(game.rigs_total() == Data.RIG_MAX and not game.buy_miner() and game.rigs_total() == Data.RIG_MAX, "never more than %d miners" % Data.RIG_MAX)
 	var mv0: float = float(game.counters.get("mined_value", 0.0))
 	game.sim_time = game.now()
 	game.apply_offline(48.0 * 3600.0)
@@ -1077,34 +1116,72 @@ func _run() -> void:
 			nn += game.auto_tick(1.0)
 		ac_ok = ac_ok and nn == int(round(game.auto_rate() * 10.0)) and is_equal_approx(game.auto_rate(), float(Data.AUTO_LEVELS[game.auto_level - 1][1]))
 	_check(ac_ok and game.auto_level == Data.AUTO_LEVELS.size(), "every auto clicker level taps as fast as shown (%d levels, top %s a second)" % [game.auto_level, str(game.auto_rate())])
-	# Tired hands: auto taps add AUTO_HEAT each and pay the tired share when
-	# taps are tired; the robot's sim_tired flag pays exactly the same.
+	# a1 M7: the auto clicker has its own heat (AUTO_HEAT a tap, cooling
+	# AUTO_COOL a second). Tired, it slows to AUTO_TIRED_RATE taps a second at
+	# full pay; it never tires the thumb, and tired hands never slow it.
 	game.tap()
 	game._tap_heat = Data.TAP_HEAT_MAX + 50.0
 	game._heat_ms = Time.get_ticks_msec()
+	game._auto_heat = 0.0
+	game._auto_heat_at = game.now()
 	game._auto_acc = 0.0
 	var tc: float = game.cash
 	var tn: int = game.auto_tick(1.0)
-	var tired_paid: float = game.cash - tc
 	var full_one: float = game.tap_value() * Data.AUTO_TAP_SHARE
-	_check(tn > 0 and absf(tired_paid - full_one * float(tn) * Data.TAP_TIRED_MULT) < 0.01, "tired hands: auto taps pay %d%% while taps are tired" % int(Data.TAP_TIRED_MULT * 100.0))
+	_check(tn == int(game.auto_rate()) and absf(game.cash - tc - full_one * float(tn)) < 0.01, "a1 M7: tired hands don't slow the auto clicker (%d taps at full pay)" % tn)
+	var hand0: float = game._hand_heat_now()
+	_check(absf(game._auto_heat - Data.AUTO_HEAT * float(tn)) < 0.05 and hand0 <= Data.TAP_HEAT_MAX + 50.0, "each auto tap adds %s to its own heat, none to the thumb's (%d taps, heat %.2f)" % [str(Data.AUTO_HEAT), tn, game._auto_heat])
 	game._tap_heat = 0.0
-	game._heat_ms = Time.get_ticks_msec()
+	game._auto_heat = Data.TAP_HEAT_MAX + 50.0
+	game._auto_heat_at = game.now()
 	game._auto_acc = 0.0
 	tc = game.cash
-	tn = game.auto_tick(1.0)
-	var heat_after: float = game._tap_heat
-	_check(absf(heat_after - Data.AUTO_HEAT * float(tn)) < 0.05, "each auto tap adds %s heat (%d taps, heat %.2f)" % [str(Data.AUTO_HEAT), tn, heat_after])
+	var tired_n := 0
+	for k in 10:
+		tired_n += game.auto_tick(1.0)
+	_check(game.auto_rate() > Data.AUTO_TIRED_RATE and tired_n == int(Data.AUTO_TIRED_RATE * 10.0) and absf(game.cash - tc - full_one * float(tired_n)) < 0.01 * float(tired_n), "a1 M7: a tired auto clicker slows to %s taps a second at full pay (%d in 10 s)" % [str(Data.AUTO_TIRED_RATE), tired_n])
+	# A higher level never pays less than a lower one, however long you play.
+	var lv_paid: Array = []
+	var lv_keep: int = game.auto_level
+	for lv in [3, 4, 5, 6]:
+		game.auto_level = lv
+		game._auto_heat = 0.0
+		game._auto_heat_at = game.now()
+		game._auto_acc = 0.0
+		var lc: float = game.cash
+		for k in 3600:
+			game.last_tap_at = game.now()
+			game.note_input()
+			game.auto_tick(1.0)
+		lv_paid.append(game.cash - lc)
+	game.auto_level = lv_keep
+	_check(lv_paid[0] <= lv_paid[1] + 0.01 and lv_paid[1] <= lv_paid[2] + 0.01 and lv_paid[2] <= lv_paid[3] + 0.01, "a1 M7: an hour of play pays more at each level up (%s)" % str(lv_paid))
+	# The robot calls the same code on the sim clock: the same taps, the same pay.
 	var st_save: float = game.sim_time
+	game._auto_heat = 0.0
+	game._auto_heat_at = game.now()
+	game._auto_acc = 0.0
+	game.last_tap_at = game.now()
+	tc = game.cash
+	var rn: int = game.auto_tick(1.0)
+	var real_paid: float = game.cash - tc
 	game.sim_time = 1.7e9
 	game.last_tap_at = game.now()
 	game.note_input()   # with --desktop: here, on the sim clock (does nothing on a phone)
+	game._auto_heat = 0.0
+	game._auto_heat_at = game.now()
 	game._auto_acc = 0.0
 	tc = game.cash
-	var sn: int = game.auto_tick(1.0, true)
+	var sn: int = game.auto_tick(1.0)
 	var sim_paid: float = game.cash - tc
 	game.sim_time = st_save
-	_check(sn > 0 and absf(sim_paid - game.tap_value() * Data.AUTO_TAP_SHARE * float(sn) * Data.TAP_TIRED_MULT) < 0.01, "the robot's tired auto taps pay what the game pays")
+	_check(sn > 0 and sn == rn and absf(sim_paid - real_paid) < 0.01, "the robot's auto taps pay what the game pays (%d, %d)" % [sn, rn])
+	# a1 H2: the heat is saved (counters), cooled by the clock, never by a clock set back.
+	game.counters["auto_heat"] = 900.0
+	game.counters["auto_heat_at"] = game.now() - 100.0
+	_check(absf(game._saved_heat("auto_heat", Data.AUTO_COOL) - (900.0 - 100.0 * Data.AUTO_COOL)) < 1.0, "a1 H2: saved heat cools by the clock since")
+	game.counters["auto_heat_at"] = game.now() + 5000.0
+	_check(absf(game._saved_heat("auto_heat", Data.AUTO_COOL) - 900.0) < 0.01, "a1 H2: a clock set back cools nothing")
 	game.last_tap_at = game.now()
 	game.last_tap_at = game.now() - Data.AUTO_IDLE_S - 1.0
 	_check(game.auto_tick(5.0) == 0, "it pauses after 2 minutes without a touch")
@@ -1146,7 +1223,26 @@ func _run() -> void:
 	var tt_c1: float = game.cash
 	game.tap()
 	var tt_tired: float = game.cash - tt_c1
-	_check(game.tap_tired() and tt_tired < tt_full * 0.5 and tt_tired > 0.0, "after a long non-stop run taps pay a quarter (%.2f vs %.2f)" % [tt_tired, tt_full])
+	_check(game.tap_tired() and tt_tired < tt_full * 0.5 and tt_tired > 0.0, "after a long non-stop run taps pay a tenth (%.2f vs %.2f)" % [tt_tired, tt_full])
+	# a1 H2: tired hands survive a restart (the heat is in counters, which are saved).
+	_check(float(game.counters.get("tap_heat", 0.0)) > Data.TAP_HEAT_MAX, "a1 H2: a tap keeps its heat in the save")
+	var hd: Dictionary = game.to_dict()
+	_check(float((hd["counters"] as Dictionary).get("tap_heat", 0.0)) > Data.TAP_HEAT_MAX, "a1 H2: the save holds it")
+	game._tap_heat = 0.0
+	game._heat_ms = 0   # a fresh start: the first look reads the saved heat
+	_check(game.tap_tired() and game.tap_rest_s() > 0.0, "a1 H2: after a restart taps are still tired (rest %.0f s)" % game.tap_rest_s())
+	game.counters["tap_heat_at"] = game.now() - 3600.0
+	game._heat_ms = 0
+	_check(not game.tap_tired(), "a1 H2: an hour later they are rested")
+	# A bot at 1 tap a second now tires (it took about 3 hours before).
+	game._tap_heat = 0.0
+	game._heat_ms = Time.get_ticks_msec()
+	var bot_h := 0.0
+	var bot_s := 0
+	while bot_s < 4 * 3600 and bot_h <= Data.TAP_HEAT_MAX:
+		bot_h = maxf(0.0, bot_h - Data.TAP_HEAT_COOL) + 1.0
+		bot_s += 1
+	_check(bot_s <= 45 * 60, "a1 H2: a bot tapping once a second tires within 45 minutes (%d min)" % (bot_s / 60))
 	game._tap_heat = 0.0
 	# Robot parity (1.3 lesson): a tap the pacing robot makes (sim clock on)
 	# pays exactly what the same tap pays in play, boosted or not.

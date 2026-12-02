@@ -42,11 +42,11 @@ const BRANCHES := [
 	["dig", "Mining", "cpu", {"mine": 0.08}, {"mine": 0.35},
 		[["Deep shafts", {"mine": 1.2}], ["Second sun", {"sun": 1.0}]]],
 	["time", "Time", "clock", {"away": 0.25}, {"speed": 0.06},
-		[["Long nights", {"away": 4.0}], ["Fast crews", {"speed": 0.15}]]],
+		[["Long nights", {"away": 4.0}], ["Fast crews", {"speed": 0.14}]]],
 	["start", "Head start", "bolt", {"start": 1.0}, {"level": 3.0},
-		[["Old money", {"start": 4.0}], ["Born ready", {"level": 10.0}]]],
+		[["Old money", {"start": 4.0}], ["Born ready", {"level": 8.0}]]],
 	["soul", "Rebirth", "sparkle", {"rbp": 0.03}, {"deals": 0.1},
-		[["Reborn", {"rbp": 0.2}], ["High roller", {"casino": 1.0}]]],
+		[["Reborn", {"rbp": 0.11}], ["High roller", {"casino": 1.0}]]],
 ]
 
 # The deep path (added in 1.2): a third arm of nine nodes down the middle of

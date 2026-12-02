@@ -7,6 +7,7 @@ const MAX_STAGE := 10
 const UNITS_PER_STAGE := 5
 const UNIT_PRICE_GROWTH := 1.13
 const OFFLINE_CAP_H := 8.0
+const CLOCK_TRUST_S := 172800.0   # a2 M9: the latest time seen is trusted at most 2 days ahead of the clock
 const MAX_LEVEL := 25
 const SELL_TAX := 0.12
 const ITEM_RESALE := 0.8
@@ -84,13 +85,12 @@ const FRONTIER := [
 # Listed by price between the hotel and the TV station; tree content, so it
 # is never in completion %. Its income follows the house edge the player
 # sets: visitors x stake x edge. unit_income is what a table earns at the
-# save's own sweet spot once visitors have settled, and never more: 0.5% of
-# a table's price an hour, a third of the hotel's and the TV station's 1.6%.
-# Robot-tuned (BALANCE.md "Casino company"): at 1.5% and 0.83% a first run
-# with the company was faster than without it (one more ladder of cheap
-# units); at 0.5% it is later on average over four seeds.
+# save's own sweet spot once visitors have settled, and never more: 1% of
+# a table's price an hour (1.5.x a1 M8: was 0.5%, the lowest of any company,
+# so it was a trap), still below the hotel's and the TV station's 1.6%.
+# Robot-tuned (BALANCE.md "Casino company").
 const GAMING := {"id": "gaming", "name": "Casino", "kind": "gaming", "cost": 3.6e6, "unit": "table", "units": "tables",
-	"unit_cost": 1.2e6, "unit_income": 6000.0, "stage_mult": 1.45, "exp_cost": 1.2e7, "exp_growth": 2.6, "exp_min": 20.0,
+	"unit_cost": 1.2e6, "unit_income": 12000.0, "stage_mult": 1.45, "exp_cost": 1.2e7, "exp_growth": 2.6, "exp_min": 20.0,
 	"names": ["Harbour Crown", "Silver Tern Club", "Lantern Rooms"]}
 const GAMING_AFTER := "hotel"     # where it sits in the company list
 const EDGE_MIN := 1               # house edge, whole per cent
@@ -102,7 +102,8 @@ const VIS_TAU_S := 7200.0         # visitors come back slowly (most of the way i
 # ...but leave at once: paid visitors never exceed what the edge draws when
 # settled, so no edge pattern can beat sitting at the sweet spot.
 const VIS_PER_TABLE := 60.0       # visitors an hour per table at stage 1 (shown only)
-const VIS_NOISE := 0.03           # visitors swing up to 3% hour to hour (same at any edge, never above 1)
+const VIS_NOISE := 0.10           # visitors swing up to 10% hour to hour (same at any edge, never above 1;
+                                  # a1 M8: was 3%, so two readings gave the sweet spot away)
 # Island estates (the Island estates node). Saved by index after PROPERTIES.
 const ISLES := [
 	["Lantern Rock Light", "Tern Islands", 5.0e10, "lighthouse"],
@@ -188,6 +189,7 @@ const RIG_MAX := 40              # miners in total
 const MINE_YIELD := 0.04         # a miner earns 4% of its price an hour (pays back in about a day)
 const MINE_CAP := 0.25           # all mining pays at most a quarter of company income (1.2)...
 const MINE_CAP_FLOOR := 2000.0   # ...but never less than £2K an hour, so early miners still pay
+const MINE_CAP_TREE := 0.01      # a1 M13: each +100% of the tree's mining lifts the cap a point (whole tree: about +10.6)
 # Miner upgrades (1.2): faster chips add mining speed, cooling lifts the cap.
 # Cost = max(min, hours x what it scales from) x growth ^ level.
 const MINER_UPS := {
@@ -335,19 +337,22 @@ const JP_CAP_H := 72.0            # ...nor pays more than this (about 3 days)
 const JP_MIN_FRAC := 0.01         # only bets of at least 1% of the max bet roll for it
 # Auto clicker (Earn): [cost, taps a second]. Each auto tap is worth half a
 # normal tap, it only runs while you play (pauses after AUTO_IDLE_S without a
-# touch), and each auto tap adds AUTO_HEAT to the tired-hands heat, so a long
-# session tires it like a thumb (about 40 minutes at the top speed alone).
+# touch), and each auto tap adds AUTO_HEAT to its own heat (a1 M7: not the
+# thumb's), so a long session tires it: after about 20 minutes at the top
+# speed it slows to AUTO_TIRED_RATE taps a second (levels 1 and 2 never tire).
 # 1.3.1: was a tap every 2 s up to every 0.5 s, which felt too slow to buy.
 # Each level pays back in about 10 to 30 minutes of play when bought.
 const AUTO_LEVELS := [[5.0e3, 1.0], [6.0e4, 2.0], [8.0e5, 3.0], [1.5e7, 4.0], [5.0e8, 5.0], [1.5e10, 6.0]]
 const AUTO_TAP_SHARE := 0.5
-const AUTO_HEAT := 0.25           # heat each auto tap adds (a quarter of a real tap)
-const TAP_INCOME_SHARE := 0.0012  # each tap also pays this many hours of income
+const AUTO_HEAT := 0.25           # heat each auto tap adds to its own heat (a1 M7: never the thumb's)
+const AUTO_COOL := 0.5            # its heat cools this much a second (by the clock between runs too)
+const AUTO_TIRED_RATE := 2.0      # past TAP_HEAT_MAX it slows to this many taps a second (full pay)
+const TAP_INCOME_SHARE := 0.0006  # each tap also pays this many hours of income (owner 1.5.x: half of 0.0012)
 const COMBO_START := 10           # taps in a row before the combo pays
 const COMBO_FULL := 100           # combo where the bonus tops out...
 const COMBO_MAX_MULT := 2.0       # ...at x2 a tap
-const TAP_HEAT_MAX := 1200.0     # tap "heat" before taps tire (about 4 min at 7 a second)
-const TAP_HEAT_COOL := 1.0       # heat lost per second (1.2: was 2; a bot at 2 taps a second never tired)
+const TAP_HEAT_MAX := 1200.0     # tap "heat" before taps tire (about 3 min at 7 a second, 8 at 3)
+const TAP_HEAT_COOL := 0.5       # heat lost per second (1.2: was 2; 1.5.x a1 H2: was 1, a bot at 1 a second tired only after 3 h)
 const TAP_TIRED_MULT := 0.1      # tired taps pay a tenth (1.2: was a quarter)
 const AUTO_IDLE_S := 120.0
 # Desktop (Game.desktop, the Windows build): a PC is often left open all day,
@@ -648,13 +653,19 @@ const TWIST_LOCK_S := 43200.0   # a focus, trading spot or night shift can chang
 # ---- 1.3: twists for the first six ("Normal", saved as "auto" = exactly 1.2's pay) --
 # [key, label, short note]
 const TWISTS := {
-	"shop": [["auto", "Normal", "Normal pay"], ["snacks", "Snacks", "+20% always"],
+	"shop": [["auto", "Normal", "Normal pay"], ["snacks", "Snacks", "+20% always, expands slower"],
 		["gadgets", "Gadgets", "+50% for a day after restock"], ["seasonal", "Seasonal", "+60% weekends, -5% weekdays"]],
 	"food": [["auto", "Normal", "Normal pay"], ["offices", "Offices", "+60% weekday lunch, else -5%"],
-		["market", "Market", "+20% always"], ["festival", "Festival", "+80% Fri to Sun, else -10%"]],
-	"factory": [["auto", "Normal", "Normal pay"], ["parts", "Parts", "+20% always"],
-		["electronics", "Electronics", "+50%, wears faster"]],
+		["market", "Market", "+20% always, expands slower"], ["festival", "Festival", "+80% Fri to Sun, else -10%"]],
+	"factory": [["auto", "Normal", "Normal pay"], ["parts", "Parts", "+20% always, expands slower"],
+		["electronics", "Electronics", "+50%, wears faster, expands slower"]],
 }
+# a6 #6: the always-on choices (Snacks, Market, Parts, Electronics and the
+# taxi's night shift) had no real cost, so they were always right. Now the
+# company's expansions take this much longer while one is on (Normal and the
+# timed choices don't). A trade: more pay now, slower growth.
+const TWIST_SLOW_EXP := 1.5
+const TWIST_STEADY := ["snacks", "market", "parts", "electronics"]
 const TWIST_BOOST := 2.0     # scales every twist's upside (tuning: effort pays)
 const JOB_PAY_SCALE := 2.0   # scales contract and project pay (tuning)
 const NIGHT_MULT := 1.20     # taxi night shift: pay NIGHT_FROM to NIGHT_TO

@@ -176,14 +176,14 @@ func _session(active_s: float) -> void:
 	var tap_start: float = g.total_earned
 	var rate := float(OS.get_environment("SIM_TAPS") if OS.get_environment("SIM_TAPS") != "" else ("1" if desk == "active" else "3"))
 	var taps := int(active_s * rate)
-	# Tired hands, as in the game: heat rises one a tap (and AUTO_HEAT an auto
-	# tap), cools one a second (and fully between visits); past TAP_HEAT_MAX
-	# taps and auto taps pay a tenth. One heat value a second for the visit.
+	# Tired hands, as in the game: heat rises one a tap, cools TAP_HEAT_COOL a
+	# second (and fully between visits); past TAP_HEAT_MAX taps pay a tenth.
+	# One heat value a second for the visit. The auto clicker has its own
+	# heat inside the game (a1 M7), so the robot just calls auto_tick.
 	var heat := heat_carry
-	var auto_heat: float = g.auto_rate() * Data.AUTO_HEAT if g.auto_level > 0 else 0.0
 	var tired_s: Array = []
 	for k in int(active_s) + 1:
-		heat = maxf(0.0, heat - Data.TAP_HEAT_COOL) + rate + auto_heat
+		heat = maxf(0.0, heat - Data.TAP_HEAT_COOL) + rate
 		tired_s.append(heat > Data.TAP_HEAT_MAX)
 	heat_carry = heat if chunk_more else 0.0   # a long desktop sitting goes on: the thumb stays warm
 	# The tap boost lasts BOOST_LEN_S of real time, so only that many seconds
@@ -215,7 +215,7 @@ func _session(active_s: float) -> void:
 	else:
 		g._boost_play_tick(active_s)   # play time counts down the boost's wait
 	for k in int(active_s):
-		g.auto_tick(1.0, tired_s[k])   # the auto clicker runs while the robot plays, tiring with it
+		g.auto_tick(1.0)   # the auto clicker runs while the robot plays (its own heat, as in the game)
 	# Buy the next auto clicker level when it costs under a tenth of cash.
 	if g.auto_cost() > 0.0 and g.auto_cost() < g.cash * 0.1:
 		var a_cost: float = g.auto_cost()
@@ -348,7 +348,14 @@ func _spend() -> void:
 		# SIM_SMART: Spend smart makes every company, property, share, lock
 		# and bank buy (the real button), in place of the robot's own picks.
 		if smart_spend:
-			if not g.spend_smart_now().is_empty():
+			var t_us := Time.get_ticks_usec()
+			var sm_got: Array = g.spend_smart_now()
+			var t_ms := float(Time.get_ticks_usec() - t_us) / 1000.0
+			smart_ms_max = maxf(smart_ms_max, t_ms)
+			smart_ms_sum += t_ms
+			smart_calls += 1
+			smart_rank_max = maxi(smart_rank_max, int(g.smart_ranks))
+			if not sm_got.is_empty():
 				smart_presses += 1
 				bought = true
 				continue
@@ -708,6 +715,7 @@ func _run() -> void:
 		print("Spend smart: %d presses (counter %d), savings %s, terms %s, shares %s, props %d" % [smart_presses,
 			int(g.counters.get("spend_smart", 0)), g.money_short(g.savings()), g.money_short(g.terms_total()),
 			g.money_short(g.book_value(g.shares)), g.props_owned()])
+		print("Spend smart time: slowest %.1f ms, mean %.2f ms over %d calls; most re-ranks in one press %d" % [smart_ms_max, smart_ms_sum / maxf(1.0, float(smart_calls)), smart_calls, smart_rank_max])
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
 	if check_mode:
@@ -907,6 +915,10 @@ func _v13() -> void:
 var smart_eco := OS.get_environment("SIM_OLDECO") != "1"
 var smart_spend := OS.get_environment("SIM_SMART") == "1"
 var smart_presses := 0
+var smart_ms_max := 0.0   # a2 M4: the slowest press (wall clock, so a busy machine reads high)
+var smart_ms_sum := 0.0
+var smart_calls := 0
+var smart_rank_max := 0
 var eco_log := {"loans": 0, "loan_amt": 0.0, "deposits": 0, "stakes": 0}
 
 
