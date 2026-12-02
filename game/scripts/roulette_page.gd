@@ -68,6 +68,7 @@ var _mat_panel: PanelContainer
 var _hboard: NumberBoard  # the lit board beside the wheel: the last number and the ones before
 var _fx: Control          # throwaway chips for the sweep and the pay fan (never takes a click)
 var _rack_rect := Rect2() # the chip rack, in the area's space (sweeps go here, pays come from here)
+var _fx_gen := 0         # bumped by _clear_fx
 var _dolly := -1          # the number the dolly marks on the felt until the next bet
 const FULL_COLS := 14     # zero, twelve numbers, the column bets
 const WHEEL_MAX := 660.0
@@ -856,17 +857,30 @@ func _place(key: String, type: String, arg) -> void:
 
 
 func _slide_chip(key: String, fresh: bool) -> void:
-	## A computer: a new bet's chip slides from the chosen chip in the rail;
+	## A computer: a new bet's chip slides out of the chosen chip in the rail
+	## (a copy on the unclipped layer; the real one shows as it lands);
 	## another chip on a bet drops onto its stack.
 	var m: ChipMark = _marks[key]
-	var from := m.home - Vector2(0, 12)
-	if fresh:
-		for o in _chip_row.get_children():
-			if o is ChipButton and (o as ChipButton).selected:
-				var b: Control = _cells[key]
-				from = (o as Control).get_global_rect().get_center() - b.global_position - m.size * 0.5
-	m.position = from
-	CasinoDecor.chip_slide(m, m.home, 0.0, "chip" if fresh else "chip_stack")
+	m.position = m.home
+	var src: Control = null
+	for o in _chip_row.get_children():
+		if o is ChipButton and (o as ChipButton).selected:
+			src = o
+	if not fresh or src == null or Motion.reduced():   # reduced-checked (chip_slide just places it)
+		m.position = m.home - Vector2(0, 10)
+		CasinoDecor.chip_slide(m, m.home, 0.0, "chip" if fresh else "chip_stack")
+		return
+	var g := FlyChip.new(_chip, m.size.x * 0.5)
+	g.single = true
+	g.position = src.get_global_rect().get_center() - _fx.global_position - g.size * 0.5
+	_fx.add_child(g)
+	m.modulate.a = 0.0
+	CasinoDecor.chip_slide(g, m.global_position - _fx.global_position, 0.0, "chip")
+	var gen := _fx_gen
+	_after(Motion.d(0.33), func():
+		if gen == _fx_gen:
+			m.modulate.a = 1.0
+			g.queue_free())
 
 
 func _update_marks() -> void:
@@ -898,6 +912,9 @@ func _clear_winners() -> void:
 
 func _clear_fx() -> void:
 	## Ends the sweep and the pay fan at once (a new bet, a spin, a resize).
+	_fx_gen += 1   # late sounds and reveals of the old fx do nothing
+	for k in _marks.keys():
+		(_marks[k] as Control).modulate.a = 1.0
 	if _fx == null:
 		return
 	for ch in _fx.get_children():
@@ -1138,16 +1155,25 @@ func _sweep_and_pay(losers: Array, winners: Array, n: int) -> void:
 		for i in fan:
 			var c := FlyChip.new(m.amount, m.size.x * 0.5)
 			c.position = rack - c.size * 0.5
+			c.modulate.a = 0.0   # still in the rack until its turn
 			_fx.add_child(c)
 			var to := g.position + Vector2(-(float(i) + 1.0) * m.size.x * 0.42, -float(i % 2) * 3.0)
 			CasinoDecor.chip_slide(c, to, 0.55 + float(i) * 0.04, "")
+			c.create_tween().tween_property(c, "modulate:a", 1.0, Motion.d(0.06)).set_delay(0.55 + float(i) * 0.04)
+	var gen := _fx_gen
 	if swept:
-		_after(0.4, func(): Kit.sound("chip"))
+		_after(0.4, func():
+			if gen == _fx_gen:
+				Kit.sound("chip"))
 	if not winners.is_empty():
-		_after(0.75, func(): Kit.sound("chip_pay"))
+		_after(0.75, func():
+			if gen == _fx_gen:
+				Kit.sound("chip_pay"))
 	# Everything on the felt fades after a moment.
 	var keep := _fx.get_children()
 	_after(2.2, func():
+		if gen != _fx_gen:
+			return
 		for c in keep:
 			if is_instance_valid(c):
 				var t := (c as Control).create_tween()
@@ -1253,6 +1279,7 @@ class FlyChip extends Control:
 	var amount := 0.0
 	var tier := 0
 	var won := false
+	var single := false   # one chip in flight, not a stack
 	var r := 13.0
 
 	func _init(a: float, rad: float) -> void:
@@ -1266,6 +1293,10 @@ class FlyChip extends Control:
 		var c := size * 0.5
 		if won:
 			draw_circle(c, r + 3.0, Color(UI.BRASS_HI, 0.9))
+		if single:
+			draw_circle(c + Vector2(r * 0.2, r * 0.5), r, Color(UI.INK, 0.35))   # lifted: a softer, longer shadow
+			CasinoGame.draw_chip(self, c, r, tier, CasinoGame.chip_text(amount))
+			return
 		CasinoGame.draw_chip_stack(self, c, r, tier, CasinoGame.chip_text(amount), 2)
 
 
