@@ -1155,7 +1155,10 @@ func _run() -> void:
 			game.auto_tick(1.0)
 		lv_paid.append(game.cash - lc)
 	game.auto_level = lv_keep
-	_check(lv_paid[0] <= lv_paid[1] + 0.01 and lv_paid[1] <= lv_paid[2] + 0.01 and lv_paid[2] <= lv_paid[3] + 0.01, "a1 M7: an hour of play pays more at each level up (%s)" % str(lv_paid))
+	var lv_ok := true
+	for k in range(1, lv_paid.size()):
+		lv_ok = lv_ok and float(lv_paid[k]) >= float(lv_paid[k - 1]) * 0.999   # all tired by then: the same 2 a second
+	_check(lv_ok and float(lv_paid[1]) > float(lv_paid[0]), "a1 M7: an hour of play never pays less at a higher level (%s)" % str(lv_paid))
 	# The robot calls the same code on the sim clock: the same taps, the same pay.
 	var st_save: float = game.sim_time
 	game._auto_heat = 0.0

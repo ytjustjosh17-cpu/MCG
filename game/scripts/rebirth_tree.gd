@@ -381,7 +381,7 @@ static func _build_outer() -> void:
 			var to_spur := mini(absi(off - 4), absi(off + 4))
 			var nm := String(o["r"][1]) if kind == "notable" else "%s %d" % [o["r"][0], j + 1 if j < 6 else j]
 			_add_out(id, nm, kind, p, _polar(STEP * RIM_R, ang + RIM_ARC * float(off)), o["n"] if kind == "notable" else o["s"],
-				20 + to_spur, icon, RIM_COST * pow(RIM_GROW, float(to_spur)))
+				22, icon, RIM_COST * pow(RIM_GROW, float(to_spur)))   # 1.5.x: one depth all round (the price curve reads it), so no Rim node is cheaper than the one it hangs from
 			if j > 0:
 				_link("%s_r%d" % [p, j - 1], id)
 		_link(p + "_x7", p + "_r2")

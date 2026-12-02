@@ -34,6 +34,10 @@ func _run() -> void:
 	quit(1 if fails > 0 else 0)
 
 
+# a1 M13 (1.5.x): three keystones trimmed so each stat adds up to its cap.
+const M13_TRIMS := {"soul_a6": {"rbp": 0.11}, "time_b6": {"speed": 0.14}, "start_b6": {"level": 8.0}}
+
+
 func _tree() -> void:
 	var ns: Array = RebirthTree.nodes()
 	_ok(ns.size() - 1 >= 600, "the tree has 600+ upgrades (%d)" % (ns.size() - 1))
@@ -45,20 +49,24 @@ func _tree() -> void:
 		total += int(n["cost"])
 	_ok(ids.size() == ns.size(), "node ids are unique")
 	# Old nodes: saves store ids, and RBP left is earned minus the prices of
-	# owned nodes, so an old node's price, effect or place never moves.
+	# owned nodes, so an old node's place never moves and its price never goes
+	# up (1.5.x, owner: the whole tree in 2 to 3 months, so prices came down;
+	# what was paid over the new price comes back as free RBP). Its effect
+	# never moves either, but for 1.5.x's three trims to the caps (a1 M13).
 	var old: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/rebirth_tree_v12.json"))
 	var changed: Array = []
 	for o in old:
 		var n := RebirthTree.node(String(o["id"]))
-		if n.is_empty() or String(n["kind"]) != String(o["kind"]) or int(n["cost"]) != int(o["cost"]) \
-				or JSON.stringify(n["fx"]) != JSON.stringify(o["fx"]) \
+		var fx_ok: bool = JSON.stringify(n.get("fx", {})) == JSON.stringify(o["fx"]) or (M13_TRIMS.has(String(o["id"])) and JSON.stringify(n.get("fx", {})) == JSON.stringify(M13_TRIMS[String(o["id"])]))
+		if n.is_empty() or String(n["kind"]) != String(o["kind"]) or int(n["cost"]) > int(o["cost"]) \
+				or not fx_ok \
 				or absf(float(n["x"]) - float(o["x"])) > 0.1 or absf(float(n["y"]) - float(o["y"])) > 0.1:
 			changed.append(String(o["id"]))
 			continue
 		for l in o["links"]:
 			if not (n["links"] as Array).has(String(l)):
 				changed.append(String(o["id"]) + " lost " + String(l))
-	_ok(old.size() == 230 and changed.is_empty(), "the 230 nodes of 1.2 keep id, kind, price, effect, place and links %s" % str(changed.slice(0, 5)))
+	_ok(old.size() == 230 and changed.is_empty(), "the 230 nodes of 1.2 keep id, kind, effect, place and links, and never cost more %s" % str(changed.slice(0, 5)))
 	# New names: none repeats (the old generic ones may).
 	var dup: Array = []
 	var old_ids := {}
@@ -99,7 +107,9 @@ func _tree() -> void:
 		if float(n["cost"]) / float(mult[n["kind"]]) + 0.5 < float(pn["cost"]) / float(mult[pn["kind"]]):
 			cheap.append(id)
 	_ok(cheap.is_empty(), "no new node is cheaper than the node it hangs from %s" % str(cheap.slice(0, 5)))
-	_ok(total > 200000 and total < 350000, "the whole tree is a long goal (%d RBP)" % total)
+	# 1.5.x (owner): the whole tree in about 2 to 3 months for the pacing
+	# robot (BALANCE.md "Whole game, 100%": 12,253 RBP took 78 days).
+	_ok(total > 10000 and total < 20000, "the whole tree is a 2 to 3 month goal (%d RBP)" % total)
 	# Effects: whole percents (describe() shows whole percents), and the
 	# capped stats gain nothing new.
 	var tot := {}
@@ -145,8 +155,11 @@ func _tree() -> void:
 			if Geometry2D.segment_intersects_segment(p1, p2, q1, q2) != null:
 				cross += 1
 	_ok(cross == 0, "no two links cross (%d links, %d crossings)" % [segs.size(), cross])
-	# A long wait still can't buy the whole tree in one rebirth.
-	_ok(g.rbp_for(1.0e27) < total / 4, "eight months without a rebirth (£1e27) gives under a quarter of the tree (%d)" % g.rbp_for(1.0e27))
+	# A long wait still can't buy the whole tree in one rebirth. 1.5.x: the
+	# robot that never rebirths has £1.33Qi on day 150 (five months, twice
+	# the time the tree takes by rebirthing); that gives under a third of it.
+	# (£1e27, the old example, is millions of times past any real run.)
+	_ok(g.rbp_for(1.33e21) < total / 3, "five months without a rebirth (£1.33Qi) gives under a third of the tree (%d of %d)" % [g.rbp_for(1.33e21), total])
 
 
 func _map() -> void:
