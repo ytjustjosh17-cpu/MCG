@@ -575,7 +575,7 @@ class FloorLabel extends Control:
 			var nf: Font = UI.SEMI
 			var nfs := Kit.fs_caption() + 1
 			var nw := nf.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x
-			var inset := 0.0 if locked else 12.0   # over the cards' figures
+			var inset := 12.0   # over the cards' figures
 			nw += inset
 			draw_string(nf, Vector2(size.x - nw, size.y * 0.5 + float(nfs) * 0.36), note, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, UI.BRASS_HI if locked else Color(UI.BRASS_HI, 0.7))
 			end = size.x - nw - 8.0
@@ -659,7 +659,7 @@ class Sign extends Control:
 		draw_polyline(CasinoGame._top_edge(board.grow(-1.5), 6.5), Color(UI.INK, 0.95), 3.0, true)   # the glass sits in a recess
 		var jf := int(clampf(board.size.y * 0.62, 18.0, 64.0))
 		var cap := "JACKPOT"
-		var cf := maxi(12, int(float(jf) * 0.3))
+		var cf := maxi(12, int(float(jf) * 0.34))
 		var cw := f.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cf).x
 		var jw := f.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
 		var gap := float(jf) * 0.4
@@ -674,19 +674,19 @@ class Sign extends Control:
 		# The pot: an amber glow, the digits, then a fine dark grid over them
 		# so they read as lit LED dots.
 		var jx := bx + cw + gap
-		for g in [[14, 0.06], [7, 0.14]]:
+		for g in [[16, 0.08], [8, 0.2]]:
 			draw_string_outline(f, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, int(g[0]), Color(UI.BULB_ON, float(g[1])))
-		draw_string(f, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, UI.BULB_ON)
-		var dot := clampf(float(jf) / 14.0, 2.5, 4.5)
+		draw_string(f, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, UI.BULB_ON.lerp(UI.BRASS_GLINT, 0.35))
+		var dot := clampf(float(jf) / 12.0, 3.0, 5.0)
 		var top := by - f.get_ascent(jf) - 2.0
 		var grid := Rect2(Vector2(jx - 2.0, top), Vector2(jw + 4.0, by + 2.0 - top))
 		var gx := grid.position.x
 		while gx < grid.end.x:
-			draw_line(Vector2(gx, grid.position.y), Vector2(gx, grid.end.y), Color(UI.VIGNETTE, 0.75), 1.0)
+			draw_line(Vector2(gx, grid.position.y), Vector2(gx, grid.end.y), Color(UI.VIGNETTE, 0.42), 1.0)
 			gx += dot
 		var gy := grid.position.y
 		while gy < grid.end.y:
-			draw_line(Vector2(grid.position.x, gy), Vector2(grid.end.x, gy), Color(UI.VIGNETTE, 0.75), 1.0)
+			draw_line(Vector2(grid.position.x, gy), Vector2(grid.end.x, gy), Color(UI.VIGNETTE, 0.42), 1.0)
 			gy += dot
 		# The glass: a faint sheen across the top half.
 		var sheen := Rect2(board.position + Vector2(6, 3), Vector2(board.size.x - 12.0, board.size.y * 0.38))
@@ -852,7 +852,7 @@ class Card extends Button:
 				if _art != null:
 					var rail := clampf(th * 0.07, 6.0, 12.0)
 					var felt := _scr.grow(-rail)
-					var side := minf(felt.size.y * 0.6, felt.size.x * 0.5)
+					var side := minf(felt.size.y * 0.6, felt.size.x * 0.38)
 					_art.position = Vector2(felt.get_center().x - side * 0.5, felt.position.y + felt.size.y * 0.02)
 					_art.size = Vector2(side, side)
 			"blackjack":
@@ -864,8 +864,9 @@ class Card extends Button:
 				_scr = Rect2(Vector2((s.x - cw) * 0.5, a.position.y + 6.0), Vector2(cw, a.size.y - 8.0))
 			"races":
 				var bw := minf(s.x * 0.9, a.size.y * 1.45)
-				var bh := minf(a.size.y * 0.78, bw * 0.7)
-				_scr = Rect2(Vector2((s.x - bw) * 0.5, a.position.y + a.size.y * 0.04), Vector2(bw, bh))
+				var bh := minf(a.size.y * 0.74, bw * 0.7)
+				var y0 := maxf(a.position.y + 4.0, a.end.y - 2.0 - bh * 1.35)   # short legs under it
+				_scr = Rect2(Vector2((s.x - bw) * 0.5, y0), Vector2(bw, bh))
 			"tower":
 				var pw := minf(s.x * 0.44, a.size.y * 0.5)
 				_scr = Rect2(Vector2((s.x - pw) * 0.5, a.position.y + 8.0), Vector2(pw, a.size.y - 12.0))
@@ -1185,7 +1186,7 @@ class Card extends Button:
 
 	func _kidney_dims() -> Vector2:
 		## Half the kidney's width and its half-height before the taper.
-		return Vector2(_scr.size.x * 0.5, _scr.size.y * 0.5 / 1.18)
+		return Vector2(_scr.size.x * 0.5, _scr.size.y * 0.5 / 1.1)
 
 	func _kidney() -> PackedVector2Array:
 		## A roulette table's outline: a rounded oblong, taller at the wheel
@@ -1200,9 +1201,9 @@ class Card extends Button:
 			var st := sin(t)
 			var x := signf(ct) * pow(absf(ct), 0.55)
 			var y := signf(st) * pow(absf(st), 0.6)
-			var py := y * k.y * (1.0 - 0.18 * x)
+			var py := y * k.y * (1.0 - 0.1 * x)
 			if st > 0.0:
-				py -= k.y * 0.26 * exp(-pow((x - 0.2) / 0.36, 2.0)) * st
+				py -= k.y * 0.22 * exp(-pow((x - 0.28) / 0.42, 2.0)) * st
 			pts.append(c + Vector2(x * k.x, py))
 		return pts
 
@@ -1260,13 +1261,15 @@ class Card extends Button:
 		var felt := CasinoGame.draw_table(self, tr, minf(tr.size.y, tr.size.x) * 0.16, rail)
 		var f: Font = UI.SEMI
 		# Small and Big boxes either side of the dome.
-		var bw := felt.size.x * 0.24
+		var bw := felt.size.x * 0.28
 		var bh := felt.size.y * 0.3
 		var fs := int(clampf(bh * 0.3, 7.0, 14.0))
-		for e in [[0.06, "SMALL"], [0.7, "BIG"]]:
+		while fs > 7 and f.get_string_size("SMALL", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > bw - 6.0:
+			fs -= 1
+		for e in [[0.04, "SMALL"], [0.68, "BIG"]]:
 			var r := Rect2(Vector2(felt.position.x + felt.size.x * float(e[0]), felt.position.y + felt.size.y * 0.12), Vector2(bw, bh))
 			draw_rect(r, Color(UI.FELT_INK, 0.9), false, 1.0)
-			if fs >= 8:
+			if fs >= 8 and f.get_string_size("SMALL", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= bw - 6.0:
 				draw_string(f, Vector2(r.position.x, r.get_center().y + float(fs) * 0.36), String(e[1]), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, UI.FELT_INK)
 		# A row of single-die boxes along the players' side.
 		var row := Rect2(Vector2(felt.position.x + felt.size.x * 0.06, felt.position.y + felt.size.y * 0.66), Vector2(felt.size.x * 0.88, felt.size.y * 0.24))
@@ -1278,7 +1281,7 @@ class Card extends Button:
 			if ds >= 6.0:
 				SicBoPage.draw_die(self, cell.get_center(), ds, i + 1, 0.0, 0.85)
 		var cr := clampf(bh * 0.2, 3.0, 8.0)
-		CasinoGame.draw_chip_stack(self, Vector2(felt.position.x + felt.size.x * 0.18, felt.position.y + felt.size.y * 0.32), cr, 2, "", 2)
+		CasinoGame.draw_chip_stack(self, Vector2(felt.position.x + felt.size.x * 0.82, felt.position.y + felt.size.y * 0.5), cr, 2, "", 2)
 
 	# -- blackjack: a half-moon table -------------------------------------------------------
 
@@ -1312,8 +1315,8 @@ class Card extends Button:
 			draw_rect(Rect2(Vector2(rack.position.x + tw * float(i) + 1.0, rack.position.y + 1.0), Vector2(tw - 2.0, rack.size.y - 2.0)), col.darkened(0.15))
 			draw_line(Vector2(rack.position.x + tw * float(i) + 1.0, rack.position.y + 1.5), Vector2(rack.position.x + tw * float(i + 1) - 1.0, rack.position.y + 1.5), Color(UI.TEXT, 0.35), 1.0)
 		# The dealer's two cards, one face down.
-		var chh := clampf(tr.size.y * 0.24, 10.0, 36.0)
-		var dy := rack.end.y + chh * 0.7
+		var chh := clampf(tr.size.y * 0.22, 11.0, 40.0)
+		var dy := rack.end.y + chh * 0.62
 		_mini_card(Vector2(cx - chh * 0.38, dy), chh, -0.04, "K", false)
 		_mini_card(Vector2(cx + chh * 0.38, dy), chh, 0.05, "", false, false)
 		# The insurance line: a plain double band (Sol has no insurance).
@@ -1331,8 +1334,8 @@ class Card extends Button:
 			draw_arc(sp, sr, 0.0, TAU, 20, Color(UI.BRASS_HI, 0.7), 1.0, true)
 			if i == 2:
 				CasinoGame.draw_chip_stack(self, sp, sr * 0.78, 3, "", 2)
-				_mini_card(sp + Vector2(-chh * 0.3, -chh * 0.9), chh, -0.12, "A", false)
-				_mini_card(sp + Vector2(chh * 0.25, -chh * 0.95), chh, 0.1, "K", true)
+				_mini_card(sp + Vector2(-chh * 0.3, -chh * 0.62), chh, -0.12, "A", false)
+				_mini_card(sp + Vector2(chh * 0.25, -chh * 0.66), chh, 0.1, "K", true)
 
 	# -- video poker: a machine cabinet -----------------------------------------------------
 
@@ -1419,8 +1422,8 @@ class Card extends Button:
 			var lit := int(float(dots) * float(prog[i]))
 			for d in dots:
 				draw_rect(Rect2(Vector2(x0 + 5.0 * float(d), y + lh * 0.5 - 1.0), Vector2(2.0, 2.0)), Color(UI.BULB_ON, 0.55) if d < lit else Color(UI.BULB_OFF, 0.7))
-			var s := clampf(lh / 16.0, 0.32, 0.8)
-			RacePage.draw_car(self, Vector2(x0 + 5.0 * float(lit), y + lh * 0.72), s, RacePage.car_color(i, i == 4))
+			var cs := clampf(lh / 24.0, 0.28, 0.7)
+			RacePage.draw_car(self, Vector2(minf(x0 + 5.0 * float(lit), x1 - 23.0 * cs), y + lh * 0.5 + 6.0 * cs), cs, RacePage.car_color(i, i == 4))
 		# The glass.
 		var sh := Rect2(bd.position + Vector2(5, 3), Vector2(bd.size.x - 10.0, bd.size.y * 0.3))
 		draw_polygon(UI.rect_poly(sh), PackedColorArray([Color(UI.TEXT, 0.05), Color(UI.TEXT, 0.05), Color(UI.TEXT, 0.0), Color(UI.TEXT, 0.0)]))

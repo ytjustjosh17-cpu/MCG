@@ -162,6 +162,16 @@ func _run() -> void:
 	_ok(not desk._recent_wrap.visible, "no Continue before a game is played")
 	var rb: Button = desk._cards.get("forge")
 	_ok(rb != null and rb.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND, "a game's card shows a hand cursor")
+	# The floor's second row: Tables, then Arcade (phones keep High tables).
+	_ok(desk._groups.has("Tables") and desk._groups.has("Arcade") and desk._groups["Arcade"]["ids"] == ["races", "tower"], "the PC floor groups Tables and Arcade")
+	# A number key opens its game (keys run in floor order: 2 is Red Sun Classic).
+	await _key(KEY_2)
+	var kp: Control = lobby.hosted_game()
+	_ok(kp != null and kp.get_script().resource_path.ends_with("slots_page.gd") and g.casino_game == "classic", "key 2 opens Red Sun Classic from the lobby")
+	if kp != null:
+		lobby.close_game()
+		await _settle(0.3)
+	g.ui["casino_recent"] = []
 	# A 1366 x 768 laptop sees every game without scrolling.
 	root.size = Vector2i(1366, 768)
 	await _settle(0.4)

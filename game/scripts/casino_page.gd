@@ -113,6 +113,9 @@ func build() -> void:
 	var teaser := _games_block(false)
 	teaser.modulate.a = 0.5
 	_locked.add_child(teaser)
+	if Kit.desktop:
+		_desk_lock = _desk_teaser()
+		body.add_child(_desk_lock)
 	# Open: wallet and wheel (left on wide screens), the games (right).
 	_open = VBoxContainer.new()
 	_open.add_theme_constant_override("separation", 12)
@@ -195,6 +198,7 @@ const GROUPS := [
 ]
 
 var _wheel_card: PanelContainer
+var _desk_lock: VBoxContainer   # a computer, casino shut: the lobby dimmed under a padlock plate
 var _recent_head: Label
 var _recent: HBoxContainer
 var _recent_sig := "-"
@@ -655,7 +659,10 @@ func refresh() -> void:
 		return
 	_title_band()
 	var open := Game.casino_open()
-	_locked.visible = not open
+	_locked.visible = not open and _desk_lock == null
+	if _desk_lock != null:
+		_desk_lock.visible = not open
+		_sign_card.visible = open   # the plate names it while shut
 	_open.visible = open
 	if not open:
 		var need := Game.path_cost("u_casino")
@@ -682,6 +689,60 @@ func refresh() -> void:
 	var won := float(Game.counters.get("casino_won", 0.0))
 	var net := won - bet
 	_stats.set_texts("Your stats", "Max bet %s · biggest win %s" % [Game.money_short(Game.casino_max_bet()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 and float(Game.counters.get("casino_best", 0.0)) > 0.0 else "Max bet %s" % Game.money_short(Game.casino_max_bet()), (("+" if net >= 0.0 else "-") + Game.money_short(absf(net))) if bet > 0.0 else "")
+
+
+func _desk_teaser() -> VBoxContainer:
+	## A computer with the casino shut (it opens in the inspector): a brass
+	## padlock plate with the way in, then the real floor, dimmed.
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	var plate := DeskCasino.Plaque.new()
+	plate.custom_minimum_size.x = 0.0
+	v.add_child(plate)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	plate.add_child(h)
+	var lock := LockBadge.new()
+	lock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(lock)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 8)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(tv)
+	var t := UI.display("SOL CASINO", 26)
+	t.add_theme_color_override("font_color", UI.BRASS_HI)
+	tv.add_child(t)
+	tv.add_child(UI.label("%d games · free daily wheel" % GAMES.size(), Kit.fs_body(), UI.sub(), true))
+	_unlock.get_parent().remove_child(_unlock)
+	tv.add_child(_unlock)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	grid.modulate = Color(1, 1, 1, 0.42)
+	v.add_child(grid)
+	for gm in GAMES:
+		var c := DeskCasino.Card.new(gm)
+		c.custom_minimum_size = Vector2(0, 150)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.focus_mode = Control.FOCUS_NONE
+		grid.add_child(c)
+	return v
+
+
+class LockBadge extends Control:
+	## A brass padlock on a round dark plate.
+	func _init() -> void:
+		custom_minimum_size = Vector2(64, 64)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		draw_circle(c + Vector2(0, 2), 31.0, Color(UI.INK, 0.6))
+		draw_circle(c, 29.0, UI.WALNUT_DARK.darkened(0.4))
+		CasinoDecor.brass_ring(self, c, 26.0, 30.0)
+		DeskCasino.padlock(self, c + Vector2(0, 2), 13.0, UI.BRASS_HI)
 
 
 func _on_unlock() -> void:
