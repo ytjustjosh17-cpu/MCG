@@ -11,8 +11,11 @@ extends Node
 ## The casino adds recorded sounds (CC0 files in assets/sounds/casino, see its
 ## LICENSE.txt) under the names in CASINO, a few variants each picked at
 ## random with a slight pitch change, and a soft room murmur made in code
-## (ambience()). Game.ui["cas_mute"] silences all of them; the six synth
-## sounds above never follow it.
+## (ambience()). They load the first time the casino wants a sound, not at
+## start. Game.ui["cas_mute"] silences all of them, and while a casino page
+## is open (ambience on) it silences every other sound too; elsewhere the six
+## synth sounds above never follow it. The murmur fades out when the window
+## loses focus, the app pauses or you are away, and fades back in after.
 
 const RATE := 22050
 const POOL := 8
@@ -40,6 +43,8 @@ const CASINO := {
 const AMB_DB := -24.0      # the murmur under everything, at full volume
 const AMB_SECONDS := 8.0
 const AMB_FADE := 0.5      # the loop's crossfade
+const AMB_RAMP := 0.4      # seconds the murmur takes to fade in or out
+const AMB_SILENT_DB := -60.0
 
 var _streams := {}
 var _players: Array = []
@@ -53,6 +58,10 @@ var _amb_want := false
 var _amb_building := false
 var _amb_task := -1
 var _amb_timer: Timer
+var _amb_tw: Tween
+var _amb_out := false          # fading out (then stops)
+var _focused := true           # the window has focus and the app runs
+var _casino_loaded := false
 
 
 func _ready() -> void:
@@ -66,7 +75,21 @@ func _ready() -> void:
 		"sun": _tone([[1568.0, 0.08], [2093.0, 0.08], [1568.0, 0.08], [2349.0, 0.2]], 0.25, 6.0),
 		"error": _tone([[220.0, 0.06], [174.0, 0.1]], 0.35, 0.0),
 	}
+	_rng.seed = Time.get_ticks_usec()
+	for i in POOL:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_players.append(p)
+
+
+func _load_casino(only := "") -> void:
+	## The casino's recorded sounds, read the first time one is wanted (the
+	## lobby's ambience(true) reads them all; a lone play() just its own).
+	if _casino_loaded or _players.is_empty():
+		return
 	for key in CASINO:
+		if (only != "" and key != only) or _streams.has(key):
+			continue
 		var list: Array = []
 		for f in CASINO[key][0]:
 			var path: String = CASINO_DIR + str(f) + ".ogg"
@@ -74,11 +97,22 @@ func _ready() -> void:
 				list.append(load(path))
 		if not list.is_empty():
 			_streams[key] = list
-	_rng.seed = Time.get_ticks_usec()
-	for i in POOL:
-		var p := AudioStreamPlayer.new()
-		add_child(p)
-		_players.append(p)
+	if only == "":
+		_casino_loaded = true
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			_focused = false
+			_amb_update()
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED:
+			_focused = true
+			_amb_update()
+		NOTIFICATION_PREDELETE:
+			if _amb_task >= 0:   # never leave the murmur's worker running
+				WorkerThreadPool.wait_for_task_completion(_amb_task)
+				_amb_task = -1
 
 
 func volume() -> float:
@@ -107,10 +141,16 @@ static func level(name: String) -> float:
 
 
 func play(name: String) -> void:
-	if _players.is_empty() or not _streams.has(name) or level(name) <= 0.0:
+	if _players.is_empty() or level(name) <= 0.0:
 		return
 	var casino := CASINO.has(name)
-	if casino and casino_muted():
+	# The speaker mutes the casino's sounds anywhere, and every sound (a
+	# tap, a fanfare, the sun) while a casino page is open.
+	if casino_muted() and (casino or _amb_want):
+		return
+	if casino and not _streams.has(name):
+		_load_casino(name)
+	if not _streams.has(name):
 		return
 	# The same sound at most every 45 ms (casino 30 ms, so a fan of chips
 	# still clicks), so fast tapping doesn't turn to buzz.
@@ -118,8 +158,7 @@ func play(name: String) -> void:
 	if now - int(_last_ms.get(name, -1000)) < (30 if casino else 45):
 		return
 	_last_ms[name] = now
-	var p: AudioStreamPlayer = _players[_next]
-	_next = (_next + 1) % _players.size()
+	var p := _free_player()
 	if casino:
 		var list: Array = _streams[name]
 		var k := _rng.randi_range(0, list.size() - 1)
@@ -137,6 +176,19 @@ func play(name: String) -> void:
 	p.play()
 
 
+func _free_player() -> AudioStreamPlayer:
+	## An idle player if there is one (so a long sound isn't cut off), else
+	## the next in turn.
+	for i in _players.size():
+		var q: AudioStreamPlayer = _players[(_next + i) % _players.size()]
+		if not q.playing:
+			_next = (_next + i + 1) % _players.size()
+			return q
+	var p: AudioStreamPlayer = _players[_next]
+	_next = (_next + 1) % _players.size()
+	return p
+
+
 # ---- the casino murmur ----------------------------------------------------------
 
 func ambience(on: bool) -> void:
@@ -148,6 +200,8 @@ func ambience(on: bool) -> void:
 	_amb_want = on
 	if _players.is_empty():
 		return   # headless: silent
+	if on:
+		_load_casino()
 	if on and _amb_timer == null:
 		_amb_timer = Timer.new()
 		_amb_timer.wait_time = 0.5
@@ -166,11 +220,18 @@ func ambience_on() -> bool:
 	return _amb_want
 
 
+func amb_level() -> float:
+	## How loud the murmur should be now: 0 when the casino is shut, muted,
+	## the window is in the background or you are away from the computer.
+	if not _amb_want or not _focused or casino_muted() or Game.desk_away():
+		return 0.0
+	return level("ambience")
+
+
 func _amb_update() -> void:
-	var lv := 0.0 if casino_muted() else level("ambience")
-	if not _amb_want or lv <= 0.0:
-		if _amb and _amb.playing:
-			_amb.stop()
+	var lv := amb_level()
+	if lv <= 0.0:
+		_amb_fade_out()
 		return
 	if _amb_stream == null:
 		if not _amb_building:
@@ -181,9 +242,35 @@ func _amb_update() -> void:
 		_amb = AudioStreamPlayer.new()
 		_amb.stream = _amb_stream
 		add_child(_amb)
-	_amb.volume_db = AMB_DB + linear_to_db(lv)
+	var db := AMB_DB + linear_to_db(lv)
 	if not _amb.playing:
+		_amb.volume_db = AMB_SILENT_DB
 		_amb.play()
+		_amb_ramp(db)
+	elif _amb_out or (not (_amb_tw and _amb_tw.is_running()) and absf(_amb.volume_db - db) > 0.05):
+		_amb_ramp(db)   # back from a fade out, or the volume moved
+
+
+func _amb_ramp(db: float) -> void:
+	_amb_out = false
+	if _amb_tw:
+		_amb_tw.kill()
+	_amb_tw = create_tween()
+	_amb_tw.tween_property(_amb, "volume_db", db, AMB_RAMP)
+
+
+func _amb_fade_out() -> void:
+	## A soft fade, then stop (never a hard cut).
+	if _amb == null or not _amb.playing or _amb_out:
+		return
+	_amb_out = true
+	if _amb_tw:
+		_amb_tw.kill()
+	_amb_tw = create_tween()
+	_amb_tw.tween_property(_amb, "volume_db", AMB_SILENT_DB, AMB_RAMP)
+	_amb_tw.tween_callback(func():
+		_amb_out = false
+		_amb.stop())
 
 
 func _amb_build() -> void:

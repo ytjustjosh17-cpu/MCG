@@ -49,6 +49,10 @@ var auto_left := 0
 
 func _init(t := "", _back := true) -> void:   # pushed page: back in the bottom bar (R10)
 	super(t, true)
+	add_to_group(SCREEN_GROUP)
+
+
+const SCREEN_GROUP := "casino_screen"   # the lobby and every game: the murmur plays while one shows
 
 
 func build() -> void:
@@ -114,12 +118,14 @@ func _ambience(leaving := false) -> void:
 
 static func sync_ambience(tree: SceneTree) -> void:
 	## On while any casino page (the lobby or a game) is on screen, else off.
-	## Safe to call any time; the lobby may call it too.
+	## Safe to call any time; the lobby may call it too. Only the pages in
+	## SCREEN_GROUP are looked at (games join it; the lobby joins through its
+	## speaker button, CasinoDecor.MuteButton), never the whole tree.
 	if tree == null or tree.root == null or Kit.sfx == null:
 		return
 	var on := false
-	for n in tree.root.find_children("*", "Control", true, false):
-		if (n is CasinoGame or n is CasinoPage) and (n as Control).is_visible_in_tree() and not n.is_queued_for_deletion():
+	for n in tree.get_nodes_in_group(SCREEN_GROUP):
+		if n is Control and (n as Control).is_visible_in_tree() and not n.is_queued_for_deletion():
 			on = true
 			break
 	Kit.sfx.ambience(on)
@@ -156,6 +162,12 @@ func _title_row() -> void:
 		show_info())
 	Kit.press_fx(info_b)
 	row.add_child(info_b)
+	# The casino's speaker beside the "i", only when the row has room for it
+	# as it is (it never shrinks the title or moves the game: _fit_mute).
+	mute_b = CasinoDecor.mute_button(true)
+	mute_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mute_b.visible = false
+	row.add_child(mute_b)
 	# Portrait band mode: a spacer keeps the row clear of the cash pill.
 	_band_spacer = Control.new()
 	_band_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -169,7 +181,9 @@ func _title_row() -> void:
 	tm.autostart = true
 	tm.timeout.connect(func():
 		if _band != _band_fits():
-			_apply_layout())
+			_apply_layout()
+		else:
+			_fit_mute())
 	add_child(tm)
 
 
@@ -334,6 +348,8 @@ func _apply_layout() -> void:
 	if _keys_l != null:
 		_keys_l.visible = beside
 	layout_changed_game(beside)   # games move their own rows first: they count in the height
+	if Kit.desktop and beside:
+		_desk_rail_order()
 	if Kit.desktop:
 		_desk_sizes(side if beside else body)
 	_measure_v()
@@ -348,7 +364,42 @@ func _apply_layout() -> void:
 	if _title_label != null:
 		_title_label.size_flags_horizontal = Control.SIZE_FILL if _band else Control.SIZE_EXPAND_FILL
 	_fit_title()
+	_fit_mute()
 	_fit_column()
+
+
+func _fit_mute() -> void:
+	## A phone: the speaker shows beside the "i" when the title (at the size
+	## it already has) and both buttons fit in the row; else it stays out, so
+	## nothing else moves. (The lobby's speaker is always there.)
+	if Kit.desktop or mute_b == null or title_row == null or _title_label == null:
+		return
+	var fs := _title_label.get_theme_font_size("font_size")
+	var tw := UI.DISPLAY.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var sep := float(title_row.get_theme_constant("separation"))
+	var room := SIDE_W if beside else _frame_w()
+	if _band:   # the spacer that keeps clear of the cash pill
+		room -= maxf(0.0, _pill_w() + 28.0 - _right_m()) + sep
+	var on := tw + 2.0 * (48.0 + sep) + 2.0 <= room
+	if mute_b.visible != on:
+		mute_b.visible = on
+
+
+func _desk_rail_order() -> void:
+	## A computer's rail, top to bottom: the game's own rows, spare room, your
+	## numbers here and this visit's rounds, then chips and win just above
+	## the bet bar and the main button, the keys at the foot. No dead gap
+	## between the money and the button that bets it.
+	var tail: Array = [side.get_node_or_null("DockSpacer"), _desk_info, _desk_play, _desk_recent, status, _rail_trim, dock, _keys_l]
+	var head: Array = []
+	for c in side.get_children():
+		if not tail.has(c):
+			head.append(c)
+	var i := 0
+	for n in head + tail:
+		if n != null and (n as Node).get_parent() == side:
+			side.move_child(n, i)
+			i += 1
 
 
 func layout_changed_game(_beside: bool) -> void:
@@ -434,7 +485,7 @@ var _rail: PanelContainer
 var _rail_box: MarginContainer
 var _keys_l: Control   # a computer: the keys line under the main button (keys_flow)
 var rules_b: Button
-var mute_b: Button     # a computer: the casino's speaker, left of Rules
+var mute_b: Button     # the casino's speaker: right of Rules (a computer), beside the "i" (a phone, when it fits)
 var room: Room         # a computer: the dark casino room behind the game
 
 
@@ -458,14 +509,14 @@ func desk_board_max() -> Vector2:
 func _desk_header() -> void:
 	if header_right == null:
 		return
-	mute_b = CasinoDecor.mute_button()
-	mute_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header_right.add_child(mute_b)
 	rules_b = DeskUI.button("Rules", "secondary", "How %s plays and what it pays  (I)" % title)
 	rules_b.pressed.connect(func():
 		Kit.tick()
 		show_info())
 	header_right.add_child(rules_b)
+	mute_b = CasinoDecor.mute_button()   # right of Rules, as in the lobby
+	mute_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_right.add_child(mute_b)
 
 
 func _desk_frame() -> void:
@@ -499,18 +550,26 @@ func _desk_frame() -> void:
 	room = Room.new(self)
 	add_child(room)
 	move_child(room, 0)   # behind the header and the page
-	_stage.resized.connect(room.queue_redraw)
-	_stage.sort_children.connect(room.queue_redraw)
+	_stage.resized.connect(room.table_moved)
+	_stage.sort_children.connect(room.table_moved)
 
 
 func _desk_keys_line() -> void:
 	## The keys this game answers, quietly under the main button; the rules
 	## and pays, and your own numbers at this game, in the rail's spare room
 	## (each shown only when it fits).
-	_keys_l = keys_flow(desk_keys_text(), DESK_RAIL_W - 34.0)
+	var all_keys := desk_keys_full()
+	_keys_l = keys_flow(desk_keys_short(all_keys), DESK_RAIL_W - 34.0)
+	_keys_l.mouse_filter = Control.MOUSE_FILTER_PASS   # its tooltip lists every key
+	_keys_l.tooltip_text = all_keys.replace("  ·  ", "\n")
 	side.add_child(_keys_l)
 	_desk_play = PlayStats.new(self)
 	side.add_child(_desk_play)
+	if in_jackpot():
+		# The one place the jackpot's share is said (the boards don't repeat it).
+		_rail_trim = UI.label(trim_text(), Kit.fs_caption(), UI.sub())
+		_rail_trim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		side.add_child(_rail_trim)
 	_desk_recent = RecentRounds.new()
 	_desk_recent.visible = false
 	side.add_child(_desk_recent)
@@ -522,11 +581,12 @@ func _desk_keys_line() -> void:
 
 var _desk_info: VBoxContainer
 var _desk_play: PlayStats
+var _rail_trim: Label   # "2% of wins feeds the jackpot", under the chips
 var _desk_recent: RecentRounds
 # A computer: the rounds played at each game since the app opened (game id ->
 # [[stake, net], ...], newest first). Not saved: the rail's "This visit".
 static var _recent := {}
-const RECENT_KEEP := 12
+const RECENT_KEEP := 10
 
 
 func rail_info_content() -> Control:
@@ -675,19 +735,22 @@ class RecentRounds extends VBoxContainer:
 class PlayStats extends VBoxContainer:
 	## A computer's rail: your own numbers at this game (rounds, result,
 	## best win), so the rail's middle says something. Reads the per-game
-	## stats twice a second; draws nothing new unless they changed.
+	## stats twice a second (a timer that runs only while shown); draws
+	## nothing new unless they changed, and never while a round plays out
+	## (game.is_busy()): the stake and pay are booked at the start, so a
+	## refresh then would tell the result before the reveal.
 	var game: CasinoGame
 	var _vals := {}
 	var _none: Label
 	var _row: HBoxContainer
 	var _sig := "-"
-	var _acc := 1.0
+	var _timer: Timer
 
 	func _init(g: CasinoGame) -> void:
 		game = g
 		add_theme_constant_override("separation", 8)
 		add_child(DeskUI.hairline())
-		add_child(DeskUI.caption("Your play here"))
+		add_child(DeskUI.caption("This game"))
 		_none = UI.label("No rounds yet", Kit.fs_secondary(), UI.sub())
 		_none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_none.custom_minimum_size.x = DESK_RAIL_W - 34.0
@@ -700,13 +763,26 @@ class PlayStats extends VBoxContainer:
 			st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_row.add_child(st)
 			_vals[k[0]] = st
+		_timer = Timer.new()
+		_timer.wait_time = 0.5
+		_timer.timeout.connect(_tick)
+		add_child(_timer)
+		visibility_changed.connect(_run)
+		ready.connect(_run)
 		_paint()
 
-	func _process(d: float) -> void:
-		_acc += d
-		if _acc < 0.5 or not is_visible_in_tree():
+	func _run() -> void:
+		if _timer == null or not _timer.is_inside_tree():
 			return
-		_acc = 0.0
+		if is_visible_in_tree():
+			_timer.start()
+			_tick()
+		else:
+			_timer.stop()
+
+	func _tick() -> void:
+		if game != null and is_instance_valid(game) and game.is_busy():
+			return   # the round's result isn't shown yet
 		_paint()
 
 	func _gid() -> String:
@@ -740,6 +816,30 @@ func desk_keys_text() -> String:
 	if find_meta_button("quick") != null:
 		t += "  ·  Q quick"
 	return t + "  ·  I rules  ·  Esc back"
+
+
+func desk_keys_full() -> String:
+	## Every key this game answers: the game's own list, with M (the
+	## speaker) and Esc always in it.
+	var t := desk_keys_text()
+	var parts: Array = Array(t.split("  ·  ", false)).map(func(p): return String(p).strip_edges())
+	if not parts.any(func(p): return String(p).begins_with("M ")):
+		parts.append("M mute")
+	if not parts.any(func(p): return String(p).begins_with("Esc ")):
+		parts.append("Esc back")
+	return "  ·  ".join(PackedStringArray(parts))
+
+
+static func desk_keys_short(full: String) -> String:
+	## The one line under the main button: Space, I, M and Esc. The rest of
+	## the keys are in its tooltip.
+	var keep: Array = []
+	for k in ["Space ", "I ", "M ", "Esc "]:
+		for p in full.split("  ·  ", false):
+			if String(p).strip_edges().begins_with(k):
+				keep.append(String(p).strip_edges())
+				break
+	return "  ·  ".join(PackedStringArray(keep))
 
 
 func go_word() -> String:
@@ -832,6 +932,8 @@ func desk_key(code: Key) -> bool:
 			return press_key(find_meta_button("auto"))
 		KEY_Q:
 			return press_key(find_meta_button("quick"))
+		KEY_M:
+			return press_key(mute_b)   # the casino's speaker
 	return false
 
 
@@ -929,23 +1031,35 @@ class Stage extends Container:
 class Room extends Control:
 	## A computer: the casino room behind a game. Dark patterned carpet lit
 	## by a warm downlight round the table, falling off into a vignette at
-	## the edges. Static (drawn again only on a resize); a win warms the
-	## light for a moment and a big one runs bulbs round the table. It sits
-	## behind everything and takes no clicks, so nothing here ever blocks one.
+	## the edges. Static: drawn again only when the table moves or the room
+	## resizes. A win warms the light for a moment (a child overlay, Glow, so
+	## the carpet isn't redrawn) and a big one runs bulbs round the table. It
+	## sits behind everything and takes no clicks, so nothing here ever blocks one.
 	var game: CasinoGame
 	var lights: CasinoDecor.Lights
-	var _glow := 0.0         # 1 to 0: a win's warm wash, fading
-	var _glow_k := 0.0       # how strong this one is (a big win more)
+	var glow: Glow
 	var _lights_left := 0.0  # seconds the bulbs stay on
+	var _drawn_t := Rect2()
 
 	func _init(g: CasinoGame) -> void:
 		game = g
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		glow = Glow.new(self)
+		add_child(glow)
 		lights = CasinoDecor.Lights.new(22.0, 0.0)
+		lights.radius = 30.0   # round the table's rounded rail
 		lights.visible = false
 		add_child(lights)
 		set_process(false)
+
+	func table_moved() -> void:
+		## The stage laid out again: redraw only if the table really moved.
+		if not is_inside_tree():
+			return
+		var t := table_rect()
+		if t != _drawn_t:
+			queue_redraw()
 
 	func table_rect() -> Rect2:
 		## The board on the stage, in this control's space (empty before layout).
@@ -959,8 +1073,7 @@ class Room extends Control:
 	func flash(big: bool) -> void:
 		## A win: the downlight warms (a big win more) and, for a big one,
 		## bulbs light round the table. Reduce Motion: the bulbs stay still.
-		_glow = 1.0
-		_glow_k = 1.0 if big else 0.55
+		glow.start(1.0 if big else 0.55)
 		if big:
 			var t := table_rect()
 			if t.size.x > 40.0:
@@ -980,18 +1093,13 @@ class Room extends Control:
 				lights.size = ring.size
 				lights.visible = true
 				_lights_left = 2.6
-				if not Motion.reduced():
-					lights.flash(1.2)
-		set_process(true)
+				lights.flash(1.2)   # (Reduce Motion: no flashing, the bulbs just stay lit)
+				set_process(true)
 
 	func _process(d: float) -> void:
-		_glow = maxf(0.0, _glow - d / 1.1)
-		if _lights_left > 0.0:
-			_lights_left -= d
-			if _lights_left <= 0.0:
-				lights.visible = false
-		queue_redraw()
-		if _glow <= 0.0 and _lights_left <= 0.0:
+		_lights_left -= d
+		if _lights_left <= 0.0:
+			lights.visible = false
 			set_process(false)
 
 	func _draw() -> void:
@@ -1004,6 +1112,7 @@ class Room extends Control:
 		# The pattern shows at the edges, quiet in the middle (under and round the table).
 		draw_texture_rect(CasinoDecor.radial_texture(0.7), r.grow(r.size.x * 0.05), false, Color(UI.VIGNETTE, 0.55))
 		var t := table_rect()
+		_drawn_t = t
 		if t.size.x > 40.0:
 			var c := t.get_center()
 			var rad := maxf(t.size.x, t.size.y) * 0.72
@@ -1011,10 +1120,42 @@ class Room extends Control:
 			# The table's own shadow on the carpet, a little below it.
 			var sh := Rect2(t.position + Vector2(-t.size.x * 0.04, t.size.y * 0.04), t.size * Vector2(1.08, 1.04))
 			draw_texture_rect(CasinoDecor.radial_texture(0.5), sh, false, Color(UI.VIGNETTE, 0.55))
-			if _glow > 0.0:
-				var e := _glow * _glow * (3.0 - 2.0 * _glow)   # smooth fade
-				CasinoDecor.light_pool(self, c, rad * 1.15, 0.16 * _glow_k * e)
 		CasinoDecor.vignette(self, r, 0.75)
+
+
+class Glow extends Control:
+	## A win's warm wash over the room's floor, fading over about a second.
+	## Only this small overlay redraws while it fades.
+	var room: Room
+	var _glow := 0.0   # 1 to 0
+	var _k := 0.0      # how strong this one is (a big win more)
+
+	func _init(r: Room) -> void:
+		room = r
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		set_process(false)
+
+	func start(k: float) -> void:
+		_glow = 1.0
+		_k = k
+		set_process(true)
+		queue_redraw()
+
+	func _process(d: float) -> void:
+		_glow = maxf(0.0, _glow - d / 1.1)
+		queue_redraw()
+		if _glow <= 0.0:
+			set_process(false)
+
+	func _draw() -> void:
+		if _glow <= 0.0:
+			return
+		var t := room.table_rect()
+		if t.size.x <= 40.0:
+			return
+		var e := _glow * _glow * (3.0 - 2.0 * _glow)   # smooth fade
+		CasinoDecor.light_pool(self, t.get_center(), maxf(t.size.x, t.size.y) * 0.72 * 1.15, 0.16 * _k * e)
 
 
 # ---- the "i" sheet ---------------------------------------------------------------
@@ -1067,13 +1208,24 @@ static func jackpot_note() -> Label:
 	return note("Jackpot: about 1 in %s bets wins it. A max bet wins all of it.\nOnly bets of %s or more can win it. A small part of each win feeds it." % [Game.group(int(round(1.0 / Data.JP_CHANCE))), Game.money_short(Game.jackpot_min_bet())], UI.GOLD)
 
 
+static func trim_text() -> String:
+	## The jackpot's share of each win, from Data.
+	return "%d%% of wins feeds the jackpot" % int(round(Data.JP_TRIM * 100.0))
+
+
 static func trim_line() -> Label:
 	## One quiet line under a board whose printed pays are before the
-	## jackpot's share (Roulette, Plinko). Figures from Data.
-	var trim := int(round(Data.JP_TRIM * 100.0))
-	var l := UI.label("Wins pay %d%% (%d%% feeds the jackpot)" % [100 - trim, trim], 13, UI.sub())
+	## jackpot's share (Roulette, Plinko, Sic Bo). A computer says it once,
+	## in the rail under the chips, so there this line stays hidden.
+	var l := UI.label(trim_text(), 13, UI.sub())
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if Kit.desktop:
+		l.visible = false
+		l.custom_minimum_size = Vector2.ZERO
+		l.visibility_changed.connect(func():   # a page that shows it again: kept out
+			if l.visible:
+				l.hide.call_deferred())
 	return l
 
 
@@ -1499,6 +1651,18 @@ static func quick_button(on_change: Callable) -> Button:
 	return b
 
 
+static func is_whole(v: float) -> bool:
+	return absf(v - roundf(v)) < 0.005
+
+
+static func chips_text(v: float) -> String:
+	## Chips in whole pounds when they are whole (£40, not £40.00), else to
+	## the penny; grouped like cash (£19,284), short from a billion.
+	if absf(v) < 1e9 and is_whole(v):
+		return ("-" if v < -0.004 else "") + Game.CUR + Game.group(int(roundf(absf(v))))
+	return Game.money(v)
+
+
 static func chip_text(v: float) -> String:
 	if v >= 1000.0:
 		return Game.money_short(v).substr(1)
@@ -1514,7 +1678,7 @@ static func chip_tier(amount: float) -> int:
 	return tier
 
 
-static func draw_chip(ci: CanvasItem, c: Vector2, r: float, tier: int, text: String) -> void:
+static func draw_chip(ci: CanvasItem, c: Vector2, r: float, tier: int, text: String, bold := false) -> void:
 	## A casino chip lit from the top left: a soft shadow, a bevelled edge
 	## with six inlaid cream spots (ink on the white chip), a raised inlay
 	## ring a step lighter, a printed ring of dashes and the value in Tanker.
@@ -1524,7 +1688,9 @@ static func draw_chip(ci: CanvasItem, c: Vector2, r: float, tier: int, text: Str
 	var col: Color = UI.CHIP_COL[t]
 	var light := t == 0
 	var mark: Color = UI.INK if light else UI.IVORY
-	var top := t >= n_col - 2
+	# The brass ring needs room to read as trim: on a small phone chip it
+	# looked like the chosen one's ring.
+	var top := t >= n_col - 2 and (r >= 20.0 or Kit.desktop)
 	ci.draw_circle(c + Vector2(r * 0.06, r * 0.16), r * 1.03, Color(UI.INK, 0.5))   # shadow on the felt
 	ci.draw_circle(c, r, col.darkened(0.3))                                         # the edge's side
 	ci.draw_circle(c + Vector2(0, -r * 0.05), r * 0.97, col)
@@ -1552,7 +1718,7 @@ static func draw_chip(ci: CanvasItem, c: Vector2, r: float, tier: int, text: Str
 	for i in dash:   # the printed ring
 		var a0 := TAU * float(i) / float(dash)
 		ci.draw_arc(ic, r * 0.53, a0, a0 + TAU / float(dash) * 0.5, 3, Color(mark, 0.5), 1.0, true)
-	var fs := int(clampf(r * 0.66, 9.0, 17.0))
+	var fs := int(clampf(r * (0.74 if bold else 0.66), 9.0, 17.0))
 	if text.length() > 3:
 		fs = int(fs * 0.82)
 	var f: Font = UI.DISPLAY if text == text.to_upper() else UI.SEMI
@@ -1560,6 +1726,8 @@ static func draw_chip(ci: CanvasItem, c: Vector2, r: float, tier: int, text: Str
 	var bl := ic + Vector2(-r, fs * 0.36)
 	if not light:
 		ci.draw_string(f, bl + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(UI.INK, 0.5))
+	if bold:   # a hair of outline in its own colour: heavier strokes
+		ci.draw_string_outline(f, bl, text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, 1, tc)
 	ci.draw_string(f, bl, text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, tc)
 
 
@@ -1668,6 +1836,7 @@ class StatusRow extends HBoxContainer:
 	var max_l: Label
 	var jp_l: Label
 	var win_l: Label
+	var win_c: Label   # "Win", or "Back" when less came back than was bet
 	var buy_b: Button
 	var _tw: Tween
 	var _ctw: Tween
@@ -1720,6 +1889,7 @@ class StatusRow extends HBoxContainer:
 		rv.add_child(win_l)
 		var wc := UI.label("Win", 13, UI.sub())
 		wc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		win_c = wc
 		rv.add_child(wc)
 		buy_b = UI.pill("Buy", UI.RAISED, UI.TEXT, 15, 18)   # a labelled action, not a lone "+"
 		buy_b.custom_minimum_size = Vector2(64, 48)
@@ -1739,8 +1909,8 @@ class StatusRow extends HBoxContainer:
 	func _draw() -> void:
 		# A quiet panel behind chips, limits and win, so they read as one unit.
 		var r := Rect2(Vector2.ZERO, size)
-		if desk:
-			draw_line(Vector2(0, size.y - 0.5), Vector2(size.x, size.y - 0.5), UI.DESK_LINE, 1.0)
+		if desk:   # it sits just above the bet bar: the line parts it from the rail above
+			draw_line(Vector2(0, 0.5), Vector2(size.x, 0.5), UI.DESK_LINE, 1.0)
 			return
 		draw_colored_polygon(UI.rounded_rect_poly(r, 16.0), UI.PANEL)
 		draw_polyline(CasinoGame._top_edge(r.grow(-1.0), 15.0), Color(UI.TEXT, 0.06), 1.0, true)
@@ -1748,7 +1918,7 @@ class StatusRow extends HBoxContainer:
 	func set_chips(v: float) -> void:
 		if _ctw and _ctw.is_valid():
 			_ctw.kill()
-		chips_l.text = Game.money(v)
+		chips_l.text = CasinoGame.chips_text(v)
 		max_l.text = "Chips · max bet " + Game.money_short(Game.casino_max_bet())
 		set_jackpot(Game.jackpot_pot())
 
@@ -1796,22 +1966,27 @@ class StatusRow extends HBoxContainer:
 		if _ctw and _ctw.is_valid():
 			_ctw.kill()
 		_ctw = create_tween()
-		_ctw.tween_method(func(f: float): chips_l.text = Game.money(f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		var whole := CasinoGame.is_whole(from) and CasinoGame.is_whole(to)
+		_ctw.tween_method(func(f: float): chips_l.text = CasinoGame.chips_text(roundf(f) if whole else f), from, to, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 	func set_win(v: float, gold := true) -> void:
-		## Counts up; gold only when more came back than was staked. 0 shows a dash.
+		## Counts up; gold only when more came back than was staked, and then
+		## captioned "Win" (less than the bet came back: "Back"). 0 shows £0.
 		if _tw and _tw.is_valid():
 			_tw.kill()
+		if win_c != null:
+			win_c.text = "Back" if v > 0.0 and not gold else "Win"
 		if v <= 0.0:
-			win_l.text = "£0"
+			win_l.text = Game.money_short(0.0)
 			win_l.add_theme_color_override("font_color", UI.sub())
 			return
 		win_l.add_theme_color_override("font_color", UI.GOLD if gold else UI.TEXT)
 		if Motion.reduced():
 			win_l.text = Game.money_short(v)
 			return
+		var whole := CasinoGame.is_whole(v)   # a whole amount counts up in whole pounds
 		_tw = create_tween()
-		_tw.tween_method(func(f: float): win_l.text = Game.money_short(f), 0.0, v, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		_tw.tween_method(func(f: float): win_l.text = Game.money_short(roundf(f) if whole else f), 0.0, v, 0.6).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 	func clear_win() -> void:
 		set_win(0.0)
@@ -2113,7 +2288,7 @@ class ChipButton extends Button:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		if Kit.desktop:
 			# A computer: a size smaller, lifted a touch under the mouse, and named.
-			custom_minimum_size = Vector2(44, 46)
+			custom_minimum_size = Vector2(48, 50)
 			set_meta("own_hover", true)
 			tooltip_text = "%s chip" % Game.money_short(v)
 			mouse_entered.connect(func():
@@ -2126,11 +2301,11 @@ class ChipButton extends Button:
 	var _hover := false
 
 	func _draw() -> void:
-		var r := 22.0 if not Kit.desktop else 18.0
+		var r := 22.0 if not Kit.desktop else 21.0
 		var lift := 3.0 if selected or _hover else 0.0
 		var c := size * 0.5 - Vector2(0, lift)
 		if selected:
-			draw_circle(c + Vector2(0, lift), r + 4.0, UI.GOLD)
+			draw_circle(c + Vector2(0, lift), r + (4.0 if not Kit.desktop else 3.0), UI.GOLD)
 		elif _hover:
 			draw_circle(c + Vector2(0, lift), r + 3.0, Color(UI.TEXT, 0.35))
-		CasinoGame.draw_chip(self, c, r, tier, CasinoGame.chip_text(value))
+		CasinoGame.draw_chip(self, c, r, tier, CasinoGame.chip_text(value), Kit.desktop)

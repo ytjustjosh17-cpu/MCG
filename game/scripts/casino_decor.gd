@@ -14,7 +14,8 @@ extends RefCounted
 ##   brass_rect(ci, rect, radius, width) a bevelled brass frame round a rounded rect
 ##   neon_line(ci, pts, col, w, on)    a neon tube: faint wide glow, hot core; on 0..1 dims it
 ##   neon_text(ci, font, pos, text, size, col, on) neon lettering (glow outlines, then the core)
-##   bulbs(ci, rect, spacing, phase, col) chase bulbs round rect; every third lit, moved by phase
+##   bulbs(ci, rect, spacing, phase, col, radius) chase bulbs round rect (its corners rounded
+##                                     by radius); every third lit, moved by phase
 ##                                     (phase -1 lights all; Reduce Motion lights all)
 ##   vignette(ci, rect)                the dark room: clear centre to UI.VIGNETTE at the edges
 ##   light_pool(ci, c, r)              a warm downlight pool on the floor or a table
@@ -22,6 +23,7 @@ extends RefCounted
 ##   carpet(ci, rect, phase)           patterned casino carpet (a cached tile; phase scrolls it)
 ##   marquee(ci, rect, text, phase, size) a lit sign: dark box, brass frame, bulbs, neon title
 ##   felt_texture()                    the cached fibre tile felt() uses (white, alpha noise)
+##   warm()                            makes the textures on a worker thread (the casino opening)
 ##   tile(ci, tex, rect, offset, modulate) cover rect with copies of a texture
 ## Nodes:
 ##   CasinoDecor.Lights.new(spacing, inset, col) a Control that runs chase bulbs round its
@@ -39,79 +41,154 @@ extends RefCounted
 const LIGHT_ANGLE := -PI * 0.75   # every bevel is lit from the top left
 const FIBRE_TILE := 128
 const CARPET_TILE := 96
+const RADIAL_SIZE := 256   # big enough that a stretched glow shows no steps (and dithered)
+# The glows the casino draws, made ahead by warm(): [power, invert].
+const WARM_RADIALS := [[0.5, false], [0.6, false], [0.7, false], [0.8, false], [1.2, false],
+	[1.3, false], [1.4, false], [1.5, false], [1.6, false], [1.8, false], [1.6, true]]
 
 static var _fibre: ImageTexture
 static var _radial := {}
 static var _carpet: ImageTexture
+static var _imgs := {}          # images warm() made, waiting to become textures
+static var _warm_task := -1
+static var _imgs_lock := Mutex.new()
 
 
 # ---- textures (made once) -----------------------------------------------------------
 
+static func warm() -> void:
+	## Makes the casino's textures (fibre, carpet, glows) on a worker thread,
+	## so the first table drawn doesn't wait for them. Safe to call often:
+	## once is enough. The textures are still made on the spot if a draw
+	## needs one first.
+	if _warm_task >= 0 or _fibre != null:
+		return
+	_warm_task = WorkerThreadPool.add_task(_warm_build)
+
+
+static func _warm_build() -> void:
+	var out := {"fibre": _fibre_image(), "carpet": _carpet_image()}
+	for k in WARM_RADIALS:
+		out[_rkey(float(k[0]), bool(k[1]))] = _radial_image(float(k[0]), bool(k[1]))
+	_imgs_lock.lock()
+	_imgs = out
+	_imgs_lock.unlock()
+
+
+static func _take(key: String) -> Image:
+	## An image warm() already made (or null). A finished worker is joined here.
+	if _warm_task >= 0 and WorkerThreadPool.is_task_completed(_warm_task):
+		WorkerThreadPool.wait_for_task_completion(_warm_task)
+		_warm_task = -2   # done: never start again
+	_imgs_lock.lock()
+	var img: Image = _imgs.get(key)
+	_imgs.erase(key)
+	_imgs_lock.unlock()
+	return img
+
+
 static func felt_texture() -> ImageTexture:
 	## A seamless fibre tile: white with noise in its alpha, so it lightens and
-	## darkens any felt colour a hair. Fixed seed: every run looks the same.
+	## darkens any felt colour a hair. The noise is stretched sideways (the
+	## nap of real baize). Fixed seed: every run looks the same.
 	if _fibre == null:
-		var n := FastNoiseLite.new()
-		n.seed = 11
-		n.noise_type = FastNoiseLite.TYPE_SIMPLEX
-		n.frequency = 0.35
-		n.fractal_octaves = 2
-		var src := n.get_seamless_image(FIBRE_TILE, FIBRE_TILE)
-		var img := Image.create(FIBRE_TILE, FIBRE_TILE, false, Image.FORMAT_LA8)
-		for y in FIBRE_TILE:
-			for x in FIBRE_TILE:
-				var v := src.get_pixel(x, y).r
-				# Light threads above the middle, dark below.
-				img.set_pixel(x, y, Color(1.0 if v > 0.5 else 0.0, 1.0 if v > 0.5 else 0.0, 1.0 if v > 0.5 else 0.0, absf(v - 0.5) * 2.0))
-		_fibre = ImageTexture.create_from_image(img)
+		var img := _take("fibre")
+		_fibre = ImageTexture.create_from_image(img if img != null else _fibre_image())
 	return _fibre
+
+
+static func _fibre_image() -> Image:
+	var n := FastNoiseLite.new()
+	n.seed = 11
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	n.frequency = 0.3
+	n.fractal_octaves = 2
+	# Few columns, many rows, then widened: long thin threads lying across.
+	var src := n.get_seamless_image(FIBRE_TILE / 4, FIBRE_TILE)
+	src.resize(FIBRE_TILE, FIBRE_TILE, Image.INTERPOLATE_BILINEAR)
+	var fine := FastNoiseLite.new()
+	fine.seed = 23
+	fine.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	fine.frequency = 0.5
+	var grain := fine.get_seamless_image(FIBRE_TILE, FIBRE_TILE)
+	var img := Image.create(FIBRE_TILE, FIBRE_TILE, false, Image.FORMAT_LA8)
+	for y in FIBRE_TILE:
+		for x in FIBRE_TILE:
+			var v := src.get_pixel(x, y).r * 0.75 + grain.get_pixel(x, y).r * 0.25
+			# Light threads above the middle, dark below.
+			var w := 1.0 if v > 0.5 else 0.0
+			img.set_pixel(x, y, Color(w, w, w, clampf(absf(v - 0.5) * 2.4, 0.0, 1.0)))
+	return img
+
+
+static func _rkey(power: float, invert: bool) -> String:
+	return "%s_%s" % [power, invert]
 
 
 static func radial_texture(power := 1.0, invert := false) -> ImageTexture:
 	## A white disc whose alpha fades from the centre (1) to the edge (0), or
 	## the other way round with invert. Stretch it over any rect.
-	var key := "%s_%s" % [power, invert]
+	var key := _rkey(power, invert)
 	if not _radial.has(key):
-		var s := 64
-		var img := Image.create(s, s, false, Image.FORMAT_LA8)
-		for y in s:
-			for x in s:
-				var d := Vector2(x + 0.5 - s * 0.5, y + 0.5 - s * 0.5).length() / (s * 0.5)
-				var a := pow(clampf(1.0 - d, 0.0, 1.0), power)
-				if invert:
-					a = pow(clampf(d / 1.4142, 0.0, 1.0), power)
-				img.set_pixel(x, y, Color(1, 1, 1, a))
-		_radial[key] = ImageTexture.create_from_image(img)
+		var img := _take(key)
+		_radial[key] = ImageTexture.create_from_image(img if img != null else _radial_image(power, invert))
 	return _radial[key]
+
+
+static func _radial_image(power: float, invert: bool) -> Image:
+	## Made a quarter at a time (the disc is the same in each), with a hair
+	## of fixed dither so a big soft glow shows no rings.
+	var s := RADIAL_SIZE
+	var h := s / 2
+	var data := PackedByteArray()
+	data.resize(s * s * 2)
+	for y in h:
+		for x in h:
+			var d := Vector2(x + 0.5 - h, y + 0.5 - h).length() / float(h)
+			var a := pow(clampf(1.0 - d, 0.0, 1.0), power)
+			if invert:
+				a = pow(clampf(d / 1.4142, 0.0, 1.0), power)
+			var dith := (float((x * 7 + y * 13) % 8) / 8.0 - 0.4375) / 255.0   # ordered, +-half a step
+			var q := clampi(int(roundf((a + dith) * 255.0)), 0, 255)
+			for p in [[x, y], [s - 1 - x, y], [x, s - 1 - y], [s - 1 - x, s - 1 - y]]:
+				var i := (int(p[1]) * s + int(p[0])) * 2
+				data[i] = 255
+				data[i + 1] = q
+	return Image.create_from_data(s, s, false, Image.FORMAT_LA8, data)
 
 
 static func _carpet_texture() -> ImageTexture:
 	## The carpet tile: a diamond lattice with a small sun of rays in each
 	## diamond, in the carpet's two greens and a brass thread.
 	if _carpet == null:
-		var s := CARPET_TILE
-		var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-		var h := s * 0.5
-		for y in s:
-			for x in s:
-				var px := Vector2(x + 0.5, y + 0.5)
-				var col: Color = UI.CARPET
-				# Diamond lattice: |dx| + |dy| distance to the tile centre.
-				var dd := absf(px.x - h) + absf(px.y - h)
-				if dd < h * 0.92:
-					col = UI.CARPET_MOTIF
-				if absf(dd - h) < 1.2:
-					col = UI.CARPET_LINE.darkened(0.35)
-				# A small sun in the middle: a disc and eight rays.
-				var r := px.distance_to(Vector2(h, h))
-				var ang := atan2(px.y - h, px.x - h)
-				if r < 4.5:
-					col = UI.CARPET_LINE
-				elif r < s * 0.22 and absf(sin(ang * 4.0)) < 0.12:
-					col = UI.CARPET_LINE.darkened(0.2)
-				img.set_pixel(x, y, col)
-		_carpet = ImageTexture.create_from_image(img)
+		var img := _take("carpet")
+		_carpet = ImageTexture.create_from_image(img if img != null else _carpet_image())
 	return _carpet
+
+
+static func _carpet_image() -> Image:
+	var s := CARPET_TILE
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	var h := s * 0.5
+	for y in s:
+		for x in s:
+			var px := Vector2(x + 0.5, y + 0.5)
+			var col: Color = UI.CARPET
+			# Diamond lattice: |dx| + |dy| distance to the tile centre.
+			var dd := absf(px.x - h) + absf(px.y - h)
+			if dd < h * 0.92:
+				col = UI.CARPET_MOTIF
+			if absf(dd - h) < 1.2:
+				col = UI.CARPET_LINE.darkened(0.35)
+			# A small sun in the middle: a disc and eight rays.
+			var r := px.distance_to(Vector2(h, h))
+			var ang := atan2(px.y - h, px.x - h)
+			if r < 4.5:
+				col = UI.CARPET_LINE
+			elif r < s * 0.22 and absf(sin(ang * 4.0)) < 0.12:
+				col = UI.CARPET_LINE.darkened(0.2)
+			img.set_pixel(x, y, col)
+	return img
 
 
 static func tile(ci: CanvasItem, tex: Texture2D, rect: Rect2, offset := Vector2.ZERO, modulate := Color.WHITE) -> void:
@@ -129,6 +206,34 @@ static func tile(ci: CanvasItem, tex: Texture2D, rect: Rect2, offset := Vector2.
 			var cell := Rect2(Vector2(x, y), ts).intersection(rect)
 			if cell.size.x > 0.0 and cell.size.y > 0.0:
 				ci.draw_texture_rect_region(tex, cell, Rect2(cell.position - Vector2(x, y), cell.size), modulate)
+			x += ts.x
+		y += ts.y
+
+
+static func tile_clipped(ci: CanvasItem, tex: Texture2D, rect: Rect2, poly: PackedVector2Array, modulate := Color.WHITE) -> void:
+	## Like tile(), but cut to a convex outline (a rounded rect): whole tiles
+	## inside it draw plainly, the few on its edge as clipped polygons.
+	var ts := tex.get_size()
+	if ts.x <= 0.0 or ts.y <= 0.0 or rect.size.x <= 0.0 or rect.size.y <= 0.0 or poly.size() < 3:
+		return
+	var y := rect.position.y
+	while y < rect.end.y:
+		var x := rect.position.x
+		while x < rect.end.x:
+			var cell := Rect2(Vector2(x, y), ts).intersection(rect)
+			var inside := true
+			for c in [cell.position, Vector2(cell.end.x, cell.position.y), cell.end, Vector2(cell.position.x, cell.end.y)]:
+				if not Geometry2D.is_point_in_polygon(c, poly):
+					inside = false
+					break
+			if inside:
+				ci.draw_texture_rect_region(tex, cell, Rect2(cell.position - Vector2(x, y), cell.size), modulate)
+			else:
+				for part in Geometry2D.intersect_polygons(UI.rect_poly(cell), poly):
+					var pts: PackedVector2Array = part
+					# (a sliver at a corner can't be drawn as a polygon: skipped)
+					if pts.size() >= 3 and not Geometry2D.triangulate_polygon(pts).is_empty():
+						ci.draw_colored_polygon(pts, modulate, _uvs(pts, Vector2(x, y), ts), tex)
 			x += ts.x
 		y += ts.y
 
@@ -159,8 +264,8 @@ static func felt(ci: CanvasItem, rect: Rect2, radius := 16.0) -> void:
 	var uv := _uvs(poly, rect.position, rect.size)
 	ci.draw_colored_polygon(poly, UI.FELT_MID, uv, radial_texture(0.6))
 	ci.draw_colored_polygon(poly, Color(UI.FELT_LAMP, 0.55), uv, radial_texture(1.6))
-	# Fibre over all but the very corners (inside the rounding).
-	tile(ci, felt_texture(), rect.grow(-radius * 0.3), Vector2.ZERO, Color(1, 1, 1, 0.07))
+	# Fibre over the whole cloth, cut to its rounded edge.
+	tile_clipped(ci, felt_texture(), rect, poly, Color(1, 1, 1, 0.12))
 	# Shadow under the rail: two thin dark rings just inside.
 	ci.draw_polyline(closed(UI.rounded_rect_poly(rect.grow(-1.0), maxf(0.0, radius - 1.0))), Color(UI.INK, 0.45), 2.0, true)
 	ci.draw_polyline(closed(UI.rounded_rect_poly(rect.grow(-3.0), maxf(0.0, radius - 3.0))), Color(UI.INK, 0.18), 3.0, true)
@@ -300,27 +405,31 @@ static func neon_text(ci: CanvasItem, font: Font, pos: Vector2, text: String, si
 	## three glow outlines, then the coloured letter and a pale core.
 	var f: Font = font if font != null else UI.DISPLAY
 	var al := HORIZONTAL_ALIGNMENT_CENTER if width > 0.0 else HORIZONTAL_ALIGNMENT_LEFT
-	var glow := [[20, 0.08], [12, 0.16], [5, 0.32]]
+	# A computer: more, thinner, fainter halos (a soft bloom, no banding);
+	# phones keep three passes.
+	var glow := [[22, 0.035], [17, 0.05], [13, 0.07], [9, 0.1], [6, 0.14], [3, 0.2]] if Kit.desktop else [[20, 0.08], [12, 0.16], [5, 0.32]]
 	for g in glow:
 		ci.draw_string_outline(f, pos, text, al, width, size, int(g[0]), Color(col, float(g[1]) * on))
 	ci.draw_string_outline(f, pos, text, al, width, size, 2, Color(col, 0.95 * on))
 	ci.draw_string(f, pos, text, al, width, size, Color(_core(col), on))
 
 
-static func bulbs(ci: CanvasItem, rect: Rect2, spacing := 18.0, phase := 0, col: Color = UI.BULB_ON) -> int:
-	## Chase bulbs every `spacing` px round rect (clockwise from the top left).
-	## Every third bulb is lit and the pattern moves with phase; phase -1 (a
-	## big win) or Reduce Motion lights them all, -2 puts them all out.
-	## Returns the bulb count.
+static func bulbs(ci: CanvasItem, rect: Rect2, spacing := 18.0, phase := 0, col: Color = UI.BULB_ON, radius := 0.0) -> int:
+	## Chase bulbs every `spacing` px round rect (clockwise from the top left),
+	## round its corners when radius > 0. Every third bulb is lit and the
+	## pattern moves with phase; phase -1 (a big win) or Reduce Motion lights
+	## them all, -2 puts them all out. Returns the bulb count.
 	var per := 2.0 * (rect.size.x + rect.size.y)
 	if per <= 0.0:
 		return 0
 	var n := maxi(4, int(per / maxf(6.0, spacing)))
-	var step := per / float(n)
+	radius = clampf(radius, 0.0, minf(rect.size.x, rect.size.y) * 0.5)
+	var run := per - (8.0 - TAU) * radius   # the rounded edge's real length
+	var step := run / float(n)
 	var r := clampf(spacing * 0.17, 2.0, 4.0)
 	var all := phase == -1 or (phase >= 0 and Motion.reduced())
 	for i in n:
-		var p := _perimeter_point(rect, float(i) * step)
+		var p := _perimeter_point(rect, float(i) * step) if radius <= 0.0 else _rounded_point(rect, radius, float(i) * step)
 		var lit := phase != -2 and (all or (i + phase) % 3 == 0)
 		if lit:
 			ci.draw_circle(p, r * 2.4, Color(col, 0.18))
@@ -335,7 +444,11 @@ static func bulbs(ci: CanvasItem, rect: Rect2, spacing := 18.0, phase := 0, col:
 
 static func vignette(ci: CanvasItem, rect: Rect2, strength := 0.75) -> void:
 	## The dark room: clear in the middle, UI.VIGNETTE at the edges.
-	ci.draw_texture_rect(radial_texture(1.6, true), rect, false, Color(UI.VIGNETTE, clampf(strength / 0.75, 0.0, 1.4)))
+	## A strength over 0.75 lays a second, fainter pass on (alpha can't pass 1).
+	var k := clampf(strength / 0.75, 0.0, 2.0)
+	ci.draw_texture_rect(radial_texture(1.6, true), rect, false, Color(UI.VIGNETTE, minf(k, 1.0)))
+	if k > 1.0:
+		ci.draw_texture_rect(radial_texture(1.6, true), rect, false, Color(UI.VIGNETTE, k - 1.0))
 
 
 static func light_pool(ci: CanvasItem, c: Vector2, r: float, strength := 0.1) -> void:
@@ -459,6 +572,37 @@ static func _dashes(ci: CanvasItem, pts: PackedVector2Array, dash: float, gap: f
 				left = dash if on else gap
 
 
+static func _rounded_point(r: Rect2, rad: float, d: float) -> Vector2:
+	## The point d px along a rounded rect's edge, clockwise from the top
+	## left (where the top's straight run starts).
+	var w := r.size.x - 2.0 * rad
+	var h := r.size.y - 2.0 * rad
+	var arc := PI * 0.5 * rad
+	d = fposmod(d, 2.0 * (w + h) + 4.0 * arc)
+	# [length, start, direction or corner centre, start angle]
+	var p := r.position
+	var e := r.end
+	var parts := [
+		[w, Vector2(p.x + rad, p.y), Vector2.RIGHT],
+		[arc, Vector2(e.x - rad, p.y + rad), -PI * 0.5],
+		[h, Vector2(e.x, p.y + rad), Vector2.DOWN],
+		[arc, Vector2(e.x - rad, e.y - rad), 0.0],
+		[w, Vector2(e.x - rad, e.y), Vector2.LEFT],
+		[arc, Vector2(p.x + rad, e.y - rad), PI * 0.5],
+		[h, Vector2(p.x, e.y - rad), Vector2.UP],
+		[arc, Vector2(p.x + rad, p.y + rad), PI],
+	]
+	for part in parts:
+		var L: float = part[0]
+		if d <= L or part == parts[parts.size() - 1]:
+			if part[2] is Vector2:
+				return (part[1] as Vector2) + (part[2] as Vector2) * d
+			var a: float = float(part[2]) + d / maxf(0.001, rad)
+			return (part[1] as Vector2) + Vector2(cos(a), sin(a)) * rad
+		d -= L
+	return p
+
+
 static func _perimeter_point(r: Rect2, d: float) -> Vector2:
 	## The point d px along rect's edge, clockwise from the top left.
 	var w := r.size.x
@@ -542,6 +686,7 @@ class Lights extends Control:
 	var spacing := 18.0
 	var inset := 6.0
 	var col: Color = UI.BULB_ON
+	var radius := 0.0   # round the corners (a table's rounded edge)
 	var phase := 0
 	var _flash_left := 0.0
 	var _timer: Timer
@@ -570,6 +715,9 @@ class Lights extends Control:
 		queue_redraw()
 
 	func flash(seconds := 1.5) -> void:
+		## Reduce Motion: no flashing (the bulbs just stay lit).
+		if Motion.reduced():
+			return
 		_flash_left = seconds
 		_run()
 
@@ -589,26 +737,25 @@ class Lights extends Control:
 				p = -2
 			else:
 				p = -1
-		CasinoDecor.bulbs(self, Rect2(Vector2.ZERO, size).grow(-inset), spacing, p, col)
+		CasinoDecor.bulbs(self, Rect2(Vector2.ZERO, size).grow(-inset), spacing, p, col, maxf(0.0, radius - inset))
 
 
 class MuteButton extends Button:
 	## The casino's speaker: one click mutes every casino sound and the room
 	## murmur (Game.ui["cas_mute"], saved with the settings). Every copy on
-	## screen follows (group "cas_mute").
+	## screen follows (group "cas_mute"). `boxed`: a bordered box like Rules
+	## (a computer) or a raised pill like the "i" (a phone game's header);
+	## muted, the box fills and the slashed speaker shows bright, never dim.
 	var _icon: Icon
+	var boxed := false
 
-	func _init(side: float) -> void:
+	func _init(side: float, box := false, h := -1.0) -> void:
+		boxed = box
 		focus_mode = Control.FOCUS_NONE
-		custom_minimum_size = Vector2(side, side)
+		custom_minimum_size = Vector2(side, side if h <= 0.0 else h)
 		size = custom_minimum_size
-		add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-		add_theme_stylebox_override("hover", UI.box(UI.HOVER, 8))
-		add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 8))
-		add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
-		add_theme_stylebox_override("focus", UI.focus_ring(8) if Kit.desktop else StyleBoxEmpty.new())
 		set_meta("own_hover", true)
-		_icon = Icon.new("sound", UI.sub(), roundf(minf(side, 40.0) * 0.6))
+		_icon = Icon.new("sound", UI.TEXT, roundf(minf(side, 40.0) * 0.6))
 		add_child(_icon)
 		# Centre the icon whenever either size settles (a fixed-size button
 		# never sends resized, so also on ready and on item_rect_changed).
@@ -634,12 +781,33 @@ class MuteButton extends Button:
 
 	func refresh() -> void:
 		var off := Sfx.casino_muted()
+		var r := 8 if Kit.desktop else 24
+		if boxed:
+			if off:
+				UI.paint(self, UI.RAISED, UI.TEXT, r, UI.TEXT)   # filled, a bright edge
+			elif Kit.desktop:
+				UI.paint_outline(self, UI.TEXT, r)               # Rules' own look
+			else:
+				UI.paint(self, UI.RAISED, UI.TEXT, r)            # the "i" beside it
+		else:
+			# Over art (the phone lobby's sign): bare, a filled disc when muted.
+			for st in ["normal", "disabled"]:
+				add_theme_stylebox_override(st, UI.box(UI.RAISED, r) if off else StyleBoxEmpty.new())
+			add_theme_stylebox_override("hover", UI.box(UI.RAISED if off else UI.HOVER, r))
+			add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, r))
+			add_theme_stylebox_override("focus", UI.focus_ring(r) if Kit.desktop else StyleBoxEmpty.new())
 		_icon.kind = "speaker-slash" if off else "sound"
-		_icon.set_style(UI.sub() if off else UI.TEXT)
-		tooltip_text = "Unmute" if off else "Mute casino sounds"
+		_icon.set_style(UI.TEXT)
+		var key := "  (M)" if Kit.desktop else ""
+		tooltip_text = ("Unmute" if off else "Mute casino sounds") + key
 
 
-static func mute_button() -> Button:
+static func mute_button(boxed := false) -> Button:
 	## The speaker button for the top right of the lobby and each game page:
-	## 34 px on a computer, 48 px (a thumb) on a phone.
-	return MuteButton.new(34.0 if Kit.desktop else 48.0)
+	## 34 px wide and as tall as Rules on a computer (boxed like it), 48 px (a
+	## thumb) on a phone. Making one also starts the textures (warm()): the
+	## lobby makes it as the casino opens.
+	CasinoDecor.warm()
+	if Kit.desktop:
+		return MuteButton.new(34.0, true, float(Kit.ctrl_h()))
+	return MuteButton.new(48.0, boxed)

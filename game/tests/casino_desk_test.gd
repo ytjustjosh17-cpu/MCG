@@ -134,7 +134,10 @@ func _run() -> void:
 		quit(1)
 		return
 	var desk = lobby._desk
+	_ok(kit.sfx != null, "the sound player is there (the murmur checks below mean something)")
 	_ok(kit.sfx == null or kit.sfx.ambience_on(), "the room murmur is on in the lobby")
+	var bjc = desk._cards.get("blackjack")
+	_ok(bjc != null and String(bjc.tooltip_text).contains("no jackpot"), "blackjack's card says it has no jackpot (%s)" % (bjc.tooltip_text if bjc != null else "none"))
 	_ok(desk._cards.size() == lobby.GAMES.size(), "the casino floor shows every game (%d)" % desk._cards.size())
 	# The number on each card is the game's own return (from Data).
 	var ret_ok := true
@@ -211,6 +214,12 @@ func _run() -> void:
 		_ok(absf(float(g.counters.get("casino_bet", 0.0)) - bet1) < 0.001, "Space under a pop-up plays nothing")
 		await _key(KEY_ESCAPE)
 		_ok(not kit.has_open() and lobby.hosted_game() == pg, "Esc closes the pop-up only")
+		# M mutes the casino and M again unmutes it; the speaker follows.
+		var m0 := bool(g.ui.get("cas_mute", false))
+		await _key(KEY_M)
+		var m1 := bool(g.ui.get("cas_mute", false))
+		await _key(KEY_M)
+		_ok(m1 != m0 and bool(g.ui.get("cas_mute", false)) == m0 and String(pg.mute_b.tooltip_text).contains("(M)"), "M toggles the casino's sound (%s, %s)" % [m1, pg.mute_b.tooltip_text])
 		await _settle(1.5)
 		await _key(KEY_ESCAPE)
 		_ok(lobby.hosted_game() == null and lobby.scroll.visible, "Esc goes back to the lobby")
@@ -271,6 +280,15 @@ func _run() -> void:
 				if labs.size() > 1 and absf((labs[0] as Control).get_global_rect().position.y - (labs[labs.size() - 1] as Control).get_global_rect().position.y) > 1.0:
 					keys_ok = false
 			_ok(keys_ok, "%s: the keys line keeps each key with its word" % tag)
+			var kt: String = gp._keys_l.tooltip_text
+			var line_keys: Array = gp._keys_l.get_children().map(func(pr): return String(((pr as Node).get_child(0) as Label).text))
+			_ok(line_keys.has("Space") and line_keys.has("I") and line_keys.has("M") and line_keys.has("Esc") and line_keys.size() == 4 and kt.contains("M mute") and kt.contains("Esc"), "%s: one keys line (Space, I, M, Esc), every key in its tooltip %s" % [tag, line_keys])
+			var mi: int = gp.mute_b.get_index() if gp.mute_b != null else -1
+			_ok(gp.mute_b != null and gp.mute_b.get_parent() == gp.header_right and mi == gp.rules_b.get_index() + 1, "%s: the speaker sits right of Rules" % tag)
+			# The money sits just above the bet bar (no dead gap between them).
+			var st_end: float = gp.status.get_global_rect().end.y
+			var dk_top: float = gp.dock.get_global_rect().position.y
+			_ok(gp.status.get_index() < gp.dock.get_index() and dk_top - st_end <= 60.0, "%s: chips and win sit just above the bet (%d px)" % [tag, int(dk_top - st_end)])
 			if size.x == 1920:
 				var span: float = gp._rail.get_global_rect().end.x - gp.area.get_global_rect().position.x
 				_ok(span >= 0.6 * 1920.0, "%s: the table and rail span %d (at least 60%%)" % [tag, int(span)])

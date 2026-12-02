@@ -141,6 +141,31 @@ func _run() -> void:
 	else:
 		print("SKIP  the headless renderer did not call _draw")
 	_ok(D._perimeter_point(Rect2(0, 0, 10, 20), 15.0) == Vector2(10, 5), "bulbs walk the edge clockwise")
+	# Rounded corners: a bulb a quarter arc past the top's run sits on the
+	# right edge's start, and none ever lands outside the rounded outline.
+	var rr := Rect2(0, 0, 100, 60)
+	var on_edge: Vector2 = D._rounded_point(rr, 10.0, 80.0 + PI * 5.0)
+	_ok(on_edge.distance_to(Vector2(100, 10)) < 0.01, "rounded bulbs turn the corner (%s)" % on_edge)
+	var poly: PackedVector2Array = U.rounded_rect_poly(rr.grow(0.5), 10.5, 16)
+	var out_n := 0
+	for i in 60:
+		if not Geometry2D.is_point_in_polygon(D._rounded_point(rr, 10.0, float(i) * 7.3), poly):
+			out_n += 1
+	_ok(out_n == 0, "rounded bulbs stay on the rounded edge (%d off)" % out_n)
+	# Reduce Motion: a big win never flashes the bulbs.
+	game.reduce_motion = true
+	var lz: Control = D.Lights.new(18.0, 6.0)
+	lz.flash(2.0)
+	_ok(lz._flash_left <= 0.0, "Lights.flash does nothing under Reduce Motion")
+	lz.free()
+	game.reduce_motion = was
+	# A glow texture is big enough not to band, and a felt fibre tile is cut
+	# to the cloth's rounded edge.
+	_ok(D.radial_texture(1.6).get_width() == D.RADIAL_SIZE and D.RADIAL_SIZE >= 256, "glows are %d px" % D.radial_texture(1.6).get_width())
+	# Whole pounds never show pence.
+	_ok(game.money_short(40.0) == "£40" and game.money_short(0.0) == "£0" and game.money_short(12.5) == "£12.50" and game.money_short(150.0) == "£150", "money_short: £40, £0, £12.50, £150 (%s, %s)" % [game.money_short(40.0), game.money_short(0.0)])
+	_ok(CG.chips_text(40.0) == "£40" and CG.chips_text(12345.0) == "£12,345" and CG.chips_text(40.25) == "£40.25", "chips show whole pounds unless there are pence (%s)" % CG.chips_text(40.0))
+	_ok(CG.trim_text() == "%d%% of wins feeds the jackpot" % int(round(Data.JP_TRIM * 100.0)), "the jackpot share line reads from Data (%s)" % CG.trim_text())
 	holder.queue_free()
 	await process_frame
 	print("Failures: ", fails)
@@ -174,6 +199,8 @@ class DrawProbe extends Control:
 			CG.draw_chip(self, Vector2(60 + t * 40, 300), 18.0, t, "1K")
 		CG.draw_chip_stack(self, Vector2(340, 300), 18.0, 4, "2.5K", 3)
 		D.felt(self, Rect2(400, 400, 120, 80), 0.0)          # square corners
+		D.bulbs(self, Rect2(500, 300, 200, 80), 18.0, 1, U.BULB_ON, 16.0)   # rounded corners
+		D.tile_clipped(self, D.felt_texture(), Rect2(20, 20, 300, 200), U.rounded_rect_poly(Rect2(20, 20, 300, 200), 40.0))
 		D.brass_rect(self, Rect2(540, 400, 120, 80), 2.0, 4.0)  # radius under the width
 		D.vignette(self, Rect2(Vector2.ZERO, size))
 		done = true
