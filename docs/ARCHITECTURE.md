@@ -21,6 +21,8 @@ The rule: **Game owns the state, pages only show it.**
 Pages read from `Game`, call `Game` functions to change things, and refresh when `Game.changed` fires (at most 10 times a second).
 Pages never change state directly.
 
+Money in: every pound earned (income, rent, dividends, taps, suns, deals, rewards, time away) goes through `Game._earn()` or `Game._pay()`. With Auto deposit on, both hand it to `Game._bank_in()`, which puts what fits into savings and returns the rest for cash; `Game.banking()` says whether earnings go to the bank now (the cash pill and status bar show the bank icon then). Sales, withdrawals, loans and casino cash-outs add to cash directly: they are not earnings.
+
 ## Files
 
 | Area | Files |

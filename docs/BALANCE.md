@@ -112,9 +112,9 @@ Where the money comes from (normal, seed 1, after): day 11 companies £174M an h
 | Clock forward or a long time away | a week away ages a holding by the away cap only; a month away the same for property (smoke); a year away stays within the limits (stress) |
 | Staking timing | the lock cap reads base income, so the x2 boost can't double it (smoke); a lock stays a day |
 | Edited backup | a non-number "held" is refused; a huge one is read at the limit (smoke) |
-| Auto deposit (smoke `_autodep`) | a withdraw and re-deposit loop gains nothing; borrowed cash is never swept into savings; nothing past the full-rate line; nothing during a casino round; time away pays the same with it on or off (the deposit happens after); rebirth keeps the switch and empties the bank; a backup code carries it |
+| Auto deposit (smoke `_autodep`) | every pound earned goes to savings when earned (the rest to cash past the full-rate line); the same income pays exactly the same total (cash + savings, less interest) with it on or off, and its interest equals a hand deposit at the same moments; a step's (or time away's) earnings are banked after that step's interest, so they never earn for time before they came in; borrowed cash, earnings while you owe and during a casino round go to cash; a withdraw and re-deposit loop gains nothing; rebirth keeps the switch and empties the bank; a backup code carries it |
 
-Auto deposit and the pacing robot: not measured, on the owner's call (no robot persona, no before and after run). It only moves cash the player could deposit by hand, keeps the next company buy's price, and stops at the full-rate line, so it can't add income beyond 1.4's savings rules; the smoke checks above are its guard.
+Auto deposit and the pacing robot (1.4.x, every pound earned to savings): the normal robot never turns it on, so before and after are the same: seed 1 £10B day 11.52, 90% day 18.5; seed 2 11.75 and 18.5. `SIM_AUTODEP=1` (the switch on from the start; the robot still takes savings out to spend at the start of each visit) gives 11.52 and 18.5 on seed 1: no faster. It only puts earnings where a hand deposit could, stops at the full-rate line and never while you owe, so it can't add income beyond 1.4's savings rules.
 
 ### Open questions for the owner
 

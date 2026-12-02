@@ -236,11 +236,59 @@ func _auto_switch() -> void:
 		_ok(g.auto_deposit == (not was) and bool(saved["auto_deposit"]) == (not was), "phone: tapping the switch sets the saved auto deposit field")
 		bp.refresh()
 		_ok(bp._auto_l.text == bp.auto_text(g.auto_deposit_status()), "phone: the line under it reads the game's status (%s)" % bp._auto_l.text)
+		if g.auto_deposit:
+			await _auto_live(bp)
 		(sw as Switch).pressed.emit()
 		await create_timer(0.2).timeout
 		_ok(g.auto_deposit == was, "phone: tapping again turns it back")
 	main.pop()
 	await create_timer(0.4).timeout
+
+
+func _auto_live(bp) -> void:
+	## Auto deposit on: income goes to savings as it is earned; the cash
+	## figure stays still, with the bank icon in its pill; the Savings figure
+	## moves live; a tap's "+£" carries the bank icon; full savings fall back
+	## to cash and the icon goes.
+	g.withdraw(g.savings())
+	g.flush_changes()   # (this test runs on the game's own clock: time moves by advance())
+	await create_timer(0.3).timeout
+	_ok(g.banking() and main._cash_bank.visible and main.cash_pill.visible, "phone: the cash pill shows the bank icon while earnings go to the bank")
+	_ok(main._cash_l.offset_left > 0.0 and main._cash_l.get_global_rect().position.x >= main._cash_bank.get_global_rect().end.x - 22.0, "phone: the cash figure moves over for the icon")
+	var c0: float = g.cash
+	var t0: String = main._cash_l.text
+	var s0: float = g.savings()
+	var shown0: String = bp._saved.text
+	g.advance(5.0)
+	g.flush_changes()
+	await create_timer(0.3).timeout
+	_ok(g.cash == c0 and main._cash_l.text == t0 and g.savings() > s0, "phone: cash stays still (%s) while income goes to savings (+%s)" % [t0, g.money_short(g.savings() - s0)])
+	_ok(bp._saved.text != shown0 and bp._saved.text == g.money(g.savings()), "phone: the Savings figure updates live (%s)" % bp._saved.text)
+	# A tap's rising number shows the bank icon when the tap went to the bank.
+	var card = main._pages[0].find_child("TowerCard", true, false)
+	if card != null:
+		g.reduce_motion = false
+		card._crit_ms = -100000
+		card._spawn_float(Vector2(100, 200), 50.0, true)
+		card._spawn_float(Vector2(100, 260), 50.0, false)
+		var with_icon := 0
+		var without := 0
+		for f in card._fx_top.get_children():
+			if f is Label and f.has_meta("tap_float"):
+				if f.find_child("Bank", false, false) != null:
+					with_icon += 1
+				else:
+					without += 1
+		g.reduce_motion = true
+		_ok(with_icon == 1 and without >= 1, "phone: a banked tap's +£ shows the bank icon, a cash tap's does not")
+	# Savings full: earnings go to cash, the icon goes, the line says why.
+	g.bank["saved"] = float(g.savings_rate_now()["full_rate_up_to"])
+	var c1: float = g.cash
+	g.advance(5.0)
+	g.flush_changes()
+	await create_timer(0.3).timeout
+	_ok(g.cash > c1 and not main._cash_bank.visible and bp._auto_l.text.begins_with("Savings full"), "phone: savings full, earnings go to cash and the icon goes (%s)" % bp._auto_l.text)
+	g.withdraw(g.savings())
 
 
 func _toast_stays() -> void:

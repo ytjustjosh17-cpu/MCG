@@ -124,7 +124,7 @@ The `smoke_windows` CI job (`.github/workflows/android.yml`, on `windows-latest`
 | Desktop casino | `casino_desk_test.gd -- --desktop` | The lobby as a games library, every game over the lobby with its rail, keys (Space plays once, Up raises the bet, Esc back to the lobby), the same money as clicks | 40 s |
 | Casino | `casino_test.gd`, `forge_test.gd` | Game maths: payback over many rounds, jackpot, caps | 30 s |
 | Casino UI (touch) | `tables_ui_test.gd`, `slots_ui_test.gd`, `forge_ui_test.gd`, `casino12_test.gd` | Every game's buttons by touch, the shared layout, fast double taps on every one-shot button (one round, one charge) | 60 s |
-| Bank UI (touch) | `bank_ui_test.gd` | Savings, loans, fixed terms and the Auto deposit switch by touch | 15 s |
+| Bank UI (touch) | `bank_ui_test.gd` | Savings, loans, fixed terms and the Auto deposit switch by touch; with it on, the cash stays still with the bank icon while savings grow live | 15 s |
 | Pacing | see BALANCE.md (`SIM_REBIRTH=rate` for rebirths) | Days to each milestone | 5 min |
 | Screenshots | see below | How every page looks | 1 min |
 
@@ -177,7 +177,7 @@ Point them at the working branch (agent worktrees start from `main`), tell them 
 - `casino12_test` checks the shared casino layout on every game (main button ends above the nav), with and without phone insets. The casino UI tests pin the window to 390 x 844.
 - `fit_test` also fails any text under 13 px.
 - `smoke_test` 1.3 checks: a 1.2 (v19) backup code restores with every unit Standard, twists Normal (saved as "auto") and no jobs; income is 1.2's x (1 + `WELL_KEPT`); cash, worth, invested, sell value, stages and managers unchanged; base income ignores the bonus; float model counts; model prices; wear by model mix and the away cap; service cost and restore; only companies serviced before are flagged (managers never service); Normal = 1.0; timed twists and the 12 h lock; Gadgets restock; night shift; contracts never pay early, pay once, at the price fixed when taken.
-- Pacing personas: `SIM_IGNORE=1`, `SIM_MODEL=0|2`, `SIM_TWIST=1` (see BALANCE).
+- Pacing personas: `SIM_IGNORE=1`, `SIM_MODEL=0|2`, `SIM_TWIST=1`, `SIM_AUTODEP=1` (Auto deposit on) (see BALANCE).
 - Visit patterns: `SIM_CHASE=N` (1-minute boost-chasing visits every N minutes), `SIM_SESS` (custom visit list), `SIM_PARTS=1` (where the money came from). The smoke test covers the calendar, monthly goals, next step, Away time, visit notes, backup-code trade guard, jackpot minimum bet, dividend price and rebirth fixes.
 
 ## History check (R16)

@@ -23,7 +23,7 @@ var _repaid_ms := -100000   # a quick second tap after paying off must not open 
 var _cols: TwoColMove
 var _deposit: Button   # off (with the reason) while you owe: savings earn nothing then
 var _auto_sw: Switch   # auto deposit (1.4.x)
-var _auto_l: Label     # what auto deposit keeps and has moved, or why it waits
+var _auto_l: Label     # what auto deposit has banked, or why earnings go to cash now
 
 
 func _init(pushed := true) -> void:
@@ -68,7 +68,7 @@ func build() -> void:
 		b.pressed.connect(func(): _on_move(m))
 		Kit.press_fx(b)
 		row.add_child(b)
-	# Auto deposit: a switch, with what it keeps (or why it waits) under it.
+	# Auto deposit: a switch, with what it has banked (or why it waits) under it.
 	var ab := HBoxContainer.new()
 	ab.name = "AutoDeposit"
 	ab.add_theme_constant_override("separation", 12)
@@ -203,7 +203,8 @@ func refresh() -> void:
 
 
 const OWE_DEPOSIT := "No interest while you owe. Pay the loan first."
-const AUTO_LINE := "Saves spare cash, keeps enough for your next buy"
+const AUTO_LINE := "All earnings go here"
+const AUTO_TIP := "Every pound you earn goes straight into savings. Cash you hold stays put."
 
 
 func _make_auto_switch() -> Switch:
@@ -222,16 +223,15 @@ func _make_auto_switch() -> Switch:
 
 
 static func auto_text(st: Dictionary) -> String:
-	## The line under the switch: what it does, what it keeps and has moved,
-	## or why it can't move anything now (from Game.auto_deposit_status()).
+	## The line under the switch: what it does and has banked, or why
+	## earnings go to cash now (from Game.auto_deposit_status()).
 	if not bool(st["on"]):
 		return AUTO_LINE
-	var t := "Keeps %s" % Game.money_short(float(st["reserve"]))
 	if String(st["why"]) != "":
-		t = String(st["why"])
+		return "%s · to cash" % String(st["why"])
 	if float(st["moved"]) >= 1.0:
-		t += " · %s moved" % Game.money_short(float(st["moved"]))
-	return t
+		return "%s · %s in" % [AUTO_LINE, Game.money_short(float(st["moved"]))]
+	return AUTO_LINE
 
 
 func _paint_auto() -> void:
@@ -582,13 +582,13 @@ func _build_desk() -> void:
 			_deposit = b
 		b.pressed.connect(func(): _on_move(m))
 		row.add_child(b)
-	# Auto deposit: the switch, the reserve it keeps and what it has moved.
+	# Auto deposit: the switch, what it has banked, or why earnings go to cash.
 	var ar := Plain.desk_row(10)
 	ar.name = "AutoDeposit"
 	sv.body.add_child(ar)
 	var al := UI.label("Auto deposit", Kit.fs_secondary(), UI.TEXT)
 	al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ar.add_child(DeskUI.tip(al, AUTO_LINE))
+	ar.add_child(DeskUI.tip(al, AUTO_TIP))
 	_auto_l = UI.label("", Kit.fs_caption(), Plain.sub_col())
 	_auto_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_auto_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -666,7 +666,8 @@ func _build_desk() -> void:
 	var specs := [["Savings", "Paid hourly"], ["Loan", "One at a time, equal parts"],
 		["Fixed terms", "All running terms together"], ["Loan fee", "In the payments"],
 		["Break early", "Back now, no interest"], ["Payment due", "Paid even if cash runs out"],
-		["Borrow or save", "While you owe: no interest, no terms. While a term runs: no loan."], ["Loan worth it", "A company buy that pays back in time"]]
+		["Borrow or save", "While you owe: no interest, no terms. While a term runs: no loan."], ["Loan worth it", "A company buy that pays back in time"],
+		["Auto deposit", "Earnings go to cash while you owe, in a casino round, or past the full rate"]]
 	for spec in specs:
 		var ln: Array = Plain.desk_line(String(spec[0]), "", String(spec[1]))
 		(ln[0] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -858,6 +859,7 @@ func _dk_refresh_more() -> void:
 		"From cash, even into the minus",
 		"Never both",
 		"Buys that pay back in %s" % UI.dur(Game.loan_length_h() / maxf(1.0, Game.loan_total(1.0)) * 3600.0),
+		"All earnings to savings",
 	]
 	for i in _dk_rules.size():
 		if (_dk_rules[i] as Label).text != vals[i]:

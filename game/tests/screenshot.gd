@@ -677,6 +677,25 @@ func _run() -> void:
 	main.pop()
 	await create_timer(0.5).timeout
 	g.bank = {"saved": 0.0, "loan": {}}
+	# Auto deposit on: earnings go to savings, the cash pill shows the bank
+	# icon, and the Earn page's line under the cash starts with it.
+	g.cash = 2.0e6
+	g.deposit(5.0e5)
+	g.set_auto_deposit(true)
+	g._earn(12345.0)
+	main.push(BankPage.new())
+	await create_timer(0.9).timeout
+	await _aim(_top(), _top().get("_auto_l"))
+	await _shot("48c_bank_auto")
+	main.pop()
+	await create_timer(0.5).timeout
+	main.show_page(0)
+	await create_timer(0.8).timeout
+	await _shot("48d_earn_auto")
+	main.show_page(4)
+	await create_timer(0.5).timeout
+	g.set_auto_deposit(false)
+	g.bank = {"saved": 0.0, "loan": {}}
 	# Rebirth and the tree: a second run with part of the tree bought.
 	g.streak_unseen = []
 	while root.get_node("Kit").close_top():

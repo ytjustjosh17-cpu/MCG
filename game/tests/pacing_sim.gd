@@ -531,6 +531,11 @@ func _run() -> void:
 	g.sim_time = 1.7e9
 	g.started_at = g.sim_time
 	g.history = []
+	# SIM_AUTODEP=1: the Auto deposit switch on from the start (every pound
+	# earned goes to savings; the robot still takes savings out to spend at
+	# the start of each visit). It stays on through rebirths.
+	if OS.get_environment("SIM_AUTODEP") == "1":
+		g.auto_deposit = true
 	# SIM_TREE=all: every tree node owned from the start (a run that never
 	# ends, as once the tree is complete there is no rebirth).
 	if OS.get_environment("SIM_TREE") == "all":

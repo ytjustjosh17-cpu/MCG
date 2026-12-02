@@ -23,6 +23,8 @@ const NEXT_H := 48.0        # the next step line: one quiet line, a 48 px tap ar
 const GAP_LONG_S := 4.0 * 3600.0   # visits usually this far apart: a "long gap" player
 
 var _worth: CountLabel
+var _bank_ic: Icon          # Auto deposit is banking: earnings skip the cash
+var _rate_at := Vector2.ZERO   # where the rate line sits without the icon
 var _worth_font: Font = UI.DISPLAY
 var _rate: Label
 var _level_pill: Label
@@ -114,6 +116,12 @@ func _ready() -> void:
 	add_child(_worth)
 	_rate = UI.label("", 15, UI.SUB)
 	add_child(_rate)
+	# Auto deposit: a small bank icon starts the line while earnings go to
+	# the bank, so the cash above staying still reads as meant.
+	_bank_ic = Icon.new("bank", UI.SUB, 16.0)
+	_bank_ic.name = "CashBank"
+	_bank_ic.visible = false
+	add_child(_bank_ic)
 
 	# The next step: one quiet line; a tap opens where you can do it.
 	_next = UI.flat_button()
@@ -364,7 +372,8 @@ func _layout() -> void:
 	_pill.position = Vector2(x0 + cw - 112, y0 + 4)
 	_lv_track.position = Vector2(16, 34)
 	_worth.position = Vector2(x0 + 4.0, y0 + 58)
-	_rate.position = Vector2(x0 + 6.0, y0 + 112)
+	_rate_at = Vector2(x0 + 6.0, y0 + 112)
+	_place_bank_ic()
 	_spend.position = Vector2(x0 + 50.0, y0 + 2)
 	_spend.size = Vector2(52, 52)
 	_place_service(Vector2(x0 + 110.0, y0 + 4), _pill.position.x - 8.0 - (x0 + 110.0))
@@ -407,7 +416,8 @@ func _layout_land() -> void:
 	_pill.position = Vector2(x0 + col - 112.0, 8)
 	_lv_track.position = Vector2(16, 34)
 	_worth.position = Vector2(x0 + 8, 62)
-	_rate.position = Vector2(x0 + 10, 116)
+	_rate_at = Vector2(x0 + 10, 116)
+	_place_bank_ic()
 	_spend.position = Vector2(x0 + 54, 6)
 	_spend.size = Vector2(52, 52)
 	_place_service(Vector2(x0 + 114, 8), col - 112.0 - 8.0 - 114.0)
@@ -499,6 +509,25 @@ func refresh() -> void:
 	_refresh()
 
 
+static func away_body(earned: float, banked: float) -> String:
+	## The Away card's line: where the pay went (Auto deposit banks it).
+	if earned < 1.0:
+		return ""
+	if banked >= earned - 0.5:
+		return "+%s in your bank" % Game.money_short(earned)
+	if banked >= 1.0:
+		return "+%s · %s in your bank" % [Game.money_short(earned), Game.money_short(banked)]
+	return "+%s in your cash" % Game.money_short(earned)
+
+
+func _place_bank_ic() -> void:
+	## The rate line moves over for the bank icon while it shows.
+	if _bank_ic == null:
+		return
+	_bank_ic.position = _rate_at + Vector2(0.0, 2.0)
+	_rate.position = _rate_at + Vector2(22.0 if _bank_ic.visible else 0.0, 0.0)
+
+
 func _refresh() -> void:
 	if _worth == null or not is_visible_in_tree():
 		return   # nothing to update while another tab is showing
@@ -519,6 +548,9 @@ func _refresh() -> void:
 		parts.append("+%s /h" % Game.money_short(Game.income_per_hour))
 	parts.append("Net worth %s" % Game.money_short(Game.net_worth()))
 	_rate.text = "  ·  ".join(parts)
+	if _bank_ic.visible != Game.banking():
+		_bank_ic.visible = Game.banking()
+		_place_bank_ic()
 	var maxed := Game.level >= Data.MAX_LEVEL
 	var prog := 1.0 if maxed else clampf(Game.level_progress(), 0.0, 1.0)
 	if maxed:
@@ -701,7 +733,7 @@ func _refresh_away() -> void:
 			var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
 			title += ("  ·  paid for %s" % UI.dur(cap_h * 3600.0)) if Kit.desktop else ("  ·  paid for %d h" % int(round(cap_h)))
 		var earned := float(a.get("earned", 0.0))
-		var body := ("+%s in your cash" % Game.money_short(earned)) if earned >= 1.0 else ""
+		var body := away_body(earned, float(p.get("banked", 0.0)))
 		var notes := _away_notes_lines(a)
 		var tip := String(a.get("cap_tip", "")) if capped else ""
 		var cb: Dictionary = a.get("claim", {})

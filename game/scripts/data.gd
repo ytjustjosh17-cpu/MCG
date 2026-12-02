@@ -355,14 +355,10 @@ const WHEEL := [
 const BANK_RATE_H := 0.008        # savings interest per hour (0.8%; 1.2 to 1.3: 0.2%)
 const BANK_CAP := 0.10            # interest at most 10% of base income an hour (was 5%)
 const BANK_CAP_FLOOR := 100.0     # (and at least £100/h of room early on)
-# Auto deposit (1.4.x): a switch on the Bank page. About once a minute of
-# game time (and once when time away is paid) cash above the reserve goes
-# into savings, up to the full-rate line. The reserve is the price of the
-# best company buy (or a manager's waiting expansion), so growth never waits.
-# Never while you owe, never during a casino round, never a withdrawal.
-const AUTO_DEP_EVERY_S := 60.0    # game seconds between checks
-const AUTO_DEP_RESERVE_X := 1.0   # keep this many times the next buy's price
-const AUTO_DEP_MIN := 1.0         # moves under £1 are skipped
+# Auto deposit (1.4.x): a switch on the Bank page. Every pound earned goes
+# straight into savings, up to the full-rate line (the rest to cash). Never
+# while you owe, never during a casino round, never a withdrawal.
+const AUTO_DEP_MIN := 1.0         # savings with less than £1 of room left count as full
 const LOAN_MAX_H := 12.0          # borrow up to 12 hours of base income (was 6)
 const LOAN_MIN := 5000.0          # or at least this much
 const LOAN_FEE := 0.20            # repay 120% of what you borrowed (was 125%)

@@ -24,6 +24,8 @@ var _queued := false
 var _next_key := ""
 var _chev: Icon
 var cash_block: PanelContainer
+var cash_bank: Icon   # Auto deposit is banking: earnings skip the cash
+const BANK_TIP := "Earnings go to the bank"
 var fps: Label
 var upd: Button   # "Update ready · Restart": quiet, only while an update waits
 const CASH_SIZE := 30   # the cash figure (Tanker): the biggest thing on the bar
@@ -69,6 +71,14 @@ func _ready() -> void:
 	cash.name = "Cash"
 	cash.add_theme_constant_override("separation", -4)   # Tanker's tall line box: the figure sits close under its name
 	cbox.add_child(cash)
+	# Auto deposit: a small bank icon after "Cash" while earnings go to the
+	# bank, so a figure that stays still reads as meant.
+	cash_bank = Icon.new("bank", UI.sub(), 14.0)
+	cash_bank.name = "CashBank"
+	cash_bank.mouse_filter = Control.MOUSE_FILTER_PASS
+	cash_bank.tooltip_text = BANK_TIP
+	cash_bank.visible = false
+	cash.cap.add_child(cash_bank)
 	income = DeskPanel.Stat.new("Income", "")
 	income.name = "Income"
 	cbox.add_child(income)
@@ -321,6 +331,13 @@ func refresh() -> void:
 	if is_nan(_cash_shown) or not is_visible_in_tree():
 		_cash_shown = Game.cash
 		cash.set_value(bar_cash(Game.cash))
+	var bk := Game.banking()
+	if cash_bank.visible != bk:
+		cash_bank.visible = bk
+		cash.tooltip_text = ("What you can spend now. " + BANK_TIP) if bk else "What you can spend now"
+	if bk:
+		var cw := cash.cap.get_theme_font("font").get_string_size(cash.cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cash.cap.get_theme_font_size("font_size")).x
+		cash_bank.position = Vector2(ceilf(cw) + 6.0, maxf(0.0, (cash.cap.size.y - 14.0) * 0.5))
 	income.set_value(UI.per_h(Game.income_per_hour))
 	income.tooltip_text = _income_tip()
 	worth.set_value(Game.money_short(Game.net_worth()))

@@ -216,6 +216,15 @@ func _bank_dialogs(bank) -> void:
 		_ok(g.auto_deposit == (not was) and bool(JSON.parse_string(JSON.stringify(g.to_dict()))["auto_deposit"]) == (not was), "Bank: the switch sets the saved auto deposit field")
 		bank.refresh()
 		_ok(bank._auto_l.text == BankPage.auto_text(g.auto_deposit_status()), "Bank: the line by the switch reads the game's own status (%s)" % bank._auto_l.text)
+		var tb = main.get("topbar")
+		if tb != null and g.auto_deposit:
+			var sv0: float = g.savings()
+			g.withdraw(g.savings())
+			g.flush_changes()
+			tb.refresh()
+			var ic = tb.cash_bank
+			_ok(g.banking() == ic.visible and (not ic.visible or (ic.tooltip_text == "Earnings go to the bank" and ic.get_global_rect().position.x >= tb.cash.cap.get_global_rect().position.x)), "Bank: the status bar's cash shows the bank icon while earnings go to the bank, with its tooltip (%s)" % ic.visible)
+			g.deposit(minf(sv0, g.cash))
 		(sw as Switch).pressed.emit()
 		await _settle(0.1)
 		_ok(g.auto_deposit == was, "Bank: switched back")

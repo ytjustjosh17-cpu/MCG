@@ -452,6 +452,7 @@ var _fx_ms := -10000
 var _flash_ms := -10000
 var _float_ms := -10000
 var _pend_v := 0.0       # paid since the last "+£" number
+var _pend_bank := false  # some of it went to the bank (Auto deposit): the number shows the bank icon
 var _pend_n := 0
 var _pend_pos := Vector2.ZERO
 var _burst_frame := -1
@@ -509,9 +510,11 @@ func _tap_fx(pos: Vector2, v: float) -> void:
 	if _fx_front != null and (f != _burst_frame or Game.last_tap_crit):
 		_burst_frame = f
 		_fx_front.burst(pos, Game.last_tap_crit)
+	var banked := Game.auto_deposit and Game.last_banked > 0.0
 	if Game.last_tap_crit:
-		_spawn_crit(pos, v)
+		_spawn_crit(pos, v, banked)
 	else:
+		_pend_bank = _pend_bank or banked
 		_pend_v += v
 		_pend_n += 1
 		_pend_pos = pos
@@ -533,14 +536,17 @@ func _flush_float() -> void:
 	if ms - _crit_ms < 400:
 		_pend_v = 0.0   # the big tap number is showing: don't draw over it
 		_pend_n = 0
+		_pend_bank = false
 		return
 	if ms - _float_ms < FLOAT_GAP_MS or _float_count >= FLOAT_MAX:
 		return
 	_float_ms = ms
 	var v := _pend_v
+	var bk := _pend_bank
 	_pend_v = 0.0
 	_pend_n = 0
-	_spawn_float(_pend_pos, v)
+	_pend_bank = false
+	_spawn_float(_pend_pos, v, bk)
 
 
 # ---- tap combo: taps in a row pay more, up to x2.5 (Game.combo_mult) ------------
@@ -610,7 +616,16 @@ var _crit_l: Label
 var _crit_sum := 0.0
 
 
-func _spawn_crit(pos: Vector2, v: float) -> void:
+static func bank_mark(l: Label, side: float) -> void:
+	## A tap that went to the bank (Auto deposit): the bank icon before its
+	## "+£", fading and rising with it.
+	var ic := Icon.new("bank", UI.TEXT, side)
+	ic.name = "Bank"
+	ic.position = Vector2(-side - 4.0, (l.get_combined_minimum_size().y - side) * 0.5)
+	l.add_child(ic)
+
+
+func _spawn_crit(pos: Vector2, v: float, banked := false) -> void:
 	## Critical tap: a bigger red number, a burst and a crisp sound. Big taps
 	## close together (only an auto clicker manages that) add up on the one
 	## number still rising instead of stacking new ones.
@@ -625,6 +640,8 @@ func _spawn_crit(pos: Vector2, v: float) -> void:
 		return
 	var l := UI.label("BIG TAP +" + Game.money_short(v), 28, UI.TEXT, true)
 	l.add_theme_font_override("font", UI.DISPLAY)
+	if banked:
+		bank_mark(l, 22.0)
 	# Dark outline so it reads on the red sun as well as the dark sky.
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 8)
@@ -656,7 +673,7 @@ func _spawn_crit(pos: Vector2, v: float) -> void:
 var _crit_ms := -10000
 
 
-func _spawn_float(pos: Vector2, v: float) -> void:
+func _spawn_float(pos: Vector2, v: float, banked := false) -> void:
 	if Motion.reduced():
 		return  # no rising numbers with Reduce motion on
 	if Time.get_ticks_msec() - _crit_ms < 400:
@@ -665,6 +682,8 @@ func _spawn_float(pos: Vector2, v: float) -> void:
 	# Dark outline: readable over lit windows and the red sun alike.
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 6)
+	if banked:
+		bank_mark(l, 18.0)
 	l.set_meta("tap_float", true)
 	_top().add_child(l)
 	l.position = pos + Vector2(-30, -40)

@@ -1,5 +1,10 @@
 # Changelog
 
+## Auto deposit, every pound
+
+- Bank: with Auto deposit on, every pound you earn now goes straight into savings the moment you earn it: company income, rent, dividends, taps, golden suns, deals, rewards and time away. Your cash stays still instead of climbing and then dropping. A small bank icon by your cash shows the money is going there (on a computer, point at it for "Earnings go to the bank"), and a tap's "+£" shows it too.
+- Cash you already have is not touched. Earnings go to cash instead while savings are full, while you owe the bank or during a casino round, and the Bank page says why. Reinvested dividends still buy shares.
+
 ## Fixes
 
 Released as v1.4.174.

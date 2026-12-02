@@ -94,8 +94,12 @@ var payouts: Array = []  # [{amount, at}] money owed later by a deal
 var history: Array = []
 var vibrate := true
 var div_reinvest := false   # 1.3: dividends buy more of the same share
-var auto_deposit := false   # 1.4.x (v24): spare cash goes into savings about once a minute
-var _auto_dep_t := 0.0       # game seconds since the last auto deposit check (not saved)
+var auto_deposit := false   # 1.4.x (v24): every pound earned goes straight into savings
+var last_banked := 0.0       # what the last earning put into savings (a tap's "+£" reads it; not saved)
+var _bank_pot := 0.0         # banked earnings held until this tick's interest is paid (not saved)
+var _hold_bank := false      # true while earnings wait in _bank_pot (inside advance, time away)
+var _casino_scan_ms := -100000   # when casino_round_live() last looked for an open game
+var _casino_scan := false        # what it found
 var reduce_motion := false
 var started_at := 0.0
 var away_earned := 0.0
@@ -2236,7 +2240,7 @@ func _pay_dividends() -> void:
 	var v := dividends_per_hour() * float(hours)
 	if v <= 0.0:
 		return
-	_earn(v)
+	_earn(v, div_reinvest)   # reinvested: into cash, so it can buy the shares
 	counters["dividends_earned"] = float(counters.get("dividends_earned", 0.0)) + v
 	if div_reinvest:
 		# Each share's dividend buys more of that share (at the usual price).
@@ -4034,9 +4038,11 @@ static func safe_money(v: float) -> float:
 	return clampf(v, -MONEY_MAX, MONEY_MAX) if not is_nan(v) else 0.0
 
 
-func _earn(v: float) -> void:
+func _earn(v: float, to_cash := false) -> void:
+	## Every pound earned comes through here or _pay(). With Auto deposit on
+	## it goes to the bank (_bank_in), else to cash.
 	v = safe_money(v)
-	cash = safe_money(cash + v)
+	cash = safe_money(cash + (_bank_in(v) if auto_deposit and not to_cash else v))
 	total_earned = safe_money(total_earned + v)
 	_day_add(v)
 	if v > 0.0:
@@ -4047,7 +4053,7 @@ func _earn(v: float) -> void:
 
 func _pay(v: float) -> void:
 	## Rewards: count as earnings but not towards the "earn" goal.
-	cash += v
+	cash += _bank_in(v) if auto_deposit else v
 	total_earned += v
 	_day_add(v)
 	_mark()
@@ -4143,6 +4149,10 @@ func advance(dt: float, earn_income := true) -> void:
 	## Moves the game forward. Used each frame and by the simulator.
 	if not (dt > 0.0):
 		return  # clock went backwards (or NaN): never undo progress
+	# Auto deposit: what this step earns waits in _bank_pot until the step's
+	# interest is paid, so money earned now never earns for the time before.
+	var held := _hold_bank
+	_hold_bank = true
 	_pay_out()
 	_tick_jobs()
 	_twist_clock()
@@ -4153,7 +4163,9 @@ func advance(dt: float, earn_income := true) -> void:
 		if flow > 0.0:
 			_earn(flow * dt / 3600.0)
 		_accrue(dt)
-		_auto_dep_tick(dt)
+	if not held:
+		_bank_flush()
+	_hold_bank = held
 	_pay_dividends()
 	_market_timer += dt
 	var minutes := int(_market_timer / MARKET_TICK_S)
@@ -4504,6 +4516,11 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	var div0 := float(counters.get("dividends_earned", 0.0))
 	var int0 := float(counters.get("interest_earned", 0.0))
 	var owed0 := loan_owed()
+	var banked0 := float(counters.get("auto_deposited", 0.0))
+	# Auto deposit: pay earned while away goes to the bank only after the
+	# away interest, so it never earns for the hours before it came in.
+	var held := _hold_bank
+	_hold_bank = true
 	_in_offline = true
 	advance(s, false)
 	_in_offline = false
@@ -4511,10 +4528,15 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	recalc()
 	_earn(gained)
 	_accrue(capped)
+	_hold_bank = held
+	if not held:
+		_bank_flush()
 	# What came in, apart from loan payments taken while away (those are your
 	# own debt, not a loss of earnings), so a loan never hides the Away card.
+	# Pay that went to the bank (Auto deposit) counts too.
 	var repaid := maxf(0.0, owed0 - loan_owed())
-	away_earned = maxf(0.0, cash - before + repaid)
+	var banked := float(counters.get("auto_deposited", 0.0)) - banked0
+	away_earned = maxf(0.0, cash - before + repaid + banked)
 	away_seconds = s + pre
 	away_notes = []
 	var done := int(counters.get("expansions", 0)) - exp0
@@ -4538,7 +4560,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 		pay_amt1 += float(po.get("amount", 0.0))
 	away_parts = {"income": gained, "dividends": div_got, "mined": mined, "staking": lock_got,
 		"interest": float(counters.get("interest_earned", 0.0)) - int0, "deals": maxf(0.0, pay_amt0 - pay_amt1),
-		"loan_repaid": repaid, "expansions": done, "away_h": (s + pre) / 3600.0, "cap_h": offline_cap_h(),
+		"loan_repaid": repaid, "banked": banked, "expansions": done, "away_h": (s + pre) / 3600.0, "cap_h": offline_cap_h(),
 		"capped_h": maxf(0.0, (s + pre) / 3600.0 - offline_cap_h())}
 	away_unseen = s + pre >= 600.0 and (away_earned >= 1.0 or not rewards.is_empty())
 	var exp_before := 0
@@ -4554,12 +4576,6 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	if started > 0:
 		away_notes.append("Managers started %d expansion%s" % [started, "" if started == 1 else "s"])
 	away_parts["managers_started"] = started
-	# Auto deposit: once, after what came in is counted (so the Away card is
-	# the same with it on or off) and after managers took what they need.
-	var put := auto_deposit_now()
-	away_parts["auto_deposited"] = put
-	if put >= 1.0:
-		away_notes.append("Auto deposit saved %s" % money_short(put))
 	if s > 60.0:
 		GameLog.info("game", "Away for %s, earned %s (income %s/h)" % [clock(s), money(away_earned), money(income_per_hour)])
 	_ensure_daily()
@@ -4701,8 +4717,7 @@ func best_buy_payback_h() -> float:
 
 func best_buy() -> Array:
 	## The best company buy on offer: [payback hours, kind, id, price], or []
-	## when there is nothing to buy. Shared by best_buy_payback_h() (the loan
-	## hint) and the auto deposit reserve, so the two never drift apart.
+	## when there is nothing to buy (best_buy_payback_h(), the loan hint).
 	var best: Array = []
 	for o in _smart_options(INF):
 		if String(o[1]) != "office" and (best.is_empty() or float(o[0]) < float(best[0])):
@@ -4711,57 +4726,46 @@ func best_buy() -> Array:
 
 
 # ---- auto deposit (1.4.x) ---------------------------------------------------
-# While the switch is on, about once a minute of game time (and once when
-# time away is paid) spare cash moves into savings. Spare = cash above the
-# reserve (the price of your next best company buy, see auto_deposit_reserve),
-# and never past the full-rate line (money above it earns nothing). Never
-# while you owe the bank (borrow or save, never both), never during a casino
-# round. It never withdraws. Moving money is free and pays nothing by itself:
-# only time in savings earns, exactly as a deposit by hand.
-
-func auto_deposit_reserve() -> float:
-	## Cash auto deposit always leaves: the price of the best company buy
-	## (best_buy()), and at least the next expansion a manager is waiting to
-	## start, so it never starves growth. With no company yet, or nothing on
-	## offer, the price of the next company to open. x AUTO_DEP_RESERVE_X.
-	var r := 0.0
-	var o := best_buy()
-	if not o.is_empty():
-		r = float(o[3])
-	for id in biz.keys():
-		if manager_on(id) and int(biz[id]["units"]) >= capacity(id) and not expanding(id) and int(biz[id]["stage"]) < Data.MAX_STAGE:
-			r = maxf(r, expansion_cost(id))
-	if o.is_empty():
-		for b in businesses():
-			if not biz.has(b["id"]):
-				r = maxf(r, float(b["cost"]))
-				break
-	return r * Data.AUTO_DEP_RESERVE_X
-
+# While the switch is on, every pound earned goes straight into savings when
+# it is earned, never through cash: company income, rent, dividends (unless
+# they are reinvested), taps, golden suns, deals, rewards, the daily wheel's
+# cash and time away (_earn and _pay call _bank_in). Cash you already hold is
+# never touched. Earnings go to cash instead while you owe the bank (borrow or
+# save, never both), during a casino round, while cash is in the minus (they
+# pay that off first) and past the full-rate line (money above it earns
+# nothing); when only part fits, the rest goes to cash. Banking is free and
+# pays nothing by itself: only time in savings earns, as a deposit by hand.
 
 func auto_deposit_room() -> float:
 	## How much more savings can take and still earn the full rate.
-	return maxf(0.0, float(savings_rate_now()["full_rate_up_to"]) - savings())
+	return maxf(0.0, _savings_cap_h() / Data.BANK_RATE_H - savings() - _bank_pot)
 
 
 func casino_round_live() -> bool:
 	## True while a casino round is in play: a Tower climb or a Crash round
 	## saved with its stake, or an open casino game that is spinning, dealing
-	## or on autospin.
+	## or on autospin. (Looking for an open game walks the whole tree, so
+	## that part is looked up at most four times a second.)
 	if typeof(ui.get("tower_round")) == TYPE_DICTIONARY and not bool((ui["tower_round"] as Dictionary).get("over", false)):
 		return true
 	if ui.has("crash_round"):
 		return true
 	if not is_inside_tree():
 		return false
+	var ms := Time.get_ticks_msec()
+	if ms - _casino_scan_ms < 250 and ms >= _casino_scan_ms:
+		return _casino_scan
+	_casino_scan_ms = ms
+	_casino_scan = false
 	for n in get_tree().root.find_children("*", "CasinoGame", true, false):
 		if (n as Node).is_inside_tree() and ((n.has_method("is_busy") and n.is_busy()) or (n.has_method("is_auto") and n.is_auto())):
-			return true
-	return false
+			_casino_scan = true
+			break
+	return _casino_scan
 
 
 func auto_deposit_block() -> String:
-	## "" when auto deposit can move cash now, else why not, in plain words.
+	## "" when earnings can go to the bank now, else why not, in plain words.
 	if not loan().is_empty():
 		return "Paused: you owe the bank"
 	if auto_deposit_room() < Data.AUTO_DEP_MIN:
@@ -4771,49 +4775,59 @@ func auto_deposit_block() -> String:
 	return ""
 
 
+func banking() -> bool:
+	## True while earnings go to the bank (the switch is on and nothing
+	## blocks it). The cash pill shows the bank icon then.
+	return auto_deposit and cash >= 0.0 and auto_deposit_block() == ""
+
+
 func auto_deposit_status() -> Dictionary:
-	## For the Bank pages: {on, reserve, room, spare (what would move now),
-	## moved (all it has moved), why ("" or the reason it can't move)}.
-	var reserve := auto_deposit_reserve()
-	var room := auto_deposit_room()
+	## For the Bank pages: {on, room, moved (all it has banked), why ("" or
+	## the reason earnings go to cash now)}.
 	var why := auto_deposit_block()
-	var spare := 0.0 if why != "" else clampf(cash - reserve, 0.0, room)
-	return {"on": auto_deposit, "reserve": reserve, "room": room, "spare": spare,
+	if why == "" and cash < 0.0:
+		why = "Paying off the minus first"
+	return {"on": auto_deposit, "room": auto_deposit_room(),
 		"moved": float(counters.get("auto_deposited", 0.0)), "why": why}
 
 
 func set_auto_deposit(on: bool) -> void:
 	auto_deposit = on
-	_auto_dep_t = 0.0
+	last_banked = 0.0
 	GameLog.info("bank", "Auto deposit %s" % ("on" if on else "off"))
+	_mark()
 	save_game()
 
 
-func auto_deposit_now() -> float:
-	## Moves spare cash into savings if the switch is on and nothing blocks
-	## it. Returns what moved (0 if nothing).
-	if not auto_deposit or not is_finite(cash) or cash <= 0.0:
-		return 0.0
-	if auto_deposit_block() != "":
-		return 0.0
-	var amount := minf(cash - auto_deposit_reserve(), auto_deposit_room())
-	if not is_finite(amount) or amount < Data.AUTO_DEP_MIN:
-		return 0.0
-	cash -= amount
-	bank["saved"] = savings() + amount
-	counters["auto_deposited"] = float(counters.get("auto_deposited", 0.0)) + amount
-	_save_soon = true
-	recalc()
-	return amount
+func _bank_in(v: float) -> float:
+	## Auto deposit: puts what fits of an earning into savings and returns
+	## the rest, which goes to cash. last_banked says what went in.
+	last_banked = 0.0
+	if not (v > 0.0) or not is_finite(v):
+		return v
+	var to_cash := 0.0
+	if cash < 0.0:
+		to_cash = minf(v, -cash)   # the minus is paid off first
+		v -= to_cash
+	if not (v > 0.0) or auto_deposit_block() != "":
+		return to_cash + v
+	var put := minf(v, auto_deposit_room())
+	if not (put > 0.0):
+		return to_cash + v
+	last_banked = put
+	counters["auto_deposited"] = safe_money(float(counters.get("auto_deposited", 0.0)) + put)
+	if _hold_bank:
+		_bank_pot += put
+	else:
+		bank["saved"] = safe_money(savings() + put)
+	return to_cash + v - put
 
 
-func _auto_dep_tick(dt: float) -> void:
-	if not auto_deposit or _in_offline:
-		return
-	_auto_dep_t += dt
-	if _auto_dep_t >= Data.AUTO_DEP_EVERY_S:
-		_auto_dep_t = 0.0
-		auto_deposit_now()
+func _bank_flush() -> void:
+	## Banked earnings held during a step go into savings (after its interest).
+	if _bank_pot != 0.0:
+		bank["saved"] = safe_money(savings() + _bank_pot)
+		_bank_pot = 0.0
 
 
 func loan_payback_days(amount: float) -> float:
@@ -5797,7 +5811,9 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 func _reset_state() -> void:
 	_heavy_cache.clear()
 	auto_deposit = false
-	_auto_dep_t = 0.0
+	last_banked = 0.0
+	_bank_pot = 0.0
+	_hold_bank = false
 	sci = false
 	away_unseen = false
 	away_earned = 0.0
@@ -6113,7 +6129,7 @@ func spin_wheel() -> Dictionary:
 	if String(seg[0]) == "chips":
 		casino["chips"] = chips() + amount
 	else:
-		cash += amount
+		cash += _bank_in(amount) if auto_deposit else amount   # a gift: Auto deposit banks it
 	casino["wheel_day"] = _today()
 	_bump("wheel_spins")
 	GameLog.info("casino", "Wheel: %s %s" % [seg[0], money(amount)])

@@ -208,6 +208,13 @@ func _ready() -> void:
 	_cash_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_cash_l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	cash_pill.add_child(_cash_l)
+	# Auto deposit: a small bank icon while earnings go to the bank, so a
+	# cash figure that stays still reads as meant.
+	_cash_bank = Icon.new("bank", UI.SUB, 16.0)
+	_cash_bank.name = "CashBank"
+	_cash_bank.position = Vector2(14.0, 10.0)
+	_cash_bank.visible = false
+	cash_pill.add_child(_cash_bank)
 	add_child(cash_pill)
 	Game.changed.connect(_update_cash)
 
@@ -787,6 +794,7 @@ func _place_bar() -> void:
 
 
 var _cash_len := -1
+var _cash_bank: Icon   # the bank icon in the cash pill (Auto deposit is banking)
 
 
 func _update_cash() -> void:
@@ -805,13 +813,16 @@ func _update_cash() -> void:
 	if not cash_pill.visible:
 		return
 	var t := Game.cash_text(Game.cash)
-	if t == _cash_l.text and _cash_len == t.length():
+	var bk := Game.banking()
+	if t == _cash_l.text and _cash_len == t.length() and bk == _cash_bank.visible:
 		return
 	_cash_l.text = t
-	if t.length() == _cash_len:
+	if t.length() == _cash_len and bk == _cash_bank.visible:
 		return   # same width class: no need to measure the text again
 	_cash_len = t.length()
-	var w := maxf(96.0, _cash_l.get_theme_font("font").get_string_size(_cash_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 32.0)
+	_cash_bank.visible = bk
+	_cash_l.offset_left = 22.0 if bk else 0.0   # the figure moves over for the icon
+	var w := maxf(96.0, _cash_l.get_theme_font("font").get_string_size(_cash_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 32.0) + (22.0 if bk else 0.0)
 	cash_pill.offset_right = -16.0 - Kit.right_inset
 	cash_pill.offset_left = -16.0 - Kit.right_inset - w
 	cash_pill.offset_top = Kit.top_inset + 8.0
