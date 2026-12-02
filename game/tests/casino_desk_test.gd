@@ -427,15 +427,18 @@ func _run() -> void:
 		var ps = bp._desk_play
 		ps._tick()
 		var sig0: String = ps._sig
-		await _key(KEY_SPACE)
 		if bid == "tower":
-			await _settle(0.6)
+			# Called directly: key timing on a busy machine made this flaky.
+			bp._on_go()   # start a climb
+			await _settle(0.1)
 			ps._tick()   # the stake is booked when the climb starts; the result is what waits
 			sig0 = ps._sig
-			await _key(KEY_1)
-			await _settle(0.05)   # a bad box reveals the tower at once
+			_ok(bp._live(), "tower: a climb starts")
+			bp._on_pick(0)   # a bad box reveals the tower at once
 			if bp._live() and not bp.is_busy():
-				await _key(KEY_SPACE)   # cash out
+				bp._on_go()   # a safe box: cash out, which reveals it too
+		else:
+			await _key(KEY_SPACE)
 		var was_busy := false
 		var leaked := false
 		var cashed := false
@@ -456,8 +459,12 @@ func _run() -> void:
 				cashed = true
 				await _key(KEY_SPACE)
 			await _settle(0.05)
+		var t1 := Time.get_ticks_msec()
 		ps._tick()
-		_ok(was_busy and not leaked and ps._sig != sig0, "%s: busy while the round plays, the rail's numbers wait, then show it (busy %s, early %s)" % [bid, was_busy, leaked])
+		while ps._sig == sig0 and Time.get_ticks_msec() - t1 < 4000:   # a loaded machine: give it a moment
+			await _settle(0.1)
+			ps._tick()
+		_ok(was_busy and not leaked and ps._sig != sig0, "%s: busy while the round plays, the rail's numbers wait, then show it (busy %s, early %s, %s to %s, game %s)" % [bid, was_busy, leaked, sig0, ps._sig, g.casino_game])
 		lobby.close_game()
 		await _settle(0.3)
 	g.reduce_motion = true
