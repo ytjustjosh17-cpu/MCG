@@ -687,7 +687,7 @@ func _refresh_desk() -> void:
 	_season_bar.refresh()
 	_refresh_calendar()
 	if _cal_claim.visible:
-		_cal_next.text = "Ready"
+		_cal_next.text = ""
 		_cal_next.visible = true
 	_refresh_desk_record()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)

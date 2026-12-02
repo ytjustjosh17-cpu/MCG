@@ -182,7 +182,7 @@ func _ready() -> void:
 		var n := Game.service_all()
 		if n > 0:
 			Kit.haptic("success")
-			Kit.toast("Serviced %d" % n)
+			Kit.toast("Serviced %d compan%s" % [n, "y" if n == 1 else "ies"])
 			Game.flush_changes()
 		else:
 			Kit.toast("Not enough cash")
@@ -652,10 +652,10 @@ func _waiting_text(cb: Dictionary) -> String:
 				out.append(String(rw.get("title", "Calendar gift")).get_slice(" · ", 0))
 				break
 	elif cal > 1:
-		out.append(_n(cal, "gift", "gifts"))
+		out.append(_n(cal, "calendar gift", "calendar gifts"))
 	var parts := [["gifts", "gift", "gifts"], ["goals", "goal", "goals"], ["achievements", "medal", "medals"],
 		["terms", "term", "terms"], ["jobs", "contract", "contracts"], ["season", "season prize", "season prizes"],
-		["days", "day gift", "day gifts"], ["other", "more", "more"]]
+		["days", "days played gift", "days played gifts"], ["other", "more", "more"]]
 	for p in parts:
 		var k := int(cb.get(p[0], 0))
 		if k > 0:
@@ -674,11 +674,11 @@ func _away_notes_lines(a: Dictionary) -> String:
 	else:
 		var ex := int(p.get("expansions", 0))
 		if ex > 0:
-			notes.append(_n(ex, "expansion", "expansions"))
+			notes.append(_n(ex, "expansion done", "expansions done"))
 		var ms := int(p.get("managers_started", 0))
 		if ms > 0:
 			notes.append("Managers: %s" % _n(ms, "expansion", "expansions"))
-		for k in [["dividends", "Dividends"], ["mined", "Mined"], ["staking", "Locked"], ["interest", "Interest"], ["deals", "Deals paid"], ["loan_repaid", "Loan repaid"]]:
+		for k in [["dividends", "Dividends"], ["mined", "Mined"], ["staking", "Locked coins"], ["interest", "Interest"], ["deals", "Deals paid"], ["loan_repaid", "Loan repaid"]]:
 			var v := float(p.get(k[0], 0.0))
 			if v >= 1.0:
 				notes.append("%s %s" % [k[1], Game.money_short(v)])
@@ -701,7 +701,7 @@ func _refresh_away() -> void:
 			var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
 			title += ("  ·  paid for %s" % UI.dur(cap_h * 3600.0)) if Kit.desktop else ("  ·  paid for %d h" % int(round(cap_h)))
 		var earned := float(a.get("earned", 0.0))
-		var body := ("+%s in your cash" % Game.money_short(earned)) if earned >= 1.0 else "Nothing earned"
+		var body := ("+%s in your cash" % Game.money_short(earned)) if earned >= 1.0 else ""
 		var notes := _away_notes_lines(a)
 		var tip := String(a.get("cap_tip", "")) if capped else ""
 		var cb: Dictionary = a.get("claim", {})
@@ -715,6 +715,7 @@ func _refresh_away() -> void:
 			_away_key = key
 			_away_title.text = title
 			_away_body.text = body
+			_away_body.visible = body != ""
 			_away_notes.text = notes
 			_away_notes.visible = notes != ""
 			_away_tip.text = tip
@@ -784,7 +785,7 @@ func _on_spend() -> void:
 		var frac: float = f[0]
 		acts.append({"text": String(f[1]), "value": Game.money_short(Game.cash * frac), "style": "row", "call": func(): _do_spend(frac)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Spend smart", "Best buys first.", acts)
+	Kit.sheet("Spend smart", "Best company buys first.", acts)
 
 
 func _spend_desk() -> void:
@@ -796,7 +797,7 @@ func _spend_desk() -> void:
 	box.add_theme_constant_override("separation", 8)
 	box.custom_minimum_size.x = inner
 	var held: Array = [null]   # the sheet, once open
-	for f in [[0.25, "A quarter", "Keeps 75%"], [0.5, "Half", "Keeps 50%"],
+	for f in [[0.25, "A quarter", ""], [0.5, "Half", ""],
 			[1.0, "Every good buy", "Skips poor payback"]]:
 		var frac: float = f[0]
 		var b := Button.new()
@@ -836,6 +837,7 @@ func _spend_desk() -> void:
 		v.add_child(t)
 		var sub := UI.label(String(f[2]), Kit.fs_caption(), UI.sub())
 		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sub.visible = String(f[2]) != ""
 		v.add_child(sub)
 		var amt := UI.label("up to " + Game.money_short(Game.cash * frac), Kit.fs_body(), UI.TEXT, true)
 		amt.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1517,7 +1519,7 @@ func _on_service_desk() -> void:
 	var cost := Game.service_all_cost()
 	var n := Game.service_all()
 	if n > 0:
-		Kit.toast("Serviced %d" % n)
+		Kit.toast("Serviced %d compan%s" % [n, "y" if n == 1 else "ies"])
 		_dk_log.add("service", "Serviced %d compan%s" % [n, "y" if n == 1 else "ies"], -cost)
 		Game.flush_changes()
 	else:

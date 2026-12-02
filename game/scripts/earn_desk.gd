@@ -215,7 +215,7 @@ class GiftPanel extends DeskPanel:
 			if bool(wt[1]):
 				parts.append("Rush")
 			_claim.text = "Claim " + " and ".join(parts) if not parts.is_empty() else "Claim"
-			_note.text = "Ready"
+			_note.text = ""
 		else:
 			_note.text = "Next box tomorrow" if bool(st["today"]) else "Next box when you play today"
 
