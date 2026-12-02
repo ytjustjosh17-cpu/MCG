@@ -6629,7 +6629,9 @@ static func money_short(v: float) -> String:
 	var a := absf(v)
 	var sign := "-" if v < 0.0 else ""
 	if a < 999.5:
-		return sign + (CUR + "%d" % int(round(a)) if a >= 100.0 else CUR + "%.2f" % a)
+		if a >= 100.0 or absf(a - roundf(a)) < 0.005:   # whole pounds: £40, £0 (never £40.00)
+			return sign + CUR + "%d" % int(round(a))
+		return sign + CUR + "%.2f" % a
 	return _short(v, 3)
 
 
