@@ -11,12 +11,12 @@ extends VBoxContainer
 ##            cabinets for the quick games, then Tables (a kidney roulette
 ##            table, a square Sic Bo table, a half-moon blackjack table, a
 ##            video poker cabinet) and Arcade (a tote board, a lit pillar).
-##            One name and the return on each. Sized from the window, so all
-##            twelve are in view from a 1366 x 768 laptop up. Keys 1 to 9, 0,
-##            - and = open them in floor order (the key shows on hover).
+##            One name on each. Sized from the window, so all twelve are
+##            in view from a 1366 x 768 laptop up. Keys 1 to 9, 0, - and =
+##            open them in floor order (the key shows on hover).
 ## Buy chips, Cash out, Stats and Rules are the page's header actions, the
-## casino's speaker beside Rules. The wordy parts (what "pays back" means,
-## the jackpot's rules) are behind Rules.
+## casino's speaker beside Rules. The wordy parts (limits, the jackpot's
+## rules) are behind Rules.
 ## A narrow page (the inspector open beside it, a small window) folds: no
 ## sign (the jackpot moves to the chips plaque), the groups stack and wrap.
 
@@ -169,7 +169,7 @@ func _header_actions() -> void:
 			return
 		TradeSheet.open("chips", "", "chips_in"))
 	page.header_right.add_child(buy)
-	var rules := DeskUI.button("Rules", "secondary", "Pays back, limits and the jackpot")
+	var rules := DeskUI.button("Rules", "secondary", "Limits and the jackpot")
 	rules.pressed.connect(func():
 		Kit.tick()
 		_rules())
@@ -200,7 +200,6 @@ func _rules() -> void:
 	## The lobby's small print, short lines, figures from Data and Game.
 	var outside: Array = CasinoPage.NO_JACKPOT.map(func(gid): return String(CasinoPage._game(String(gid))[1]))
 	var lines: PackedStringArray = [
-		"Pays back: what £100 of bets returns, on average.",
 		"Chips: 1 to 1 with cash, no fee.",
 		"Max bet %s · max win %s a round." % [Game.money_short(Game.casino_max_bet()), Game.money_short(Game.casino_max_win())],
 		"Limits grow with income.",
@@ -370,6 +369,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	if page.hosted_game() != null:
 		return
+	for n in get_tree().get_nodes_in_group(CasinoGame.SCREEN_GROUP):
+		if n is CasinoGame and (n as Control).is_visible_in_tree():
+			return   # a game open over the lobby (in the inspector) keeps its own keys
 	var f := get_viewport().gui_get_focus_owner()
 	if (f is LineEdit or f is TextEdit) and f.is_visible_in_tree():
 		return
@@ -401,7 +403,7 @@ func refresh() -> void:
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var net := float(Game.counters.get("casino_won", 0.0)) - bet
 	if bet > 0.0:
-		_result_l.text = ("+" if net >= 0.0 else "-") + Game.money_short(absf(net))
+		_result_l.text = Plain.signed(net)
 		_result_l.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)
 	else:
 		_result_l.text = "None yet"
@@ -409,15 +411,14 @@ func refresh() -> void:
 	var ready := Game.wheel_ready()
 	_wheel_b.visible = ready
 	_wheel_l.visible = not ready
-	# A group whose games wait on High tables says its price on its header;
-	# an open one names the figure on its cards.
+	# A group whose games wait on High tables says its price on its header.
 	for gname in _groups.keys():
 		var gd: Dictionary = _groups[gname]
 		var shut := false
 		for gid in gd["ids"]:
 			if not _game_open(String(gid)):
 				shut = true
-		(gd["head"] as FloorLabel).set_note("%d RBP" % Game.path_cost("u_tables") if shut else "Pays back", shut)
+		(gd["head"] as FloorLabel).set_note("%d RBP" % Game.path_cost("u_tables") if shut else "", shut)
 	for gid in _cards.keys():
 		var cd: Card = _cards[gid]
 		cd.set_state(not _game_open(String(gid)), page._waiting(String(gid)))
@@ -703,14 +704,13 @@ class Card extends Button:
 	##   poker     a video poker cabinet: lit pay glass, five cards on a CRT
 	##   races     a tote board: six lit lanes, the cars in them
 	##   tower     a lit pillar of boxes, the climbed ones gold
-	## Its name and return on a strip at the foot. Under the mouse (or with
+	## Its name on a strip at the foot. Under the mouse (or with
 	## keyboard focus) it lifts a few pixels, its light warms and its key shows.
 	const LIFT := 5.0
 	var gid := ""
 	var kind := "table"
 	var key_t := ""
 	var title_t := ""
-	var ret_t := ""
 	var locked := false
 	var waiting := ""
 	var hover := 0.0   # (desktop_test reads it)
@@ -732,7 +732,6 @@ class Card extends Button:
 				kind = gid
 		key_t = key
 		title_t = String(gm[1])
-		ret_t = CasinoPage.return_text(gid)
 		focus_mode = Control.FOCUS_ALL
 		for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
 			add_theme_stylebox_override(st, StyleBoxEmpty.new())
@@ -768,11 +767,11 @@ class Card extends Button:
 	func _tip() -> String:
 		if locked:
 			return "%s · opens with High tables in the Rebirth tree" % title_t
-		var t := "%s · pays back %s on average" % [title_t, ret_t]
+		var t := title_t
 		if CasinoPage.NO_JACKPOT.has(gid):
 			t += " · no jackpot"
 		else:
-			t += " (bets of %s+, jackpot included)" % Game.money_short(Game.jackpot_min_bet())
+			t += " · jackpot on bets of %s+" % Game.money_short(Game.jackpot_min_bet())
 		if waiting != "":
 			t += " · " + waiting
 		if key_t != "":
@@ -925,15 +924,13 @@ class Card extends Button:
 		draw_texture_rect(CasinoDecor.radial_texture(0.8), rr, false, Color(UI.INK, 0.7))
 
 	func _strip() -> void:
-		## The name and the return on a dark strip at the foot.
+		## The name on a dark strip at the foot.
 		var sh := _strip_h()
 		var r := Rect2(Vector2(0, size.y - sh), Vector2(size.x, sh))
 		draw_colored_polygon(UI.rounded_rect_poly(r, 8.0), Color(UI.INK, 0.62 + 0.1 * hover))
 		draw_line(Vector2(r.position.x + 8.0, r.position.y + 0.5), Vector2(r.end.x - 8.0, r.position.y + 0.5), Color(UI.BRASS_HI, 0.2 + 0.35 * hover), 1.0, true)
 		var fs := int(clampf(size.x * 0.075, 13.0, 17.0))
-		var rf: Font = UI.SEMI
-		var rw := rf.get_string_size(ret_t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var room := maxf(10.0, r.size.x - 24.0 - rw - 10.0)
+		var room := maxf(10.0, r.size.x - 24.0)
 		var name := title_t
 		var nfs := fs
 		while nfs > 12 and UI.SEMI.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > room:
@@ -943,7 +940,6 @@ class Card extends Button:
 		var base := r.get_center().y + float(fs) * 0.36
 		var nc: Color = UI.sub() if locked else UI.TEXT.lerp(UI.BRASS_GLINT, 0.4 * hover)
 		draw_string(UI.SEMI, Vector2(r.position.x + 12.0, base), name, HORIZONTAL_ALIGNMENT_LEFT, room, nfs, nc)
-		draw_string(rf, Vector2(r.end.x - 12.0 - rw, base), ret_t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.BRASS_HI, 0.55) if locked else UI.BRASS_HI)
 
 	func _tag(t: String) -> void:
 		## A small gold tag top right: free spins or a climb waiting.

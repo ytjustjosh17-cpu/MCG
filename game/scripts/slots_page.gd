@@ -595,7 +595,7 @@ class SlotMachine extends Control:
 	var _meter_to := 0.0            # the meter's win: where it is going
 	var _meter_at := 0.0            # and what it shows now (counts up)
 	var _lit := 0.0                 # the meter glows after a win
-	var _whirr: AudioStreamPlayer   # the reels' whirr: one looping player, stopped when the last reel lands
+	var _whirr: AudioStreamPlayer   # the reels' whirr: Sfx's looping player, stopped when the last reel lands
 	const ASPECT := 1.8             # a computer's reel window, width over height
 
 	func _init(t := "classic") -> void:
@@ -742,28 +742,25 @@ class SlotMachine extends Control:
 		set_process(true)
 
 	func _whirr_on() -> void:
-		## The reels' whirr loops while any reel turns (Sfx's own levels and
-		## the casino mute), then stops on the last reel's clunk.
-		if DisplayServer.get_name() == "headless" or Sfx.casino_muted() or Sfx.level("reel_spin") <= 0.0:
+		## The reels' whirr loops while any reel turns, then stops on the
+		## last reel's clunk. Sfx's loop follows the volume, the casino's
+		## mute, the window's focus and you being away.
+		if Kit.sfx == null:
 			return
-		if _whirr == null:
-			var path := Sfx.CASINO_DIR + "reel_spin.ogg"
-			if not ResourceLoader.exists(path):
+		if _whirr == null or not is_instance_valid(_whirr):
+			_whirr = Kit.sfx.loop_player("reel_spin")
+			if _whirr == null:
 				return
-			var st = (load(path) as AudioStream).duplicate()
-			if st is AudioStreamOggVorbis:
-				(st as AudioStreamOggVorbis).loop = true
-			_whirr = AudioStreamPlayer.new()
-			_whirr.stream = st
-			add_child(_whirr)
-		_whirr.volume_db = linear_to_db(Sfx.level("reel_spin")) + float(Sfx.CASINO["reel_spin"][1])
 		_whirr.pitch_scale = 1.08 if speed > 1.0 else 1.0
-		if not _whirr.playing:
-			_whirr.play()
 
 	func _whirr_off() -> void:
-		if _whirr != null and _whirr.playing:
-			_whirr.stop()
+		if _whirr != null and Kit.sfx != null:
+			Kit.sfx.loop_stop(_whirr)
+		_whirr = null
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_EXIT_TREE:
+			_whirr_off()   # the loop lives in Sfx: stop it with the reels
 
 	func _set_pos(v: float, r: int) -> void:
 		_pos[r] = v
@@ -840,8 +837,6 @@ class SlotMachine extends Control:
 	func _process(delta: float) -> void:
 		_t += delta
 		_pulse += delta
-		if _whirr != null and _whirr.playing and Sfx.casino_muted():
-			_whirr.stop()   # muted mid-spin
 		if _desk and (_meter_at != _meter_to or _lit > 0.0):
 			# Counts up in 0.5 s, inside the shortest pause after a win (0.6 s; Quick spins scale both).
 			_meter_at = minf(_meter_to, _meter_at + maxf(_meter_to * delta * 2.0 * speed, 0.01)) if not Motion.reduced() else _meter_to

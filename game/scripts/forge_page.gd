@@ -558,7 +558,7 @@ func _show_info() -> void:
 		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b)), Game.money_short(Game.casino_net(float(p[1]) * b)), Game.money_short(Game.casino_net(float(p[2]) * b))]))
 	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
 	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a winning spin"))
-	box.add_child(details(details_text("Ante: %s× the bet, about twice the chance of free spins (pays back 96.1%%). Buy free spins: %d× the bet (95.7%%). One round pays at most %s× the bet." % [str(ForgeMath.ANTE_X), int(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
+	box.add_child(details(details_text("Ante: %s× the bet, about twice the chance of free spins. Buy free spins: %d× the bet. One round pays at most %s× the bet." % [str(ForgeMath.ANTE_X), int(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
 	box.add_child(jackpot_note())
 	Kit.sheet("Sun Forge", "", [{"text": "Close", "style": "plain"}], true, box)
 

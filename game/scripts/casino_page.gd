@@ -30,13 +30,6 @@ const WALLET_ROW := 272.0    # chips, Buy chips and Cash out side by side need t
 const FEATURE_ART := 104.0   # height of a big card's picture
 
 
-static func return_text(gid: String) -> String:
-	## "96.2%". A computer shows every game at one precision ("97.0%" beside
-	## "96.2%" in a column); phones keep "97%".
-	var r := float(Data.CASINO_RETURN.get(gid, 0.0))
-	return ("%d%%" % int(r)) if is_equal_approx(r, roundf(r)) and not Kit.desktop else ("%.1f%%" % r)
-
-
 var _locked: VBoxContainer
 var _unlock: Button
 var _open: VBoxContainer
@@ -49,6 +42,7 @@ var _wheel_row: Row
 
 func _init() -> void:
 	super("Casino", true)
+	add_to_group(CasinoGame.SCREEN_GROUP)   # the murmur plays while the lobby shows
 
 
 var _desk: DeskCasino   # a computer with the casino open: the games library (desktop_casino.gd)
@@ -57,6 +51,7 @@ var _game_pg: Control   # a computer: the game being played, over the lobby (see
 
 func build() -> void:
 	wide = true   # wide screens: sign and wallet on the left, the games on the right
+	CasinoDecor.warm()   # the casino's textures, made on a worker while the lobby builds
 	if Kit.desktop and Game.casino_open():
 		_desk = DeskCasino.new(self)
 		body.add_child(_desk)
@@ -162,9 +157,9 @@ func build() -> void:
 	_recent = HBoxContainer.new()
 	_recent.add_theme_constant_override("separation", 10)
 	_right.add_child(_recent)
-	# The games, grouped the way they open. Each group's header names the
-	# column on the right: what the game pays back over time. The groups sit
-	# side by side when the right column has room for two.
+	# The games, grouped the way they open. A locked group's header carries
+	# its cost on the right. The groups sit side by side when the right
+	# column has room for two. No return figures: the owner keeps them off.
 	_groups = AdaptiveCols.new(2)
 	_right.add_child(_groups)
 	for grp in GROUPS:
@@ -178,15 +173,12 @@ func build() -> void:
 		var gl := UI.label(String(grp[0]), 17, UI.TEXT, true)
 		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hh.add_child(gl)
-		var cap := UI.label("Pays back", 13, UI.sub())
+		var cap := UI.label("", 13, UI.sub())
 		cap.size_flags_vertical = Control.SIZE_SHRINK_END
 		hh.add_child(cap)
 		if String(grp[0]) == "High tables":
 			_tables_lock = cap
 		gv.add_child(_games_block(true, grp[1]))
-	var fine := UI.label("Pays back: what £100 of bets returns, on average.", 13, UI.sub())
-	fine.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_right.add_child(fine)
 	_apply_cols()
 	Kit.layout_changed.connect(func(_land: bool): _apply_cols())
 
@@ -425,19 +417,19 @@ func _games_block(live: bool, ids: Array = []) -> VBoxContainer:
 
 
 func _game_row(gm: Array, live: bool) -> Row:
-	## One game as a list row: its small picture, name, one plain line about
-	## how it plays, and what it pays back.
+	## One game as a list row: its small picture, name and one plain line
+	## about how it plays.
 	var gid := String(gm[0])
 	var r := Row.new("", "", live)
 	r.set_lead(CasinoArt.new(gid, 40.0))
 	var sub := String(gm[2]) + (" · no jackpot" if NO_JACKPOT.has(gid) else "")
-	r.set_texts(String(gm[1]), sub, return_text(gid))
+	r.set_texts(String(gm[1]), sub)
 	return r
 
 
 func _feature_card(gm: Array) -> Button:
 	## A featured game: its picture runs to the card's edges, like a
-	## company's, with the name and return underneath.
+	## company's, with the name and how it plays underneath.
 	var gid := String(gm[0])
 	var t := Button.new()
 	t.focus_mode = Control.FOCUS_NONE
@@ -464,7 +456,7 @@ func _feature_card(gm: Array) -> Button:
 	m.add_theme_constant_override("margin_right", 12)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(m)
-	# The name on its own line (full width), then how it plays and its return.
+	# The name on its own line (full width), then how it plays.
 	var tv := VBoxContainer.new()
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
 	tv.add_theme_constant_override("separation", 0)
@@ -487,9 +479,6 @@ func _feature_card(gm: Array) -> Button:
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(sub)
-	var val := UI.label(return_text(gid), 15, UI.TEXT, true)
-	val.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(val)
 	return t
 
 
@@ -672,7 +661,7 @@ func refresh() -> void:
 	# Locked High tables: the cost once, on the header, not five dim tiles.
 	if _tables_lock != null:
 		var tables := Game.tables_open()
-		_tables_lock.text = "Pays back" if tables else "Rebirth tree · %d RBP" % Game.path_cost("u_tables")
+		_tables_lock.text = "" if tables else "Rebirth tree · %d RBP" % Game.path_cost("u_tables")
 		for r in _table_rows:
 			if r is Row:
 				(r as Row).set_locked(not tables)
@@ -688,7 +677,7 @@ func refresh() -> void:
 	var bet := float(Game.counters.get("casino_bet", 0.0))
 	var won := float(Game.counters.get("casino_won", 0.0))
 	var net := won - bet
-	_stats.set_texts("Your stats", "Max bet %s · biggest win %s" % [Game.money_short(Game.casino_max_bet()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 and float(Game.counters.get("casino_best", 0.0)) > 0.0 else "Max bet %s" % Game.money_short(Game.casino_max_bet()), (("+" if net >= 0.0 else "-") + Game.money_short(absf(net))) if bet > 0.0 else "")
+	_stats.set_texts("Your stats", "Max bet %s · biggest win %s" % [Game.money_short(Game.casino_max_bet()), Game.money_short(float(Game.counters.get("casino_best", 0.0)))] if bet > 0.0 and float(Game.counters.get("casino_best", 0.0)) > 0.0 else "Max bet %s" % Game.money_short(Game.casino_max_bet()), Plain.signed(net) if bet > 0.0 else "")
 
 
 func _desk_teaser() -> VBoxContainer:

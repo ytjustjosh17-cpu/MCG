@@ -69,7 +69,7 @@ func build() -> void:
 		_title_row()
 	status = StatusRow.new()
 	if not in_jackpot():
-		status.hide_jackpot(return_pct(game_id()) if Data.CASINO_RETURN.has(game_id()) else "")
+		status.hide_jackpot()
 	body.add_child(status)
 	area = VBoxContainer.new()
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -802,7 +802,8 @@ class PlayStats extends VBoxContainer:
 		if rounds <= 0.0:
 			return
 		(_vals["rounds"] as DeskPanel.Stat).set_value(Game.group(int(rounds)))
-		(_vals["net"] as DeskPanel.Stat).set_value(("+" if net >= 0.0 else "-") + Game.money_short(absf(net)), UI.UP if net >= 0.0 else UI.DOWN)
+		var nt := Plain.signed(net)   # "£0", never "+£0"
+		(_vals["net"] as DeskPanel.Stat).set_value(nt, UI.TEXT if nt == Game.money_short(0.0) else (UI.UP if net > 0.0 else UI.DOWN))
 		(_vals["best"] as DeskPanel.Stat).set_value(Game.money_short(best) if best > 0.0 else "None yet", UI.TEXT if best > 0.0 else UI.sub())
 
 
@@ -1183,20 +1184,11 @@ func game_id() -> String:
 
 
 func details_text(extra := "") -> String:
-	## The numbers for the "Details" line: what the game pays back (from
-	## Data, the figure the lobby shows), then the table limits.
+	## The numbers for the "Details" line: the game's own notes, then the
+	## table limits. No return figure: the owner keeps those off screen.
 	var out := extra
-	var gid := game_id()
-	if Data.CASINO_RETURN.has(gid):
-		var best := " with the best play" if not in_jackpot() else ""
-		out = ("Pays back %s%s. " % [return_pct(gid), best]) + out
 	out += ("" if out == "" or out.ends_with(" ") else " ") + "Max bet %s, max win %s a round. Both grow with your income." % [Game.money_short(Game.casino_max_bet()), Game.money_short(Game.casino_max_win())]
 	return out.strip_edges()
-
-
-static func return_pct(gid: String) -> String:
-	## One precision on a computer (CasinoPage.return_text), "97%" on phones.
-	return CasinoPage.return_text(gid)
 
 
 func in_jackpot() -> bool:
@@ -1928,15 +1920,13 @@ class StatusRow extends HBoxContainer:
 
 	var _no_jp := false
 
-	func hide_jackpot(ret := "") -> void:
+	func hide_jackpot() -> void:
 		## Blackjack and video poker are outside the jackpot. The third line
-		## stays (so the card is the same height on every game) and says why:
-		## the longest wording that fits beside the win (sideways, a big win
-		## leaves room only for the return).
+		## stays (so the card is the same height on every game) and says so.
 		_no_jp = true
 		if jp_l == null:
 			return
-		_no_jp_texts = ["No jackpot · pays back " + ret, "Pays back " + ret] if ret != "" else ["No jackpot"]
+		_no_jp_texts = ["No jackpot"]
 		jp_l.add_theme_color_override("font_color", UI.sub())
 		jp_l.resized.connect(_fit_no_jp)
 		_fit_no_jp()

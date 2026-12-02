@@ -952,14 +952,18 @@ func refresh() -> void:
 	else:
 		_roll_b.text = "Roll · " + Game.money_short(total) if total > 0.0 else "Place a bet to roll"
 	set_go(_roll_b, not _rolling and (total > 0.0 or again > 0.0))
+	# A computer: while the main button says "Rebet · £X" it is the one
+	# Rebet on screen (R still rebets, see desk_key).
+	_again_b.visible = not (Kit.desktop and again > 0.0 and not _rolling)
 	_tip_cells()
 	for b in [_undo_b, _clear_b, _again_b]:
 		(b as Control).modulate.a = 0.4 if _rolling else 1.0
 
 
 func desk_keys_text() -> String:
-	## The first four first: the rail's one line shows those, the rest go in its tooltip.
-	return "Space roll  ·  I rules  ·  Esc back  ·  M mute  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet or ×2"
+	## The rail's one line shows Space, I, M and Esc; the rest go in its
+	## tooltip. The frame adds M and Esc (desk_keys_full), so not here.
+	return "Space roll  ·  I rules  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet or ×2"
 
 
 func desk_key(code: Key) -> bool:
@@ -981,6 +985,9 @@ func desk_key(code: Key) -> bool:
 		KEY_C, KEY_DELETE:
 			return press_key(_clear_b)
 		KEY_R:
+			if not _again_b.visible:
+				_on_again()   # the main button is the Rebet: R puts the bets down
+				return true
 			return press_key(_again_b)
 	return super(code)
 
@@ -988,13 +995,7 @@ func desk_key(code: Key) -> bool:
 # ---- rules ---------------------------------------------------------------------------
 
 func details_text(_extra := "") -> String:
-	var hi := 0.0
-	var lo := 1.0
-	for b in SicBoMath.all_bets():
-		var r := SicBoMath.rtp(String(b[0]), b[1])
-		hi = maxf(hi, r)
-		lo = minf(lo, r)
-	return super("Pays include your bet back. Each bet pays back %.1f%% or %.1f%%. Up to %d bets a roll." % [lo * 100.0, hi * 100.0, SicBoMath.MAX_SPOTS])
+	return super("Pays include your bet back. Up to %d bets a roll." % SicBoMath.MAX_SPOTS)
 
 
 func info_content() -> Control:

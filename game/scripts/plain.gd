@@ -172,6 +172,15 @@ static func hours(h: float) -> String:
 	return UI.dur(h * 3600.0)
 
 
+static func signed(v: float) -> String:
+	## A result with its sign: "+£1.2K", "-£40", and "£0" (never "+£0")
+	## when it rounds to nothing.
+	var t := Game.money_short(absf(v))
+	if t == Game.money_short(0.0):
+		return t
+	return ("+" if v > 0.0 else "-") + t
+
+
 static func money(v: float) -> String:
 	## Money in a table or a line beside other money. On a computer, one rule:
 	## three figures (money_short) from £1K, whole pounds from £10, pence only

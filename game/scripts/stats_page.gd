@@ -159,7 +159,7 @@ func refresh() -> void:
 	var c := Game.counters
 	var bet := float(c.get("casino_bet", 0.0))
 	var won := float(c.get("casino_won", 0.0))
-	var net := ("+" if won >= bet else "-") + Game.money_short(absf(won - bet))
+	var net := Plain.signed(won - bet)
 	if Kit.desktop and absf(won - bet) < 0.005:
 		net = _money(0.0)   # nothing won or lost: no sign and no pennies
 	var vals := {

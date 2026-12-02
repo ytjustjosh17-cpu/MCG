@@ -8,6 +8,7 @@ extends SceneTree
 ## tools/check_all.sh runs it that way.)
 
 var fails := 0
+const DeskT := preload("res://tests/casino_desk_test.gd")   # return_shown(): no return figure on screen
 
 
 func _ok(c: bool, what: String) -> void:
@@ -320,6 +321,11 @@ func _pages() -> void:
 			lp.show_info()
 			await create_timer(0.3).timeout
 			_ok(root.get_node("Kit").has_open(), "%s: i opens the rules" % name)
+			var trims := DeskT.count_shown(lp, CasinoGame.trim_text())
+			var want_trim := 1 if name in ["plinko_page", "roulette_page", "sicbo_page"] else 0
+			_ok(trims == want_trim, "%s: the jackpot's share shows %d time(s), wants %d" % [name, trims, want_trim])
+			var shown := DeskT.return_shown(root)
+			_ok(shown == "", "%s: the game and its rules show no return figure (%s)" % [name, shown])
 			while root.get_node("Kit").close_top():
 				await create_timer(0.3).timeout
 			main.pop()
@@ -327,6 +333,13 @@ func _pages() -> void:
 	main._content.offset_top = 0.0
 	main._content.offset_bottom = 0.0
 	await create_timer(0.3).timeout
+	# The phone lobby shows no return figure either (the owner's call).
+	main.show_page(main.SEC_CASINO)
+	await create_timer(0.6).timeout
+	var lobby_ret := DeskT.return_shown(root)
+	_ok(lobby_ret == "", "the casino lobby shows no return figure (%s)" % lobby_ret)
+	main.show_page(3)
+	await create_timer(0.4).timeout
 	# No chips: a tap on SPIN still answers (it offers chips), it is not swallowed.
 	var chips_keep: float = g.casino["chips"]
 	g.casino["chips"] = 0.0
@@ -535,22 +548,21 @@ func _pages() -> void:
 	await create_timer(0.5).timeout
 	g.ui["casino_quick"] = false
 	# Figures the player reads come from Data: the jackpot's share under the
-	# boards, the return on the Details line and in the status row.
+	# boards. Details and the status row show no return figure.
 	var trim := int(round(Data.JP_TRIM * 100.0))
 	_ok(CasinoGame.trim_line().text == "%d%% of wins feeds the jackpot" % trim, "plinko and roulette: the jackpot share line reads its figure from Data")
 	for pa in [["res://scripts/plinko_page.gd", "plinko"], ["res://scripts/roulette_page.gd", "roulette"], ["res://scripts/blackjack_page.gd", "blackjack"], ["res://scripts/video_poker_page.gd", "poker"]]:
 		var ip = load(pa[0]).new()
 		main.push(ip)
 		await create_timer(0.6).timeout
-		var want := CasinoGame.return_pct(pa[1])
-		_ok(ip.details_text().contains("Pays back " + want), "%s: Details shows the lobby's return %s" % [pa[1], want])
+		_ok(DeskT._return_in(ip.details_text()) == "", "%s: Details shows no return figure" % pa[1])
 		if not ip.in_jackpot():
 			# With a big win beside it, the "No jackpot" line still fits.
 			ip.status.set_win(1.23e6, true)
 			await create_timer(0.8).timeout
 			var jl: Label = ip.status.jp_l
 			var need: float = jl.get_theme_font("font").get_string_size(jl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, jl.get_theme_font_size("font_size")).x
-			_ok(jl.text.contains(want) and need <= jl.size.x + 0.5, "%s: the status line '%s' fits (%d of %d px)" % [pa[1], jl.text, int(need), int(jl.size.x)])
+			_ok(jl.text == "No jackpot" and need <= jl.size.x + 0.5, "%s: the status line '%s' fits (%d of %d px)" % [pa[1], jl.text, int(need), int(jl.size.x)])
 		main.pop()
 		await create_timer(0.5).timeout
 	# The daily wheel: once a day.
@@ -607,7 +619,7 @@ func _pages() -> void:
 			await create_timer(0.8).timeout
 			var ljl: Label = llp.status.jp_l
 			var lneed: float = ljl.get_theme_font("font").get_string_size(ljl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, ljl.get_theme_font_size("font_size")).x
-			_ok(lneed <= ljl.size.x + 0.5 and ljl.text.contains(CasinoGame.return_pct("blackjack" if lname == "blackjack_page" else "poker")), "landscape %s: the status line '%s' fits (%d of %d px)" % [lname, ljl.text, int(lneed), int(ljl.size.x)])
+			_ok(lneed <= ljl.size.x + 0.5 and ljl.text == "No jackpot", "landscape %s: the status line '%s' fits (%d of %d px)" % [lname, ljl.text, int(lneed), int(ljl.size.x)])
 		if lname == "tower_page":
 			_ok(llp._board._row_span(0).y >= 48.0, "landscape tower: the row to pick is at least 48 px (%d)" % int(llp._board._row_span(0).y))
 		main.pop()

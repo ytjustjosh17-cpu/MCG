@@ -360,6 +360,9 @@ static func flat_button() -> Button:
 
 
 static func rounded_rect_poly(r: Rect2, radius: float, seg := 6) -> PackedVector2Array:
+	## A radius over half the short side would cross itself (a polygon that
+	## can't be filled, "triangulation failed"), so it is held to a pill.
+	radius = clampf(radius, 0.0, maxf(0.0, minf(r.size.x, r.size.y) * 0.5))
 	var pts := PackedVector2Array()
 	var corners := [
 		[r.position + Vector2(r.size.x - radius, radius), -PI / 2.0],
@@ -371,7 +374,7 @@ static func rounded_rect_poly(r: Rect2, radius: float, seg := 6) -> PackedVector
 		for i in range(seg + 1):
 			var a: float = c[1] + (PI / 2.0) * float(i) / float(seg)
 			pts.append(c[0] + Vector2(cos(a), sin(a)) * radius)
-	return pts
+	return pts   # always 4 x (seg + 1) points (brass rims pair them up)
 
 
 static func circle_poly(center: Vector2, radius: float, seg := 64) -> PackedVector2Array:

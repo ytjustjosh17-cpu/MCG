@@ -268,8 +268,9 @@ func _wants_full(land: bool) -> bool:
 
 
 func desk_keys_text() -> String:
-	## The first four first: the rail's one line shows those, the rest go in its tooltip.
-	return "Space spin  ·  I rules  ·  Esc back  ·  M mute  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet or ×2"
+	## The rail's one line shows Space, I, M and Esc; the rest go in its
+	## tooltip. The frame adds M and Esc (desk_keys_full), so not here.
+	return "Space spin  ·  I rules  ·  Left/Right chip  ·  Backspace undo  ·  C clear  ·  R rebet or ×2"
 
 
 func desk_key(code: Key) -> bool:
@@ -293,6 +294,9 @@ func desk_key(code: Key) -> bool:
 		KEY_C, KEY_DELETE:
 			return press_key(_clear_b)
 		KEY_R:
+			if not _again_b.visible:
+				_on_again()   # the main button is the Rebet: R puts the bets down
+				return true
 			return press_key(_again_b)
 	return super(code)
 
@@ -1287,6 +1291,9 @@ func refresh() -> void:
 	else:
 		_spin_b.text = "Spin · " + Game.money_short(total) if total > 0.0 else "Place a bet to spin"
 	set_go(_spin_b, not _spinning and (total > 0.0 or again > 0.0))
+	# A computer: while the main button says "Rebet · £X" it is the one
+	# Rebet on screen (R still rebets, see desk_key).
+	_again_b.visible = not (Kit.desktop and again > 0.0 and not _spinning)
 	_tip_cells()
 	for b in [_undo_b, _clear_b, _again_b]:
 		(b as Control).modulate.a = 0.4 if _spinning else 1.0
@@ -1463,7 +1470,7 @@ class WheelView extends Control:
 	var _pocket := 0.0
 	var _done: Callable
 	var _running := false
-	var _whirr: AudioStreamPlayer   # the wheel's run: one looping player (P10), quieter as it slows
+	var _whirr: AudioStreamPlayer   # the wheel's run: Sfx's looping player (P10), quieter as it slows
 	var _ticks := 0
 	var _trail := 0.0         # the ball's last step, for its blur
 	var _rotor := Control.new()
@@ -1491,27 +1498,18 @@ class WheelView extends Control:
 			_whirr_level(0.0)
 
 	func _whirr_level(a: float) -> void:
-		## The run's loop at a (0 stops it), following the volume and the
-		## casino's mute every frame. Silent on headless runs.
-		if a <= 0.0 or Sfx.casino_muted() or Sfx.level("wheel_spin") <= 0.0:
-			if _whirr != null and _whirr.playing:
-				_whirr.stop()
+		## The run's loop at a (0 stops it). Sfx's loop follows the volume,
+		## the casino's mute, focus and you being away; a scales it.
+		if a <= 0.0 or Kit.sfx == null:
+			if _whirr != null and Kit.sfx != null:
+				Kit.sfx.loop_stop(_whirr)
+			_whirr = null
 			return
-		if _whirr == null:
-			if DisplayServer.get_name() == "headless":
+		if _whirr == null or not is_instance_valid(_whirr):
+			_whirr = Kit.sfx.loop_player("wheel_spin")
+			if _whirr == null:
 				return
-			var path := Sfx.CASINO_DIR + str(Sfx.CASINO["wheel_spin"][0][0]) + ".ogg"
-			if not ResourceLoader.exists(path):
-				return
-			var st: AudioStream = (load(path) as AudioStream).duplicate()   # its own copy: Sfx plays the same file once
-			if st is AudioStreamOggVorbis:
-				(st as AudioStreamOggVorbis).loop = true
-			_whirr = AudioStreamPlayer.new()
-			_whirr.stream = st
-			add_child(_whirr)
-		_whirr.volume_db = linear_to_db(Sfx.level("wheel_spin") * a) + float(Sfx.CASINO["wheel_spin"][1])
-		if not _whirr.playing:
-			_whirr.play()
+		Kit.sfx.loop_gain(_whirr, a)
 
 	func skip() -> bool:
 		## Space or a click mid-spin: the ball is in its pocket now (true if

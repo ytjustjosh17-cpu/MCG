@@ -245,6 +245,15 @@ func loop_player(name: String) -> AudioStreamPlayer:
 	return p
 
 
+func loop_gain(p: AudioStreamPlayer, a: float) -> void:
+	## A loop's own share of its level (0 to 1), e.g. a wheel quieter as it
+	## slows.
+	if p == null or not is_instance_valid(p):
+		return
+	p.set_meta("gain", clampf(a, 0.0, 1.0))
+	_loop_sync(p)
+
+
 func loop_stop(p: AudioStreamPlayer) -> void:
 	if p == null or not is_instance_valid(p):
 		return
@@ -255,7 +264,7 @@ func loop_stop(p: AudioStreamPlayer) -> void:
 
 func _loop_sync(p: AudioStreamPlayer) -> void:
 	var name := String(p.get_meta("snd", ""))
-	var lv := 0.0 if (not _focused or casino_muted() or Game.desk_away()) else level(name)
+	var lv := 0.0 if (not _focused or casino_muted() or Game.desk_away()) else level(name) * float(p.get_meta("gain", 1.0))
 	if lv <= 0.0:
 		if p.get_meta("on", false):
 			p.stream_paused = true

@@ -47,7 +47,7 @@ func _run() -> void:
 
 
 func _lobby_returns() -> void:
-	## The lobby's "Pays back" figures (typed into Data.CASINO_RETURN) match the maths.
+	## The Data.CASINO_RETURN figures match the maths (kept for the tests; never shown to players).
 	for th in SlotMath.THEMES.keys():
 		var exact := float(SlotMath.new(th, 1).theoretical()["rtp"]) * 100.0
 		var shown := float(Data.CASINO_RETURN.get(th, -1.0))

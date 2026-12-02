@@ -162,7 +162,7 @@ func _desk_rows() -> void:
 				(" Last played " + DeskCasino.last_text(float(st.get("last", 0.0))).to_lower() + ".") if float(st.get("last", 0.0)) > 0.0 else ""],
 			"cells": {"name": String(gm[1]), "rounds": Game.group(int(rounds)), "back": "%d%%" % int(round(back * 100.0)),
 				"best": Game.money_short(float(st.get("best", 0.0))) if float(st.get("best", 0.0)) > 0.0 else "None",
-				"net": ("+" if g_net >= 0.0 else "-") + Game.money_short(absf(g_net))},
+				"net": Plain.signed(g_net)},
 			"colors": {"net": UI.UP if g_net >= 0.0 else UI.DOWN},
 			"sort": {"rounds": rounds, "back": back, "best": float(st.get("best", 0.0)), "net": g_net}})
 	_table.set_rows(rows)
@@ -176,7 +176,7 @@ func refresh() -> void:
 	var won := float(c.get("casino_won", 0.0))
 	var net := won - bet
 	# The same up/down marks and colours as shares and coins.
-	_net.text = ("+" if net >= 0.0 else "-") + Game.money_short(absf(net))   # colour says up or down (the display font has no arrows)
+	_net.text = Plain.signed(net)   # colour says up or down (the display font has no arrows)
 	_net.add_theme_color_override("font_color", UI.UP if net >= 0.0 else UI.DOWN)
 	_net_sub.text = "Won %s of %s" % [Game.money_short(won), Game.money_short(bet)]
 	var none := "None"
@@ -237,5 +237,5 @@ func _games_list() -> void:
 		if float(st.get("jackpots", 0.0)) > 0.0:
 			sub += " · %d jackpot%s" % [int(st["jackpots"]), "" if int(st["jackpots"]) == 1 else "s"]
 		var best := ("Biggest win " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""
-		r.set_texts(String(gm[1]), sub, ("+" if g_net >= 0.0 else "-") + Game.money_short(absf(g_net)), best)
+		r.set_texts(String(gm[1]), sub, Plain.signed(g_net), best)
 		_games.add_child(r)

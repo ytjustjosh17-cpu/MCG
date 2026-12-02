@@ -100,6 +100,55 @@ func _no_hover(roots: Array) -> Array:
 	return bad
 
 
+static func _return_in(t: String) -> String:
+	## A return figure in a text: "pays back" or any game's
+	## Data.CASINO_RETURN figure as a percentage ("97.3%", "97%").
+	var low := t.to_lower()
+	if low.contains("pays back") or low.contains("rtp"):
+		return t
+	for v in Data.CASINO_RETURN.values():
+		var r := float(v)
+		var figs: Array = ["%.1f%%" % r, "%.2f%%" % r]
+		if is_equal_approx(r, roundf(r)):
+			figs.append("%d%%" % int(r))   # phones showed whole ones as "97%"
+		for f in figs:
+			if t.contains(f):
+				return t
+	return ""
+
+
+static func count_shown(n: Node, t: String) -> int:
+	## How many visible labels under n read t.
+	var c := 0
+	for l in n.find_children("*", "Label", true, false):
+		if (l as Label).text == t and (l as Label).is_visible_in_tree():
+			c += 1
+	return c
+
+
+static func return_shown(n: Node) -> String:
+	## The first visible text (or tooltip) under n that shows a return figure.
+	if n is CanvasItem and not (n as CanvasItem).visible:
+		return ""
+	if n is Control:
+		var c := n as Control
+		var t := ""
+		if c is Label:
+			t = (c as Label).text
+		elif c is Button:
+			t = (c as Button).text
+		elif c is RichTextLabel:
+			t = (c as RichTextLabel).get_parsed_text()
+		for x in [t, c.tooltip_text]:
+			if _return_in(String(x)) != "":
+				return String(x)
+	for ch in n.get_children():
+		var r := return_shown(ch)
+		if r != "":
+			return r
+	return ""
+
+
 func _run() -> void:
 	Engine.max_fps = 0
 	g = root.get_node("Game")
@@ -139,13 +188,20 @@ func _run() -> void:
 	var bjc = desk._cards.get("blackjack")
 	_ok(bjc != null and String(bjc.tooltip_text).contains("no jackpot"), "blackjack's card says it has no jackpot (%s)" % (bjc.tooltip_text if bjc != null else "none"))
 	_ok(desk._cards.size() == lobby.GAMES.size(), "the casino floor shows every game (%d)" % desk._cards.size())
-	# The number on each card is the game's own return (from Data).
+	# No return figure anywhere (the owner's call): not on the cards, their
+	# tooltips, the group headers or the Rules sheet.
 	var ret_ok := true
 	for gm in lobby.GAMES:
 		var cd = desk._cards.get(String(gm[0]))
-		if cd == null or cd.ret_t != ("%.1f%%" % float(Data.CASINO_RETURN[String(gm[0])])):
+		if cd == null or "ret_t" in cd or _return_in(String(cd.tooltip_text)) != "":
 			ret_ok = false
-	_ok(ret_ok, "every card shows its game's pays back from Data")
+	_ok(ret_ok, "no card or card tooltip shows a return figure")
+	desk._rules()
+	await _settle(0.3)
+	var rl := return_shown(root)
+	_ok(rl == "", "the lobby and its Rules sheet show no return figure (%s)" % rl)
+	while kit.close_top():
+		await _settle(0.2)
 	var actions: Array = lobby.header_right.get_children().filter(func(b): return b is Button).map(func(b): return String((b as Button).text))
 	_ok(actions.has("Buy chips") and actions.has("Cash out") and actions.has("Stats") and actions.has("Rules"), "Buy chips, Cash out, Stats and Rules are the header's actions %s" % [actions])
 	_ok(lobby.header_right.get_children().any(func(b): return b.is_in_group("cas_mute")), "the casino's speaker sits in the header")
@@ -295,6 +351,17 @@ func _run() -> void:
 			elif size.x == 1440:
 				var nh := _no_hover([gp._rail, gp.header_right, gp.area])
 				_ok(nh.is_empty(), "%s: every button has a hover look %s" % [tag, nh])
+				var trims := count_shown(gp, CasinoGame.trim_text())
+				_ok(trims == (1 if gp.in_jackpot() else 0), "%s: the jackpot's share shows %d time(s)" % [tag, trims])
+				var keys_all: String = gp._keys_l.tooltip_text
+				_ok(keys_all.count("Esc ") == 1 and keys_all.count("M mute") == 1, "%s: Esc and M each listed once" % tag)
+				# No return figure on the game, its rail or its Rules sheet.
+				gp.rules_b.pressed.emit()
+				await _settle(0.3)
+				var gr := return_shown(root)
+				_ok(gr == "" and _return_in(String(gp.rules_b.tooltip_text)) == "", "%s: the game, rail and Rules show no return figure (%s)" % [tag, gr])
+				while kit.close_top():
+					await _settle(0.2)
 			lobby.close_game()
 			await _settle(0.2)
 	root.size = Vector2i(1440, 900)
@@ -346,6 +413,54 @@ func _run() -> void:
 			_ok(false, "poker: Space deals (phase %s)" % vp._phase)
 		lobby.close_game()
 		await _settle(0.3)
+	# Every other game holds the rail's numbers back while a round plays
+	# out, then shows it (blackjack and poker above, roulette and Sic Bo in
+	# tables_ui_test).
+	g.reduce_motion = false
+	for bid in ["forge", "classic", "crash", "plinko", "races", "tower"]:
+		lobby._on_game(bid)
+		await _settle(0.5)
+		var bp = lobby.hosted_game()
+		if bp == null or bp._desk_play == null:
+			_ok(false, "%s opens with the rail's numbers" % bid)
+			continue
+		var ps = bp._desk_play
+		ps._tick()
+		var sig0: String = ps._sig
+		await _key(KEY_SPACE)
+		if bid == "tower":
+			await _settle(0.6)
+			ps._tick()   # the stake is booked when the climb starts; the result is what waits
+			sig0 = ps._sig
+			await _key(KEY_1)
+			await _settle(0.05)   # a bad box reveals the tower at once
+			if bp._live() and not bp.is_busy():
+				await _key(KEY_SPACE)   # cash out
+		var was_busy := false
+		var leaked := false
+		var cashed := false
+		var skipped := false
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 20000:
+			if bp.is_busy():
+				was_busy = true
+				ps._tick()   # the rail's timer, while the round plays
+				if ps._sig != sig0:
+					leaked = true
+			elif was_busy:
+				break
+			var el := Time.get_ticks_msec() - t0
+			if bid == "crash" and bp._running and ((not cashed and el > 500) or (cashed and not skipped and el > 2500)):
+				# Cash out; the curve runs on to its crash, and Space again skips it.
+				skipped = cashed
+				cashed = true
+				await _key(KEY_SPACE)
+			await _settle(0.05)
+		ps._tick()
+		_ok(was_busy and not leaked and ps._sig != sig0, "%s: busy while the round plays, the rail's numbers wait, then show it (busy %s, early %s)" % [bid, was_busy, leaked])
+		lobby.close_game()
+		await _settle(0.3)
+	g.reduce_motion = true
 	# Roulette: Right picks the next chip.
 	lobby._on_game("roulette")
 	await _settle(0.5)
@@ -356,6 +471,24 @@ func _run() -> void:
 		_ok(rp._chip > c0, "roulette: Right picks a bigger chip (%s to %s)" % [c0, rp._chip])
 		await _key(KEY_LEFT)
 		_ok(is_equal_approx(rp._chip, c0), "roulette: Left goes back")
+		# One Rebet on screen: with last spin's bets and an empty table the
+		# main button is "Rebet · £X" and the small Rebet hides; R still rebets.
+		for tp in [rp]:
+			(tp._cells["red"] as Button).pressed.emit()
+			await _settle(0.1)
+			tp._last_bets = tp._bets.duplicate(true)
+			tp._bets = {}
+			tp._update_marks()
+			tp.refresh()
+			var rebets: int = tp.find_children("*", "Button", true, false).filter(func(b): return (b as Button).is_visible_in_tree() and String((b as Button).text).begins_with("Rebet")).size()
+			_ok(String(tp.go_button().text).begins_with("Rebet · ") and not tp._again_b.visible and rebets == 1, "roulette: one Rebet on screen (%d), the main button's" % rebets)
+			await _key(KEY_R)
+			await _settle(0.2)
+			_ok(not tp._bets.is_empty() and tp._again_b.visible, "roulette: R puts the last bets down; the small button is back as ×2")
+			tp._bets = {}
+			tp._last_bets = {}
+			tp._update_marks()
+			tp.refresh()
 		# The whole mat on a computer: no tabs, every bet's cell in view on
 		# the felt, none on another, and a click on one places a chip there.
 		var mat_r: Rect2 = rp._mat.get_global_rect().grow(0.5)
@@ -412,6 +545,12 @@ func _run() -> void:
 	var ig = ip.go_button()
 	_ok(not ip.beside and ig != null and _inside(ig), "a game in the inspector lays out down the page, main button in the window")
 	_ok(not ip._full and ip._tabs.is_visible_in_tree(), "roulette in the inspector keeps its Numbers and Outside tabs")
+	_ok(ip.is_in_group(CasinoGame.SCREEN_GROUP) and lobby.is_in_group(CasinoGame.SCREEN_GROUP), "the lobby and the game are casino screens (the murmur's group)")
+	await _key(KEY_1)
+	await _settle(0.3)
+	_ok(lobby.hosted_game() == null, "with a game open over the lobby, 1 does not open another")
+	main.show_page(6)   # (1 may have gone to the sidebar: Home)
+	await _settle(0.4)
 	while not main._stack.is_empty():
 		main.pop()
 		await _settle(0.4)
