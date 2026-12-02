@@ -166,7 +166,9 @@ static func top_fade(p: Page) -> void:
 static func hours(h: float) -> String:
 	## A set number of hours in a rule ("4h lock", "one every 4h"): UI.dur on
 	## phones too, so it matches the countdown beside it ("8h", not "8 h"
-	## next to "7h 59m").
+	## next to "7h 59m"). Up to two days in hours ("24h lock", not "1d lock").
+	if h < 48.0 and is_equal_approx(h, roundf(h)):
+		return "%dh" % int(roundf(h))
 	return UI.dur(h * 3600.0)
 
 
