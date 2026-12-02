@@ -548,6 +548,8 @@ func _arrange() -> void:
 		_stake_t.set_column_visible("amt", not two or sw >= SIDE_WIDE)
 	if not _coins() and _mine_tbl != null:
 		_mine_tbl.set_column_visible("held_d", not two)   # beside the market: in the tooltip and under the chart
+		# A narrow side panel keeps the full company name (the chart shows what it pays).
+		_mine_tbl.set_column_visible("earn", not two or sw >= SIDE_WIDE)
 	_right.custom_minimum_size.x = sw if two else 0.0
 	_right.size_flags_horizontal = Control.SIZE_FILL if two else Control.SIZE_EXPAND_FILL
 	(_sum_stats[0].get_parent() as GridContainer).columns = 5 if cw >= 760.0 else 3
