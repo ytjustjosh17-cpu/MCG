@@ -843,12 +843,14 @@ class SlotMachine extends Control:
 		if _whirr != null and _whirr.playing and Sfx.casino_muted():
 			_whirr.stop()   # muted mid-spin
 		if _desk and (_meter_at != _meter_to or _lit > 0.0):
-			# Counts up in well under the pause after a win (quicker with Quick spins).
-			_meter_at = minf(_meter_to, _meter_at + maxf(_meter_to * delta * 1.4 * speed, 0.01)) if not Motion.reduced() else _meter_to
+			# Counts up in 0.5 s, inside the shortest pause after a win (0.6 s; Quick spins scale both).
+			_meter_at = minf(_meter_to, _meter_at + maxf(_meter_to * delta * 2.0 * speed, 0.01)) if not Motion.reduced() else _meter_to
 			_lit = maxf(0.0, _lit - delta * 0.5)
 			_over.queue_redraw()
 		if _banner_t > 0.0:
 			_banner_t -= delta
+			if _banner_t <= 0.0:
+				_redraw()   # once more, so the sign goes (a reel set with no lines has no other redraw)
 		if (_show_line == -2 or _show_line >= 0) and _banner_t <= 0.0:   # the lines wait for a banner
 			_line_t += delta
 			var wins: Array = _res.get("wins", [])
@@ -1167,10 +1169,12 @@ class SlotMachine extends Control:
 	func line_paid(wn: Dictionary) -> float:
 		## One line's share of what the spin really paid (after the jackpot's
 		## share and any cap), so the lines shown add up to the meter.
-		var total := float(_res.get("total", 0.0))
-		if total <= 0.0:
+		var raw := float(_res.get("scatter_pay", 0.0))
+		for w in _res.get("wins", []):
+			raw += float(w["pay"])
+		if raw <= 0.0:
 			return 0.0
-		return float(wn["pay"]) * float(_res.get("paid", total)) / total
+		return float(wn["pay"]) * float(_res.get("paid", 0.0)) / raw
 
 	func _is_hl(r: int, row: int) -> bool:
 		if _show_line == -1 or _res.is_empty():

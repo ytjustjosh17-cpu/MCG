@@ -213,7 +213,10 @@ func _run() -> void:
 			var line_sum := 0.0
 			for wn in lw.get("wins", []):
 				line_sum += float(sp._machine.line_paid(wn))
-			var scat_paid := float(lw.get("scatter_pay", 0.0)) * float(lw["paid"]) / float(lw["total"])
+			var raw := float(lw.get("scatter_pay", 0.0))
+			for wn in lw.get("wins", []):
+				raw += float(wn["pay"])
+			var scat_paid := float(lw.get("scatter_pay", 0.0)) * float(lw["paid"]) / raw
 			_ok(absf(line_sum + scat_paid - float(lw["paid"])) < 0.01, "%s: the win lines add up to the win (%s + %s, paid %s)" % [th, g.money_short(line_sum), g.money_short(scat_paid), g.money_short(float(lw["paid"]))])
 		await create_timer(0.3).timeout
 		await _shot("slots_%s_win" % th)

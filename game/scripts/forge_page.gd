@@ -472,7 +472,8 @@ func _finish(res: Dictionary) -> void:
 	_grid.last_win = Game.money_short(paid) if paid > 0.0 else ""
 	if not bool(res.get("bought", false)) and (res.get("feature", {}) as Dictionary).is_empty() and paid <= 0.0:
 		_head.text = HEAD_IDLE
-	await _wait(0.5 if paid > 0.0 else 0.05)
+	# A big win holds the round until its count-up is done (0.8 s).
+	await _wait((0.9 if not _fast and _grid.counting() else 0.5) if paid > 0.0 else 0.05)
 	if not is_inside_tree():
 		return
 	_busy = false
@@ -812,7 +813,7 @@ class ForgeGrid extends Control:
 			_banner_life -= delta
 		if _big_life > 0.0:
 			_big_life -= delta
-			_big_shown = lerpf(_big_shown, _big_amt, minf(1.0, delta * 4.0))
+			_big_shown = minf(_big_amt, _big_shown + _big_amt * delta * speed / 0.8)   # counts up in 0.8 s
 		# Redraw only while something moves or glows; a grid at rest stays still (battery).
 		var active := _phase != "" or not _labels.is_empty() or _banner_life > 0.0 or _big_life > 0.0 or _feature or hl.has(1)
 		if _desk:
@@ -934,6 +935,10 @@ class ForgeGrid extends Control:
 		_banner_life = 0.0 if Motion.reduced() and secs <= 0.0 else secs
 		if _lights != null:
 			_lights.flash(minf(secs, 3.0))
+
+	func counting() -> bool:
+		## The big win's amount is still counting up.
+		return _big_life > 0.0 and _big_shown < _big_amt
 
 	func big_win(tier: String, amount: float, fast: bool) -> void:
 		_big = tier
