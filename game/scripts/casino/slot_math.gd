@@ -8,7 +8,7 @@ extends RefCounted
 ## Three made-up machines with different swings (volatility). Their return
 ## to player was worked out exactly from the strips and checked by
 ## tests/casino_test.gd:
-##   classic  "Red Sun Classic"  low swings     95.7%
+##   classic  "Red Sun Classic"  low swings     95.8%
 ##   neon     "Neon Reef"        medium swings  95.5%
 ##   vault    "Iron Vault"       high swings    95.7%
 

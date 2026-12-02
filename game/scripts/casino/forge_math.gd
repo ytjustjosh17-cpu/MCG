@@ -19,6 +19,7 @@ extends RefCounted
 const COLS := 6
 const ROWS := 5
 const CELLS := 30
+const MIN_PAY := 8       # this many of one symbol anywhere pays
 const SIGIL := 9
 const ORB := 10
 const SYMBOLS := ["teal", "amber", "violet", "ruby", "ingot", "anvil", "key", "crown", "disc", "sigil", "orb"]
@@ -89,7 +90,7 @@ static func tier(count: int) -> int:
 
 
 static func pay_x(sym: int, count: int) -> float:
-	if sym >= 9 or count < 8:
+	if sym >= 9 or count < MIN_PAY:
 		return 0.0
 	return float(PAY[sym][tier(count)])
 
@@ -128,7 +129,7 @@ func grid_spin(mode: String, record := true) -> Dictionary:
 		var winning := {}
 		var step_x := 0.0
 		for s in range(9):
-			if counts[s] >= 8:
+			if counts[s] >= MIN_PAY:
 				var x := pay_x(s, counts[s])
 				step_x += x
 				winning[s] = true

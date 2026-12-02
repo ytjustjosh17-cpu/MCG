@@ -215,6 +215,7 @@ func _run() -> void:
 	_ok(absf(g.chips() - (c0 - bb * 100.0 + bpaid)) < 0.01, "it costs 100x the bet (%s) and pays the worked-out feature (%s) at once" % [g.money_short(bb * 100.0), g.money_short(bpaid)])
 	_ok(absf(bpaid - minf(float(br["total"]) * (1.0 - Data.JP_TRIM), g.casino_max_win())) < 0.01 and (br["feature"]["spins"] as Array).size() >= ForgeMath.FREE_SPINS, "the feature has its %d+ spins and pays its total (less the jackpot share)" % ForgeMath.FREE_SPINS)
 	_ok(absf(_disk_chips() - g.chips()) < 0.01, "the feature's pay is on disk before it plays")
+	_ok(absf(sp._net_k * float(br["total"]) - bpaid) < 0.01, "every amount the forge shows is scaled to what it paid (%.4f)" % sp._net_k)
 	if out != "":
 		await create_timer(2.6).timeout   # into the free spins
 		await _shot("forge_free_spins")
@@ -238,8 +239,8 @@ func _run() -> void:
 		if not pick.is_empty():
 			var stp: Dictionary = (pick["spin"]["steps"] as Array)[0]
 			await sp._grid.drop_in(stp, true)
-			sp._grid.show_wins(stp["wins"], sp.bet(), false)
-			sp._head.text = "TUMBLE WIN " + g.money_short(float(stp["x"]) * sp.bet())
+			sp._grid.show_wins(stp["wins"], g.casino_net(sp.bet()), false)
+			sp._head.text = "TUMBLE WIN " + g.money_short(g.casino_net(float(stp["x"]) * sp.bet()))
 			await create_timer(0.35).timeout
 			await _shot("forge_tumble_win")
 			await create_timer(1.4).timeout
