@@ -438,7 +438,7 @@ func _layout_full() -> void:
 	_mat.custom_minimum_size.y = 0.0
 	_foot_fade.size = Vector2.ZERO
 	var s := _board.size
-	var sign_h := floorf(clampf(s.y * 0.085, 46.0, 76.0))
+	var sign_h := floorf(clampf(s.y * 0.1, 58.0, 84.0))
 	var rail := clampf(s.x * 0.018, 14.0, 24.0)
 	var top := floorf(sign_h - rail * 0.5)   # the sign stands on the rail, its foot over the wood
 	var h := minf(s.y - top, s.x * 0.82)
