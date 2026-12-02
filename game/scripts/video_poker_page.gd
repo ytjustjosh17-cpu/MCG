@@ -24,6 +24,7 @@ var _hint: Button
 var _hold_l: Label          # short screens (no room for the pay table): what you hold now
 var _felt: PanelContainer
 var _shown_win := 0.0       # a computer: the machine's WIN meter
+var _deal_until := 0        # msec: the dealt cards are still turning over
 
 
 func _init() -> void:
@@ -215,6 +216,30 @@ func go_word() -> String:
 	return "deal, draw"
 
 
+func desk_keys_text() -> String:
+	return super().replace("  ·  I rules", "  ·  1 to 5 hold  ·  I rules")
+
+
+func desk_key(code: Key) -> bool:
+	## A computer: 1 to 5 hold or free the cards, left to right.
+	var i := -1
+	if code >= KEY_1 and code <= KEY_5:
+		i = int(code - KEY_1)
+	elif code >= KEY_KP_1 and code <= KEY_KP_5:
+		i = int(code - KEY_KP_1)
+	if i >= 0:
+		if _phase == "hold":
+			_toggle(i)
+		return true   # (the lobby's number keys never open a game over this one)
+	return super(code)
+
+
+func is_busy() -> bool:
+	## The cards turning over after a draw (paid already): the rail's numbers
+	## wait for them. Also the first moments of a deal.
+	return _phase == "show" or Time.get_ticks_msec() < _deal_until
+
+
 func game_id() -> String:
 	return "poker"
 
@@ -231,7 +256,7 @@ func info_content() -> Control:
 	gap.custom_minimum_size.y = 6
 	box.add_child(gap)
 	for p in PokerMath.PAYTABLE:
-		box.add_child(pay_line(String(p[1]), "×%d" % int(p[2]), String(p[0]) == _last))
+		box.add_child(pay_line(String(p[1]), "%d×" % int(p[2]), String(p[0]) == _last))
 	return box
 
 
@@ -260,7 +285,7 @@ func refresh() -> void:
 	_pay.soft = _phase == "hold"
 	_pay.highlight = _last if _phase == "idle" else now
 	_hold_l.visible = _page_size().y < SHORT_H and _phase == "hold"   # a short table has no room for the pays
-	_hold_l.text = ("You hold: %s · ×%d" % [PokerMath.name_of(now), int(PokerMath.pays(now))]) if now != "" else "You hold: nothing yet"
+	_hold_l.text = ("You hold: %s · %d×" % [PokerMath.name_of(now), int(PokerMath.pays(now))]) if now != "" else "You hold: nothing yet"
 	_hold_l.add_theme_color_override("font_color", UI.GOLD if now != "" else UI.SUB)
 
 
@@ -318,6 +343,7 @@ func _on_go() -> void:
 	for i in 5:
 		_cards[i].held = false
 		_cards[i].show_card(_pm.hand[i], float(i) * 0.06, true)
+	_deal_until = Time.get_ticks_msec() + int(Motion.d(0.6) * 1000.0)
 	refresh()
 
 
@@ -373,6 +399,8 @@ class CardSlot extends Button:
 	var choosing := false:   # the hold step: unheld cards show a quiet HOLD tag
 		set(v):
 			choosing = v
+			if Kit.desktop:   # a pointing hand while a click holds the card
+				mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if v else Control.CURSOR_ARROW
 			queue_redraw()
 	var _face: BlackjackPage.CardNode
 	var _card: Dictionary = {}
@@ -516,7 +544,7 @@ class PayTable extends Control:
 			var tc: Color = UI.INK if lit else (UI.GOLD if on else Color(UI.TEXT, 0.8))
 			var ly := y + h * 0.74 if not Kit.desktop else y + h * 0.5 + float(fs) * 0.36
 			draw_string(UI.SEMI, Vector2(x + 8, ly), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 52, fs, tc)
-			draw_string(UI.SEMI, Vector2(x + cw - 48, ly), "×%d" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, 40, fs, UI.INK if lit else UI.GOLD)
+			draw_string(UI.SEMI, Vector2(x + cw - 48, ly), "%d×" % int(p[2]), HORIZONTAL_ALIGNMENT_RIGHT, 40, fs, UI.INK if lit else UI.GOLD)
 
 	func _draw_desk() -> void:
 		## A computer: the machine's lit glass pay table. A neon title, the
@@ -562,7 +590,7 @@ class PayTable extends Control:
 				draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(row, 7.0)), UI.BULB_ON, 1.6, true)
 			var base := y + h * 0.5 + float(fs) * 0.36
 			draw_string(UI.SEMI, Vector2(row.position.x + 12.0, base), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, cw - 90.0, fs, UI.INK if lit else UI.IVORY)
-			var pay := "×%d" % int(p[2])
+			var pay := "%d×" % int(p[2])
 			if lit:
 				draw_string(UI.DISPLAY, Vector2(row.end.x - 82.0, base + 1.0), pay, HORIZONTAL_ALIGNMENT_RIGHT, 70.0, fs + 4, UI.INK)
 			else:

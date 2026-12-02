@@ -130,7 +130,7 @@ func build_game() -> void:
 	pr.add_child(_stand_b)
 	if Kit.desktop:
 		_hit_b.tooltip_text = "Take a card  (H)"
-		_stand_b.tooltip_text = "Keep your hand  (S or Space)"
+		_stand_b.tooltip_text = "Keep your hand  (S)"
 		_double_b.tooltip_text = "Double the bet, take one card  (D)"
 		_split_b.tooltip_text = "Split a pair into two hands  (P)"
 		_hint_b.tooltip_text = "Show the best play"
@@ -154,16 +154,27 @@ func rail_info_content() -> Control:
 
 
 func go_word() -> String:
-	return "deal or stand"
+	return "deal"
 
 
 func desk_keys_text() -> String:
-	return "Space deal or stand  ·  H hit  ·  S stand  ·  D double  ·  P split  ·  C clear  ·  I rules"
+	return "Space deal  ·  H hit  ·  S stand  ·  D double  ·  P split  ·  C clear  ·  I rules  ·  Esc back"
+
+
+func is_busy() -> bool:
+	## A hand in play, its cards still turning over, or chips on the move:
+	## the rail's numbers wait until the table has shown the result.
+	return _bj.phase == "player" or _revealing or (_table != null and _table.chips_moving())
 
 
 func desk_key(code: Key) -> bool:
-	## A computer: the moves on their first letters.
+	## A computer: the moves on their first letters. Space only deals (S
+	## stands), so a second Space never ends a hand by mistake.
 	match code:
+		KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
+			if _bj.phase == "player":
+				return true
+			return press_key(_deal_b)
 		KEY_H:
 			return press_key(_hit_b)
 		KEY_S:
@@ -350,6 +361,7 @@ func _on_split() -> void:
 	Kit.haptic("medium")
 	_staked += _bj.split()
 	_after_move()
+	_table.split_chips(float(_bj.hands[0]["bet"]), float(_bj.hands[1]["bet"]))
 
 
 func _on_hint() -> void:
@@ -557,6 +569,8 @@ class TableView extends Control:
 	var _cards: Array = []     # CardNode
 	var _chips: Array = []     # ChipSprite in flight
 	var _stack_off := false    # the bet stack is moving (a sprite carries it)
+	var _splitting := false    # a computer: the split stakes are sliding to the side spots
+	var _busy_until := 0       # msec: chips on the move until then (is_busy)
 	var _shoe: CardNode
 	var _art: TableArt
 
@@ -746,12 +760,46 @@ class TableView extends Control:
 
 	# ---- chips that move (cosmetic: the money is already settled) ----------------
 
+	func chips_moving() -> bool:
+		return Time.get_ticks_msec() < _busy_until
+
+	func _hold_busy(secs: float) -> void:
+		_busy_until = maxi(_busy_until, Time.get_ticks_msec() + int(secs * 1000.0))
+
+	func split_chips(b0: float, b1: float) -> void:
+		## A computer: the stake slides from your spot to the left one and the
+		## new stake comes in from you to the right one.
+		if not Kit.desktop or geo.is_empty():
+			return
+		var a := _sprite(b0, bet_center(0, 1) - Vector2(0, 4), 3)
+		CasinoDecor.chip_slide(a, bet_center(0, 2) - Vector2(0, 4) - a.size * 0.5, 0.0, "chip_stack")
+		var b := _sprite(b1, player_point(), 3)
+		CasinoDecor.chip_slide(b, bet_center(1, 2) - Vector2(0, 4) - b.size * 0.5, 0.08, "")
+		_splitting = true
+		queue_redraw()
+		var t := Motion.d(0.45)
+		_hold_busy(t)
+		var done := func():
+			if not is_instance_valid(self):
+				return
+			for cs in [a, b]:
+				if is_instance_valid(cs):
+					_chips.erase(cs)
+					(cs as Node).queue_free()
+			_splitting = false
+			queue_redraw()
+		if t <= 0.0:
+			done.call()
+		else:
+			get_tree().create_timer(t).timeout.connect(done)
+
 	func clear_chips() -> void:
 		for c in _chips:
 			if is_instance_valid(c):
 				(c as Node).queue_free()
 		_chips = []
 		_stack_off = false
+		_splitting = false
 
 	func _sprite(amount: float, at: Vector2, n := 1) -> ChipSprite:
 		var cs := ChipSprite.new()
@@ -761,6 +809,7 @@ class TableView extends Control:
 		cs.n = n
 		cs.z_index = 60
 		add_child(cs)
+		cs.size = Vector2(cs.r * 2.4, cs.r * 2.4)   # (before _ready, so the slide lands centred)
 		cs.position = at - cs.size * 0.5
 		_chips.append(cs)
 		return cs
@@ -782,6 +831,7 @@ class TableView extends Control:
 		var to := bet_center(i, n) - Vector2(0, 4) - cs.size * 0.5
 		CasinoDecor.chip_slide(cs, to, 0.0, "chip")
 		_gone(cs, Motion.d(0.32))
+		_hold_busy(Motion.d(0.5))
 
 	func settle_chips(outs: Array, bets: Array, rebet: float) -> void:
 		## The felt's answer: a win is paid from the tray beside the stake and
@@ -813,6 +863,9 @@ class TableView extends Control:
 			else:
 				_slide_away(stake, tray_point(), Motion.d(0.25), "chip_stack")
 		_stack_off = moved
+		_splitting = false
+		if moved:
+			_hold_busy(Motion.d(1.3))
 		queue_redraw()
 		if moved and rebet > 0.0:
 			get_tree().create_timer(Motion.d(1.45)).timeout.connect(func():
@@ -905,7 +958,15 @@ class TableView extends Control:
 		var n := maxi(1, hand_labels.size())
 		var fs := 16
 		# The stake in each spot (a split puts the two hands' stakes beside).
-		if not _stack_off:
+		if hand_labels.size() > 1:
+			# A split: the two side spots come up on the felt.
+			var br := float(geo["bet_r"])
+			for i in 2:
+				var c := bet_center(i, 2)
+				draw_circle(c, br, Color(UI.INK, 0.12))
+				draw_arc(c, br, 0.0, TAU, 64, Color(UI.BRASS_HI, 0.7), 2.0, true)
+				draw_arc(c, br - 5.0, 0.0, TAU, 64, Color(UI.BRASS_HI, 0.28), 1.0, true)
+		if not _stack_off and not _splitting:
 			if hand_labels.size() > 1 and outcomes.is_empty():
 				for i in hand_labels.size():
 					var b := float(hand_labels[i]["bet"])
@@ -1103,12 +1164,11 @@ class TableArt extends Control:
 		var gold := Color(UI.BRASS_HI, 0.8)
 		var bet_r: float = g["bet_r"]
 		var sp: Array = g["spots"]
-		for i in sp.size():
-			var c: Vector2 = sp[i]
-			var main := i == 0
-			draw_circle(c, bet_r, Color(UI.INK, 0.14 if main else 0.08))
-			draw_arc(c, bet_r, 0.0, TAU, 64, Color(gold, 0.85 if main else 0.45), 2.0, true)
-			draw_arc(c, bet_r - 5.0, 0.0, TAU, 64, Color(gold, 0.35 if main else 0.2), 1.0, true)
+		# Your spot only: the two beside it come up when you split (TableView).
+		var c: Vector2 = sp[0]
+		draw_circle(c, bet_r, Color(UI.INK, 0.14))
+		draw_arc(c, bet_r, 0.0, TAU, 64, Color(gold, 0.85), 2.0, true)
+		draw_arc(c, bet_r - 5.0, 0.0, TAU, 64, Color(gold, 0.35), 1.0, true)
 		if bool(g["arcs"]):
 			var ac: Vector2 = g["arc_c"]
 			var ar: float = g["arc_r"]
@@ -1365,17 +1425,20 @@ static func draw_card(ci: CanvasItem, r: Rect2, card: Dictionary, up: bool, shad
 		draw_suit(ci, suit, Vector2(ox + iw * 0.5, o.y + h * 0.04 + float(fs) * 1.3), w * 0.12, col)
 		if turn:
 			ci.draw_set_transform(Vector2.ZERO, 0.0)
-	var face := Rect2(r.position + Vector2(w * 0.32, h * 0.15), Vector2(w * 0.36, h * 0.7))
+	# The pips sit inside the corner indices (a small card's bigger index
+	# takes more room, so its pips sit further in).
+	var face := Rect2(r.position + Vector2(w * 0.36, h * 0.2), Vector2(w * 0.28, h * 0.6)) if small \
+		else Rect2(r.position + Vector2(w * 0.335, h * 0.16), Vector2(w * 0.33, h * 0.68))
 	if rank in ["J", "Q", "K"]:
-		# A court card: a framed panel with a big letter and two pips.
+		# A court card: a framed brass panel with a simple emblem (a jack's
+		# red sun, a queen's tiara, a king's crown) over the suit.
 		var fr := Rect2(r.position + Vector2(w * 0.22, h * 0.1), Vector2(w * 0.56, h * 0.8))
-		ci.draw_colored_polygon(UI.rounded_rect_poly(fr, w * 0.04), Color(col, 0.07))
+		ci.draw_colored_polygon(UI.rounded_rect_poly(fr, w * 0.04), Color(col, 0.06))
 		ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(fr, w * 0.04)), Color(UI.BRASS, 0.9), maxf(1.0, w * 0.012), true)
-		ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(fr.grow(-w * 0.03), w * 0.03)), Color(col, 0.35), 1.0, true)
-		var bf := int(h * 0.36)
-		ci.draw_string(UI.DISPLAY, Vector2(fr.position.x, fr.get_center().y + float(bf) * 0.36), rank, HORIZONTAL_ALIGNMENT_CENTER, fr.size.x, bf, col)
-		draw_suit(ci, suit, fr.position + Vector2(fr.size.x * 0.24, fr.size.y * 0.13), w * 0.12, col)
-		draw_suit(ci, suit, fr.end - Vector2(fr.size.x * 0.24, fr.size.y * 0.13), w * 0.12, col, true)
+		ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(fr.grow(-w * 0.03), w * 0.03)), Color(col, 0.3), 1.0, true)
+		var ec := fr.get_center() - Vector2(0, fr.size.y * 0.14)
+		_court(ci, rank, ec, fr.size.x * 0.78)
+		draw_suit(ci, suit, fr.get_center() + Vector2(0, fr.size.y * 0.23), w * 0.17, col)
 		return
 	if rank == "A":
 		draw_suit(ci, suit, r.get_center(), w * (0.5 if suit == "spades" else 0.4), col)
@@ -1383,11 +1446,51 @@ static func draw_card(ci: CanvasItem, r: Rect2, card: Dictionary, up: bool, shad
 	var nv := int(rank)
 	if not PIPS.has(nv):
 		return
-	var ps := w * (0.18 if nv <= 8 else 0.16)
+	var ps := w * (0.18 if nv <= 8 else 0.16) * (0.88 if small else 1.0)
 	for spot in PIPS[nv]:
 		var px := face.get_center().x + float(spot[0]) * face.size.x * 0.5
 		var py := face.position.y + float(spot[1]) * face.size.y
 		draw_suit(ci, suit, Vector2(px, py), ps, col, float(spot[1]) > 0.55)
+
+
+static func _court(ci: CanvasItem, rank: String, c: Vector2, s: float) -> void:
+	## A court card's emblem, s px wide, centred on c: brass with red jewels.
+	var lo := UI.BRASS_LO
+	var gem := UI.ROUL_RED
+	var lw := maxf(1.0, s * 0.03)
+	if rank == "J":
+		# The red sun: a disc in a ring of brass rays.
+		for i in 12:
+			var d := Vector2.from_angle(TAU * float(i) / 12.0 - PI / 2.0)
+			ci.draw_line(c + d * s * 0.3, c + d * s * (0.46 if i % 2 == 0 else 0.4), UI.BRASS, maxf(1.0, s * 0.05), true)
+		ci.draw_circle(c, s * 0.25, gem, true, -1.0, true)
+		ci.draw_arc(c, s * 0.25, 0.0, TAU, 32, Color(lo, 0.8), lw, true)
+		ci.draw_circle(c - Vector2(s, s) * 0.08, s * 0.06, Color(UI.IVORY, 0.45), true, -1.0, true)
+		return
+	var pts := PackedVector2Array()
+	var tips: Array = []
+	if rank == "K":
+		# A crown: five points on a band.
+		for p in [Vector2(-0.46, 0.2), Vector2(-0.46, -0.22), Vector2(-0.23, 0.0), Vector2(0.0, -0.36), Vector2(0.23, 0.0), Vector2(0.46, -0.22), Vector2(0.46, 0.2)]:
+			pts.append(c + p * s)
+		tips = [Vector2(-0.46, -0.22), Vector2(0.0, -0.36), Vector2(0.46, -0.22)]
+	else:
+		# A tiara: one smooth arch on a band, an orb on top.
+		pts.append(c + Vector2(-0.44, 0.2) * s)
+		for i in 13:
+			var t := float(i) / 12.0
+			pts.append(c + Vector2(-0.44 + 0.88 * t, -0.04 - 0.24 * sin(PI * t)) * s)
+		pts.append(c + Vector2(0.44, 0.2) * s)
+		tips = [Vector2(0.0, -0.38)]
+	ci.draw_colored_polygon(pts, UI.BRASS)
+	ci.draw_polyline(CasinoDecor.closed(pts), lo, lw, true)
+	var band := Rect2(c + Vector2(-0.48, 0.12) * s, Vector2(0.96, 0.16) * s)
+	ci.draw_colored_polygon(UI.rounded_rect_poly(band, s * 0.04), UI.BRASS_HI)
+	ci.draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(band, s * 0.04)), lo, lw, true)
+	for k in 3:
+		ci.draw_circle(band.get_center() + Vector2((float(k) - 1.0) * s * 0.28, 0), s * 0.045, gem, true, -1.0, true)
+	for tp in tips:
+		ci.draw_circle(c + (tp as Vector2) * s, s * (0.08 if rank == "Q" else 0.06), gem, true, -1.0, true)
 
 
 static func _card_back(ci: CanvasItem, r: Rect2, rad: float) -> void:
