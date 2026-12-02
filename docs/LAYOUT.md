@@ -199,10 +199,14 @@ here runs, so phones and tablets look exactly as before.
   `user://window.cfg`. A saved place on a screen that is gone is centred again.
 - Settings on a computer has five tabs along the top (`SettingsPage.TABS`):
   Display (Monitor, Resolution, sizes, then Look: Less motion, Scientific
-  numbers), Graphics, Sound, Game (Play: News toasts, Keep running when idle,
-  Replay guide; Smart spend; Your save: Save a backup file, Load a backup
-  file, Copy or paste a code, Open save folder; Updates and help; About;
-  Reset) and Keys (`DeskKeys`). One column, at most 760 wide, left-aligned,
+  numbers), Graphics, Sound, Game (Play: News toasts, Keep running when idle
+  once Game has `desk_stay_on`, Replay guide; Your save: Save a backup file
+  with the last backup's age under it, amber when never or over 7 days,
+  Load a backup file, Copy or paste a code, Open save folder; Updates and
+  help: Updates, Update automatically, Report a problem, Licences; Smart
+  spend; About; Reset) and Keys (`DeskKeys`). While the save on disk came
+  from a newer Sol (`Game.save_blocked`), a lasting amber line sits above the
+  tabs (phones: above Play). One column, at most 760 wide, left-aligned,
   so a name and its value stay close. Short choices (Monitor, Resolution,
   Window, Frame rate limit, Effects) open a drop-down (`ContextMenu`) under
   their row with the chosen one ticked; no pick window. A backup file is

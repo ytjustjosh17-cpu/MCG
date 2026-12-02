@@ -167,6 +167,7 @@ static func backup_old() -> bool:
 
 static func _mark_backup() -> void:
 	Game.ui["backup_at"] = Time.get_unix_time_from_system()
+	Game.save_game()
 
 
 func _sync_extras() -> void:

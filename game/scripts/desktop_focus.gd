@@ -40,8 +40,8 @@ func _ready() -> void:
 func _input(e: InputEvent) -> void:
 	var mb := e as InputEventMouseButton
 	if mb != null and mb.pressed:
-		if on:
-			stop()
+		if on and not mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+			stop()   # a click, not the wheel
 		return
 	var k := e as InputEventKey
 	if k == null or not k.pressed:
@@ -101,8 +101,8 @@ func _enable() -> void:
 
 
 func _walk(n: Node) -> void:
-	if n is Control and not (n as Control).visible:
-		return   # hidden pages: their buttons wake when made or shown (node_added covers new ones)
+	# Hidden pages too: Godot never focuses a hidden control, and a section
+	# or tab shown later must be reachable at once.
 	_wake(n)
 	for c in n.get_children():
 		_walk(c)
@@ -148,6 +148,9 @@ func _on_focus_changed(c: Control) -> void:
 
 
 func _process(_d: float) -> void:
+	if in_game():
+		stop()   # a casino game opened: its keys (arrows, Enter) are its own
+		return
 	var f := get_viewport().gui_get_focus_owner()
 	var show := on and f != null and f.is_visible_in_tree() and not has_own_ring(f)
 	_ring.visible = show

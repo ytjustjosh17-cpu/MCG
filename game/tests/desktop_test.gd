@@ -2681,6 +2681,35 @@ func _review_focus() -> void:
 	else:
 		_ok(false, "a table on Business to move through")
 	await _close_all()
+	# Enter on a sidebar section, then Tab: focus goes into the page shown.
+	main.set("_last_tab_ms", -100000)
+	main.show_page(0)
+	await _settle(0.3)
+	await _key(KEY_TAB)
+	var sbb: Button = sb.button(1)
+	sbb.grab_focus()
+	await _key(KEY_ENTER)
+	await _settle(0.4)
+	var inside := false
+	for i in 4:
+		await _key(KEY_TAB)
+		var fo := root.gui_get_focus_owner()
+		if fo != null and (main._pages[1] as Control).is_ancestor_of(fo):
+			inside = true
+			break
+	_ok(_current() == 1 and inside, "Enter on a sidebar section, then Tab, reaches the page it showed (section %d)" % _current())
+	# Tab stays inside an open window.
+	kit.sheet("Focus test", "", [{"text": "One", "style": "primary"}, {"text": "Two", "style": "secondary"}])
+	await _settle(0.3)
+	var sheet_root: Control = kit._stack.back()["root"]
+	var kept := true
+	for i in 8:
+		await _key(KEY_TAB if i < 5 else KEY_DOWN)
+		var fo := root.gui_get_focus_owner()
+		kept = kept and fo != null and sheet_root.is_ancestor_of(fo)
+	_ok(kept, "Tab and the arrows stay inside an open window")
+	await _close_all()
+	await _click(Vector2(_view().x - 40, _view().y - 40))
 	main.show_page(0)
 	await _settle(0.2)
 

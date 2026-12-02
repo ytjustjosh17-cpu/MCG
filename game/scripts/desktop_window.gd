@@ -188,8 +188,8 @@ func set_fx(v: int) -> void:
 
 
 func auto_update() -> bool:
-	## Settings > Update automatically: a new Sol.exe downloads by itself
-	## and goes in when Sol closes. On by default.
+	## Settings > Update automatically: a new Sol.exe downloads by itself;
+	## it goes in on Restart. On by default.
 	return bool(_cfg.get_value("update", "auto", true))
 
 
