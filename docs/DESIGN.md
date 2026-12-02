@@ -273,6 +273,8 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   table headers get the same wash, a little wider than the words.
 - **Tooltips**: on icons with no words, on every status figure, and on table
   headers and rows where a number needs its working (cost, rate, payback).
+  On PC the longer help (how staking works, how dividends grow) lives in
+  tooltips, so the screen keeps short labels.
   A solid `PANEL` card, 1 px edge, 13 px text.
 - **Tables before cards**: lists of companies, shares, coins, properties and
   items are `DeskTable`s (sortable, hairlines, hover, a selected row), with the

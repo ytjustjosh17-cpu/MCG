@@ -315,7 +315,7 @@ Scene code reads these through Kit:
 | Tab | Move between a dialog's buttons |
 | Space | Taps the tower on Earn: `EarnPage.key_tap(event)` counts the combo when `Game.key_tap_ok(event)` and calls `Game.key_tap(event, Game.combo_mult(combo))`; without it main.gd calls `Game.key_tap(event)`. A held key pays nothing |
 | F11, Alt+Enter | Full screen |
-| In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick; Esc back to the lobby. Games add their own (blackjack H and S; roulette Left and Right for the chip, Backspace undo, C clear, R rebet) and show them under their rail. `CasinoGame.desk_key(code)`; a held key plays nothing |
+| In a casino game | Space or Enter plays (the main button), Up or + raises the bet, Down or - lowers it, I the rules, A auto, Q quick, M mute; Esc back to the lobby. Games add their own (blackjack H and S; roulette Left and Right for the chip, Backspace undo, C clear, R rebet) and show them under their rail. `CasinoGame.desk_key(code)`; a held key plays nothing |
 | Casino in the sidebar, in a game | Back to the lobby |
 
 Keys are ignored while an amount box has focus, and 1 to 9 while a dialog is open.
@@ -453,6 +453,21 @@ a real exception):
   paragraph of reading still stops at about 600 inside its panel.
 - The content rule works from the page's own width (`Page._scroll_room()`),
   so a page shrinks with the window; it never needs its margins reset by hand.
+
+### The casino on a computer
+
+- **Lobby** (`desktop_casino.gd`): a casino floor that fills the page. Slot
+  cabinets, bar-top quick games, then the tables and the arcade, each with its
+  name on a strip (no return figures). All twelve are in view from 1366 x 768
+  up; a narrow page (the inspector open) folds and wraps. Keys 1 to 9, 0, -
+  and = open them in floor order, never while a game is open over the lobby.
+- **A game** fills the frame: a dark casino room (vignette, a warm light pool)
+  with the table as big as the space allows, and a compact rail on the right
+  (chips, bet, the main button, your numbers at this game, one keys line).
+- **Header**: the game's title on the left; "Rules" (how it plays, the pays,
+  limits and the jackpot, in a sheet) and the speaker on the right. The
+  speaker (or M) mutes every casino sound and the room's hum.
+- The phone layout never changes for any of this: `Kit.desktop` only.
 
 ### Rendering
 

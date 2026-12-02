@@ -1,5 +1,18 @@
 # Changelog
 
+## Casino on PC
+
+- The PC casino is a lit casino floor: neon slot cabinets, felt tables, a jackpot board. Every game sits in a dark casino room with the table filling the screen.
+- Roulette has a real ball, blackjack a half-moon table with a shoe, video poker a real machine, races and tower lit cabinets, and a carnival prize wheel.
+- Real casino sounds and a soft room hum. The speaker button (or M on PC) mutes them all.
+- New table game: Sic Bo, three dice under a glass dome.
+- Odds and prizes on screen are what you are paid. Space skips a spin. Rebet in one press.
+
+## Less to read
+
+- Shorter text on every screen, phone and PC. Help moved into tooltips on PC.
+- Waits read plainly ("3h", not "~3h").
+
 ## Auto deposit, every pound
 
 - Bank: with Auto deposit on, every pound you earn now goes straight into savings the moment you earn it: company income, rent, dividends, taps, golden suns, deals, rewards and time away. Your cash stays still instead of climbing and then dropping. A small bank icon by your cash shows the money is going there (on a computer, point at it for "Earnings go to the bank"), and a tap's "+£" shows it too.
