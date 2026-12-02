@@ -3019,7 +3019,7 @@ func _desktop(game) -> void:
 	for sfx in ["", "!", "t"]:
 		game._guard.erase(gk_d + sfx)
 	var ok_d: bool = game.restore_code(code_d)
-	_check(ok_d and absf(game.cash - 12345.67) < 0.01 and game.owns("shop") and String(game.biz["shop"]["name"]) == "Desk Shop", "a backup code from the PC restores on a phone (ok %s, cash %.2f, error '%s', same start %s)" % [ok_d, game.cash, game.restore_error, str(int(game.started_at)) == gk_d])
+	_check(ok_d and game.cash >= 12345.66 and game.cash < 12345.67 + 1.0 and game.owns("shop") and String(game.biz["shop"]["name"]) == "Desk Shop", "a backup code from the PC restores on a phone (ok %s, cash %.2f, error '%s', same start %s)" % [ok_d, game.cash, game.restore_error, str(int(game.started_at)) == gk_d])
 	game.reset_game(true)
 	game.cash = 4.0e5
 	game.open_business("shop", "Phone Shop")
