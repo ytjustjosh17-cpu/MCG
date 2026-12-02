@@ -637,6 +637,11 @@ class Track extends Control:
 			draw_rect(face, Color(UI.IVORY, 0.45 * flash))
 			draw_line(Vector2(x1 + 2.0, top), Vector2(x1 + 2.0, top + lane_h * 6.0), Color(UI.BRASS_GLINT, flash), 3.0)
 
+	func order_end(g: Dictionary) -> float:
+		## Where the running order row on the grass ends (the distance boards start past it).
+		var r := clampf(float(g["verge"]) * 0.3, 9.0, 14.0)
+		return (g["face"] as Rect2).position.x + 90.0 + 6.0 * (r * 2.0 + 10.0)
+
 	func _running_order(g: Dictionary) -> void:
 		## A computer: the order as it stands (the result once it's over), as a
 		## row of livery discs on the grass above the track, leader first.
@@ -807,6 +812,8 @@ class TrackBack extends Control:
 			return
 		for q in [[0.25, "300"], [0.5, "200"], [0.75, "100"]]:
 			var x := lerpf(x0, x1, float(q[0]))
+			if x - 20.0 < track.order_end(g) + 16.0:
+				continue   # a narrow track: the running order has this stretch of grass
 			var b := Rect2(Vector2(x - 20.0, top - verge * 0.78), Vector2(40.0, verge * 0.5))
 			draw_line(Vector2(x, b.end.y), Vector2(x, top - 2.0), UI.IVORY, 2.0)
 			draw_colored_polygon(UI.rounded_rect_poly(b, 4.0), UI.IVORY)

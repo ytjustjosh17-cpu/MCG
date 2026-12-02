@@ -481,8 +481,11 @@ class Graph extends Control:
 		var all := [1.0, 1.25, 1.5, 2.0, 3.0, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0]
 		var out: Array = []
 		for gm in all:
-			if float(gm) <= top:
-				out.append(gm)
+			if float(gm) > top:
+				continue
+			if (gm == 1.25 and top > 3.0) or (gm == 1.5 and top > 6.0):
+				continue   # the low lines would crowd the floor
+			out.append(gm)
 		while out.size() > 6:
 			out.remove_at(1)   # keep 1x and the bigger ones as it climbs
 		return out
