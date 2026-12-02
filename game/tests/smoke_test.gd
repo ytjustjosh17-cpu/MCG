@@ -2114,14 +2114,16 @@ func _autodep(game) -> void:
 	game.withdraw(100.0)
 	_check(game.cash == 1100.0 and absf(game.savings() - (s1 - 100.0)) < 1e-6, "auto deposit: a withdrawal lands in cash")
 	game.cash = 1000.0
-	# Part fit: savings fill to the full-rate line, the rest goes to cash.
+	# Past the full-rate line every pound still goes in (it earns no more
+	# interest there, so nothing is gained): taps never "sometimes" skip it.
 	var full: float = float(game.savings_rate_now()["full_rate_up_to"])
 	game.bank["saved"] = full - 100.0
 	game._earn(1000.0)
-	_check(absf(game.savings() - full) <= full * 1e-9 + 1e-6 and absf(game.cash - 1900.0) < 1e-6, "auto deposit: part fit, %s to savings, the rest to cash" % game.money_short(100.0))
-	_check(not game.banking() and String(game.auto_deposit_status()["why"]) == "Savings full", "auto deposit: full savings say why")
+	_check(absf(game.savings() - (full + 900.0)) <= full * 1e-9 + 1e-6 and absf(game.cash - 1000.0) < 1e-6, "auto deposit: past the full-rate line, it all still goes to the bank")
+	_check(game.banking() and String(game.auto_deposit_status()["why"]) == "", "auto deposit: full savings keep banking")
+	var ph0: float = game.savings_per_hour()
 	game._earn(1000.0)
-	_check(absf(game.cash - 2900.0) < 1e-6 and absf(game.savings() - full) <= full * 1e-9 + 1e-6, "auto deposit: full, earnings go to cash")
+	_check(absf(game.cash - 1000.0) < 1e-6 and absf(game.savings_per_hour() - ph0) <= ph0 * 1e-9 + 1e-9, "auto deposit: money past the line earns no extra interest")
 	# Never while you owe: borrow or save, never both.
 	game.withdraw(game.savings())
 	game.cash = 0.0

@@ -281,13 +281,14 @@ func _auto_live(bp) -> void:
 					without += 1
 		g.reduce_motion = true
 		_ok(with_icon == 1 and without >= 1, "phone: a banked tap's +£ shows the bank icon, a cash tap's does not")
-	# Savings full: earnings go to cash, the icon goes, the line says why.
-	g.bank["saved"] = float(g.savings_rate_now()["full_rate_up_to"])
+	# Savings past the full-rate line: earnings still go to the bank, the icon stays.
+	g.bank["saved"] = float(g.savings_rate_now()["full_rate_up_to"]) * 2.0
 	var c1: float = g.cash
+	var s1: float = g.savings()
 	g.advance(5.0)
 	g.flush_changes()
 	await create_timer(0.3).timeout
-	_ok(g.cash > c1 and not main._cash_bank.visible and bp._auto_l.text.begins_with("Savings full"), "phone: savings full, earnings go to cash and the icon goes (%s)" % bp._auto_l.text)
+	_ok(absf(g.cash - c1) < 0.01 and g.savings() > s1 and main._cash_bank.visible, "phone: full savings still bank every pound, the icon stays (%s)" % bp._auto_l.text)
 	g.withdraw(g.savings())
 
 

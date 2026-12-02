@@ -250,6 +250,7 @@ class EventLog extends DeskPanel:
 	## up ("Big tap · 3 times") instead of filling the list, so it reads at a
 	## glance. Its height is set by earn_page.gd (the room the column leaves).
 	const KEEP := 60
+	const TAP_KINDS := ["tap", "crit", "auto"]   # merge with each other's lines between them
 	const ROW_H := 28
 	var _entries: Array = []   # {kind, fmt, n, amt, t, ms, rep}
 	var _rows: Array = []      # [HBox, time, text, amount]
@@ -320,6 +321,21 @@ class EventLog extends DeskPanel:
 		## Otherwise the same words as the top line count up (rep).
 		var ms := Time.get_ticks_msec()
 		var hm := _clock(ms)
+		# Taps, big taps and auto taps come in together while you click: each
+		# kind keeps one running line, even with the others in between, so a
+		# burst of clicking reads as three lines, not a list of them.
+		if kind in TAP_KINDS and merge_ms != 0:
+			for i in mini(_entries.size(), TAP_KINDS.size()):
+				var e: Dictionary = _entries[i]
+				if not String(e["kind"]) in TAP_KINDS:
+					break
+				if String(e["kind"]) == kind and (merge_ms < 0 or ms - int(e["ms"]) <= merge_ms):
+					e["n"] = int(e["n"]) + count
+					e["amt"] = float(e["amt"]) + amt
+					e["ms"] = ms
+					e["t"] = hm
+					_dirty = true
+					return
 		if not _entries.is_empty():
 			var top: Dictionary = _entries[0]
 			if String(top["kind"]) == kind:

@@ -1537,7 +1537,7 @@ func _dk_hooks() -> void:
 	_card.tapped.connect(func(v: float, crit: bool):
 		_dk_known += v
 		if crit:
-			_dk_log.add("crit", "Big tap", v)
+			_dk_log.add("crit", "Big taps ×%d", v, 4000)
 		else:
 			_dk_log.add("tap", "Taps ×%d", v, 4000))
 	Game.auto_tapped.connect(func(n: int, v: float):

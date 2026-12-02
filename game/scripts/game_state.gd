@@ -5186,8 +5186,6 @@ func auto_deposit_block() -> String:
 	## "" when earnings can go to the bank now, else why not, in plain words.
 	if not loan().is_empty():
 		return "Paused: you owe the bank"
-	if auto_deposit_room() < Data.AUTO_DEP_MIN:
-		return "Savings full"
 	if casino_round_live():
 		return "Paused: casino round"
 	return ""
@@ -5229,9 +5227,10 @@ func _bank_in(v: float) -> float:
 		v -= to_cash
 	if not (v > 0.0) or auto_deposit_block() != "":
 		return to_cash + v
-	var put := minf(v, auto_deposit_room())
-	if not (put > 0.0):
-		return to_cash + v
+	# Every pound goes in, even past the full-rate line: money above it earns
+	# no interest (savings_per_hour stops there), so it just waits in the
+	# bank. (A cap here once sent taps to cash "sometimes".)
+	var put := v
 	last_banked = put
 	counters["auto_deposited"] = safe_money(float(counters.get("auto_deposited", 0.0)) + put)
 	if _hold_bank:
