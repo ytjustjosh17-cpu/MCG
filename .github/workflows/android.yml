@@ -451,6 +451,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            VERSION
             game/assets/icon.ico
             tools/windows_smoke.ps1
           sparse-checkout-cone-mode: false
