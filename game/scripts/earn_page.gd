@@ -733,7 +733,7 @@ func _refresh_away() -> void:
 		var title := "Away %s" % BusinessPage.clk(float(a.get("seconds", 0.0)))
 		if capped:
 			var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
-			title += ("  ·  paid for %s" % UI.dur(cap_h * 3600.0)) if Kit.desktop else ("  ·  paid for %d h" % int(round(cap_h)))
+			title += "  ·  paid for %s" % UI.dur(roundf(cap_h) * 3600.0)   # "8h", like "Away 1d 2h" beside it
 		var earned := float(a.get("earned", 0.0))
 		var body := away_body(earned, float(p.get("banked", 0.0)))
 		var notes := _away_notes_lines(a)

@@ -164,9 +164,10 @@ static func top_fade(p: Page) -> void:
 
 
 static func hours(h: float) -> String:
-	## A set number of hours in a rule ("4h lock", "one every 4h"): UI.dur
-	## on a computer, "4 h" on phones.
-	return UI.dur(h * 3600.0) if Kit.desktop else "%d h" % int(h)
+	## A set number of hours in a rule ("4h lock", "one every 4h"): UI.dur on
+	## phones too, so it matches the countdown beside it ("8h", not "8 h"
+	## next to "7h 59m").
+	return UI.dur(h * 3600.0)
 
 
 static func money(v: float) -> String:
