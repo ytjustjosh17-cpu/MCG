@@ -68,7 +68,9 @@ func _run() -> void:
 		await create_timer(0.8).timeout
 		var lvl0: int = g.biz_up_level("shop")
 		_ok(bd._up_title.text == "Upgrade %d of 5" % (lvl0 + 1) and bd._up_name.text != "", "%s: next-upgrade card names the step (%s)" % [tag, bd._up_name.text])
-		_ok(bd._up_change.text.contains("→") or bd._up_change.text.contains("->"), "%s: card shows before -> after income" % tag)
+		# a3 H2: one fact on the card (what it adds, the game's own number); before and after sit in its sheet.
+		var up_add: String = "Adds +%s /h" % g.money_short(g.biz_income_after_up("shop") - g.biz_income("shop"))
+		_ok(bd._up_change.text == up_add and bd.find_child("UpgradeInfo", true, false) != null, "%s: card shows what the upgrade adds (%s)" % [tag, bd._up_change.text])
 		bd.scroll.ensure_control_visible(bd._up_btn)
 		await create_timer(0.3).timeout
 		_ok(_on_screen(bd._up_btn, land), "%s: upgrade button fits the screen" % tag)

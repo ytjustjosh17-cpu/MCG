@@ -137,6 +137,22 @@ func build() -> void:
 	Updater.state_changed.connect(_refresh_update)
 	_refresh_update()
 
+	# Rebirth, Bank and the rest near the top, so they are easy to find (a3 H4).
+	var ac := card()
+	_reb_row = _link(ac, "sparkle", func(): return RebirthPage.new())
+	separator(ac, 50)
+	_bank_row = _link(ac, "bank", func(): return BankPage.new())
+	separator(ac, 50)
+	_ach_row = _link(ac, "trophy", func(): return AchievementsPage.new())
+	separator(ac, 50)
+	_rival_row = _link(ac, "goal", func(): return RivalsPage.new())
+	separator(ac, 50)
+	_rec_row = _link(ac, "star", func(): return RecordsPage.new())
+	separator(ac, 50)
+	_days_row = Row.new("clock", "", false)
+	_days_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ac.add_child(_days_row)
+
 	var cc := card()
 	var cp := padded(cc, 16, 10)
 	var ch := HBoxContainer.new()
@@ -175,21 +191,6 @@ func build() -> void:
 	_show_box = HBoxContainer.new()
 	_show_box.add_theme_constant_override("separation", 8)
 	shp.add_child(_show_box)
-
-	var ac := card()
-	_reb_row = _link(ac, "sparkle", func(): return RebirthPage.new())
-	separator(ac, 50)
-	_bank_row = _link(ac, "home", func(): return BankPage.new())
-	separator(ac, 50)
-	_ach_row = _link(ac, "trophy", func(): return AchievementsPage.new())
-	separator(ac, 50)
-	_rival_row = _link(ac, "goal", func(): return RivalsPage.new())
-	separator(ac, 50)
-	_rec_row = _link(ac, "star", func(): return RecordsPage.new())
-	separator(ac, 50)
-	_days_row = Row.new("clock", "", false)
-	_days_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ac.add_child(_days_row)
 
 	# Money: one stacked bar, then a list biggest first with each share.
 	section("Money")

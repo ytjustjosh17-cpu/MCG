@@ -165,6 +165,8 @@ func build() -> void:
 		Kit.tick()
 		push_page.emit(CasinoPage.new()))
 	cc.add_child(_casino_row)
+	# The Casino comes first on the tab, so it is easy to find (a3 H4).
+	body.move_child(cc.get_parent(), sc.get_parent().get_index())
 
 	_total = section("Collections")   # right: "Complete 2 / 6"
 	var list := card()
@@ -183,8 +185,8 @@ func build() -> void:
 			push_page.emit(CollectionPage.new(cid)))
 		list.add_child(r)
 		_rows[cid] = r
-	# Wide: summary, home and casino on the left; the collections on the right.
-	_cols = TwoColMove.new(body, [sc.get_parent(), hc.get_parent(), cc.get_parent()], [_total.get_parent(), list.get_parent()], 0.5)
+	# Wide: casino, summary and home on the left; the collections on the right.
+	_cols = TwoColMove.new(body, [cc.get_parent(), sc.get_parent(), hc.get_parent()], [_total.get_parent(), list.get_parent()], 0.5)
 	_fit_cols.call_deferred()
 	Kit.layout_changed.connect(_fit_cols)   # after TwoColMove's own Kit.wide
 	resized.connect(_fit_cols.bind(false), CONNECT_DEFERRED)   # a resize within one size class

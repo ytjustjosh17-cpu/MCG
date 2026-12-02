@@ -53,6 +53,9 @@
 - Rebirth says "points" everywhere (no more "RBP"), and shows what your points would buy now ("Buys 3 nodes, like Sol Casino").
 - The rebirth check is two short rows, Lose and Keep, with the full list one tap away.
 - Rebirth tree: the start view sits clear of the zoom buttons, and locked nodes have a dashed ring, not just a darker one.
+- Company page: one short fact per block ("Adds +£5K /h"); tap a block for the details. The ×1 button now says "Buy ×1".
+- Casino is now the first row on Items, and Rebirth and Bank sit near the top of Profile.
+- First-time guide: stays on the company page and points at +1, points at "+ New", and ends with Items and Goals. While it runs, it is the only prompt on Earn.
 
 ## Smart spend fixes
 

@@ -577,7 +577,9 @@ func _refresh() -> void:
 	_lv_fill.size = Vector2(_lv_track.size.x * prog, 4)
 	# The guide says it already while it runs, so the chip waits for it to end.
 	_hint.visible = Game.taps < 10 and bool(Game.ui.get("guide_done", false)) and not (Game.frenzy_active() or Game.rush_active())
-	_tasks.set_dot(Game.unclaimed("goal") + Game.unclaimed("streak") > 0)   # a dot only when a reward waits
+	# A dot only when a reward waits, and not while the guide talks (it
+	# shows from the guide's Goals step, which points at it).
+	_tasks.set_dot(Game.unclaimed("goal") + Game.unclaimed("streak") > 0 and (not _guide_on() or String(Guide.STEPS[clampi(int(Game.ui.get("guide_step", 0)), 0, Guide.STEPS.size() - 1)][0]) == "goals"))
 	var worn: Array = Game.needs_service()
 	_service.visible = not worn.is_empty()
 	if _service.visible:
@@ -609,10 +611,16 @@ func _long_gaps() -> bool:
 	return _gaps_long
 
 
+func _guide_on() -> bool:
+	## The first-time guide is on screen (it marks itself done when it ends).
+	return not bool(Game.ui.get("guide_done", false)) and is_inside_tree() and get_tree().get_first_node_in_group("guide") != null
+
+
 func _refresh_next() -> void:
 	## One line: what to do next (Game.next_step). The away card already says
 	## what waits, so the line steps aside while it shows.
-	var show := not _away.visible
+	# While the first-time guide runs it is the one prompt (a3 M6).
+	var show := not _away.visible and not _guide_on()
 	var txt := ""
 	var col := UI.SUB
 	var target := ""

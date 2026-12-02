@@ -271,6 +271,11 @@ static func lose_keep() -> Control:
 	var more := UI.text_btn("Full list")
 	more.name = "FullList"
 	more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	more.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := more.get_theme_stylebox(st)
+		if sb is StyleBoxFlat:
+			(sb as StyleBoxFlat).content_margin_left = 34   # lines up with the rows' text
 	more.pressed.connect(func():
 		Kit.tick()
 		Kit.sheet("What a rebirth takes", LOST + "\n\n" + KEPT, [{"text": "Close", "style": "plain"}]))

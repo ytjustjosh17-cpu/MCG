@@ -30,6 +30,7 @@ var _buy: Button
 var _qty: Button
 const MULTS := [1, 10, 100, 0]   # 0 = Max
 const MULT_TEXT := ["×1", "×10", "×100", "Max"]
+const MULT_TEXT_PHONE := ["Buy ×1", "Buy ×10", "Buy ×100", "Buy max"]   # a bare "×1" said nothing (a3 H2)
 var _mult_i := 0
 var _mult := 1
 var _hold: Timer
@@ -257,16 +258,20 @@ func _build_summary() -> void:
 	g.add_child(cr)
 	var cl := VBoxContainer.new()
 	cl.add_theme_constant_override("separation", 6)
-	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	cr.add_child(cl)
+	cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ca := _tap_area(cl, _condition_info, "ConditionInfo")
+	ca.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ca.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cr.add_child(ca)
 	var ch := HBoxContainer.new()
 	ch.add_theme_constant_override("separation", 6)
+	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cl.add_child(ch)
 	_cond_val = UI.label("", 15, UI.TEXT, true)
 	ch.add_child(_cond_val)
 	_cond_cap = UI.label("", 15, UI.sub())
 	ch.add_child(_cond_cap)
+	ch.add_child(_chev())
 	_cond_bar = _thin_bar(1.0)
 	cl.add_child(_cond_bar)
 	_cond_note = UI.label("", 13, UI.sub())
@@ -290,6 +295,88 @@ func _build_summary() -> void:
 	cr.add_child(_service_btn)
 
 
+# ---- one fact per block, the rest behind a tap (a3 H2) ------------------------
+
+func _tap_area(content: Control, on_tap: Callable, name_s: String) -> PanelContainer:
+	## Wraps a block's text so a tap on it opens a sheet with the details.
+	## The block shows one fact; the sheet says the rest. At least 48 tall.
+	var w := PanelContainer.new()
+	w.name = name_s
+	w.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	w.custom_minimum_size.y = 48
+	w.add_child(content)
+	var b := UI.flat_button()
+	b.name = "Tap"
+	b.pressed.connect(func():
+		Kit.tick()
+		on_tap.call())
+	w.add_child(b)
+	return w
+
+
+static func _chev() -> Icon:
+	## The mark that says "tap for more" (DESIGN: tappable things carry one).
+	var c := Icon.new("chevron", UI.sub(), 16.0)
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
+func _units_info() -> void:
+	var s: Dictionary = Game.biz[id]
+	var units := int(s["units"])
+	var cap := Game.capacity(id)
+	var inc := Game.biz_income(id)
+	var lines: Array = ["%d of %d places filled." % [units, cap]]
+	if units < cap:
+		var one := BusinessPage.unit_gain(id, 1) - inc
+		lines.append("One more adds +%s /h." % Game.money_short(one))
+		var n := maxi(_buy_n(), 1)
+		if n > 1:
+			lines.append("Buying %d: %s" % [n, BusinessPage.change_text(inc, BusinessPage.unit_gain(id, n))])
+	var nm := Game.next_milestone(id)
+	if not nm.is_empty():
+		lines.append("At %d units all of them pay ×%s." % [int(nm[0]), str(nm[1])])
+	Kit.sheet(_units_title.text, "\n".join(lines), [{"text": "Close", "style": "plain"}])
+
+
+func _expand_info() -> void:
+	if int(Game.biz[id]["stage"]) >= Data.MAX_STAGE:
+		Kit.sheet("Fully expanded", "Every stage is built.", [{"text": "Close", "style": "plain"}])
+		return
+	var lines: Array = ["Adds %d places for units." % Data.UNITS_PER_STAGE]
+	if Game.expanding(id):
+		lines.append("%s left." % BusinessPage.clk(Game.expansion_left(id)))
+	else:
+		lines.append("Builds in %s." % _span(Game.expansion_seconds(id)))
+		lines.append("+%s /h as soon as it is built." % Game.money_short(_exp_gain.x))
+		lines.append("+%s /h once the new places are full." % Game.money_short(_exp_gain.y))
+	Kit.sheet("Stage %d" % (int(Game.biz[id]["stage"]) + 1), "\n".join(lines), [{"text": "Close", "style": "plain"}])
+
+
+func _upgrade_info() -> void:
+	var nx: Dictionary = Game.biz_up_next(id)
+	if nx.is_empty():
+		Kit.sheet("Upgrades", "All %d upgrades done." % Data.biz_ups(id).size(), [{"text": "Close", "style": "plain"}])
+		return
+	var lines: Array = ["Upgrade %d of %d." % [int(nx["index"]) + 1, Data.biz_ups(id).size()]]
+	if String(nx["line"]) != "":
+		lines.append(String(nx["line"]))
+	var inc := Game.biz_income(id)
+	if inc > 0.0:
+		lines.append(BusinessPage.change_text(inc, Game.biz_income_after_up(id)))
+	if not bool(nx["ready"]):
+		lines.append("Opens at stage %d." % int(nx["need_stage"]))
+	Kit.sheet(String(nx["name"]), "\n".join(lines), [{"text": "Close", "style": "plain"}])
+
+
+func _condition_info() -> void:
+	var lines: Array = ["Wears %d%% a day." % int(round(Game.wear_per_day(id) * 100.0)),
+		"Service puts it back to 100%.",
+		"Just after a service it earns +%d%% (Well kept). The bonus fades as it wears, and is gone at %d%%." % [int(round(Data.WELL_KEPT * 100.0)), int(round(Data.SERVICE_AT * 100.0))]]
+	Kit.sheet("Condition", "\n".join(lines), [{"text": "Close", "style": "plain"}])
+
+
 # ---- units ------------------------------------------------------------------
 
 func _build_units(b: Dictionary) -> void:
@@ -297,7 +384,7 @@ func _build_units(b: Dictionary) -> void:
 	var up := padded(uc, 16, 10)
 	_units_card = uc
 	var uh := HBoxContainer.new()
-	up.add_child(uh)
+	uh.add_theme_constant_override("separation", 6)
 	_units_title = UI.label(String(b["units"]).capitalize(), 17, UI.TEXT, true)
 	_units_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	uh.add_child(_units_title)
@@ -307,7 +394,14 @@ func _build_units(b: Dictionary) -> void:
 	_slots.columns = 10
 	_slots.add_theme_constant_override("h_separation", 4)
 	_slots.add_theme_constant_override("v_separation", 4)
-	up.add_child(_slots)
+	# The title and the places are one tap target; its sheet has the numbers.
+	uh.add_child(_chev())
+	var uv := VBoxContainer.new()
+	uv.add_theme_constant_override("separation", 8)
+	uv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	uv.add_child(uh)
+	uv.add_child(_slots)
+	up.add_child(_tap_area(uv, _units_info, "UnitsInfo"))
 	for i in range(Data.MAX_STAGE * Data.UNITS_PER_STAGE):
 		var sq := ColorRect.new()
 		sq.custom_minimum_size = Vector2(22, 8)
@@ -321,7 +415,7 @@ func _build_units(b: Dictionary) -> void:
 	_model_row = HBoxContainer.new()
 	_model_row.add_theme_constant_override("separation", 8)
 	up.add_child(_model_row)
-	var ml := UI.label("New units", 15, UI.sub())
+	var ml := UI.label("New units are", 15, UI.sub())
 	ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_model_row.add_child(ml)
@@ -347,14 +441,14 @@ func _build_units(b: Dictionary) -> void:
 			_hold.start(0.7))
 	_buy.button_up.connect(func(): _hold.stop())
 	_buy_row.add_child(_buy)
-	_qty = UI.pill(MULT_TEXT[0], UI.RAISED, UI.TEXT, 17, 24)
-	_qty.custom_minimum_size = Vector2(84, UI.BTN_PRIMARY_H)
+	_qty = UI.pill(MULT_TEXT_PHONE[0], UI.RAISED, UI.TEXT, 15, 24)
+	_qty.custom_minimum_size = Vector2(92, UI.BTN_PRIMARY_H)
 	_qty.tooltip_text = "How many to buy"
 	_qty.pressed.connect(func():
 		Kit.tick()
 		_mult_i = (_mult_i + 1) % MULTS.size()
 		_mult = MULTS[_mult_i]
-		_qty.text = MULT_TEXT[_mult_i]
+		_qty.text = MULT_TEXT_PHONE[_mult_i]
 		refresh())
 	Kit.press_fx(_qty)
 	_buy_row.add_child(_qty)
@@ -385,10 +479,20 @@ func _build_expand() -> void:
 	var ep := padded(_units_card, 16, 10)
 	_exp_title = UI.label("", 17, UI.TEXT, true)
 	_exp_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ep.add_child(_exp_title)
 	_exp_body = UI.label("", 15, UI.sub())
 	_exp_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ep.add_child(_exp_body)
+	var eh := HBoxContainer.new()
+	eh.add_theme_constant_override("separation", 6)
+	eh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_exp_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eh.add_child(_exp_title)
+	eh.add_child(_chev())
+	var ev := VBoxContainer.new()
+	ev.add_theme_constant_override("separation", 4)
+	ev.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ev.add_child(eh)
+	ev.add_child(_exp_body)
+	ep.add_child(_tap_area(ev, _expand_info, "ExpandInfo"))
 	_exp_bar = _thin_bar(1.0)
 	_exp_bar.custom_minimum_size.y = 6
 	ep.add_child(_exp_bar)
@@ -410,13 +514,23 @@ func _build_upgrade() -> void:
 	upp.add_child(h)
 	var tx := VBoxContainer.new()
 	tx.add_theme_constant_override("separation", 2)
-	tx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(tx)
+	tx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ta := _tap_area(tx, _upgrade_info, "UpgradeInfo")
+	ta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ta)
+	var nh := HBoxContainer.new()
+	nh.add_theme_constant_override("separation", 6)
+	nh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tx.add_child(nh)
 	_up_name = UI.label("", 17, UI.TEXT, true)
 	_up_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tx.add_child(_up_name)
+	_up_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nh.add_child(_up_name)
+	nh.add_child(_chev())
 	_up_title = UI.label("", 13, UI.sub())
+	_up_title.visible = false   # "Upgrade 1 of 5" is in the sheet: one fact per block
 	tx.add_child(_up_title)
 	_up_line = UI.label("", 13, UI.sub())
 	_up_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -703,7 +817,11 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 	var shown := maxi(n, 1)
 	# What this buy does to the company's income (milestones included).
 	var inc_before := Game.biz_income(id)
-	if inc_before > 0.0:
+	if not _desk:
+		# Phone: one fact, what this buy adds; the sheet behind the title has the rest.
+		var gain := BusinessPage.unit_gain(id, shown) - inc_before
+		_unit_note.text = "Adds +%s /h" % Game.money_short(gain)
+	elif inc_before > 0.0:
 		_unit_note.text = BusinessPage.change_text(inc_before, BusinessPage.unit_gain(id, shown)) + ("" if mile_txt == "" else " · " + mile_txt)
 	else:
 		_unit_note.text = ("+%s/h each" if _desk else "+%s /h each") % Game.money_short(Game.biz_income(id) / float(maxi(1, units))) + ("" if mile_txt == "" else " · " + mile_txt)
@@ -738,7 +856,7 @@ func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool
 	var now_gain := inc * (mult - 1.0)
 	var full_gain := (inc / float(maxi(units, 1)) * float(cap + Data.UNITS_PER_STAGE) * mult - inc) if units > 0 else 0.0
 	_exp_gain = Vector2(now_gain, full_gain)
-	_exp_body.text = ("+%s/h now · +%s/h when full" if _desk else "+%s /h now · +%s /h when full") % [Game.money_short(now_gain), Game.money_short(full_gain)]
+	_exp_body.text = ("+%s/h now · +%s/h when full" % [Game.money_short(now_gain), Game.money_short(full_gain)]) if _desk else ("Adds +%s /h" % Game.money_short(now_gain))   # phone: "when full" is in the sheet
 	_exp_bar.visible = false
 	_exp_btn.visible = true
 	var cost := Game.expansion_cost(id)
@@ -767,8 +885,8 @@ func _refresh_condition() -> void:
 	_cond_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT if bonus > 0 else UI.sub(), 2))
 	_cond_cap.text = ("condition · Well kept +%d%%" % bonus) if bonus > 0 else "condition"
 	var line1 := "Wears %d%% a day" % int(round(Game.wear_per_day(id) * 100.0))
-	if bonus <= 0:
-		line1 += " · Service: Well kept +%d%%" % int(round(Data.WELL_KEPT * 100.0))
+	if bonus <= 0 and _desk:
+		line1 += " · Service: Well kept +%d%%" % int(round(Data.WELL_KEPT * 100.0))   # phone: in the sheet behind it
 	_cond_note.text = line1
 	var cost := Game.service_cost(id)
 	_service_btn.visible = c < 0.995
@@ -792,7 +910,7 @@ func _refresh_upgrade() -> void:
 	_up_line.visible = false   # flavour only: the income change below says what it does
 	var inc := Game.biz_income(id)
 	_up_change.visible = inc > 0.0
-	_up_change.text = BusinessPage.change_text(inc, Game.biz_income_after_up(id))
+	_up_change.text = "Adds +%s /h" % Game.money_short(Game.biz_income_after_up(id) - inc)   # before and after are in its sheet
 	var cost := float(nx["cost"])
 	_up_btn.visible = true
 	_up_btn.text = Game.money_short(cost)
@@ -859,6 +977,8 @@ func _refresh_manager(stage: int) -> void:
 
 
 func _lock_text() -> String:
+	if not _desk:
+		return ""   # phone: one fact; the pick sheet and a tap say when it can change
 	var l := Game.twist_lock_left(id)
 	return (" Change again in %s." % BusinessPage.clk(l)) if l > 0.0 else ""
 

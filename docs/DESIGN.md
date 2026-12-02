@@ -126,6 +126,9 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Filters and sorts are drop-downs (`Kit.drop_pill()` + `Kit.pick()`), never rows of chips. `Kit.pick()` and sheets that offer amounts show plain rows (label left, value right, a bare tick on the current one), not stacked pills. Lists don't jump while you look at them.
 - Earn shows cash to the penny (£1,385.62) as the big number; income and net worth sit below it. One quiet next-step line under income (`Game.next_step()`), tappable, never a card.
 - Every art kind has its own setting in `Art.SCENES`: where the sun sits and how big, the skyline (city, dense, cranes, hills, none) and the ground (street, water with the sun's reflection, runway, field). Only some get a pylon. A new kind needs its own entry, so no two pictures look alike.
+- A company page (phone) shows one fact per block: units "Adds +£X /h", the next stage "Adds +£X /h", the upgrade "Adds +£X /h", condition "Wears 8% a day". A tap on a block (it carries a chevron) opens a sheet with the rest: before and after, the next milestone, "when full", Well kept.
+- The first-time guide is the only prompt while it runs: Earn holds its next-step line and the Goals dot. It stays as a slim line on pushed pages (so "Buy units" shows on the company page, with a ring on +1) and ends with Items and Goals.
+- Casino is the first row on Items; Rebirth and Bank are the first rows on Profile, under the update line (the tab bar stays icons only).
 - Company rows on the Business tab are compact: picture, name, stage and units, income, a thin bar, and a red dot only when something can be bought.
 - Art scenes share one backdrop (`Art.backdrop`): sun with a soft glow, far skyline, low mist, and a pylon with hanging cables on big pictures.
 - The Earn tower grows in five wealth tiers (net worth £1M, £100M, £10B, £1T, £100T): a second block, roof lights, searchlights, a sky bridge, a red crown.

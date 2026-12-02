@@ -1,6 +1,6 @@
 class_name Guide
 extends Control
-## A short first-time guide: six steps, one short line each, and a ring
+## A short first-time guide: eight steps, one short line each, and a ring
 ## around the thing to tap. It never blocks taps: the ring and card let
 ## touches through (only Skip takes them). Each step moves on when the
 ## player does the thing. Progress lives in Game.ui.
@@ -15,7 +15,10 @@ const STEPS := [
 	["company", "Open your first company", "tab1"],
 	["units", "Buy units, expand when full", "tab1"],
 	["invest", "Invest: shares, property, crypto", "tab2"],
-	["profile", "Profile: stats and settings", "tab4"],
+	["profile", "Profile: Bank, Rebirth, settings", "tab4"],
+	# Added in the full review (a3 M5): new steps go last, the saved step is an index.
+	["items", "Items: homes, collections, Casino", "tab3"],
+	["goals", "Goals: rewards for playing", "goals"],
 ]
 
 var main: Control
@@ -53,6 +56,7 @@ static func replay() -> void:
 
 
 func _ready() -> void:
+	add_to_group("guide")   # Earn holds its other prompts while the guide talks
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	z_index = 50
@@ -107,10 +111,22 @@ func _step_text() -> String:
 
 func _step_target() -> String:
 	## While the step says "tap until you have ...", the ring is on the tower.
-	if String(STEPS[_step][0]) == "company":
+	## On Business the ring moves to "+ New" (open a company) or the first
+	## company (buy units); on a company page, to its buy button.
+	var key := String(STEPS[_step][0])
+	if key == "company":
 		var first := _first_company_cost()
 		if Game.biz.is_empty() and first > 0.0 and Game.cash < first:
 			return "tower"
+		if main != null and main._current == 1 and main._stack.is_empty():
+			return "new"
+	if key == "units" and main != null and main._current == 1:
+		if not main._stack.is_empty() and main._stack.back() is BusinessDetail:
+			return "buy"
+		if main._stack.is_empty():
+			return "first_biz"
+	if key == "goals" and main != null and main._current != 0:
+		return "tab0"
 	return String(STEPS[_step][2])
 
 
@@ -147,6 +163,16 @@ func _done(key: String) -> bool:
 			return false
 		"invest": return main != null and main._current in [2, 8, 9, 10]
 		"profile": return main != null and main._current == 4
+		"items": return main != null and main._current in [3, 6]
+		"goals":
+			if main == null:
+				return false
+			if main._current == 5:
+				return true   # a computer: Goals is a section
+			for p in main._stack:
+				if p is GoalsPage:
+					return true
+			return false
 	return true
 
 
@@ -167,7 +193,30 @@ func _target_rect(t: String) -> Rect2:
 			var e2 = main._pages[0]
 			if main._current == 0 and e2.get("_level_btn") != null:
 				c = e2._level_btn
-		"tab1", "tab2", "tab4":
+		"goals":
+			var e3 = main._pages[0]
+			if main._current == 0 and main._stack.is_empty() and e3.get("_tasks") != null:
+				c = e3._tasks
+			elif Kit.desktop and main.has_method("nav_button"):
+				c = main.nav_button(5)
+		"new":
+			# "Open a company" while you have none, then "+ New".
+			var bp = main._pages[1]
+			if bp.get("_empty") != null and (bp._empty as Control).is_visible_in_tree():
+				c = bp._empty
+			elif bp.get("_actions") != null and (bp._actions as Control).get_child_count() > 0:
+				c = (bp._actions as Control).get_child(0)
+		"first_biz":
+			var bp2 = main._pages[1]
+			if bp2.get("_cards") != null and not (bp2._cards as Dictionary).is_empty():
+				c = (bp2._cards as Dictionary).values()[0]
+		"buy":
+			var bd = main._stack.back()
+			if bd.get("_buy") != null and (bd._buy as Control).is_visible_in_tree():
+				c = bd._buy
+			elif bd.get("_exp_btn") != null:
+				c = bd._exp_btn
+		"tab0", "tab1", "tab2", "tab3", "tab4":
 			var i := int(t.substr(3))
 			if main._current == i:
 				return Rect2()   # already there: no ring on the tab you're on
@@ -192,14 +241,15 @@ func _process(delta: float) -> void:
 		_step += 1
 		Kit.haptic("selection")
 		_show_step()
-	# Stay out of the way of open pop-ups and pushed pages.
-	var busy: bool = Kit.has_open() or (main != null and not main._stack.is_empty())
+	# Stay out of the way of open pop-ups. On a pushed page it stays, as a
+	# slim line, so "buy units" still shows on the company page (a3 M5).
+	var busy: bool = Kit.has_open()
 	_card.visible = not busy
 	_ring = Rect2() if busy else _target_rect(_step_target())
 	var tx := _step_text()
 	if tx != _text.text:
 		_text.text = tx
-	_set_slim(main != null and main._current != 0)
+	_set_slim(main != null and (main._current != 0 or not main._stack.is_empty()))
 	if _slim:
 		_place_slim()
 	else:

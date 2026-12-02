@@ -529,9 +529,45 @@ func _run() -> void:
 	await _company_double_taps(g, main)
 	await _casino_edge(g, main)
 	await _top_strip(g, main)
+	await _guide_on_pages(g, main)
 	await _double_tap_checks(main, g)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _guide_on_pages(g, main) -> void:
+	## a3 M5/M6: the guide stays (slim) on a company page and rings its buy
+	## button; while it runs, Earn holds its next-step line.
+	await _settle(main)
+	var keep_biz: Dictionary = g.biz.duplicate(true)
+	g.biz = {}
+	g.open_business("shop", "Guide Test")
+	g.biz["shop"]["units"] = 1
+	g.biz["shop"]["stage"] = 1
+	var keep_done = g.ui.get("guide_done", true)
+	g.ui["guide_done"] = false
+	g.ui["guide_step"] = 3   # "Buy units, expand when full"
+	var gd := Guide.new()
+	gd.main = main
+	main.add_child(gd)
+	await create_timer(0.5).timeout
+	main._pages[0].refresh()
+	await create_timer(0.2).timeout
+	_ok(not main._pages[0]._next.visible, "guide: Earn's next-step line waits while the guide talks")
+	main.show_page(1)
+	await create_timer(0.4).timeout
+	var bd = BusinessDetail.new("shop")
+	main.push(bd)
+	await create_timer(0.9).timeout
+	var buy_r: Rect2 = Rect2(bd._buy.get_global_rect().position - gd.global_position, bd._buy.size)
+	_ok(gd._card.visible and gd._slim and gd._ring.size != Vector2.ZERO and gd._ring.grow(2.0).encloses(buy_r), "guide: on the company page it stays and rings +1 (card %s slim %s ring %s buy %s step %d)" % [gd._card.visible, gd._slim, str(gd._ring), str(buy_r), gd._step])
+	main.pop()
+	await create_timer(0.5).timeout
+	gd.finish()
+	await create_timer(0.5).timeout
+	g.ui["guide_done"] = keep_done
+	g.biz = keep_biz
+	g.recalc()
 
 
 func _top_strip(g, main) -> void:
@@ -554,6 +590,19 @@ func _top_strip(g, main) -> void:
 	bd.scroll.scroll_vertical = 0
 	await create_timer(0.3).timeout
 	_ok(strip != null and not strip.visible, "top strip: gone again at the top")
+	# a3 H2: each block shows one fact; a wobbly tap on it opens the rest.
+	var kit = root.get_node("Kit")
+	for nm in ["UnitsInfo", "ExpandInfo", "UpgradeInfo", "ConditionInfo"]:
+		var blk: Control = bd.find_child(nm, true, false)
+		if blk == null or not blk.is_visible_in_tree():
+			_ok(nm == "ConditionInfo" and blk != null, "company: %s block is there" % nm)
+			continue
+		await _bring(bd.scroll, blk)
+		await _wobble_tap(blk.get_global_rect().get_center())
+		_ok(kit.has_open(), "company: a tap on the %s block opens its details" % nm)
+		while kit.has_open():
+			kit._stack.back()["close"].call()
+			await create_timer(0.4).timeout
 	main.pop()
 	await create_timer(0.5).timeout
 
