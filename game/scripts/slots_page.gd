@@ -628,6 +628,7 @@ class SlotMachine extends Control:
 			_ban = Control.new()
 			_ban.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_ban.visible = false
+			_ban.clip_contents = true
 			add_child(_ban)
 			_ban.draw.connect(func(): SlotsPage.Cab.win_banner(_ban, _banner_rect(), _banner, _banner_sub, _t, _banner_big, _st["neon"]))
 		resized.connect(func():
@@ -1148,6 +1149,8 @@ class SlotMachine extends Control:
 		if _spinning.has(true):
 			return "Good luck"
 		var wins: Array = _res.get("wins", [])
+		if _banner_t > 0.0 and wins.size() > 0:
+			return "%d winning line%s" % [wins.size(), "" if wins.size() == 1 else "s"]   # the lines wait under the sign
 		if _show_line >= 0 and _show_line < wins.size():
 			var wn: Dictionary = wins[_show_line]
 			return "Line %d · %d × %s · %s" % [int(wn["line"]) + 1, int(wn["count"]), String(wn["symbol"]).capitalize(), Game.money_short(line_paid(wn))]
@@ -1371,7 +1374,7 @@ class SlotMachine extends Control:
 				for i in 40:
 					var a := TAU * float(i) / 40.0
 					var ca := cos(a)
-					var x := ca * u * 0.33 + signf(ca) * u * 0.11 * pow(absf(ca), 9.0)
+					var x := ca * u * 0.33 + signf(ca) * u * 0.13 * pow(absf(ca), 10.0)
 					var y := sin(a) * u * 0.26 * (1.0 - 0.18 * pow(absf(ca), 4.0))
 					outer.append(c + Vector2(x * cos(tilt) - y * sin(tilt), x * sin(tilt) + y * cos(tilt)))
 				var shp := PackedVector2Array()
@@ -1386,8 +1389,8 @@ class SlotMachine extends Control:
 				for i in 16:
 					var a := TAU * float(i) / 16.0
 					hl.append(c + Vector2(-u * 0.05, -u * 0.1) + Vector2(cos(a) * u * 0.16, sin(a) * u * 0.06).rotated(tilt))
-				ci.draw_colored_polygon(hl, Color(UI.FLASH, 0.35 * alpha))
-				ci.draw_circle(c + Vector2(-u * 0.12, -u * 0.1), maxf(1.0, u * 0.03), Color(UI.FLASH, 0.8 * alpha))
+				ci.draw_colored_polygon(hl, Color(light.lightened(0.3), 0.55 * alpha))
+				ci.draw_circle(c + Vector2(-u * 0.12, -u * 0.1), maxf(1.0, u * 0.03), Color(UI.TEXT, 0.85 * alpha))
 				ci.draw_polyline(closed(outer), Color(UI.INK, 0.4 * alpha), lw, true)
 			"wild":
 				var wr := Rect2(c - Vector2(u * 0.46, u * 0.3), Vector2(u * 0.92, u * 0.6))
@@ -1505,7 +1508,7 @@ class Cab:
 		if not Motion.reduced():
 			for i in 14:
 				var ang := t * 0.6 + TAU * float(i) / 14.0
-				var r := br.size.x * 0.62
+				var r := br.size.y * 1.2   # the rays stay round the sign
 				ci.draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(ang), sin(ang)) * r, c + Vector2(cos(ang + 0.11), sin(ang + 0.11)) * r]), Color(UI.GOLD, 0.07))
 		ci.draw_texture_rect(CasinoDecor.radial_texture(1.4), br.grow(br.size.y * 0.35), false, Color(neon, 0.18))
 		var rad := minf(18.0, br.size.y * 0.16)

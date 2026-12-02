@@ -1246,8 +1246,14 @@ class ForgeGrid extends Control:
 			var j := (i + 1) % n
 			var mid_a := rot + TAU * (float(i) + 0.5) / float(n)
 			var lit := sin(mid_a) < 0.0   # facets facing up catch the light
-			ci.draw_colored_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), Color(UI.TEXT, (0.22 if lit else 0.0) * alpha) if lit else Color(UI.INK, 0.22 * alpha))
+			var side := cos(mid_a) < 0.0   # and the left ones a little more
+			ci.draw_colored_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), Color(UI.TEXT, (0.3 if side else 0.2) * alpha) if lit else Color(UI.INK, (0.22 if side else 0.34) * alpha))
 		ci.draw_colored_polygon(inner, Color(UI.TEXT, 0.18 * alpha))
+		for i in n:
+			ci.draw_line(outer[i], inner[i], Color(UI.INK, 0.3 * alpha), 1.0, true)   # the facet edges
+		var inl := inner.duplicate()
+		inl.append(inner[0])
+		ci.draw_polyline(inl, Color(UI.TEXT, 0.35 * alpha), 1.0, true)
 		var edge := outer.duplicate()
 		edge.append(outer[0])
 		ci.draw_polyline(edge, Color(UI.INK, 0.55 * alpha), 1.5, true)
