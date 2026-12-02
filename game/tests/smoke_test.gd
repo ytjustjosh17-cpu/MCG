@@ -2014,6 +2014,20 @@ func _smartspend(game) -> void:
 	var sim := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
 	_check(sim.contains("g.spend_smart_now()") and sim.contains("g.set_smart_spend(") and sim.count("spend_smart(") == 0 and sim.contains("SIM_SMART"),
 		"smart spend: the pacing robot spends through Game.spend_smart_now, like the button")
+	# Topping up a 10-day holding just before the hourly payout, then
+	# selling the top-up after it: one hour's dividends on it against the
+	# 0.5% spread (best case: every sector held, full holding bonus).
+	_eco14_setup(game)
+	for st in Data.STOCKS:
+		game.buy_asset("share", st[0], 2000.0)
+		game.shares[st[0]]["held"] = Data.SHARE_HOLD_DAYS * 86400.0
+	game.recalc()
+	var pt_best := 0.0
+	for st in Data.STOCKS:
+		var top_up: float = game.holding(game.shares, st[0]) * game.price(st[0]) * 0.01
+		var hour_pay: float = game._div_if(st[0], top_up) - game.dividends_per_hour()
+		pt_best = maxf(pt_best, hour_pay / top_up)
+	_check(pt_best < Data.SELL_SPREAD, "smart spend: a top-up just before the payout earns less in an hour than selling it costs (best %.2f%% against %.2f%%)" % [pt_best * 100.0, Data.SELL_SPREAD * 100.0])
 	# A rebirth keeps the settings.
 	_eco14_setup(game)
 	game.set_smart_spend({"biz": true, "crypto": true, "frac": 1.0})

@@ -732,6 +732,11 @@ func _double_tap_checks(main, g) -> void:
 	await create_timer(0.5).timeout
 	_ok(kit.has_open() and String(kit._stack.back().get("title", "")) == "Smart spend" and g.cash >= c2, "smart spend: holding Spend opens its settings and spends nothing")
 	await _settle(main)
+	# After a hold, the next tap spends again.
+	var c3: float = g.cash
+	await _wobble_tap(earn._spend.get_global_rect().get_center())
+	_ok(g.cash < c3 and not kit.has_open(), "smart spend: after a hold the next tap spends again")
+	await _settle(main)
 	# Settings > Smart spend: wobbly taps flip a switch and save at once.
 	var ssp = load("res://scripts/settings_page.gd").new()
 	main.push(ssp)

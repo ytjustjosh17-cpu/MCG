@@ -177,7 +177,7 @@ Point them at the working branch (agent worktrees start from `main`), tell them 
 - `casino12_test` checks the shared casino layout on every game (main button ends above the nav), with and without phone insets, and that no game, rules sheet or the lobby shows a return figure (the owner keeps them off screen; `Data.CASINO_RETURN` stays for the maths tests). The casino UI tests pin the window to 390 x 844.
 - `fit_test` also fails any text under 13 px.
 - `smoke_test` 1.3 checks: a 1.2 (v19) backup code restores with every unit Standard, twists Normal (saved as "auto") and no jobs; income is 1.2's x (1 + `WELL_KEPT`); cash, worth, invested, sell value, stages and managers unchanged; base income ignores the bonus; float model counts; model prices; wear by model mix and the away cap; service cost and restore; only companies serviced before are flagged (managers never service); Normal = 1.0; timed twists and the 12 h lock; Gadgets restock; night shift; contracts never pay early, pay once, at the price fixed when taken.
-- Pacing personas: `SIM_IGNORE=1`, `SIM_MODEL=0|2`, `SIM_TWIST=1`, `SIM_AUTODEP=1` (Auto deposit on) (see BALANCE).
+- Pacing personas: `SIM_IGNORE=1`, `SIM_MODEL=0|2`, `SIM_TWIST=1`, `SIM_AUTODEP=1` (Auto deposit on), `SIM_SMART=1` (presses Spend smart with every kind on and All; `SIM_SMART_FRAC`, `SIM_SMART_ONLY=biz,bank`) (see BALANCE).
 - Visit patterns: `SIM_CHASE=N` (1-minute boost-chasing visits every N minutes), `SIM_SESS` (custom visit list), `SIM_PARTS=1` (where the money came from). The smoke test covers the calendar, monthly goals, next step, Away time, visit notes, backup-code trade guard, jackpot minimum bet, dividend price and rebirth fixes.
 
 ## History check (R16)

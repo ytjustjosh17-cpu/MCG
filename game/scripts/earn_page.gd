@@ -851,6 +851,10 @@ func _do_spend() -> void:
 var _hold_fired := false   # a long press opened the settings: ignore its release
 
 
+func _clear_hold() -> void:
+	_hold_fired = false
+
+
 func _hold_opens_settings(b: Button) -> void:
 	## Phone: hold the button half a second to open the settings (no spend).
 	## A computer: right-click does the same.
@@ -862,6 +866,9 @@ func _hold_opens_settings(b: Button) -> void:
 				_hold_fired = true
 				Kit.haptic("selection")
 				_spend_settings()))
+	# A hold whose release never presses the button (the finger slid off,
+	# or the sheet took it) must not swallow the next real tap.
+	b.button_up.connect(func(): _clear_hold.call_deferred())
 	b.gui_input.connect(func(e: InputEvent):
 		var mb := e as InputEventMouseButton
 		if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT:

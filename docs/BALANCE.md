@@ -133,7 +133,7 @@ Robot (`SIM_SMART=1`: presses the real button's call, `Game.spend_smart_now()`, 
 
 Never faster than a careful player. With shares and All on, spare cash goes into shares each visit, so it saves up for mergers and collections more slowly (90% comes later). Smoke `_smartspend` checks the ranking (each kind wins when it pays back fastest), the share of cash, every cap, the loan rule, nothing worth buying, and that the robot calls the button's own function.
 
-Exploits checked: buying and selling at once loses the 0.5% spread (smoke); a share bought just before the hourly payout earns one hour at most (about 0.2% to 0.8%), under the spread; savings interest is paid every second, so there is no tick to time; a term's rate is fixed and its cap holds; cash under £1 or in the minus buys nothing; the settings survive a rebirth but nothing else does. Known cost, not an exploit: adding to a coin's lock restarts that coin's 24 hours (the lock rule since 1.4).
+Exploits checked: buying and selling at once loses the 0.5% spread (smoke); topping up a 10-day holding just before the hourly payout and selling the top-up after pays at best 0.31% for that hour (every sector held, full bonus), under the 0.5% spread (smoke); savings interest is paid every second, so there is no tick to time; a term's rate is fixed and its cap holds; cash under £1 or in the minus buys nothing; the settings survive a rebirth but nothing else does. Known cost, not an exploit: adding to a coin's lock restarts that coin's 24 hours (the lock rule since 1.4).
 
 ### Open questions for the owner
 

@@ -43,6 +43,12 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 		# The row takes the tap (a live switch inside a live row would flip twice).
 		sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r._h.add_child(sw)
+		# A very narrow row (a fold's cover) shows the switch alone, so the
+		# name fits (as Settings' own switch rows).
+		r.resized.connect(func():
+			var show := r.size.x >= SettingsPage.SWITCH_WORD_MIN
+			if r.value_l.visible != show:
+				r.value_l.visible = show)
 		add_child(r)
 		_sw[key] = [sw, r]
 		var title := String(k[2])
