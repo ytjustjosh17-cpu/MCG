@@ -610,10 +610,19 @@ class MuteButton extends Button:
 		set_meta("own_hover", true)
 		_icon = Icon.new("sound", UI.sub(), roundf(minf(side, 40.0) * 0.6))
 		add_child(_icon)
-		resized.connect(func(): _icon.position = ((size - _icon.size) * 0.5).round())
+		# Centre the icon whenever either size settles (a fixed-size button
+		# never sends resized, so also on ready and on item_rect_changed).
+		resized.connect(_center)
+		item_rect_changed.connect(_center)
+		_icon.resized.connect(_center)
+		ready.connect(_center.call_deferred)
 		add_to_group("cas_mute")
 		pressed.connect(_toggle)
 		refresh()
+
+	func _center() -> void:
+		var cs := _icon.size if _icon.size.x > 0.5 else _icon.get_combined_minimum_size()
+		_icon.position = ((size - cs) * 0.5).round()
 
 	func _toggle() -> void:
 		Game.ui["cas_mute"] = not Sfx.casino_muted()
