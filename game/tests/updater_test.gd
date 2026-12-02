@@ -9,9 +9,11 @@ extends SceneTree
 ## PC never writes update.apk. The PC's in-place update (Windows only, so
 ## driven here through the updater's seams): the helper script's text
 ## (quoting, the wait for the game, the swap, the old odd-named exe, the
-## restart, the self-delete), the background download that waits, the
-## apply on quit, Restart, Update automatically off, and the fallback when
-## the helper can't start. Until the Windows build exists (no "Windows
+## restart, the self-delete, the SHA-256 check just before the swap), the
+## background download that waits (closing Sol never swaps it in), Restart
+## (which checks the file again), a checked Sol.exe.new kept across starts,
+## Update automatically off (PC and phone), the CI-only smoke flags, and the
+## fallback when the helper can't start. Until the Windows build exists (no "Windows
 ## Desktop" preset in export_presets.cfg) an updater without the desktop path
 ## is skipped; after that it fails.
 
@@ -65,6 +67,14 @@ func _run() -> void:
 	_ok(not up.release_has(apk_only, "Sol.exe") and not up.release_has({}, "Sol.apk") and not up.release_has(null, "Sol.apk"), "release_has: a missing file, an empty release, no release")
 	_ok(up.asset_name() == ("Sol.exe" if desk else "Sol.apk"), "this build asks for %s" % up.asset_name())
 
+	# The CI-only smoke flags (--smoke-exit, --smoke-selfupdate) never work in a player's copy.
+	var gha := OS.get_environment("GITHUB_ACTIONS")
+	OS.set_environment("GITHUB_ACTIONS", "")
+	_ok(not up.smoke_allowed(), "the smoke flags are off outside GitHub's runners")
+	OS.set_environment("GITHUB_ACTIONS", "true")
+	_ok(up.smoke_allowed(), "...and on for CI")
+	OS.set_environment("GITHUB_ACTIONS", gha)
+
 	# Results from a fake API answer.
 	up.latest_version = ""
 	up._set_state(up.State.CHECKING)
@@ -104,6 +114,15 @@ func _run() -> void:
 		_ok(up.state == up.State.READY, "phone: a background fetch never opens the installer by itself")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(up.APK_PATH))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(up.APK_META))
+		# Settings > Update automatically on a phone (its own small file, not the save).
+		_ok(up.auto_on(), "phone: Update automatically is on by default")
+		up.set_auto(false)
+		_ok(not up.auto_on() and not up.fetches_alone(), "phone: switched off, nothing downloads by itself")
+		up.set_auto(true)
+		_ok(up.auto_on(), "phone: switched back on")
+		up._metered = true
+		_ok(not up.fetches_alone(), "phone: on mobile data nothing downloads by itself")
+		up._metered = false
 	if desk:
 		var dir := ProjectSettings.globalize_path("user://updater_test")
 		DirAccess.make_dir_recursive_absolute(dir)
@@ -160,7 +179,8 @@ func _in_place(up, kit, blob: PackedByteArray) -> void:
 	_ok(plan["target"] == "C:/Users/A B/Downloads/Sol.exe" and plan["new"] == "C:/Users/A B/Downloads/Sol.exe.new" \
 		and plan["script"] == "C:/Users/A B/Downloads/Sol-update.ps1" and plan["running"] == "C:/Users/A B/Downloads/Sol 1.4.165.exe",
 		"helper: Sol.exe, Sol.exe.new and the helper sit beside the running exe")
-	var t: String = up.helper_script(4321, plan, true, PackedStringArray(["--headless", "--", "--smoke-relaunched"]))
+	var sha := "ab".repeat(32)
+	var t: String = up.helper_script(4321, plan, true, PackedStringArray(["--headless", "--", "--smoke-relaunched"]), sha.to_upper())
 	_ok(t.contains("$gamePid = 4321") and t.contains("Get-Process -Id $gamePid") and t.contains("AddSeconds(60)"),
 		"helper: waits for this game's process, at most 60 s")
 	_ok(t.contains("$new = 'C:\\Users\\A B\\Downloads\\Sol.exe.new'") and t.contains("$target = 'C:\\Users\\A B\\Downloads\\Sol.exe'") \
@@ -179,8 +199,13 @@ func _in_place(up, kit, blob: PackedByteArray) -> void:
 	_ok(t.contains("Remove-Item -LiteralPath $PSCommandPath"), "helper: deletes itself")
 	_ok(t.contains("if ($relaunch -and $gone -and"), "helper: after a failed swap the old exe starts only once the game has closed")
 	_ok(t.count("\n") == t.count("\r\n") and not t.contains("Remove-Item -Path"), "helper: Windows line ends, literal paths only")
+	_ok(t.contains("$want = '%s'" % sha) and t.contains("(Get-Sha $new) -eq $want") and t.contains("if ($gone -and $checked) {"),
+		"helper: checks the file's SHA-256 again just before the swap")
+	_ok(t.find("$checked = $false") > t.find("$gone = -not"), "helper: the check runs once the game has closed, right before the move")
 	var t2: String = up.helper_script(1, up.plan_for("D:/Games/Sol.exe"), false)
-	_ok(t2.contains("$relaunch = $false") and t2.contains("$startArgs = ''"), "helper: on quit it swaps without starting the game")
+	_ok(t2.contains("$want = ''") and t2.contains("$checked = ($want -ne '')"), "helper: with no hash it swaps nothing")
+	_ok(up.helper_script(1, plan, true, PackedStringArray(), "x'; Remove-Item C:\\ #").contains("$want = ''"),
+		"helper: only a real SHA-256 goes into the script")
 	var cmd: PackedStringArray = up.helper_command("C:/a b/Sol-update.ps1")
 	_ok(cmd.has("-File") and cmd[cmd.find("-File") + 1] == "C:\\a b\\Sol-update.ps1" and cmd.has("Hidden") and cmd.has("Bypass") and cmd.has("-NoProfile"),
 		"helper: started hidden by PowerShell with its own path")
@@ -236,30 +261,43 @@ func _in_place(up, kit, blob: PackedByteArray) -> void:
 	up.check_finished.connect(func(x): found[0] = x, CONNECT_ONE_SHOT)
 	up.check(true)
 	_ok(up.state == up.State.READY and found[0] == true, "PC: a check while an update waits keeps it")
-	# Closing Sol with Update automatically off: nothing happens.
-	if win != null:
-		win.set_auto_update(false)
-		_ok(not up.apply_on_quit() and spawned.is_empty(), "PC: auto off: closing Sol leaves the update waiting")
-		win.set_auto_update(true)
-	# Closing Sol: the helper swaps it in, without starting the game.
-	up._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
-	var script := String(p["script"])
-	var body := FileAccess.get_file_as_bytes(script)
-	var txt := body.slice(3).get_string_from_utf8()
-	_ok(spawned.size() == 1 and String(spawned[0][1][-1]) == script.replace("/", "\\") and up._handed_over,
-		"PC: closing Sol starts the helper (%d started)" % spawned.size())
-	_ok(body.size() > 3 and body[0] == 0xEF and body[1] == 0xBB and body[2] == 0xBF and txt.contains("$relaunch = $false"),
-		"PC: the helper is written beside the game, marked UTF-8, swap only")
-	_ok(quits[0] == 0, "PC: on quit the game is already closing (no second quit)")
-	up._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
-	_ok(spawned.size() == 1, "PC: only one helper")
-	# Restart: save, helper with a restart, quit.
+	# Closing Sol never swaps anything in (the owner's choice: only a click).
+	_ok(not up.has_method("apply_on_quit"), "PC: there is no swap on quit")
+	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	_ok(spawned.is_empty() and up.state == up.State.READY and FileAccess.file_exists(p["new"]),
+		"PC: closing Sol leaves the update waiting, untouched")
+	# A checked Sol.exe.new survives a restart of the game (no second download).
+	FileAccess.open(up.EXE_META, FileAccess.WRITE).store_string("9.9.9")
+	up._cleanup_swap_files()
+	_ok(FileAccess.file_exists(p["new"]), "PC: a checked Sol.exe.new of a newer version is kept at start")
+	# Restart, but the file changed on disk: it is not used.
+	var good_sha: String = up._want_sha
+	up._want_sha = "00".repeat(32)
+	var avail := [0]
+	up.state_changed.connect(func(): avail[0] += 1 if up.state == up.State.AVAILABLE else 0)
+	up.restart_now()
+	_ok(spawned.is_empty() and quits[0] == 0 and not FileAccess.file_exists(p["new"]) and avail[0] > 0,
+		"PC: Restart with a file that no longer matches deletes it and offers Update again")
+	# Put the good file back.
+	f = FileAccess.open(p["new"], FileAccess.WRITE)
+	f.store_buffer(blob)
+	f.close()
+	up._want_sha = good_sha
+	up._in_place = true
+	up.saved_path = p["new"]
+	up.state = up.State.READY
+	# Restart: save, helper with a restart and the hash, quit.
+	var script: String = up.helper_path()
 	up._handed_over = false
 	up.relaunch_args = PackedStringArray()
 	up.restart_now()
-	txt = FileAccess.get_file_as_bytes(script).slice(3).get_string_from_utf8()
-	_ok(spawned.size() == 2 and quits[0] == 1 and up.state == up.State.INSTALLING and txt.contains("$relaunch = $true"),
-		"PC: Restart starts the helper with a restart, then quits")
+	var body := FileAccess.get_file_as_bytes(script)
+	var txt := body.slice(3).get_string_from_utf8()
+	_ok(spawned.size() == 1 and String(spawned[0][1][-1]) == script.replace("/", "\\") and quits[0] == 1 and up.state == up.State.INSTALLING \
+		and txt.contains("$relaunch = $true") and txt.contains("$want = '%s'" % good_sha),
+		"PC: Restart starts the helper with a restart and the file's SHA-256, then quits")
+	_ok(body.size() > 3 and body[0] == 0xEF and body[1] == 0xBB and body[2] == 0xBF and not script.begins_with(String(p["dir"])),
+		"PC: the helper is written in the save folder (not beside the game), marked UTF-8")
 	_ok(up.chip_text() == "Restarting", "PC: chip while restarting")
 	# A click during a background download restarts once it is checked.
 	up._handed_over = false
@@ -271,7 +309,7 @@ func _in_place(up, kit, blob: PackedByteArray) -> void:
 	up.start_update()
 	_ok(up.state == up.State.DOWNLOADING and up._asked, "PC: a click mid-download is remembered")
 	up._on_downloaded(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), PackedByteArray())
-	_ok(spawned.size() == 3 and quits[0] == 2, "PC: ...and restarts once the file is checked")
+	_ok(spawned.size() == 2 and quits[0] == 2, "PC: ...and restarts once the file is checked")
 	# The helper can't start: the old way (Downloads) or the release page.
 	up._handed_over = false
 	up.state = up.State.READY

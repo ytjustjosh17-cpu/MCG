@@ -1157,6 +1157,7 @@ func _update_chip() -> void:
 	var fa := FileAccess.open(dir.path_join("Sol.exe.new"), FileAccess.WRITE)
 	fa.store_string("new")
 	fa.close()
+	up._want_sha = FileAccess.get_sha256(dir.path_join("Sol.exe.new")).to_lower()   # Restart checks the file again
 	up.latest_version = "999.0.0"
 	up._in_place = true
 	up._handed_over = false
@@ -1171,7 +1172,7 @@ func _update_chip() -> void:
 		"at 1024x640 with FPS on, the status bar shows \"%s\" inside it (%s in %s)" % [chip.text if chip else "", str(cr), str(br)])
 	var nx: Control = bar.get("_next")
 	_ok(nx == null or not nx.visible or not nx.get_global_rect().intersects(cr), "the update chip never covers the next step")
-	_ok(chip != null and chip.tooltip_text.contains("close Sol"), "the chip's tooltip says it goes in when you close Sol")
+	_ok(chip != null and chip.tooltip_text.contains("restart") and not chip.tooltip_text.contains("close Sol"), "the chip's tooltip says a click restarts into it (never on close)")
 	if chip != null:
 		await _click(cr.get_center())
 	_ok(calls[0] == 1 and calls[1] == 1 and up.state == up.State.INSTALLING, "a click on the chip saves and restarts into the new version (helper %d, quit %d)" % [calls[0], calls[1]])

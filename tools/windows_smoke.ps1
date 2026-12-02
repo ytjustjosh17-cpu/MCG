@@ -9,12 +9,13 @@
 #   ./tools/windows_smoke.ps1 -Exe exe/Sol.exe -SelfUpdate
 # proves the in-place update on real Windows, twice, in a folder with a space
 # in its name: Sol.exe copied as "Sol 1.0.0.exe" (or as Sol.exe itself) with
-# another copy planted as "Sol.exe.new". `-- --smoke-applyonquit` closes the
-# game like the Quit button (the helper swaps the file, no restart);
-# `-- --smoke-selfupdate` is the Restart click (swap, then the new Sol.exe
-# starts with --smoke-relaunched and writes %APPDATA%\Sol\relaunched.txt).
-# Afterwards Sol.exe must be the planted file, and "Sol 1.0.0.exe",
-# Sol.exe.new, Sol.exe.old and the helper gone.
+# another copy planted as "Sol.exe.new". `-- --smoke-selfupdate` is the
+# Restart click (the file's SHA-256 is checked, the helper in %APPDATA%\Sol
+# checks it again and swaps, then the new Sol.exe starts with
+# --smoke-relaunched and writes %APPDATA%\Sol\relaunched.txt). Closing Sol
+# never swaps (only a click does). Afterwards Sol.exe must be the planted
+# file, and "Sol 1.0.0.exe", Sol.exe.new, Sol.exe.old and the helper gone.
+# The --smoke-* flags only work where GITHUB_ACTIONS=true (GitHub's runners).
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$Icon = "",
@@ -35,7 +36,6 @@ if ($SelfUpdate) {
     # afterwards is known to be that file (a move keeps the date).
     $stamp = Get-Date -Year 2001 -Month 2 -Day 3 -Hour 4 -Minute 5 -Second 6 -Millisecond 0
     $runs = @(
-        @{ Mode = "applyonquit"; Name = "Sol 1.0.0.exe" },   # closing Sol: swap only
         @{ Mode = "selfupdate"; Name = "Sol 1.0.0.exe" },    # Restart from an odd-named copy
         @{ Mode = "selfupdate"; Name = "Sol.exe" }           # the everyday case: Sol.exe replaces itself
     )
@@ -49,7 +49,7 @@ if ($SelfUpdate) {
         New-Item -ItemType Directory -Path $work | Out-Null
         $oldExe = Join-Path $work $run.Name
         $newExe = Join-Path $work "Sol.exe"
-        $helper = Join-Path $work "Sol-update.ps1"
+        $helper = Join-Path $dir "Sol-update.ps1"   # the helper lives in the save folder
         $planted = Join-Path $work "Sol.exe.new"
         Copy-Item -LiteralPath $Exe -Destination $oldExe
         Copy-Item -LiteralPath $Exe -Destination $planted
@@ -78,6 +78,7 @@ if ($SelfUpdate) {
         elseif ((Get-FileHash -LiteralPath $newExe -Algorithm SHA256).Hash -ne $want -or (Get-Item -LiteralPath $newExe).LastWriteTime -ne $stamp) {
             $fail += "${mode}: Sol.exe is not the new file"
         }
+        if (Test-Path -LiteralPath $helper) { $fail += "${mode}: the helper is still in $dir" }
         foreach ($gone in @("Sol 1.0.0.exe", "Sol.exe.new", "Sol.exe.old", "Sol-update.ps1")) {
             if (Test-Path -LiteralPath (Join-Path $work $gone)) { $fail += "${mode}: '$gone' is still there" }
         }
@@ -91,8 +92,6 @@ if ($SelfUpdate) {
                     $fail += "selfupdate: the game that started is not Sol.exe ($m)"
                 }
             }
-        } elseif (Test-Path -LiteralPath $marker) {
-            $fail += "applyonquit: the game started again (it should only swap)"
         }
         $gameLog = Join-Path $dir "logs\game.log"
         if (Test-Path $gameLog) {
@@ -110,7 +109,7 @@ if ($SelfUpdate) {
         $fail | ForEach-Object { Write-Host "::error::$_" }
         exit 1
     }
-    Write-Host "Sol.exe swapped itself in place: on quit, and on Restart with the new one started."
+    Write-Host "Sol.exe swapped itself in place on Restart, checked, with the new one started."
     exit 0
 }
 
