@@ -857,7 +857,7 @@ func _spend_settings() -> Control:
 	var form := SmartSpendForm.new(Game.smart_spend, false, false)
 	form.custom_minimum_size.x = Kit.sheet_width() - (48.0 if Kit.desktop else 40.0)
 	var first := not Game.smart_spend_set()
-	return Kit.sheet("Smart spend", "Quickest payback first.", [
+	return Kit.sheet("Smart spend", "Quickest payback first. Keeps cash for your next big step.", [
 		{"text": "Save", "style": "primary", "call": func():
 			Game.set_smart_spend(form.value)
 			Kit.haptic("success")
@@ -951,6 +951,8 @@ static func tap_excess() -> float:
 	## How far tap "heat" is over the tired line (0 = not tired). Heat cools
 	## Data.TAP_HEAT_COOL a second; past TAP_HEAT_MAX taps pay a tenth.
 	## Read from Game's own fields until it offers an accessor (see report).
+	if Game.has_method("tap_heat_excess"):
+		return float(Game.call("tap_heat_excess"))
 	var heat := maxf(0.0, Game._tap_heat - float(Time.get_ticks_msec() - Game._heat_ms) / 1000.0 * Data.TAP_HEAT_COOL)
 	return maxf(0.0, heat - Data.TAP_HEAT_MAX)
 
@@ -1005,7 +1007,7 @@ func _tick() -> void:
 		(_auto_btn as IconButton).set_state(UI.TEXT if Game.cash >= Game.auto_cost() else UI.SUB, 1.0 if best == "auto" else -1.0, false,
 			Game.money_short(Game.auto_cost()), UI.RED)
 	elif Game.auto_running():
-		(_auto_btn as IconButton).set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, auto_rate_text(Game.auto_rate(), side))
+		(_auto_btn as IconButton).set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, auto_rate_text(auto_now(), side))
 	else:
 		(_auto_btn as IconButton).set_state(UI.SUB, 0.0, false, "Paused")
 
@@ -1043,6 +1045,11 @@ static func share_text(share: float) -> String:
 	return "%d%% of" % int(round(share * 100.0))
 
 
+static func auto_now() -> float:
+	## The auto clicker's live rate (W2: it can slow while taps run hot).
+	return float(Game.call("auto_rate_now")) if Game.has_method("auto_rate_now") else Game.auto_rate()
+
+
 static func auto_name() -> String:
 	## One name per platform, the one on its button (a3 M14): a phone's
 	## strip says "Auto taps", a computer's "Auto clicker".
@@ -1055,7 +1062,7 @@ func _on_auto() -> void:
 	var maxed := Game.auto_cost() <= 0.0
 	var body := "Each auto tap: %s a tap.\nStops after %s idle." % [share_text(Data.AUTO_TAP_SHARE), UI.dur(Data.AUTO_IDLE_S) if Kit.desktop else "%d min" % int(Data.AUTO_IDLE_S / 60.0)]
 	if lv > 0:
-		body += "\nNow: level %d, %s" % [lv, auto_rate_text(Game.auto_rate(), true)]
+		body += "\nNow: level %d, %s" % [lv, auto_rate_text(auto_now(), true)]
 	var actions: Array = []
 	if not maxed:
 		var nxt: Array = Data.AUTO_LEVELS[lv]
@@ -1466,7 +1473,7 @@ func _tick_auto(tv: float, best: String) -> void:
 			"Buy · " + Game.money_short(cost), look, tip)
 		return
 	var state := "running" if Game.auto_running() else "paused"
-	var sub := "Lv %d · %s" % [lv, auto_rate_text(Game.auto_rate(), false) if Game.auto_running() else state]
+	var sub := "Lv %d · %s" % [lv, auto_rate_text(auto_now(), false) if Game.auto_running() else state]
 	var prog := float(lv) / float(Data.AUTO_LEVELS.size())
 	if cost <= 0.0:
 		_dk_auto.set_state(sub, 1.0, "Max", "off", tip)

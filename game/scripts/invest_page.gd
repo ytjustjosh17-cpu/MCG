@@ -1007,7 +1007,7 @@ func _refresh_mining() -> void:
 		# Capped: a buy would add nothing, so the button is off (a tap says why, a3 M7).
 		Plain.desk_enabled(_rig_btn, Game.cash >= Game.rig_price() and not capped, not capped)
 		if capped:
-			note = "Capped: a new miner adds nothing. Upgrade cooling."
+			note = block_reason()
 		elif _adds_nothing():
 			note = "Capped: adds nothing now. Cooling opens at %d miners." % Game.miner_up_need("cool")
 		else:
@@ -1022,9 +1022,18 @@ static func miner_capped() -> bool:
 	## page blocks the buy, so a capped miner is never a trap.
 	## Never a dead end: while Better cooling waits for more miners, buying
 	## is the way to it, so it stays open (the note says so).
+	if Game.has_method("miner_block_reason"):
+		return block_reason() != ""   # the game's own rule (buy_miner refuses the same)
 	if Game.rigs_total() >= Data.RIG_MAX or cool_waits():
 		return false
 	return _adds_nothing()
+
+
+static func block_reason() -> String:
+	## Why a miner can't be bought now ("" when it can): the game's words.
+	if Game.has_method("miner_block_reason"):
+		return String(Game.call("miner_block_reason"))
+	return "Capped: a new miner adds nothing. Upgrade cooling first." if miner_capped() else ""
 
 
 static func _adds_nothing() -> bool:
@@ -1043,7 +1052,7 @@ func _on_buy_rig() -> void:
 		return
 	if miner_capped():
 		Motion.shake(_rig_btn)
-		Kit.toast("Capped: a new miner adds nothing. Upgrade cooling first.")
+		Kit.toast(block_reason())
 		return
 	if Game.buy_miner():
 		Kit.haptic("success")

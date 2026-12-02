@@ -450,7 +450,8 @@ func _open_term_sheet(days: int, rate: float) -> void:
 			Kit.close_top()
 		else:
 			Kit.haptic("error")
-			Kit.toast("Couldn't lock that"))
+			var why := String(Game.call("term_block_reason")) if Game.has_method("term_block_reason") else ""
+			Kit.toast(why if why != "" else "Couldn't lock that"))
 	Kit.press_fx(go)
 
 

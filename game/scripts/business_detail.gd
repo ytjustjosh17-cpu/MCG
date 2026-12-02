@@ -698,6 +698,11 @@ func _refresh_edge() -> void:
 	elif Game.house_level() < Game.house_target() - 0.005:
 		lines.append("More coming back")
 	_tw_note.text = " · ".join(lines)
+	# How the last edit went, once the game can say (W2): "12% earned more".
+	if Game.has_method("house_compare"):
+		var hc = Game.call("house_compare")
+		if hc is Dictionary and not (hc as Dictionary).is_empty():
+			_tw_note.text += "\n%d%% earned %s" % [int(hc["edge"]), String(hc["word"])]
 	_tw_note.visible = true
 
 
@@ -947,7 +952,7 @@ func _refresh_extras() -> void:
 		if _night.on != Game.night_on(id):
 			_night.set_on(Game.night_on(id))
 		var np := int(round((Data.NIGHT_MULT - 1.0) * Data.TWIST_BOOST * 100.0))
-		_tw_note.text = ("+%d%% pay %s to %s. Wears faster." % [np, _clock_word(Data.NIGHT_FROM), _clock_word(Data.NIGHT_TO)]) + _lock_text()
+		_tw_note.text = ("+%d%% pay %s to %s. Wears faster, expands slower." % [np, _clock_word(Data.NIGHT_FROM), _clock_word(Data.NIGHT_TO)]) + _lock_text()
 	if _tw_btn != null:
 		var gadgets := Game.twist_mode(id) == "gadgets"
 		_tw_btn.visible = gadgets
