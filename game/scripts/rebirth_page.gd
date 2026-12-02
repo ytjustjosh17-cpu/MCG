@@ -162,16 +162,15 @@ func refresh() -> void:
 		return
 	if _rbp == null:
 		return
-	_rbp.text = "%s points" % Game.group(Game.rbp_free())
+	var done := tree_complete()
+	_rbp.text = ("%s spare points" if done else "%s points") % Game.group(Game.rbp_free())
 	var pend := Game.rebirth_pending()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
-	_sub.text = "%d of %d nodes bought" % [owned, total]
-	if tree_complete():
-		# Nothing left to buy: a rebirth would wipe everything for nothing.
-		_go.text = "Tree complete"
-		Page.set_enabled(_go, false)
-	elif pend > 0:
+	_sub.text = "Tree complete" if done else "%d of %d nodes bought" % [owned, total]
+	# With the whole tree owned a rebirth still opens (never a dead end):
+	# its points are kept as spare points for any new nodes.
+	if pend > 0:
 		_go.text = "Rebirth +%s" % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
@@ -179,10 +178,12 @@ func refresh() -> void:
 		Page.set_enabled(_go, false)
 	# First rebirth: say on the page (not only in the sheets) that waiting pays.
 	# What the points would buy (a6 #14); the first time, also that waiting pays.
-	var ready := pend > 0 and not tree_complete()
-	_wait.visible = ready
+	var ready := pend > 0
+	_wait.visible = ready or done
 	if ready:
-		_wait.text = buys_line(pend) + ("\n" + later_line() if Game.rebirths() == 0 else "")
+		_wait.text = buys_line(pend) + ("\n" + later_line() if Game.rebirths() == 0 and not done else "")
+	elif done:
+		_wait.text = SPARE
 	if _view:
 		_view.queue_redraw()
 
@@ -224,13 +225,10 @@ const KEPT := "You keep: tree, points, achievements, settings."
 
 func _confirm() -> void:
 	var pend := Game.rebirth_pending()
-	if pend <= 0 or tree_complete():
+	if pend <= 0:
 		# Greyed, but a tap still says why (never a silent grey button).
 		Motion.shake(_go)
-		if tree_complete():
-			Kit.toast("Tree complete")
-		else:
-			Kit.toast("Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
+		Kit.toast("Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
 		return
 	Kit.tick()
 	var head := buys_line(pend)
@@ -316,8 +314,14 @@ static func buy_plan(points: int) -> Array:
 	return out
 
 
+# The whole tree owned: what a rebirth gives then (a6 #2).
+const SPARE := "Tree complete. A rebirth still starts a new run. Its points are kept as spare points for new nodes."
+
+
 static func buys_line(points: int) -> String:
 	## "With 24 points: 3 nodes, like Sol Casino": what you could buy after a rebirth.
+	if tree_complete():
+		return SPARE
 	var plan := buy_plan(points)
 	if plan.is_empty():
 		return "Not enough for a node yet"
@@ -336,8 +340,6 @@ static func buys_line(points: int) -> String:
 
 
 func _do_rebirth() -> void:
-	if tree_complete():
-		return
 	var got := Game.do_rebirth()
 	if got <= 0:
 		return
@@ -684,32 +686,28 @@ func _refresh_desk() -> void:
 	var free := Game.rbp_free()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
-	_d_pts.text = "%s points" % Game.group(free)
-	_d_nodes.text = "%d of %d nodes" % [owned, total]
+	var done := tree_complete()
+	_d_pts.text = ("%s spare points" if done else "%s points") % Game.group(free)
+	_d_nodes.text = "Tree complete" if done else "%d of %d nodes" % [owned, total]
 	var pend := Game.rebirth_pending()
-	if tree_complete():
-		_go.text = "Complete" if size.x < 560.0 else "Tree complete"   # narrow: the title keeps its room
-		Page.set_enabled(_go, false)
-	elif pend > 0:
+	if pend > 0:   # the whole tree owned still opens it: points kept as spare points
 		_go.text = ("Rebirth +%s" if size.x < 560.0 else "Rebirth · +%s points") % Game.group(pend)
 		Page.set_enabled(_go, true)
 	else:
 		_go.text = "Rebirth" if size.x < 560.0 else "Rebirth at %s" % Game.money_short(Game.rebirth_at())
 		Page.set_enabled(_go, false)
-	var done := tree_complete()
-	_go.tooltip_text = "Every node owned" if done else ("You keep: tree, points, achievements, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
-	if done:
-		_d_pend.set_value("None", UI.sub())   # nothing left to buy, so no rebirth
-	else:
-		_d_pend.set_value(("+%s points" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
+	_go.tooltip_text = ("You keep: tree, points, achievements, settings" if pend > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at()))
+	_d_pend.set_value(("+%s points" % Game.group(pend)) if pend > 0 else "Not yet", UI.TEXT if pend > 0 else UI.sub())
 	_d_owned.set_value("%d / %d" % [owned, total])
 	_d_count.set_value(Game.group(Game.rebirths()))
-	var first := Game.rebirths() == 0 and pend > 0 and not tree_complete()
-	if pend > 0 and not done:
+	var first := Game.rebirths() == 0 and pend > 0 and not done
+	if done:
+		_wait.text = SPARE
+	elif pend > 0:
 		_wait.text = buys_line(pend) + ("\n" + later_line() if first else "")   # what the points would buy (a6 #14)
 	else:
 		_wait.text = "%s points to spend" % Game.group(free) if free > 0 else "Opens at %s net worth" % Game.money_short(Game.rebirth_at())
-	_wait.visible = not done
+	_wait.visible = true
 	var rows: Array = []
 	for br in RebirthTree.BRANCHES:
 		var have := 0

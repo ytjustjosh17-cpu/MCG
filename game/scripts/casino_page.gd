@@ -486,7 +486,7 @@ func _on_game(gid: String) -> void:
 	Kit.tick()
 	var gm := _game(gid)
 	if String(gm[5]) == "tables" and not Game.tables_open():
-		Kit.sheet("High tables", "Unlock High tables in the Rebirth tree (%d RBP)." % Game.path_cost("u_tables"), [
+		Kit.sheet("High tables", "Unlock High tables in the Rebirth tree (%d points)." % Game.path_cost("u_tables"), [
 			{"text": "Open the tree", "style": "primary", "call": func(): push_page.emit(RebirthPage.new())},
 			{"text": "Close", "style": "plain"}])
 		return
@@ -655,13 +655,13 @@ func refresh() -> void:
 	_open.visible = open
 	if not open:
 		var need := Game.path_cost("u_casino")
-		_unlock.text = ("Open the Rebirth tree · %d RBP" % need) if Game.rebirths() > 0 else "Opens after your first rebirth"
+		_unlock.text = ("Open the Rebirth tree · %d points" % need) if Game.rebirths() > 0 else "Opens after your first rebirth"
 		Page.set_enabled(_unlock, Game.rebirths() > 0)   # before a first rebirth there is nothing to tap yet
 		return
 	# Locked High tables: the cost once, on the header, not five dim tiles.
 	if _tables_lock != null:
 		var tables := Game.tables_open()
-		_tables_lock.text = "" if tables else "Rebirth tree · %d RBP" % Game.path_cost("u_tables")
+		_tables_lock.text = "" if tables else "Rebirth tree · %d points" % Game.path_cost("u_tables")
 		for r in _table_rows:
 			if r is Row:
 				(r as Row).set_locked(not tables)

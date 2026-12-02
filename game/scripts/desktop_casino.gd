@@ -418,7 +418,7 @@ func refresh() -> void:
 		for gid in gd["ids"]:
 			if not _game_open(String(gid)):
 				shut = true
-		(gd["head"] as FloorLabel).set_note("%d RBP" % Game.path_cost("u_tables") if shut else "", shut)
+		(gd["head"] as FloorLabel).set_note("%d points" % Game.path_cost("u_tables") if shut else "", shut)
 	for gid in _cards.keys():
 		var cd: Card = _cards[gid]
 		cd.set_state(not _game_open(String(gid)), page._waiting(String(gid)))

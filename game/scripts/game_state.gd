@@ -3564,7 +3564,7 @@ func next_goal() -> Dictionary:
 			break
 	for id in biz.keys():
 		if int(biz[id]["units"]) < capacity(id):
-			c.append({"icon": "business", "text": "+1 %s · %s" % [Data.business(id).get("unit", "unit"), biz[id]["name"]], "cost": unit_price(id), "tab": 1})
+			c.append({"icon": "business", "text": "+1 unit · %s" % biz[id]["name"], "cost": unit_price(id), "tab": 1})
 	if next_home_cost() > 0.0:
 		c.append({"icon": "home", "text": String(Data.HOMES[home + 1][0]), "cost": next_home_cost(), "tab": 3})
 	for i in range(property_count()):
@@ -3630,8 +3630,7 @@ func _buy_text(o: Array) -> String:
 	var id := String(o[2])
 	match String(o[1]):
 		"unit":
-			var un := String(Data.business(id).get("unit", "unit")).to_lower()
-			return "Buy %s %s for %s" % ["an" if "aeiou".contains(un.left(1)) else "a", un, String(biz[id]["name"])]
+			return "Buy a unit for %s" % String(biz[id]["name"])
 		"expand":
 			return "Expand %s to stage %d" % [String(biz[id]["name"]), int(biz[id]["stage"]) + 1]
 		"step":
@@ -3732,8 +3731,8 @@ func _work_out_next_step() -> Dictionary:
 	var g := _goal_step()
 	if not g.is_empty():
 		return g
-	if can_rebirth():
-		return _ns_make("Rebirth now for %d RBP" % rebirth_pending(), "rebirth", "rebirth")
+	if can_rebirth() and not tree_complete():
+		return _ns_make("Rebirth now for %s points" % group(rebirth_pending()), "rebirth", "rebirth")
 	return _ns_make(tap_words(), "goal", "")
 
 
@@ -3783,8 +3782,8 @@ func _hint() -> Dictionary:
 		return g
 	if loan().is_empty() and cash >= 1000.0 and term_cap_left() >= 1000.0:
 		return _ns_make("1-day term: +%d%%" % int(round(float(Data.TERMS[0][1]) * 100.0)), "hint", "bank")
-	if can_rebirth():
-		return _ns_make("Rebirth now for %d RBP" % rebirth_pending(), "hint", "rebirth")
+	if can_rebirth() and not tree_complete():
+		return _ns_make("Rebirth now for %s points" % group(rebirth_pending()), "hint", "rebirth")
 	return {}
 
 
@@ -7474,9 +7473,10 @@ func tree_complete() -> bool:
 
 
 func can_rebirth() -> bool:
-	## A rebirth would give something: enough net worth, and the tree isn't
-	## complete (then a rebirth would wipe the run for nothing).
-	return rebirth_pending() > 0 and not tree_complete()
+	## A rebirth would give something: enough net worth. With the whole tree
+	## owned it still opens (never a dead end): the points are kept as spare
+	## points for any nodes added later.
+	return rebirth_pending() > 0
 
 
 func rebirth_pending() -> int:
@@ -7527,7 +7527,7 @@ func start_level() -> int:
 func do_rebirth() -> int:
 	## Starts a new run: money and assets go, the tree and the rest stay.
 	var got := rebirth_pending()
-	if got <= 0 or tree_complete():
+	if got <= 0:
 		return 0
 	var keep := {}
 	var d := to_dict()

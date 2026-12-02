@@ -750,6 +750,32 @@ func _company_double_taps(g, main) -> void:
 		await create_timer(0.5).timeout
 	main.pop()
 	await create_timer(0.5).timeout
+	# The whole tree owned: Rebirth still opens (never a dead end, a6 #2) and
+	# the page says the points are kept as spare points.
+	var tc_keep: Dictionary = g.rebirth.duplicate(true)
+	var tc_cash: float = g.cash
+	for tn in RebirthTree.nodes():
+		if String(tn["id"]) != "core":
+			g.rebirth["nodes"][String(tn["id"])] = true
+	g.rebirth["earned"] = g.rbp_spent() + 40
+	g._rb_cache = {}
+	g.cash = maxf(g.cash, g.rebirth_at() * 1000.0)
+	g.recalc()
+	var rp5 = RebirthPage.new()
+	main.push(rp5)
+	await create_timer(1.0).timeout
+	rp5.refresh()
+	var tc_pend: int = g.rebirth_pending()
+	_ok(g.tree_complete() and tc_pend > 0 and not bool(rp5._go.get_meta("blocked", true)) and rp5._go.text.contains(g.group(tc_pend)),
+		"rebirth: with the whole tree owned the button still offers +%d (%s)" % [tc_pend, rp5._go.text])
+	_ok(rp5._wait.visible and rp5._wait.text.contains("spare points") and rp5._sub.text == "Tree complete" and rp5._rbp.text.contains("spare points"),
+		"rebirth: the page says the points are kept as spare points (%s)" % rp5._wait.text)
+	main.pop()
+	await create_timer(0.5).timeout
+	g.rebirth = tc_keep
+	g._rb_cache = {}
+	g.cash = tc_cash
+	g.recalc()
 
 
 func _sheet_double_tap(page, c: Control, what: String, unchanged: Callable, twice := true) -> void:

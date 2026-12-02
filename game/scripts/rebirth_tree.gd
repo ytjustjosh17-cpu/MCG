@@ -429,7 +429,7 @@ static func describe(fx: Dictionary) -> String:
 			"start": parts.append("More start cash")
 			"level": parts.append("Start runs at level %d" % (1 + int(v)))
 			"mgr0": parts.append("Managers take no cut")
-			"rbp": parts.append("Rebirth RBP +%d%%" % int(round(v * 100.0)))
+			"rbp": parts.append("Rebirth points +%d%%" % int(round(v * 100.0)))
 			"deals": parts.append("Deals come %d%% sooner" % int(round(v * 100.0)))
 			"casino": parts.append("Casino limits doubled")
 			"u_casino": parts.append("Opens Sol Casino: slots, and a Casino company")

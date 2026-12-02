@@ -2858,7 +2858,8 @@ func _fixwave(game) -> void:
 	_check(float(dt["goal"]) < 6.0e9 and String(dt["text"]).begins_with("Earn "), "and the daily one too (%s)" % dt["text"])
 	_check(wday == game._today() and int(game.casino.get("wheel_day", -1)) == wday and not game.wheel_ready(), "a rebirth keeps the day's wheel spin used (no second spin)")
 	_check(game.rbp_for(1.0e300) > 0 and game.rbp_for(INF) > 0 and game.rbp_for(1.0e300) <= int(Data.RBP_MAX) and game.rbp_for(NAN) == 0, "RBP never wraps below zero on a huge net worth (%d)" % game.rbp_for(1.0e300))
-	# 5. Tree complete: a rebirth would give nothing, so it isn't offered.
+	# 5. Tree complete: a rebirth still opens (never a dead end, a6 #2); its
+	# points are kept as spare points. Next step doesn't push it.
 	game.cash = 1.0e13
 	game.recalc()
 	_check(game.can_rebirth() and not game.tree_complete(), "can rebirth with £10T and an open tree")
@@ -2867,9 +2868,14 @@ func _fixwave(game) -> void:
 			game.rebirth["nodes"][String(n["id"])] = true
 	game._rb_cache = {}
 	game.recalc()
-	_check(game.tree_complete() and not game.can_rebirth() and game.do_rebirth() == 0, "with the whole tree owned there is no rebirth")
 	game._ns_at = -1.0e18
 	_check(String(game.next_step()["kind"]) != "rebirth", "next step never says rebirth with the tree complete")
+	var tc_free: int = game.rbp_free()
+	var tc_pend: int = game.rebirth_pending()
+	var tc_runs: int = game.rebirths()
+	var tc_got: int = game.do_rebirth() if game.tree_complete() and game.can_rebirth() else 0
+	_check(tc_pend > 0 and tc_got == tc_pend and game.rebirths() == tc_runs + 1 and game.rbp_free() == tc_free + tc_pend and game.tree_complete() and game.cash < 1.0e13,
+		"with the whole tree owned a rebirth still resets the run and keeps %d spare points" % tc_got)
 	# 6. Term cap: about a day of base income early on (floor £1K, was £10K).
 	game.reset_game(true)
 	game.cash = 1.0e6
