@@ -150,8 +150,9 @@ static func _radial_image(power: float, invert: bool) -> Image:
 				a = pow(clampf(d / 1.4142, 0.0, 1.0), power)
 			var dith := (float((x * 7 + y * 13) % 8) / 8.0 - 0.4375) / 255.0   # ordered, +-half a step
 			var q := clampi(int(roundf((a + dith) * 255.0)), 0, 255)
-			for p in [[x, y], [s - 1 - x, y], [x, s - 1 - y], [s - 1 - x, s - 1 - y]]:
-				var i := (int(p[1]) * s + int(p[0])) * 2
+			var top := y * s
+			var bottom := (s - 1 - y) * s
+			for i in [(top + x) * 2, (top + s - 1 - x) * 2, (bottom + x) * 2, (bottom + s - 1 - x) * 2]:
 				data[i] = 255
 				data[i + 1] = q
 	return Image.create_from_data(s, s, false, Image.FORMAT_LA8, data)
@@ -765,7 +766,19 @@ class MuteButton extends Button:
 		ready.connect(_center.call_deferred)
 		add_to_group("cas_mute")
 		pressed.connect(_toggle)
+		tree_entered.connect(_join_screen)
 		refresh()
+
+	func _join_screen() -> void:
+		## The page this speaker sits on (the lobby, a game) joins the group
+		## CasinoGame.sync_ambience looks at, so the murmur knows a casino
+		## page is showing without walking the whole tree.
+		var n := get_parent()
+		while n != null:
+			if n is CasinoGame or n is CasinoPage:
+				n.add_to_group(CasinoGame.SCREEN_GROUP)
+				return
+			n = n.get_parent()
 
 	func _center() -> void:
 		var cs := _icon.size if _icon.size.x > 0.5 else _icon.get_combined_minimum_size()
