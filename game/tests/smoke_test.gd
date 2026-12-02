@@ -2952,6 +2952,7 @@ func _desktop(game) -> void:
 	game.cash = 12345.67
 	game.desk_go_away()
 	game.desk_come_back()
+	game.cash = 12345.67   # away pay for real time under load is not what this checks
 	var code_d: String = game.backup_code()
 	var keys_d: Array = _decode(code_d).keys()
 	var gk_d := str(int(game.started_at))

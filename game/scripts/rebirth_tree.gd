@@ -410,7 +410,7 @@ static func describe(fx: Dictionary) -> String:
 			"critx": parts.append("Big taps ×10, not ×5")
 			"away": parts.append("Earn while away +%s h" % str(snappedf(v, 0.25)))
 			"speed": parts.append("Expansions %d%% quicker" % int(round(v * 100.0)))
-			"sun": parts.append("One more golden sun a day")
+			"sun": parts.append("+1 golden sun a day")
 			"start": parts.append("More start cash")
 			"level": parts.append("Start runs at level %d" % (1 + int(v)))
 			"mgr0": parts.append("Managers take no cut")
