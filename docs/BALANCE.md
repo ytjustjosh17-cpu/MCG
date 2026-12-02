@@ -245,6 +245,31 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
 - Jackpot (every game but blackjack and video poker, which pay back about 99% already): the pot is kept in hours of base income (`casino.pot_h`), so it keeps pace with the empire. It starts at `JP_SEED_H` (24 h, never under £100K), each bet adds bet / max bet x 6 min x `JP_SHARE` (0.5%), so a max bet adds 0.0005 h and small bets at the £500 floor can't pump it, and it stops at `JP_CAP_H` (72 h). Chance `JP_CHANCE` 1 in 12,000 bets. A bet wins pot x (bet / max bet), so a max bet empties it back to the seed. Wins in jackpot games pay `JP_TRIM` (2%) less; the Crash and Tower cash-out buttons show the real figure (`casino_net`) and every info sheet says so. Return = base x 0.98 + jackpot share, measured in `smoke_test` with the real pot: a 96.7% game returns 96.8% over 2,320 max bets (the robot's 90 days) and 97.3% over 24,000; a 98.3% game 98.4% to 98.8%; a 99% game (Tower's best mode) 99.1% to 99.5%. Normal play stays near the seed: the robot's pot was 25.2 h after 90 days, so a max-bet jackpot is about a day of income and 3 days is a ceiling. Average pot over 24,000 max bets: 30 h of income. The roll is seeded by the game start, a bet counter (`counters.jp_n`) and a secret salt (`casino.jp_salt`: set on the first bet, never 0, never in a backup code, re-rolled on every restore, kept through a rebirth), so nobody can work out which bet wins. Only bets of at least 1% of the max bet (`JP_MIN_FRAC`) roll or move the counter, so penny bets can't walk it to a winning roll. The roll is decided when the bet is taken and saved with it, so closing the app can't re-roll it. A won jackpot (`casino.jp_due`) is paid past the 24 h cap when the round ends, or when the lobby opens. The pot goes back to the seed on a rebirth.
 - Jackpot robot (seed 1234, rate rebirths, gambler and loan, 90 days): 90% on day 28.3 and 80.5 (run 2) before and after. The gambler made 2,320 bets, so no jackpot. Luckiest persona (`SIM_JP=1`, a jackpot every 10th session: 6 jackpots worth £2.5Qa, about 30 times normal luck): still 28.3 and 80.5. The casino can't skip weeks.
 
+## Casino company (house edge)
+
+Owner: "Add a casino business maybe? The user can set stuff like house % ... fewer people go to that casino ... Maybe there is a sweet spot, but don't tell the player where." Later: it opens with the Sol Casino node (`u_casino`), not by price.
+
+- Tree content like Frontier: listed after the hotel (`Data.GAMING`, id `gaming`), never in completion %, nor the company, manager, full-house or expansion medals. A first run never has it.
+- Price: opens at £3.6M, tables £1.2M (x1.13 each), expansion £12M x2.6, 20 min first. At the sweet spot, settled, a table earns 6,000 a unit (0.5% of its price an hour before bonuses): a third of the hotel's and TV station's 1.6%, the lowest of any company.
+- Income = visitors x stake x edge: `Data.edge_pay(edge, sweet, level)` = edge x min(level, draw(edge)) / (sweet x draw(sweet)), draw(e) = exp(-(e / sweet)^2 / 2). Exactly 1 at the sweet spot once settled, below 1 everywhere else (half the sweet spot about 0.73, double it about 0.45, 1% or 40% about 0.1 to 0.2).
+- Sweet spot: a whole per cent from 8% to 22%, from `house_seed` (save v25). New games roll it from their start; an old save or backup gets `_house_seed_for(started_at)`, so the same code always gives the same spot. Kept by a rebirth and in backup codes, never written to the log or shown.
+- Visitors leave at once when the edge goes up and come back slowly when it comes down (`VIS_TAU_S` 2 h, most of the way in 6 h), by paid time only (play, and time away up to the cap). An hourly swing of up to 3% (seed and hour only, the same at every edge, never above 1). The edge changes once every 2 h (`EDGE_LOCK_S`, clock set back doesn't open it); the page steps a draft with - and +, then Set.
+- Upgrade steps are priced as if the casino were at its best, so starving it never makes them cheap.
+
+Robot (the worst case: it sets the save's true sweet spot the moment it opens the company; `SIM_CASINO=1` owns the node from day 0 so the first run has the company; `SIM_NOGAMING=1` is the same without the company). £10B day / 90% day, 30 days:
+
+| Seed | Node, no company | Company, 1.5% (18,000) | 0.83% (10,000) | 0.5% (6,000, shipped) |
+|---|---|---|---|---|
+| 1 | 12.34 / 18.8 | 11.52 / 18.8 | 11.75 / 18.8 | 11.75 / 18.8 |
+| 2 | 11.75 / 18.5 | 11.34 / 17.8 | 11.52 / 18.5 | 11.75 / 18.8 |
+| 3 | 11.34 / 17.8 | | | 11.75 / 18.8 |
+| 4 | 11.34 / 18.5 | | | 11.94 / 18.8 |
+
+- Even below its peers per £ the company sped the robot up at 1.5% and 0.83%: one more ladder of units at x1.13 each makes the marginal unit cheaper. At 0.5% the average over four seeds is later on every milestone but 25% (25% 6.85 against 7.05, 50% 11.6 against 10.6, 75% 15.7 against 15.5, 90% 18.8 against 18.4, £10B 11.8 against 11.7).
+- Normal robot (no node), before and after: identical (seed 1: 11.52 / 18.5; seed 2: 11.75 / 18.5).
+- Rate-rebirth robot (60 days, seeds 1 / 2): first rebirth unchanged (day 37.8 / 37.3). Run 2 reaches £10B on day 43.3 / 42.8 (before 42.9 / 42.8). The rate rule then rebirths early for few RBP (+117 / +20, before +1,514 / +1,523 on day 58.8 / 58.5), so the tree comes slower, never faster.
+- Exploit checks (smoke `_house`): every two-edge pattern (1% and 40%, around the sweet spot, every 2 to 12 h, 72 h each) earns at most 0.93 of sitting at the sweet spot; a 1% crowd can't be kept by jumping to a dear edge; time away pays the visitors' real path over the capped time; locks, clock back, damaged values, save and load, backup and restore (no re-roll), an old save, rebirth and a reopened casino are all checked.
+
 ## Rebirth and the RBP tree
 
 - Rebirth once a run has added £10B to its net worth. RBP = 10 × cube root of (net worth gained ÷ £10B), +RBP nodes up to +50%. So £10B gives 10, £10T 100, £10Qa 1,000. Past 1,000 RBP it grows with the 9th root instead (`RBP_SOFT_CAP`, 1.2): a player who waited months used to get 87,000 RBP, the whole tree at once; now about 4,400.
