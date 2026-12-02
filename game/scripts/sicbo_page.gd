@@ -19,10 +19,9 @@ extends CasinoGame
 ## result paid with Game.casino_pay() BEFORE the dice are shown, so both are
 ## saved at once and closing the app mid-roll can't undo a loss.
 ##
-## Art drawn here that should move to CasinoDecor once it lands: the felt
-## and walnut rail (_Table._draw), brass rings (dome plinth), the neon sign
-## and its bulbs (_Table), the vignette. Colours: tones() below mixes the
-## nearest UI tokens until UI.WALNUT / UI.BRASS / UI.IVORY exist.
+## Art: the shared CasinoDecor look (walnut rail, felt, brass, the neon
+## marquee and its bulbs) in the UI casino tokens; on a computer the frame's
+## room (CasinoGame.Room) gives the vignette and the downlight.
 
 const ROW_H := 48.0
 const GAP := 4.0
@@ -34,6 +33,8 @@ const FULL_MAX := Vector2(1240, 980)
 const FULL_MIN_W := 640.0         # the whole table needs this; else the tabs
 const TABS_MAX := Vector2(760, 5.0 * ROW_MAX + 6.0 * GAP + 24.0)
 const TAB_NAMES := ["Main", "Totals", "Triples"]
+const SIGN_BULBS := 14.0          # bulb spacing round the SIC BO sign
+const SIGN_INSET := 8.0           # the bulbs sit this far inside its brass frame
 
 var _math := SicBoMath.new()
 var _top: HBoxContainer       # phone: last roll and the history
@@ -152,7 +153,7 @@ func build_game() -> void:
 	_over.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.visible = false
-	_over.draw.connect(func(): _over.draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2.ZERO, _over.size), 16.0), Color(UI.INK, 0.72)))
+	_over.draw.connect(func(): _over.draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2.ZERO, _over.size), 16.0), Color(UI.VIGNETTE, 0.74)))
 	_board.add_child(_over)
 	_dome = DomeView.new()
 	_dome.size = Vector2(DOME_SIDE, DOME_SIDE)
@@ -203,13 +204,13 @@ func _build_band() -> void:
 	_band_box.add_theme_constant_override("separation", 2)
 	_band_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_band_box.visible = false
-	_band_cap = UI.label("Last roll", Kit.fs_caption(), _Table.ink(0.8), true)
+	_band_cap = UI.label("Last roll", Kit.fs_caption(), ink(0.8), true)
 	_band_cap.visible = false
 	_band_box.add_child(_band_cap)
-	_band_total = UI.label("", 56, _Table.ivory())
+	_band_total = UI.label("", 56, UI.IVORY)
 	_band_total.add_theme_font_override("font", UI.DISPLAY)
 	_band_box.add_child(_band_total)
-	_band_tags = UI.label("Place your bets", Kit.fs_body(), _Table.ink(0.95), true)
+	_band_tags = UI.label("Place your bets", Kit.fs_body(), ink(0.95), true)
 	_band_box.add_child(_band_tags)
 	_board.add_child(_band_box)
 	_rail_hist = HistoryRail.new()
@@ -439,7 +440,7 @@ func _layout_full() -> void:
 	_rail_hist.position = Vector2(band.end.x - side_w, band.position.y)
 	_rail_hist.size = Vector2(side_w, band.size.y)
 	_rail_hist.queue_redraw()
-	_table.sign_rect = Rect2(Vector2(band.position.x + 8.0, band.position.y + 4.0), Vector2(minf(side_w, 260.0), sign_h - 10.0))
+	_table.sign_rect = Rect2(Vector2(band.position.x + 4.0, band.position.y + 2.0), Vector2(minf(side_w, sign_h * 3.2), sign_h - 10.0))
 
 
 func _put_row(row: Array, y: float, h: float, x0: float, w: float) -> void:
@@ -764,7 +765,7 @@ func _say(text: String, col: Color) -> void:
 		_band_total.text = parts[0] if has_total else ""
 		_band_total.visible = has_total
 		_band_tags.text = " · ".join(parts.slice(1)) if has_total else text
-		_band_tags.add_theme_color_override("font_color", col if col != UI.SUB else _Table.ink(0.8))
+		_band_tags.add_theme_color_override("font_color", col if col != UI.SUB else ink(0.8))
 		_band_cap.visible = has_total
 
 
@@ -878,10 +879,6 @@ func info_content() -> Control:
 	return _info()
 
 
-func rail_info_content() -> Control:
-	return _info()
-
-
 func _info() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
@@ -905,10 +902,15 @@ func _info() -> Control:
 
 # ---- pieces --------------------------------------------------------------------------
 
+static func ink(a := 0.7) -> Color:
+	## The cream print on the felt, at this strength.
+	return Color(UI.FELT_INK, a)
+
+
 static func draw_die(ci: CanvasItem, c: Vector2, s: float, face: int, rot := 0.0, a := 1.0) -> void:
 	## An ivory die seen from above, lit from the top left: red pips on 1 and
 	## 4 (as in Macau), deep teal on the rest.
-	var body := _Table.ivory()
+	var body: Color = UI.IVORY
 	ci.draw_set_transform(c, rot)
 	var half := s * 0.5
 	var rr := s * 0.2
@@ -997,7 +999,7 @@ class Cell extends Button:
 		var r := Rect2(Vector2.ZERO, size)
 		if r.size.x < 12.0 or r.size.y < 12.0:
 			return
-		var ink := SicBoPage._Table.ink(0.75)
+		var ink := SicBoPage.ink(0.75)
 		var rad := minf(8.0, r.size.y * 0.18)
 		var fill := Color(UI.INK, 0.16)
 		if is_pressed():
@@ -1008,11 +1010,11 @@ class Cell extends Button:
 			fill = Color(UI.GOLD, 0.16 if mine else 0.08)
 		draw_colored_polygon(UI.rounded_rect_poly(r.grow(-1.0), rad), fill)
 		var edge: Color = UI.GOLD if mine else (Color(UI.GOLD, 0.7) if won else ink)
-		draw_polyline(_closed(UI.rounded_rect_poly(r.grow(-1.0), rad)), edge, 2.5 if mine else 1.2, true)
+		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r.grow(-1.0), rad)), edge, 2.5 if mine else 1.2, true)
 		if mine and _pulse > 0.0:
 			var a := 0.5 * absf(sin(_pulse * 6.0))
-			draw_polyline(_closed(UI.rounded_rect_poly(r.grow(-4.0), maxf(2.0, rad - 3.0))), Color(UI.GOLD, a), 3.0, true)
-		var cream := SicBoPage._Table.ivory()
+			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r.grow(-4.0), maxf(2.0, rad - 3.0))), Color(UI.GOLD, a), 3.0, true)
+		var cream := UI.IVORY
 		var pay := pay_text(kind, arg)
 		var pay_fs := int(clampf(r.size.y * 0.2, 11.0, 15.0))
 		var show_pay := r.size.y >= 42.0 and r.size.x >= 34.0
@@ -1068,12 +1070,6 @@ class Cell extends Button:
 
 	func _text(f: Font, t: String, at: Vector2, fs: int, col: Color) -> void:
 		draw_string(f, Vector2(0, at.y), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, col)
-
-	static func _closed(p: PackedVector2Array) -> PackedVector2Array:
-		var q := p.duplicate()
-		if q.size() > 0:
-			q.append(q[0])
-		return q
 
 
 class ChipMark extends Control:
@@ -1138,8 +1134,8 @@ class HistoryRail extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
-		var ink := SicBoPage._Table.ink(0.75)
-		var cream := SicBoPage._Table.ivory()
+		var ink := SicBoPage.ink(0.75)
+		var cream := UI.IVORY
 		var fs_cap := Kit.fs_caption()
 		draw_string(UI.SEMI, Vector2(0, fs_cap + 2.0), "History", HORIZONTAL_ALIGNMENT_RIGHT, size.x, fs_cap, ink)
 		if rolls.is_empty():
@@ -1285,20 +1281,23 @@ class DomeView extends Control:
 		if R < 20.0:
 			return
 		var c := Vector2(size.x * 0.5, size.y * 0.56)
-		var brass := SicBoPage._Table.brass()
-		var brass_hi := UI.GOLD
-		var brass_lo := SicBoPage._Table.brass().darkened(0.45)
-		var walnut := SicBoPage._Table.walnut()
+		var brass: Color = UI.BRASS
+		var brass_hi: Color = UI.BRASS_HI
+		var brass_lo: Color = UI.BRASS_LO
+		var walnut: Color = UI.WALNUT
 		# Plinth: a soft shadow on the felt, a walnut foot, a brass ring, the tray.
 		var ey := 0.42   # the plinth is seen from a little above
 		_ellipse(c + Vector2(0, R * 0.14), R * 0.86, R * 0.86 * ey, Color(UI.INK, 0.45))
 		_ellipse(c + Vector2(0, R * 0.08), R * 0.8, R * 0.8 * ey, walnut.darkened(0.3))
 		_ellipse(c + Vector2(0, R * 0.05), R * 0.8, R * 0.8 * ey, walnut)
-		_ellipse(c, R * 0.76, R * 0.76 * ey, brass_lo)
-		_ellipse(c - Vector2(0, R * 0.015), R * 0.74, R * 0.74 * ey, brass)
-		_ellipse_arc(c - Vector2(0, R * 0.02), R * 0.73, R * 0.73 * ey, PI * 1.05, PI * 1.95, Color(brass_hi, 0.85), 1.6)
-		_ellipse(c - Vector2(0, R * 0.02), R * 0.62, R * 0.62 * ey, UI.FELT.darkened(0.45))
-		_ellipse(c - Vector2(0, R * 0.01), R * 0.58, R * 0.58 * ey, UI.FELT.darkened(0.3))
+		_ellipse_arc(c + Vector2(0, R * 0.05), R * 0.79, R * 0.79 * ey, PI * 1.1, PI * 1.9, Color(UI.WALNUT_GRAIN, 0.7), 1.2)   # varnish
+		_ellipse(c, R * 0.77, R * 0.77 * ey, Color(UI.INK, 0.5))
+		# The brass ring, a CasinoDecor bevel seen from above (squashed).
+		draw_set_transform(c - Vector2(0, R * 0.015), 0.0, Vector2(1.0, ey))
+		CasinoDecor.brass_ring(self, Vector2.ZERO, R * 0.62, R * 0.75)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_ellipse(c - Vector2(0, R * 0.02), R * 0.62, R * 0.62 * ey, UI.FELT_EDGE)
+		_ellipse(c - Vector2(0, R * 0.01), R * 0.58, R * 0.58 * ey, UI.FELT_MID)
 		# The dice, in a triangle in the tray.
 		var s := R * 0.3
 		var spots := [Vector2(-0.3, 0.04), Vector2(0.3, 0.04), Vector2(0.0, -0.2)]
@@ -1356,49 +1355,32 @@ class DomeView extends Control:
 
 
 class _Table extends Control:
-	## The table under the boxes: a walnut rail with a brass inlay, deep felt
-	## under a pool of light, the printed frame, and on a computer the band's
-	## neon sign. Static: it redraws only on a resize or a big win's flash.
+	## The table under the boxes, all CasinoDecor: a walnut rail, deep felt
+	## under its lamp, a brass inlay, the printed frame, and on a computer a
+	## warm spotlight under the dome and the SIC BO sign (a marquee whose
+	## bulbs chase in `lights`, a CasinoDecor.Lights over it). Static: it
+	## redraws only on a resize.
 	var page: SicBoPage
 	var felt_rect := Rect2()
 	var band_rect := Rect2()
 	var mat_rect := Rect2()
 	var sign_rect := Rect2()
-	var _flash := 0.0
+	var lights: CasinoDecor.Lights
 
 	func _init(p: SicBoPage) -> void:
 		page = p
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		set_process(false)
-
-	# Tones mixed from UI tokens until the foundation's UI.WALNUT, UI.BRASS
-	# and UI.IVORY exist (then swap these bodies for them).
-	static func walnut() -> Color:
-		return UI.WARN.darkened(0.7)
-
-	static func brass() -> Color:
-		return UI.GOLD.darkened(0.22)
-
-	static func ivory() -> Color:
-		return UI.TEXT.lerp(UI.SHIB_FACE, 0.3).lightened(0.3)
-
-	static func ink(a := 0.7) -> Color:
-		## The printed felt ink: cream, a little see-through.
-		return Color(UI.GOLD.lerp(UI.TEXT, 0.45), a)
+		lights = CasinoDecor.Lights.new(SIGN_BULBS, SIGN_INSET)
+		lights.visible = false
+		add_child(lights)
 
 	func sign_h(band: Rect2) -> float:
-		return floorf(clampf(band.size.y * 0.3, 44.0, 72.0))
+		return floorf(clampf(band.size.y * 0.4, 62.0, 104.0))
 
 	func flash() -> void:
-		## A big win: the sign's bulbs chase for a moment (still under Less motion).
-		_flash = 2.4
-		set_process(true)
-
-	func _process(d: float) -> void:
-		_flash = maxf(0.0, _flash - d)
-		queue_redraw()
-		if _flash <= 0.0:
-			set_process(false)
+		## A big win: the sign's bulbs flash (Reduce Motion: they stay lit).
+		if lights.visible and not Motion.reduced():
+			lights.flash(2.4)
 
 	func _draw() -> void:
 		var r := felt_rect
@@ -1407,83 +1389,46 @@ class _Table extends Control:
 		var full := page._full
 		var rail := clampf(r.size.x * 0.018, 14.0, 24.0) if full else 7.0
 		var radius := clampf(r.size.y * 0.06, 16.0, 40.0) if full else 18.0
-		var wal := walnut()
-		# Walnut rail: a dark edge, the wood, a lit top edge, a brass inlay.
-		draw_colored_polygon(UI.rounded_rect_poly(r.grow(2.0), radius + 2.0), Color(UI.INK, 0.6))
-		draw_colored_polygon(UI.rounded_rect_poly(r, radius), wal.darkened(0.35))
-		draw_colored_polygon(UI.rounded_rect_poly(r.grow(-2.0), radius - 2.0), wal)
-		if full:   # grain: long soft streaks along the rail
-			for k in 5:
-				var g := r.grow(-3.0 - float(k) * rail * 0.18)
-				draw_polyline(_closed(UI.rounded_rect_poly(g, maxf(4.0, radius - 3.0 - float(k) * rail * 0.18))), Color(wal.lightened(0.25), 0.12), 1.0, true)
-		draw_polyline(CasinoGame._top_edge(r.grow(-2.5), radius - 2.5), Color(UI.TEXT, 0.18), 1.2, true)
+		CasinoDecor.wood_rail(self, r, radius, rail)
 		var felt := r.grow(-rail)
 		var fr := maxf(6.0, radius - rail)
-		draw_colored_polygon(UI.rounded_rect_poly(felt.grow(1.5), fr + 1.5), brass().darkened(0.3))
-		draw_colored_polygon(UI.rounded_rect_poly(felt.grow(0.5), fr + 0.5), Color(UI.INK, 0.7))
-		draw_colored_polygon(UI.rounded_rect_poly(felt, fr), UI.FELT.darkened(0.3))
-		# A warm pool of light in the middle (soft steps), darker to the edges.
-		var pool := Color(UI.FELT.lightened(0.12).lerp(UI.GOLD, 0.06), 0.075)
-		for k in 18:
-			var t := float(k + 1) / 19.0
-			var rr := Rect2(felt.position + felt.size * t * 0.22, felt.size * (1.0 - t * 0.44))
-			draw_colored_polygon(UI.rounded_rect_poly(rr, maxf(4.0, minf(rr.size.x, rr.size.y) * 0.45)), pool)
-		# The weave, faint.
-		var weave := Color(UI.TEXT, 0.022)
-		var x := felt.position.x - felt.size.y
-		while x < felt.end.x:
-			var a := Vector2(x, felt.end.y)
-			var b := Vector2(x + felt.size.y, felt.position.y)
-			var lo := maxf(0.0, (felt.position.x - a.x) / felt.size.y)
-			var hi := minf(1.0, (felt.end.x - a.x) / felt.size.y)
-			if hi > lo:
-				draw_line(a.lerp(b, lo), a.lerp(b, hi), weave, 1.0)
-			x += 9.0
+		CasinoDecor.felt(self, felt, fr)
+		# The brass inlay where the felt meets the wood, lit along the top.
+		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(felt.grow(0.5), fr + 0.5)), Color(UI.BRASS_LO, 0.9), 1.4, true)
+		draw_polyline(CasinoGame._top_edge(felt.grow(0.5), fr + 0.5), Color(UI.BRASS_HI, 0.55), 1.0, true)
+		lights.visible = full and sign_rect.size.x >= 80.0
 		if not full:
 			return
-		# Printed: a double line round the boxes, a single one under the band.
+		# Printed: a double line round the boxes.
 		var m := mat_rect.grow(8.0)
-		draw_polyline(_closed(UI.rounded_rect_poly(m, 10.0)), ink(0.45), 1.2, true)
-		draw_polyline(_closed(UI.rounded_rect_poly(m.grow(4.0), 13.0)), ink(0.25), 1.0, true)
-		# The band: a spotlight under the dome, the sign on the left.
+		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(m, 10.0)), SicBoPage.ink(0.45), 1.2, true)
+		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(m.grow(4.0), 13.0)), SicBoPage.ink(0.25), 1.0, true)
+		# The band: a warm spotlight under the dome (it stays on the felt).
 		var dc := page._dome.position + page._dome.size * Vector2(0.5, 0.6)
-		var lr := minf(page._dome.size.x * 0.6, dc.y - felt.position.y - 4.0)   # the light stays on the felt
-		for k in 6:
-			var t := float(k + 1) / 6.0
-			draw_circle(dc, lr * (1.0 - t * 0.5), Color(UI.FELT.lightened(0.18), 0.07))
+		var lr := minf(page._dome.size.x * 0.62, (dc.y - felt.position.y) * 1.2)
+		CasinoDecor.light_pool(self, dc, lr, 0.12)
 		_sign()
 
 	func _sign() -> void:
-		## SIC BO in red neon: a soft glow, the hot core, a row of bulbs under
-		## it that chase on a big win (lit and still otherwise).
+		## SIC BO in red neon in a small lit sign: a dark box in a brass
+		## frame, bulb sockets round it (`lights` draws the bulbs and chases
+		## them), the word in neon as big as the box allows.
 		var s := sign_rect
 		if s.size.x < 80.0:
 			return
-		var fs := int(clampf(s.size.y * 0.62, 22.0, 44.0))
+		draw_colored_polygon(UI.rounded_rect_poly(s.grow(2.0), 12.0), Color(UI.VIGNETTE, 0.5))   # its shadow on the felt
+		draw_colored_polygon(UI.rounded_rect_poly(s, 10.0), UI.WALNUT_DARK.darkened(0.4))
+		CasinoDecor.brass_rect(self, s, 10.0, 3.0)
+		CasinoDecor.bulbs(self, s.grow(-SIGN_INSET), SIGN_BULBS, -2)
+		var room := s.grow(-SIGN_INSET - 8.0)
 		var f: Font = UI.DISPLAY
-		var word := "SIC BO"
-		var base := Vector2(s.position.x + 6.0, s.position.y + fs * 0.92)
-		for k in 3:   # glow
-			draw_string_outline(f, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 10 - k * 3, Color(UI.RED, 0.10 + 0.05 * float(k)))
-		draw_string_outline(f, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, Color(UI.RED, 0.9))
-		draw_string(f, base, word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.FLASH)
-		var w := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var sub_fs := int(clampf(fs * 0.36, 11.0, 15.0))
-		draw_string(UI.SEMI, Vector2(base.x + w + 12.0, base.y), "THREE DICE", HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fs, ink(0.8))
-		# Bulbs under the word.
-		var n := int(clampf(w / 14.0, 6.0, 18.0))
-		var y := base.y + 9.0
-		var phase := int(_flash * 12.0)
-		for i in n:
-			var p := Vector2(base.x + 4.0 + (w - 8.0) * float(i) / float(maxi(1, n - 1)), y)
-			var on := _flash <= 0.0 or Motion.reduced() or (i + phase) % 3 != 0
-			var bulb := UI.GOLD.lerp(UI.FLASH, 0.4) if on else UI.GOLD.darkened(0.7)
-			if on and _flash > 0.0:
-				draw_circle(p, 5.0, Color(UI.GOLD, 0.25))
-			draw_circle(p, 2.2, bulb)
+		var fs := int(clampf(room.size.y * 0.95, 16.0, 56.0))
+		var tw := f.get_string_size("SIC BO", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if tw > room.size.x - 8.0:
+			fs = maxi(12, int(float(fs) * (room.size.x - 8.0) / tw))
+		var base := room.position.y + room.size.y * 0.5 + float(fs) * 0.36
+		CasinoDecor.neon_text(self, f, Vector2(s.position.x, base), "SIC BO", fs, UI.NEON, 1.0, s.size.x)
+		lights.position = s.position
+		lights.size = s.size
 
-	static func _closed(p: PackedVector2Array) -> PackedVector2Array:
-		var q := p.duplicate()
-		if q.size() > 0:
-			q.append(q[0])
-		return q
+

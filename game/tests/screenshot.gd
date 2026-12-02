@@ -589,6 +589,12 @@ func _run() -> void:
 	await _shot("38_roulette")
 	_game_close()
 	await create_timer(0.6).timeout
+	var sbp = _game("sicbo", load("res://scripts/sicbo_page.gd").new())
+	await create_timer(1.0).timeout
+	await _play_rounds(sbp, "sicbo")
+	await _shot("38b_sicbo")
+	_game_close()
+	await create_timer(0.6).timeout
 	var bjp = _game("blackjack", load("res://scripts/blackjack_page.gd").new())
 	await create_timer(1.0).timeout
 	if _desk():
@@ -925,6 +931,13 @@ func _play_rounds(pg, kind: String) -> void:
 				if pg.has_method("_on_stand"):
 					pg._on_stand()
 				await create_timer(2.6).timeout
+			"sicbo":
+				var cells = pg.get("_cells")
+				if cells is Dictionary and (cells as Dictionary).has("small"):
+					(cells["small"] as Button).pressed.emit()
+				if pg.has_method("_on_roll"):
+					pg._on_roll()
+				await create_timer(3.0).timeout
 			"tower":
 				if pg.has_method("_on_go"):
 					pg._on_go()

@@ -92,8 +92,37 @@ func build() -> void:
 	Kit.layout_changed.connect(func(_l: bool): _apply_layout())
 	visibility_changed.connect(func():
 		if not is_visible_in_tree():
-			stop_auto())
+			stop_auto()
+		_ambience())
 	tree_exiting.connect(stop_auto)
+	tree_exiting.connect(_ambience.bind(true))
+	_ambience()
+
+
+func _ambience(leaving := false) -> void:
+	## The room murmur plays while a game is on screen (the lobby starts it);
+	## when this game goes, it stops unless another casino page still shows.
+	if not is_inside_tree():
+		return
+	if is_visible_in_tree() and not leaving:
+		if Kit.sfx != null:
+			Kit.sfx.ambience(true)
+		return
+	var tr := get_tree()
+	(func(): CasinoGame.sync_ambience(tr)).call_deferred()
+
+
+static func sync_ambience(tree: SceneTree) -> void:
+	## On while any casino page (the lobby or a game) is on screen, else off.
+	## Safe to call any time; the lobby may call it too.
+	if tree == null or Kit.sfx == null:
+		return
+	var on := false
+	for n in tree.root.find_children("*", "Control", true, false):
+		if (n is CasinoGame or n is CasinoPage) and (n as Control).is_visible_in_tree() and not n.is_queued_for_deletion():
+			on = true
+			break
+	Kit.sfx.ambience(on)
 
 
 func build_game() -> void:
@@ -215,9 +244,9 @@ func _frame_w() -> float:
 	## Width of the whole table (game plus side column when beside), capped so
 	## it never stretches across a tablet.
 	if Kit.desktop and beside:
-		# A computer: from the section's left edge to the shared content
-		# width, like every other page (the stage centres the board in it).
-		return minf(_page_size().x - 2.0 * _side_m(), desk_content_max())
+		# A computer: the whole page, edge to edge (the room fills round the
+		# table, and the stage grows the board to fill it).
+		return _page_size().x - 2.0 * _side_m()
 	var bm := board_max()
 	var cap := bm.x + 16.0 + SIDE_W if beside else bm.x
 	return minf(_page_size().x - 2.0 * _side_m(), cap)
@@ -396,7 +425,8 @@ func _fit_column() -> void:
 
 const DESK_RAIL_W := 344.0   # the rail, padding included
 const DESK_GAP := 24.0       # between the stage and the rail
-const DESK_BOARD_K := 1.5    # the board may grow this much past board_max() on a big window
+const DESK_BOARD_K := 1.5    # the board's cap: board_max() times this (the stage then fills past it, see Stage)
+const DESK_STRETCH := 1.25   # a filling stage may make the board this much wider than its cap's shape
 const DESK_GO_H := 44.0      # the main button
 const DESK_BTN_H := 34.0     # every other button in the rail
 var _stage: Stage
@@ -404,6 +434,8 @@ var _rail: PanelContainer
 var _rail_box: MarginContainer
 var _keys_l: Control   # a computer: the keys line under the main button (keys_flow)
 var rules_b: Button
+var mute_b: Button     # a computer: the casino's speaker, left of Rules
+var room: Room         # a computer: the dark casino room behind the game
 
 
 static func rad(phone: int) -> int:
@@ -426,7 +458,10 @@ func desk_board_max() -> Vector2:
 func _desk_header() -> void:
 	if header_right == null:
 		return
-	rules_b = DeskUI.button("Rules and pays", "secondary", "How %s plays and what it pays  (I)" % title)
+	mute_b = CasinoDecor.mute_button()
+	mute_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header_right.add_child(mute_b)
+	rules_b = DeskUI.button("Rules", "secondary", "How %s plays and what it pays  (I)" % title)
 	rules_b.pressed.connect(func():
 		Kit.tick()
 		show_info())
@@ -441,9 +476,14 @@ func _desk_frame() -> void:
 	split.add_child(_stage)
 	split.add_theme_constant_override("separation", int(DESK_GAP))
 	_rail = PanelContainer.new()
-	var sb := UI.box(UI.PANEL, Kit.radius())
+	# The cashier's side of the table: a dark panel with a thin brass edge,
+	# lifted off the room by a soft shadow.
+	var sb := UI.box(Color(UI.PANEL, 0.94), Kit.radius())
 	sb.set_border_width_all(1)
-	sb.border_color = UI.DESK_EDGE
+	sb.border_color = Color(UI.BRASS_LO, 0.55)
+	sb.shadow_color = Color(UI.VIGNETTE, 0.5)
+	sb.shadow_size = 18
+	sb.shadow_offset = Vector2(0, 6)
 	_rail.add_theme_stylebox_override("panel", sb)
 	_rail.custom_minimum_size.x = DESK_RAIL_W
 	_rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -456,6 +496,11 @@ func _desk_frame() -> void:
 	side.custom_minimum_size.x = DESK_RAIL_W - 34.0
 	side.add_theme_constant_override("separation", 10)
 	status.desk = true
+	room = Room.new(self)
+	add_child(room)
+	move_child(room, 0)   # behind the header and the page
+	_stage.resized.connect(room.queue_redraw)
+	_stage.sort_children.connect(room.queue_redraw)
 
 
 func _desk_keys_line() -> void:
@@ -471,17 +516,8 @@ func _desk_keys_line() -> void:
 	side.add_child(_desk_recent)
 	resized.connect(_fit_rail_info)
 	side.minimum_size_changed.connect(_fit_rail_info.call_deferred)
-	var info := rail_info_content()
-	if info is Label and (info as Label).text == "":
-		info.free()   # (slots show their pays in their own sheet)
-		return
-	_desk_info = VBoxContainer.new()
-	_desk_info.add_theme_constant_override("separation", 8)
-	_desk_info.add_child(DeskUI.hairline())
-	_desk_info.add_child(DeskUI.caption("How it plays"))
-	_desk_info.add_child(info)
-	_desk_small_text(info)
-	side.add_child(_desk_info)
+	# How it plays and the pays live in the Rules sheet (I), not the rail:
+	# the rail keeps to numbers and buttons.
 
 
 var _desk_info: VBoxContainer
@@ -494,9 +530,8 @@ const RECENT_KEEP := 12
 
 
 func rail_info_content() -> Control:
-	## What the rail shows under "How it plays" (a computer). The Rules
-	## sheet's own content unless a game says otherwise (video poker keeps its
-	## pays on the machine, roulette's mat has no halves beside the rail).
+	## Not shown any more (the rail keeps to numbers and buttons; how a game
+	## plays is in the Rules sheet). Kept so games that override it still load.
 	return info_content()
 
 
@@ -653,7 +688,7 @@ class PlayStats extends VBoxContainer:
 		add_theme_constant_override("separation", 8)
 		add_child(DeskUI.hairline())
 		add_child(DeskUI.caption("Your play here"))
-		_none = UI.label("No rounds yet. Your rounds, result and best win show here.", Kit.fs_secondary(), UI.sub())
+		_none = UI.label("No rounds yet", Kit.fs_secondary(), UI.sub())
 		_none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_none.custom_minimum_size.x = DESK_RAIL_W - 34.0
 		add_child(_none)
@@ -856,9 +891,15 @@ func find_bet_bar() -> BetBar:
 
 
 class Stage extends Container:
-	## Centres its child at most `cap` big (never under the child's own
-	## minimum): the board on a computer, with the room round it left plain.
+	## Centres its child (never under the child's own minimum): the board on
+	## a computer. Up to `cap` it takes the room it gets; with `fill` (the
+	## default) it also grows in cap's shape to fill the stage, and up to
+	## `stretch` times wider than that shape, so the table fills the screen
+	## and the room (CasinoGame.Room) shows only round its edge. A game that
+	## must stay at cap sets fill = false.
 	var cap := Vector2(620, 620)
+	var fill := true
+	var stretch := DESK_STRETCH
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_PASS
@@ -878,7 +919,88 @@ class Stage extends Container:
 				continue
 			var m := (c as Control).get_combined_minimum_size()
 			var s := Vector2(clampf(size.x, m.x, maxf(m.x, cap.x)), clampf(size.y, m.y, maxf(m.y, cap.y)))
+			if fill and cap.x > 1.0 and cap.y > 1.0:
+				var g := cap * minf(size.x / cap.x, size.y / cap.y)   # cap's shape, as big as fits
+				g.x *= maxf(1.0, stretch)
+				s = s.max(g.min(size))
 			fit_child_in_rect(c, Rect2(((size - s) * 0.5).floor(), s))
+
+
+class Room extends Control:
+	## A computer: the casino room behind a game. Dark patterned carpet lit
+	## by a warm downlight round the table, falling off into a vignette at
+	## the edges. Static (drawn again only on a resize); a win warms the
+	## light for a moment and a big one runs bulbs round the table. It sits
+	## behind everything and takes no clicks, so nothing here ever blocks one.
+	var game: CasinoGame
+	var lights: CasinoDecor.Lights
+	var _glow := 0.0         # 1 to 0: a win's warm wash, fading
+	var _glow_k := 0.0       # how strong this one is (a big win more)
+	var _lights_left := 0.0  # seconds the bulbs stay on
+
+	func _init(g: CasinoGame) -> void:
+		game = g
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lights = CasinoDecor.Lights.new(22.0, 0.0)
+		lights.visible = false
+		add_child(lights)
+		set_process(false)
+
+	func table_rect() -> Rect2:
+		## The board on the stage, in this control's space (empty before layout).
+		var a: Control = game.area if game.area != null and game.area.is_visible_in_tree() else game._stage
+		if a == null or not a.is_inside_tree() or not is_inside_tree():
+			return Rect2()
+		var r := a.get_global_rect()
+		r.position -= get_global_rect().position
+		return r
+
+	func flash(big: bool) -> void:
+		## A win: the downlight warms (a big win more) and, for a big one,
+		## bulbs light round the table. Reduce Motion: the bulbs stay still.
+		_glow = 1.0
+		_glow_k = 1.0 if big else 0.55
+		if big:
+			var t := table_rect()
+			if t.size.x > 40.0:
+				lights.position = t.position - Vector2(14, 14)
+				lights.size = t.size + Vector2(28, 28)
+				lights.visible = true
+				_lights_left = 2.6
+				if not Motion.reduced():
+					lights.flash(1.2)
+		set_process(true)
+
+	func _process(d: float) -> void:
+		_glow = maxf(0.0, _glow - d / 1.1)
+		if _lights_left > 0.0:
+			_lights_left -= d
+			if _lights_left <= 0.0:
+				lights.visible = false
+		queue_redraw()
+		if _glow <= 0.0 and _lights_left <= 0.0:
+			set_process(false)
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size)
+		if r.size.x < 2.0 or r.size.y < 2.0:
+			return
+		draw_rect(r, UI.VIGNETTE)
+		CasinoDecor.carpet(self, r)
+		draw_rect(r, Color(UI.VIGNETTE, 0.42))   # the room is dim; the lamp lifts the floor near the table
+		var t := table_rect()
+		if t.size.x > 40.0:
+			var c := t.get_center()
+			var rad := maxf(t.size.x, t.size.y) * 0.72
+			CasinoDecor.light_pool(self, c, rad, 0.09)
+			# The table's own shadow on the carpet, a little below it.
+			var sh := Rect2(t.position + Vector2(-t.size.x * 0.04, t.size.y * 0.04), t.size * Vector2(1.08, 1.04))
+			draw_texture_rect(CasinoDecor.radial_texture(0.5), sh, false, Color(UI.VIGNETTE, 0.55))
+			if _glow > 0.0:
+				var e := _glow * _glow * (3.0 - 2.0 * _glow)   # smooth fade
+				CasinoDecor.light_pool(self, c, rad * 1.15, 0.16 * _glow_k * e)
+		CasinoDecor.vignette(self, r, 0.75)
 
 
 # ---- the "i" sheet ---------------------------------------------------------------
@@ -1092,6 +1214,8 @@ func win_fx(paid: float, stake: float, big_x := CONFETTI_X, at := Vector2.INF) -
 	## A jackpot won on this round is paid here and gets its own celebration.
 	var jp := Game.settle_jackpot()
 	_note_round(stake, paid + jp - stake)   # a computer: the rail's "This visit"
+	if room != null and (jp > 0.0 or is_real_win(paid, stake)):
+		room.flash(jp > 0.0 or paid >= stake * big_x)   # the room's lights answer a win
 	if jp > 0.0:
 		_jp_unrecorded += jp   # the "Last" strip shows the real net (record_result)
 		jackpot_fx(jp, at)
@@ -1124,6 +1248,14 @@ func jackpot_fx(amount: float, at := Vector2.INF) -> void:
 	area.add_child(f)
 	f.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	refresh_jackpot()
+
+
+func celebrate_lights(big := true) -> void:
+	## A computer: the room's lights answer a win (a warm flash; a big one
+	## adds bulbs round the table). win_fx calls it; a game may call it for
+	## a moment of its own. Never blocks a click. Phones: nothing.
+	if room != null:
+		room.flash(big)
 
 
 func refresh_jackpot() -> void:

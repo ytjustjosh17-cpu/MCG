@@ -1,5 +1,5 @@
 extends SceneTree
-## Roulette and blackjack, played with real (wobbly) taps:
+## Roulette, blackjack and Sic Bo, played with real (wobbly) taps:
 ##   printf '[input_devices]\n\npointing/emulate_touch_from_mouse=true\n' > override.cfg
 ##   $G --headless --path . -s res://tests/tables_ui_test.gd [-- <screenshot folder>]
 ##   rm override.cfg
@@ -122,6 +122,7 @@ func _run() -> void:
 	await create_timer(0.6).timeout
 	await _roulette(kit)
 	await _blackjack(kit)
+	await _sicbo(kit)
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -404,5 +405,48 @@ func _double_taps_roulette() -> void:
 	await create_timer(0.5).timeout
 	await _double_tap(rp._again_b)
 	_ok(absf(rp._table_total() - total) < 0.01, "roulette: Rebet tapped twice puts the bets back once (%s, not %s)" % [g.money(rp._table_total()), g.money(total * 2.0)])
+	main.pop()
+	await create_timer(0.6).timeout
+
+
+func _sicbo(_kit) -> void:
+	## Sic Bo on a phone: wobbly taps place chips, each tab fits with no
+	## scrolling, every button is a thumb, and the roll is saved before the
+	## dice show.
+	main.show_page(3)
+	await create_timer(0.4).timeout
+	main.push(load("res://scripts/sicbo_page.gd").new())
+	await create_timer(1.2).timeout
+	var sp = main._stack.back()
+	_ok(sp.get_script().resource_path.ends_with("sicbo_page.gd"), "sic bo opens")
+	var chip: float = sp._chip
+	await _tap(await _show_cell(sp, "small"))
+	await _tap(await _show_cell(sp, "total:7"))
+	_ok(sp._bets.has("small") and sp._bets.has("total:7") and absf(sp._table_total() - chip * 2.0) < 0.01, "sic bo: wobbly taps put a chip on Small and on 7 (%s)" % str(sp._bets.keys()))
+	var sc: ScrollContainer = sp._mat_scroll
+	var fits := true
+	for t in sp.TAB_NAMES.size():
+		sp._tabs.select(t)
+		sp._layout()
+		await process_frame
+		await process_frame
+		fits = fits and sp._mat.custom_minimum_size.y <= sc.size.y + 1.0
+	_ok(fits, "sic bo: every tab fits with no scrolling (mat %d, felt %d)" % [int(sp._mat.custom_minimum_size.y), int(sc.size.y)])
+	var small: Array = []
+	checked_n = 0
+	_check_targets(sp, small)
+	_ok(small.is_empty() and checked_n > 10, "every sic bo button is at least 48 px (%d checked) %s" % [checked_n, str(small.slice(0, 6))])
+	var before: float = g.chips()
+	var won0 := _won()
+	var total: float = sp._table_total()
+	sp._roll_b.pressed.emit()
+	var file_now := _saved_chips()
+	var paid := _won() - won0
+	_ok(sp._rolling and absf(file_now - (before - total + paid)) < 0.01, "sic bo: stake and result are saved before the dice show (file %.2f)" % file_now)
+	await create_timer(3.0).timeout
+	_ok(not sp._rolling and absf(g.chips() - (before - total + paid)) < 0.01, "sic bo: chips are exactly before - stake + paid (%s, paid %s)" % [g.money(g.chips()), g.money(paid)])
+	await _shot("42_sicbo_result")
+	await _tap(sp._again_b)
+	_ok(absf(sp._table_total() - total) < 0.01, "sic bo: Rebet puts the last bets back")
 	main.pop()
 	await create_timer(0.6).timeout

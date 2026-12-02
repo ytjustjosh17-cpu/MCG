@@ -303,7 +303,8 @@ func _pages() -> void:
 		var bottom: float = root.get_visible_rect().size.y - inset[1] - 104.0
 		for pa in [["res://scripts/slots_page.gd", "classic"], ["res://scripts/forge_page.gd", ""], ["res://scripts/roulette_page.gd", ""],
 				["res://scripts/blackjack_page.gd", ""], ["res://scripts/video_poker_page.gd", ""], ["res://scripts/crash_page.gd", ""],
-				["res://scripts/plinko_page.gd", ""], ["res://scripts/race_page.gd", ""], ["res://scripts/tower_page.gd", ""]]:
+				["res://scripts/plinko_page.gd", ""], ["res://scripts/race_page.gd", ""], ["res://scripts/tower_page.gd", ""],
+				["res://scripts/sicbo_page.gd", ""]]:
 			var lp = load(pa[0]).new(pa[1]) if pa[1] != "" else load(pa[0]).new()
 			main.push(lp)
 			await create_timer(0.8).timeout
@@ -575,7 +576,8 @@ func _pages() -> void:
 	var lvr: Rect2 = root.get_visible_rect()
 	for pa in [["res://scripts/slots_page.gd", "classic"], ["res://scripts/forge_page.gd", ""], ["res://scripts/roulette_page.gd", ""],
 			["res://scripts/blackjack_page.gd", ""], ["res://scripts/video_poker_page.gd", ""], ["res://scripts/crash_page.gd", ""],
-			["res://scripts/plinko_page.gd", ""], ["res://scripts/race_page.gd", ""], ["res://scripts/tower_page.gd", ""]]:
+			["res://scripts/plinko_page.gd", ""], ["res://scripts/race_page.gd", ""], ["res://scripts/tower_page.gd", ""],
+			["res://scripts/sicbo_page.gd", ""]]:
 		var llp = load(pa[0]).new(pa[1]) if pa[1] != "" else load(pa[0]).new()
 		main.push(llp)
 		await create_timer(0.8).timeout
