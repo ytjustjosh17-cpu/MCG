@@ -34,6 +34,7 @@ func _run() -> void:
 	print("  (slots %.1f s)" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	_lobby_returns()
 	_roulette()
+	_sicbo()
 	_tower()
 	_jackpot()
 	_celebrations()
@@ -166,6 +167,75 @@ func _roulette() -> void:
 		bad = bad or n < 0 or n > 36
 	_ok(not bad, "spins land on 0 to 36")
 	_ok(is_equal_approx(RouletteMath.settle([{"type": "straight", "arg": 7, "amount": 10.0}, {"type": "red", "arg": null, "amount": 5.0}], 7), 370.0), "settle adds up several bets")
+
+
+func _sicbo() -> void:
+	## Sic Bo: every one of the 48 bets, over all 216 rolls, gives back exactly
+	## 210 (97.22%) or 208 (96.30%) for each 216 staked (whole numbers, so the
+	## edge is exact), and wins as often as the pay table says.
+	var bets := SicBoMath.all_bets()
+	_ok(bets.size() == 48, "sic bo has 48 bets (%d)" % bets.size())
+	var all_ok := true
+	var lo := 1e9
+	var hi := 0.0
+	for b in bets:
+		var n := SicBoMath.back_per_216(String(b[0]), b[1])
+		lo = minf(lo, n)
+		hi = maxf(hi, n)
+		print("  sic bo %-10s %-6s wins %3d of 216, pays %3d to 1, returns %.2f%%" % [b[0], str(b[1]) if b[1] != null else "", SicBoMath.ways(String(b[0]), b[1]), SicBoMath.pays(String(b[0]), b[1]), n / 2.16])
+		if n != 210 and n != 208:
+			all_ok = false
+	_ok(all_ok, "every sic bo bet returns exactly 210 or 208 of 216 (97.22%% or 96.30%%), lowest %d, highest %d" % [int(lo), int(hi)])
+	var want := {"small": 105, "big": 105, "odd": 105, "even": 105, "pair:1-6": 30, "double:3": 16, "any_triple": 6, "triple:6": 1,
+		"total:4": 3, "total:17": 3, "total:5": 6, "total:6": 10, "total:7": 15, "total:8": 21, "total:13": 21, "single:2": 91}
+	var ways_ok := true
+	for k in want.keys():
+		var p := SicBoMath.parse(String(k))
+		if SicBoMath.ways(String(p[0]), p[1]) != int(want[k]):
+			ways_ok = false
+			print("  sic bo %s wins %d ways, the table says %d" % [k, SicBoMath.ways(String(p[0]), p[1]), int(want[k])])
+	_ok(ways_ok, "sic bo bets win as often as the pay table says")
+	var trip_loses := true
+	for f in range(1, 7):
+		for kind in ["small", "big", "odd", "even"]:
+			trip_loses = trip_loses and SicBoMath.payout(kind, null, [f, f, f]) == 0.0
+	_ok(trip_loses, "a triple loses small, big, odd and even")
+	_ok(SicBoMath.payout("single", 4, [4, 1, 2]) == 2.0 and SicBoMath.payout("single", 4, [4, 4, 2]) == 3.0 and SicBoMath.payout("single", 4, [4, 4, 4]) == 13.0, "a single number pays 1, 2 or 12 to 1 for one, two or three dice")
+	_ok(not SicBoMath.valid("total", 9) and not SicBoMath.valid("total", 12) and not SicBoMath.valid("pair", [3, 3]) and not SicBoMath.valid("pair", [5, 2]) and not SicBoMath.valid("single", 7), "sic bo refuses totals 9 to 12, a pair of one face and faces past 6")
+	var keys_ok := true
+	for b in bets:
+		var p := SicBoMath.parse(SicBoMath.key(String(b[0]), b[1]))
+		keys_ok = keys_ok and String(p[0]) == String(b[0]) and str(p[1]) == str(b[1])
+	_ok(keys_ok, "sic bo bet keys read back as the same bet")
+	_ok(is_equal_approx(SicBoMath.settle([{"type": "total", "arg": 7, "amount": 10.0}, {"type": "small", "arg": null, "amount": 5.0}, {"type": "big", "arg": null, "amount": 5.0}], [1, 2, 4]), 150.0), "sic bo settle adds up several bets")
+	# Seeded play: the same seed throws the same dice, every die is 1 to 6,
+	# and a long session of small, a total and a pair agrees with the exact sums.
+	var a := SicBoMath.new(77)
+	var b2 := SicBoMath.new(77)
+	var same := true
+	var bad := false
+	var staked := 0.0
+	var back := 0.0
+	var faces := [0, 0, 0, 0, 0, 0]
+	var play := [{"type": "small", "arg": null, "amount": 1.0}, {"type": "total", "arg": 7, "amount": 1.0}, {"type": "pair", "arg": [2, 5], "amount": 1.0}]
+	for i in range(200000):
+		var d := a.roll()
+		same = same and d == b2.roll()
+		for x in d:
+			bad = bad or int(x) < 1 or int(x) > 6
+			if int(x) >= 1 and int(x) <= 6:
+				faces[int(x) - 1] += 1
+		staked += 3.0
+		back += SicBoMath.settle(play, d)
+	var flat := true
+	for c in faces:
+		flat = flat and absf(float(c) / 600000.0 - 1.0 / 6.0) < 0.005
+	_ok(same and not bad and flat, "sic bo: a seed throws the same dice, each 1 to 6, each face about a sixth")
+	var played := back / staked
+	print("  Sic Bo           played %.2f%% over 200,000 rolls (exact 97.22%%)" % (played * 100.0))
+	_ok(played > 0.95 and played < 0.995, "sic bo played return agrees: 95 to 99.5%% (%.2f%%)" % (played * 100.0))
+	if Data.CASINO_RETURN.has("sicbo"):
+		_ok(absf(float(Data.CASINO_RETURN.get("sicbo", 0.0)) - SicBoMath.best_rtp() * 100.0) < 0.05, "lobby sic bo figure is its best bet's return (%.2f%%)" % (SicBoMath.best_rtp() * 100.0))
 
 
 func _blackjack(n_hands: int) -> void:
