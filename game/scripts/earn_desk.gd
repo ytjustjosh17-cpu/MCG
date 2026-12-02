@@ -415,13 +415,6 @@ class EventLog extends DeskPanel:
 		_dirty = true
 		render()
 
-	func entry_count() -> int:
-		return _entries.size()
-
-	func top_text() -> String:
-		## The newest line as shown (tests).
-		return _shown(_entries[0]) if not _entries.is_empty() else ""
-
 	static func _text(e: Dictionary) -> String:
 		var f := String(e["fmt"])
 		return f % int(e["n"]) if f.contains("%d") else f
@@ -636,10 +629,6 @@ class Pulse extends PanelContainer:
 		_next_sub.text = sub
 		_bar.set_value(prog, UI.TEXT)
 		next_btn.tooltip_text = "%s\n%s\nEach goal done pays %s, waiting in To claim\nClick for Goals" % [shown, sub, Game.money_short(Game.daily_reward())]
-
-	func next_text() -> String:
-		## The next step as shown (tests).
-		return _next_l.text
 
 	func _on_next() -> void:
 		if _target == "":

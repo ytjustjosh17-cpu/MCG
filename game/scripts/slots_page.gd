@@ -1562,11 +1562,6 @@ class Cab:
 		var x := w.position.x - ft * 0.9 - lamp if line < 10 else w.end.x + ft * 0.9
 		return Rect2(Vector2(x, w.position.y + step * (float(j) + 0.5) - hh * 0.5), Vector2(lamp, hh))
 
-	static func bulb_rect(L: Dictionary) -> Rect2:
-		## Where the topper's chase bulbs run (a Lights node covers it).
-		var t: Rect2 = L["top"]
-		return t
-
 	static func bulb_inset(L: Dictionary) -> float:
 		var t: Rect2 = L["top"]
 		return maxf(float(L["ft"]) * 0.75, minf(t.size.y * 0.32, 40.0) * 0.34)

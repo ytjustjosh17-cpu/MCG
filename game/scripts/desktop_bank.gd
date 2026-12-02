@@ -82,11 +82,6 @@ class GrowthChart extends Control:
 			_hover = -1.0
 			queue_redraw())
 
-	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseMotion:
-			_hover = e.position.x
-			queue_redraw()
-
 	func update(saved: float, cash: float, cap: float, paused := false) -> void:
 		## Works the lines out again when the inputs moved enough to show
 		## (savings move every second with interest: only when a figure shown
@@ -111,97 +106,6 @@ class GrowthChart extends Control:
 		if _main.size() <= hours:
 			return 0.0
 		return float(_main[hours]) - float(_main[0])
-
-	func _draw() -> void:
-		if _main.size() < 2 or size.x < 60.0 or size.y < 60.0:
-			return
-		var font := DeskBank._font()
-		var fs := Kit.fs_caption()
-		var bottom := float(fs) + 10.0   # the day marks
-		var right := 8.0
-		var top := float(fs) + 8.0
-		# The scale starts a little under today's savings, so a week's
-		# interest reads as growth (the guides and the hover give the values).
-		var lo := float(_main[0])
-		var hi := float(_main.back())
-		if not _more.is_empty():
-			hi = maxf(hi, float(_more.back()))
-		if hi - lo < maxf(1.0, hi * 0.02):
-			hi = lo + maxf(1.0, hi * 0.02)
-		var room := hi - lo
-		lo = maxf(0.0, lo - room * 0.35)
-		hi += room * 0.12
-		var w := size.x - right
-		var h := size.y - bottom - top
-		var n := _main.size()
-		var to_xy := func(i: int, v: float) -> Vector2:
-			return Vector2(w * float(i) / float(n - 1), top + h - (v - lo) / (hi - lo) * h)
-		# Day marks and faint guides.
-		for d in range(days + 1):
-			var x := w * float(d) / float(days)
-			draw_line(Vector2(x, top), Vector2(x, top + h), Color(UI.DESK_LINE, 0.9), 1.0)
-			var t := "Now" if d == 0 else UI.dur(float(d) * 86400.0)
-			var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			var tx := clampf(x - tw * 0.5, 0.0, size.x - tw)
-			draw_string(font, Vector2(tx, size.y - 2.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
-		# Where the full rate stops: above it the line grows slower.
-		if _cap > 0.0 and _cap < hi:
-			var cy: float = to_xy.call(0, _cap).y
-			draw_dashed_line(Vector2(0, cy), Vector2(w, cy), Color(UI.WARN, 0.55), 1.0, 4.0)
-			var ct := "Full rate up to " + Plain.money(_cap)
-			draw_string(font, Vector2(4.0, cy - 4.0), ct, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.WARN, 0.9))
-		# With your cash too: dashed, quieter.
-		if not _more.is_empty():
-			var mp := PackedVector2Array()
-			for i in range(0, n, 2):
-				mp.append(to_xy.call(i, float(_more[i])))
-			for i in range(mp.size() - 1):
-				if i % 2 == 0:
-					draw_line(mp[i], mp[i + 1], Color(UI.sub(), 0.6) if _paused else UI.sub(), 1.5, true)
-			if _paused and mp.size() > 1:
-				# Its end value, quiet, so the ghost reads as "would be".
-				var gt := "Would be " + Plain.money(float(_more.back()))
-				var gw := font.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-				var gp := mp[mp.size() - 1]
-				draw_string(font, Vector2(clampf(gp.x - gw, 0.0, size.x - gw), maxf(float(fs), gp.y - 8.0)), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.sub())
-		# Your savings: a line with a soft fill under it.
-		var pts := PackedVector2Array()
-		for i in range(n):
-			pts.append(to_xy.call(i, float(_main[i])))
-		var area := PackedVector2Array(pts)
-		area.append(Vector2(pts[pts.size() - 1].x, top + h))
-		area.append(Vector2(0, top + h))
-		var cols := PackedColorArray()
-		for p in area:
-			cols.append(Color(UI.TEXT, 0.16 * (1.0 - clampf((p.y - top) / maxf(h, 1.0), 0.0, 1.0))))
-		draw_polygon(area, cols)
-		draw_polyline(pts, UI.TEXT, 2.0, true)
-		draw_circle(pts[0], 4.0, UI.TEXT)
-		# The end value.
-		var et := Plain.money(float(_main.back()))
-		var ew := font.get_string_size(et, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var ep := pts[pts.size() - 1]
-		draw_string(font, Vector2(clampf(ep.x - ew, 0.0, size.x - ew), maxf(float(fs), ep.y - 8.0)), et, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
-		if _hover >= 0.0:
-			var i := clampi(int(round(_hover / w * float(n - 1))), 0, n - 1)
-			var p := pts[i]
-			draw_line(Vector2(p.x, top), Vector2(p.x, top + h), UI.sub(), 1.0)
-			draw_circle(p, 4.5, UI.TEXT)
-			var lines: Array = ["%s: %s" % ["Now" if i == 0 else "In " + UI.dur(float(i) * 3600.0), Plain.money(float(_main[i]))],
-				"Interest " + ("+" + Plain.money(float(_main[i]) - float(_main[0])) if i > 0 and float(_main[i]) - float(_main[0]) >= 0.01 else Game.CUR + "0")]
-			if not _more.is_empty():
-				lines.append(("Without the loan: " if _paused else "With your cash: ") + Plain.money(float(_more[i])))
-			var bw := 0.0
-			for t in lines:
-				bw = maxf(bw, font.get_string_size(String(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-			bw += 16.0
-			var bh := float(lines.size()) * (float(fs) + 6.0) + 8.0
-			var bx := p.x + 10.0 if p.x + 10.0 + bw < size.x else p.x - 10.0 - bw
-			var r := Rect2(bx, top, bw, bh)
-			draw_rect(r, UI.PANEL)
-			draw_rect(r, UI.DESK_LINE, false, 1.0)
-			for k in lines.size():
-				draw_string(font, Vector2(bx + 8.0, top + 4.0 + float(k + 1) * (float(fs) + 6.0) - 4.0), String(lines[k]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT if k == 0 else UI.sub())
 
 
 class TermBar extends Control:

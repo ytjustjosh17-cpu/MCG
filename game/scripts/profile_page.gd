@@ -978,7 +978,7 @@ func _build_dash() -> void:
 	_d_sub = UI.label("", Kit.fs_caption(), UI.sub())
 	_d_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a narrow view wraps it under the figure
 	wv.add_child(_d_sub)
-	_d_chart = StatsPage.HistoryChart.new(1)
+	_d_chart = StatsChart.new(1)   # the same chart as Stats
 	_d_chart.custom_minimum_size = Vector2(0, 200)
 	wp.body.add_child(_d_chart)
 	var ax := HBoxContainer.new()
@@ -1331,10 +1331,6 @@ class SideRow extends Button:
 	func set_tip(t: String) -> void:
 		_tip = t
 		_paint_tip()
-
-	func set_compact(on: bool) -> void:
-		## Icons only (the name and value move into the tooltip).
-		set_mode(2 if on else 0)
 
 	func set_mode(m: int) -> void:
 		## 0 name and value, 1 the name (the value in the tooltip), 2 the icon

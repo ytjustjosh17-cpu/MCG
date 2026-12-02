@@ -570,12 +570,6 @@ func narrow() -> bool:
 	return column_width() < NARROW
 
 
-func fits_cols(n := 2, min_each := 320.0) -> bool:
-	## True when the page area has n columns (Kit.cols) and each keeps at
-	## least min_each units of content after the margins and gaps.
-	return cols >= n and (page_width() - 2.0 * margin() - gap() * float(n - 1)) / float(n) >= min_each
-
-
 func two_cols_for(min_content: float) -> bool:
 	## Two columns for content that needs min_content units across both
 	## (TwoCol and TwoColMove take it as `min_content`).
@@ -710,10 +704,21 @@ func tap_buzz(strong := false) -> void:
 		Input.vibrate_handheld(16 if strong else 8, 0.6 if strong else 0.35)
 
 
+const HAPTIC_GAP_MS := 120
+var _haptic_kind := ""
+var _haptic_at := -100000
+
+
 func haptic(kind: String) -> void:
 	## Small haptic vocabulary, in the spirit of Apple's feedback generators.
 	## Game.vibrate is Settings > Buzz (buys, errors, level ups); tower taps
-	## have their own switch (tap_buzz).
+	## have their own switch (tap_buzz). The same kind again within
+	## HAPTIC_GAP_MS is skipped (a caller and Motion.shake both asking: one buzz).
+	var t := Time.get_ticks_msec()
+	if kind == _haptic_kind and t - _haptic_at < HAPTIC_GAP_MS:
+		return
+	_haptic_kind = kind
+	_haptic_at = t
 	if kind == "success":
 		sound("buy")
 	elif kind == "error":

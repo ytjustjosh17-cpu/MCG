@@ -287,45 +287,6 @@ class HistoryChart extends Control:
 			out = thin
 		return out
 
-	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		if w < 20.0 or h < 20.0:
-			return
-		if Kit.desktop:
-			_draw_desk()
-			return
-		var series := _series()
-		var vals: Array = []
-		for p in series:
-			vals.append(p[1])
-		if vals.size() < 2:
-			draw_dashed_line(Vector2(0, h * 0.6), Vector2(w, h * 0.6), UI.TRACK, 1.0, 4.0)
-			var f: Font = UI.REG
-			draw_string(f, Vector2(0, h * 0.6 - 10.0), "Not enough history yet", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UI.SUB)
-			return
-		var lo: float = vals.min()
-		var hi: float = vals.max()
-		if hi - lo < 0.01:
-			hi = lo + 1.0
-		var line := PackedVector2Array()
-		var x_end := w - 8.0
-		for i in range(vals.size()):
-			var x := x_end * float(i) / float(vals.size() - 1)
-			var y := h - 6.0 - (float(vals[i]) - lo) / (hi - lo) * (h - 14.0)
-			line.append(Vector2(x, y))
-		var area := PackedVector2Array(line)
-		area.append(Vector2(line[line.size() - 1].x, h))
-		area.append(Vector2(0, h))
-		var cols := PackedColorArray()
-		for p in area:
-			cols.append(Color(UI.TEXT, 0.12 * (1.0 - clampf(p.y / h, 0.0, 1.0))))
-		draw_polygon(area, cols)
-		draw_polyline(line, UI.TEXT, 2.0, true)
-		draw_circle(line[line.size() - 1], 4.0, UI.RED, true, -1.0, true)
-		if _hover >= 0.0:
-			_draw_hover(line, series)
-
 	# ---- desktop: a readable chart -------------------------------------
 	# Points sit at their real time (not evenly spaced), with value lines and
 	# their figures on the right. When the values span a hundred times or
@@ -382,105 +343,9 @@ class HistoryChart extends Control:
 			f = (v - lo) / maxf(1e-9, hi - lo)
 		return bot - clampf(f, 0.0, 1.0) * (bot - top)
 
-	func _draw_desk() -> void:
-		var w := size.x
-		var h := size.y
-		var series := _series()
-		series.sort_custom(func(a, b): return float(a[0]) < float(b[0]))   # in time order, whatever the clock did
-		var fs := Kit.fs_caption()
-		var f: Font = UI.REG
-		if series.size() < 2:
-			draw_dashed_line(Vector2(0, h * 0.6), Vector2(w, h * 0.6), UI.TRACK, 1.0, 4.0)
-			draw_string(f, Vector2(0, h * 0.6 - 10.0), "Not enough history yet", HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1, UI.SUB)
-			return
-		var lo := INF
-		var hi := -INF
-		var pmin := INF   # the smallest value above zero
-		for p in series:
-			var v := float(p[1])
-			lo = minf(lo, v)
-			hi = maxf(hi, v)
-			if v > 0.0:
-				pmin = minf(pmin, v)
-		_log = lo >= 0.0 and pmin < INF and hi / pmin >= 100.0
-		if _log:
-			lo = pmin   # a zero (the very start) sits on the bottom line
-		else:
-			# A little room above and below; a flat line sits in the middle.
-			var pad := maxf((hi - lo) * 0.08, maxf(absf(hi) * 0.02, 1.0))
-			lo = maxf(0.0, lo - pad) if lo >= 0.0 else lo - pad
-			hi += pad
-		var ticks := _ticks(lo, hi)
-		var lab_w := 0.0
-		for t in ticks:
-			lab_w = maxf(lab_w, f.get_string_size(_fmt(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-		var right := w - lab_w - 12.0
-		var top := 8.0
-		var bot := h - 6.0
-		for t in ticks:
-			var y := _yv(t, lo, hi, top, bot)
-			draw_line(Vector2(0, y), Vector2(right, y), Color(UI.TEXT, 0.07), 1.0)
-			draw_string(f, Vector2(right + 12.0, y + fs * 0.36), _fmt(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
-		if _log:
-			# Steps of ten, said in a quiet caption (a tooltip would cover the hover card).
-			draw_string(f, Vector2(0, fs + 2.0), "Each line is ×10", HORIZONTAL_ALIGNMENT_LEFT, right - 8.0, fs, UI.SUB)
-		# Time across: the oldest point on the left, now on the right.
-		# (The earliest and latest times, not the first and last points: a
-		# clock that went back must never draw the line outside the chart.)
-		_x0 = INF
-		_x1 = -INF
-		for p in series:
-			_x0 = minf(_x0, float(p[0]))
-			_x1 = maxf(_x1, float(p[0]))
-		var by_time := _x1 - _x0 >= 60.0
-		var line := PackedVector2Array()
-		for i in range(series.size()):
-			var fx := clampf((float(series[i][0]) - _x0) / (_x1 - _x0), 0.0, 1.0) if by_time else float(i) / float(series.size() - 1)
-			line.append(Vector2(fx * right, _yv(float(series[i][1]), lo, hi, top, bot)))
-		var area := PackedVector2Array(line)
-		area.append(Vector2(line[line.size() - 1].x, bot))
-		area.append(Vector2(line[0].x, bot))
-		var cols := PackedColorArray()
-		for p in area:
-			cols.append(Color(UI.TEXT, 0.10 * (1.0 - clampf(p.y / h, 0.0, 1.0))))
-		draw_polygon(area, cols)
-		draw_polyline(line, UI.TEXT, 2.0, true)
-		draw_circle(line[line.size() - 1], 4.0, UI.RED, true, -1.0, true)
-		if _hover >= 0.0:
-			_draw_hover(line, series)
-
 	func _fmt(v: float) -> String:
 		var t := Game.money_short(v).trim_suffix(".00")   # an axis line at nothing reads "£0"
 		return t + ("/h" if field == 2 else "")
-
-	func _draw_hover(line: PackedVector2Array, series: Array) -> void:
-		## Desktop: a guide at the mouse, the point on the line, and its value
-		## with how long ago it was, on a small card.
-		var i := clampi(int(round(_hover / maxf(1.0, line[line.size() - 1].x) * float(line.size() - 1))), 0, line.size() - 1)
-		# The point nearest the mouse (points sit at their own time).
-		var best := INF
-		for k in range(line.size()):
-			var d := absf(line[k].x - _hover)
-			if d < best:
-				best = d
-				i = k
-		var p := line[i]
-		draw_line(Vector2(p.x, 0), Vector2(p.x, size.y), Color(UI.TEXT, 0.18), 1.0)
-		draw_circle(p, 4.0, UI.TEXT, true, -1.0, true)
-		var v := float(series[i][1])
-		var t := _fmt(v)
-		var ago := NewsPage.ago(float(series[i][0]))
-		var sub := "Now" if ago == "now" else ago + " ago"
-		var f: Font = UI.SEMI
-		var fs := Kit.fs_secondary()
-		var w := maxf(f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, UI.REG.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption()).x) + 20.0
-		var box := Rect2(Vector2(p.x + 10.0, 6.0), Vector2(w, 42.0))
-		if box.end.x > size.x:
-			box.position.x = p.x - 10.0 - w
-		draw_rect(box, UI.PANEL)
-		draw_rect(box, UI.DESK_LINE, false, 1.0)
-		draw_string(f, box.position + Vector2(10, 18), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
-		draw_string(UI.REG, box.position + Vector2(10, 34), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, Kit.fs_caption(), UI.SUB)
 
 
 class IncomeMix extends Control:

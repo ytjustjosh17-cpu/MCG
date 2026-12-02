@@ -165,6 +165,10 @@ var _desk_seen_at := -1.0    # the last frame the desktop check saw
 var _desk_away_at := 0.0     # when away began (0 = here); not saved: saved_at is set to it
 var _desk_fps := 60
 var _desk_grace := 0.0       # seconds from the last input to going away (paid live)
+# PC setting "Keep running when idle" (window.cfg, not the save; set by
+# DesktopWindow and Settings): a window left on screen keeps paying live up
+# to the away cap, then goes away. The cap is the same, so it pays no more.
+var desk_stay_on := false
 
 
 func _ready() -> void:
@@ -5143,8 +5147,19 @@ func _desk_idle_due() -> bool:
 		_desk_press_at = t
 	if t < _desk_blur_at:
 		_desk_blur_at = t
-	return t - _desk_input_at >= Data.DESK_IDLE_S or t - _desk_press_at >= Data.DESK_MOVE_ONLY_S \
-		or (not _desk_focus and t - _desk_blur_at >= Data.DESK_BLUR_S)
+	var lim := desk_idle_limits()
+	return t - _desk_input_at >= lim[0] or t - _desk_press_at >= lim[1] \
+		or (not _desk_focus and t - _desk_blur_at >= lim[2])
+
+
+func desk_idle_limits() -> Array:
+	## [no input, mouse only moving, in the background] in seconds before a
+	## PC goes away. Keep running when idle: the away cap for all three (the
+	## live minutes then use up the cap, so the pay is the same).
+	if desk_stay_on:
+		var cap := offline_cap_h() * 3600.0
+		return [cap, cap, cap]
+	return [Data.DESK_IDLE_S, Data.DESK_MOVE_ONLY_S, Data.DESK_BLUR_S]
 
 
 func _desk_tick() -> bool:
@@ -5182,7 +5197,8 @@ func desk_go_away(at := -1.0) -> void:
 		since = _desk_away_at - _desk_press_at
 	if not _desk_focus and _desk_blur_at > 0.0:
 		since = maxf(since, _desk_away_at - _desk_blur_at)   # in the background: not playing
-	_desk_grace = clampf(since, 0.0, Data.DESK_MOVE_ONLY_S) if _desk_input_at > 0.0 else 0.0
+	var most := maxf(Data.DESK_MOVE_ONLY_S, offline_cap_h() * 3600.0) if desk_stay_on else Data.DESK_MOVE_ONLY_S
+	_desk_grace = clampf(since, 0.0, most) if _desk_input_at > 0.0 else 0.0
 	_end_visit()
 	save_game()   # saved_at = the moment you left, so closing now loses nothing
 	if sim_time < 0.0:
@@ -5697,11 +5713,6 @@ func prop_tenant_text(i: int) -> String:
 	if d >= Data.PROP_GROW_DAYS - 0.001:
 		return "Settled: rent +%d%%, value +%d%%" % [full, int(round(property_value_growth(i) * 100.0))]
 	return "Day %d of %d: rent +%d%%" % [int(d) + 1, int(Data.PROP_GROW_DAYS), int(round(property_rent_growth(i) * 100.0))]
-
-
-func dividend_base_rate(sym: String) -> float:
-	## A share's pay per share per hour before 1.4's holding and sector bonuses.
-	return _div_base(sym)
 
 
 func repay_loan() -> bool:

@@ -260,15 +260,6 @@ func _streak(r: Rect2, c: Color) -> void:
 	draw_colored_polygon(pts, c)
 
 
-func _capsule(r: Rect2, c: Color) -> void:
-	if r.end.x < 0.0 or r.position.x > size.x:
-		return
-	var rr := r.size.y * 0.5
-	draw_rect(Rect2(r.position + Vector2(rr, 0), Vector2(maxf(0.0, r.size.x - rr * 2.0), r.size.y)), c, true)
-	draw_circle(r.position + Vector2(rr, rr), rr, c, true, -1.0, true)
-	draw_circle(Vector2(r.end.x - rr, r.position.y + rr), rr, c, true, -1.0, true)
-
-
 func _birds(night: float, scale_k: float) -> void:
 	## A flock in a loose V crossing now and then, plus two on their own.
 	var ink := Color(UI.INK, 0.8 - 0.3 * night)

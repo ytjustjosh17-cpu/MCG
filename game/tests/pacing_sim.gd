@@ -479,7 +479,7 @@ func _milestones() -> void:
 func _maybe_rebirth() -> void:
 	## Rebirths by the chosen policy, then spends RBP on the tree.
 	var pend: int = g.rebirth_pending()
-	if pend <= 0 or policy == "never" or not g.can_rebirth():
+	if pend <= 0 or policy == "never" or not g.can_rebirth() or g.tree_complete():   # SIM_TREE=all: one run that never ends
 		return
 	var earned := int(g.rebirth.get("earned", 0))
 	var go := false
@@ -573,10 +573,11 @@ func _desk_gap(t0: float, t1: float) -> void:
 		g.sim_time = t1
 		return
 	g.note_input()   # the last click of the visit
-	var grace := minf(gap, Data.DESK_IDLE_S)
+	var lim := float(g.desk_idle_limits()[0])   # SIM_STAY=1: Keep running when idle (the away cap)
+	var grace := minf(gap, lim)
 	_open_idle(grace, g.desk_play_in(grace))   # the game's own rule (a smoke check runs the real frames)
 	g.sim_time = t0 + grace
-	if gap >= Data.DESK_IDLE_S:
+	if gap >= lim:
 		g._desk_seen_at = g.sim_time   # the frames ran up to here
 		if not g._desk_tick() or not g.desk_away():
 			push_error("robot: the desktop switch did not go away after %d s" % int(grace))
@@ -615,6 +616,8 @@ func _run() -> void:
 	# the start of each visit). It stays on through rebirths.
 	if OS.get_environment("SIM_AUTODEP") == "1":
 		g.auto_deposit = true
+	if OS.get_environment("SIM_STAY") == "1":
+		g.desk_stay_on = true   # with SIM_DESK: the PC's Keep running when idle
 	# SIM_SMART=1: the Spend smart player, the worst case for pace: every
 	# kind on and "All", pressed whenever it plays (the button's own call,
 	# Game.spend_smart_now). It stays set up through rebirths.
@@ -625,7 +628,7 @@ func _run() -> void:
 		var sf := float(OS.get_environment("SIM_SMART_FRAC")) if OS.get_environment("SIM_SMART_FRAC") != "" else 1.0
 		g.set_smart_spend({"biz": on.has("biz"), "shares": on.has("shares"), "crypto": on.has("crypto"), "bank": on.has("bank"), "prop": on.has("prop"), "frac": sf})
 	# SIM_TREE=all: every tree node owned from the start (a run that never
-	# ends, as once the tree is complete there is no rebirth).
+	# ends: the robot doesn't rebirth for spare points once the tree is complete).
 	if OS.get_environment("SIM_TREE") == "all":
 		for n in RebirthTree.nodes():
 			g.rebirth["nodes"][String(n["id"])] = true

@@ -93,7 +93,6 @@ func build() -> void:
 	var lcol := tc.left
 	var rcol := tc.right
 	_chart = PriceChart.new(sym, "1H", true)
-	_chart.line_col = UI.TEXT   # one neutral line; the end dot shows up or down
 	_chart.show_range = true
 	_chart.custom_minimum_size = Vector2(0, 180)
 	_chart.scrub.connect(_on_scrub)
@@ -603,7 +602,6 @@ func _build_desk() -> void:
 	_dk_info = UI.label(info, Kit.fs_caption(), Plain.sub_col())
 	q.body.add_child(_dk_info)
 	_chart = PriceChart.new(sym, RANGES[r], true)
-	_chart.line_col = UI.TEXT
 	_chart.show_range = true
 	_chart.custom_minimum_size = Vector2(0, 240)
 	_chart.scrub.connect(_on_scrub)

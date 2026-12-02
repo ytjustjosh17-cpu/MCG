@@ -30,7 +30,9 @@ The device test, `tests/devices_test.gd`, runs in check_all (lane `e`) and CI:
 ```
 $G --headless --path . -s res://tests/devices_test.gd
 $G --headless --path . -s res://tests/devices_test.gd -- --only=phone,fold-inner --dp-scale=2.625
+$G --headless --path . -s res://tests/devices_test.gd -- --only=phone,fold --text=1.3
 ```
+`--text=` sets Settings > Text size for the whole run (1.15 Large, 1.3 Extra). Lane `a` also runs phones and folds at 1.3 (in check_all a `+` joins two args, as `devices_test:--only=phone,fold+--text=1.3`).
 For every size it opens each tab, five pushed pages and a trade sheet in a rich late game and checks: the size class, rail, columns and detail pane fit the window (two panes never under 480 high, columns at least 280 wide, no rail on an upright compact phone); nothing sits off the page area or under the rail; no text is cut off; no button is under 48 units; the page area and tab bar sit inside the safe area; every tab is on screen. Then the size-class edges (599/600, 839/840, 1199/1200 dp, with room for hysteresis) and a resize sequence (upright, sideways, split, unfolded, back) that must keep the open page, its scroll position and an open sheet. It checks itself with a planted small button, an off-screen button and a cut-off line.
 
 A problem on any size fails the suite (`STRICT_ALL = true` at the top of the test, since the all-screens work). The fold cover is checked at 328 units here and at its real 320 with `--dp-scale=2.625`; check both after changing a narrow layout. Safe-area checks only bite when insets are set (they are zero off a phone).

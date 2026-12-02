@@ -247,6 +247,15 @@ func _run() -> void:
 	_check(game.expand_all() == ready, "Expand all starts every ready expansion")
 	var na: Dictionary = game.next_achievement()
 	_check(not na.is_empty() and float(na["progress"]) < 1.0, "next achievement found (%s)" % na.get("title", ""))
+	# One buzz when a caller and Motion.shake both ask for "error" (W3 leftover).
+	var hk = root.get_node("Kit")
+	hk.haptic("error")
+	var hk_at: int = hk._haptic_at
+	hk._haptic_at = hk_at - 50
+	hk.haptic("error")
+	var hk_same: bool = hk._haptic_at == hk_at - 50
+	hk.haptic("light")
+	_check(hk_same and hk._haptic_kind == "light", "Kit.haptic skips the same kind again within %d ms, not another kind" % hk.HAPTIC_GAP_MS)
 	game.ui["deals_quiet"] = true
 	game.away_unseen = false   # a leftover welcome-back card would count as a pop-up
 	game.streak_unseen = []
@@ -3223,6 +3232,25 @@ func _desktop(game) -> void:
 	# The clock going back never makes you away.
 	game.sim_time -= 7200.0
 	_check(not game._desk_tick() and not game.desk_away(), "desktop: the clock going back doesn't make you away")
+
+	# 4b. Keep running when idle (PC setting): no input for the away cap
+	# before going away, and those live hours use up the whole cap, so a day
+	# away then pays nothing more (never more than a phone closed at the last touch).
+	_desk_fresh(game, 3.35e9)
+	game.desk_stay_on = true
+	var st_cap: float = game.offline_cap_h() * 3600.0
+	var st_t0: float = game.sim_time
+	var st_went := -1.0
+	while game.sim_time - st_t0 < st_cap + 120.0:
+		game.sim_time += 20.0
+		if game._desk_tick():
+			st_went = game.sim_time - st_t0
+			break
+	_check(absf(st_went - st_cap) <= 20.0 and absf(game._desk_grace - st_cap) <= 20.0, "desktop, keep running when idle: away only after the away cap (%.0f s of %.0f)" % [st_went, st_cap])
+	game.sim_time += 86400.0
+	game.note_input()
+	_check(not game.desk_away() and float(game.away_parts.get("income", 0.0)) <= game.income_per_hour * 20.0 / 3600.0 + 0.01, "desktop, keep running when idle: the time away after it pays no more (%s)" % game.money(float(game.away_parts.get("income", 0.0))))
+	game.desk_stay_on = false
 
 	# 5. Coming back happens before the screen sees the click, so it acts on paid-up cash.
 	_desk_fresh(game, 3.4e9)

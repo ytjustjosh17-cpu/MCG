@@ -119,13 +119,6 @@ func set_texts(t: String, s := "", v := "", n := "") -> void:
 	note_l.visible = n != ""
 
 
-func set_change(pct: float) -> void:
-	## Shows a price change with an arrow and sign; down moves use the dim colour.
-	note_l.text = change_text(pct)
-	note_l.visible = true
-	_note_colour(UI.change_color(pct))
-
-
 func set_texts_change(t: String, s: String, v: String, pct: float) -> void:
 	## set_texts with the price change as the note in one go, so the note isn't
 	## cleared and set again on every refresh (lists refresh 4 times a second).

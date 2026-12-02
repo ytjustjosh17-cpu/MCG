@@ -51,7 +51,7 @@ func _init(start: Dictionary, save_live := false, in_card := false) -> void:
 		# A very narrow row (a fold's cover) shows the switch alone, so the
 		# name fits (as Settings' own switch rows).
 		r.resized.connect(func():
-			var show := r.size.x >= SettingsPage.SWITCH_WORD_MIN
+			var show := SettingsPage.switch_word_fits(r, sw)
 			if r.value_l.visible != show:
 				r.value_l.visible = show)
 		add_child(r)

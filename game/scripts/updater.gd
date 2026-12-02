@@ -167,6 +167,10 @@ func texts() -> PackedStringArray:
 	return PackedStringArray(["Update ready", "Update"])
 
 
+# The update is in Downloads (Sol couldn't swap itself): what to do next.
+const DOWNLOADS_SAY := "The new Sol.exe is in Downloads. Close Sol, then put it in place of the old one."
+
+
 func _say(text: String) -> void:
 	## One plain toast, only in a running game (never in a test or a render).
 	if OS.get_name() == "Windows" and get_tree().current_scene != null:
@@ -182,7 +186,7 @@ func chip_tip() -> String:
 			return "Restarting"
 		State.READY:
 			if not _in_place:
-				return "The new Sol.exe is in Downloads. Click to show it."
+				return DOWNLOADS_SAY + " Click to show it."
 			return "Click to restart into the new version. Save kept."
 		State.FAILED:
 			return "Update failed. Click to try again."
@@ -203,11 +207,6 @@ func chip_text() -> String:
 
 func current_version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
-
-
-static func build_of(version: String) -> int:
-	var parts := version.trim_prefix("v").split(".")
-	return int(parts[parts.size() - 1]) if parts.size() > 0 else 0
 
 
 static func is_newer(a: String, b: String) -> bool:
@@ -836,7 +835,7 @@ func _to_downloads() -> void:
 	saved_path = dest
 	GameLog.warn("update", "Sol couldn't update itself; v%s is in Downloads" % latest_version)
 	_set_state(State.READY)
-	_say("Couldn't update here. The new version is in Downloads.")
+	_say(DOWNLOADS_SAY)
 	OS.shell_show_in_file_manager(dest)
 
 

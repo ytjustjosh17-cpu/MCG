@@ -349,10 +349,6 @@ func _rscale() -> float:
 	return clampf(zoom / 0.62, 0.3, 1.6)
 
 
-func _radius(n: Dictionary) -> float:
-	return float(BASE_R.get(String(n["kind"]), 12.0)) * _rscale()
-
-
 func _reach_of(kind: String) -> float:
 	## How far a node's drawing reaches: its shape plus any outer ring.
 	var r: float = float(BASE_R.get(kind, 12.0)) * _rscale()
@@ -422,10 +418,6 @@ func _glide_to(p: Vector2, z: float) -> void:
 func _clamped(p: Vector2, z: float) -> Vector2:
 	var lim := (_extent + RebirthTree.STEP * 0.6) * z
 	return p.clamp(Vector2(-lim, -lim), Vector2(lim, lim))
-
-
-func _clamp_pan() -> void:
-	pan = _clamped(pan, zoom)
 
 
 func _zoom_about(f: float, at: Vector2) -> void:

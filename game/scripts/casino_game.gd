@@ -1465,14 +1465,6 @@ func jackpot_fx(amount: float, at := Vector2.INF) -> void:
 	refresh_jackpot()
 
 
-func celebrate_lights(big := true) -> void:
-	## A computer: the room's lights answer a win (a warm flash; a big one
-	## adds bulbs round the table). win_fx calls it; a game may call it for
-	## a moment of its own. Never blocks a click. Phones: nothing.
-	if room != null:
-		room.flash(big)
-
-
 func refresh_jackpot() -> void:
 	if status != null:
 		status.set_jackpot(Game.jackpot_pot())

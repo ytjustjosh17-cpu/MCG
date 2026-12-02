@@ -204,6 +204,22 @@ func _row(parent: Control, icon: String, chevron: bool) -> Row:
 const SWITCH_WORD_MIN := 300.0   # a switch row narrower than this drops its "On"/"Off" word
 
 
+static func switch_word_fits(r: Row, sw: Control) -> bool:
+	## A switch row shows its On or Off word only while the title still fits
+	## whole beside it (Large text on a mid-size phone cut "Scientific numbers").
+	if r.size.x < SWITCH_WORD_MIN:
+		return false
+	var tf: Font = r.title_l.get_theme_font("font")
+	var need := tf.get_string_size(r.title_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, r.title_l.get_theme_font_size("font_size")).x
+	var vf: Font = r.value_l.get_theme_font("font")
+	var vs := r.value_l.get_theme_font_size("font_size")
+	var word := maxf(vf.get_string_size("Off", HORIZONTAL_ALIGNMENT_LEFT, -1, vs).x, vf.get_string_size("On", HORIZONTAL_ALIGNMENT_LEFT, -1, vs).x)
+	var sep := float(r._h.get_theme_constant("separation"))
+	var lead := r.lead.get_combined_minimum_size().x + sep if r.lead != null and r.lead.visible else 0.0
+	var marg := float(r._m.get_theme_constant("margin_left") + r._m.get_theme_constant("margin_right"))
+	return marg + lead + need + sep + word + sep + sw.get_combined_minimum_size().x + 2.0 <= r.size.x
+
+
 func _switch_row(parent: Control, icon: String, title: String, start: bool, apply: Callable) -> Switch:
 	## A row with a switch at the end; a tap anywhere on the row (switch
 	## included) flips it.
@@ -218,7 +234,7 @@ func _switch_row(parent: Control, icon: String, title: String, start: bool, appl
 	# On a very narrow screen (a fold's cover) the switch alone shows On or
 	# Off and the title may wrap; phones keep the word on one line.
 	r.resized.connect(func():
-		var show := r.size.x >= SWITCH_WORD_MIN
+		var show := switch_word_fits(r, sw)
 		if r.value_l.visible != show:
 			r.value_l.visible = show
 			# and a long title may take two lines
@@ -948,10 +964,6 @@ static func _win_bool(key: String, fallback: bool) -> bool:
 	if Kit.window == null:
 		return fallback
 	return bool(Kit.window.call(key))
-
-
-static func _is_full() -> bool:
-	return Kit.window != null and Kit.window.is_fullscreen()
 
 
 static func _scale_label() -> String:

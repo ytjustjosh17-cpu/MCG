@@ -1244,11 +1244,6 @@ static func _order_of(i: int) -> int:
 	return o if o >= 0 else 99
 
 
-func current_section() -> int:
-	## The section on show (0 to 4 the tabs; 5 and up the desktop sections).
-	return _current
-
-
 func nav_button(i: int) -> Control:
 	## The button that opens section i (the guide points at it). On a
 	## computer Invest (2) is the Shares item.

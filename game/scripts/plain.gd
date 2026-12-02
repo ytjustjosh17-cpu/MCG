@@ -282,15 +282,6 @@ static func desk_bar(h := 6.0) -> ProgressBar:
 	return b
 
 
-static func context_menu(at: Vector2, items: Array) -> void:
-	## Moved to ContextMenu.open (kept for pages not yet switched over):
-	## [[label, Callable], ...], an empty label a divider.
-	var out: Array = []
-	for it in items:
-		out.append({"sep": true} if String(it[0]) == "" else {"text": String(it[0]), "call": it[1]})
-	ContextMenu.open(at, out)
-
-
 class DeskTabs extends PanelContainer:
 	## Desktop: a compact switch (Shares / Property / Crypto, 1H / 1D / 1W),
 	## the chosen one on a lighter fill. The same `index`, `select()` and
