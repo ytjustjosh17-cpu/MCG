@@ -292,9 +292,40 @@ func _run() -> void:
 		var dealt: bool = bj._bj.phase != "idle" or bj._settled
 		_ok(dealt and g.chips() < before + bj._paid + 0.01, "blackjack: Space deals")
 		if bj._bj.phase == "player":
+			_ok(bj.is_busy(), "blackjack: busy while a hand is in play (the rail waits)")
+			await _key(KEY_SPACE)
+			await _settle(0.3)
+			_ok(bj._bj.phase == "player", "blackjack: Space mid-hand does not stand")
 			await _key(KEY_S)
 			await _settle(2.5)
 		_ok(bj._bj.phase != "player", "blackjack: S stands")
+		var t_idle := Time.get_ticks_msec()
+		while bj.is_busy() and Time.get_ticks_msec() - t_idle < 6000:
+			await _settle(0.2)
+		_ok(not bj.is_busy(), "blackjack: not busy once the result has shown")
+		lobby.close_game()
+		await _settle(0.3)
+	# Video poker: keys 1 to 5 hold the cards; busy while the draw turns over.
+	lobby._on_game("poker")
+	await _settle(0.5)
+	var vp = lobby.hosted_game()
+	if vp != null:
+		await _key(KEY_SPACE)
+		await _settle(0.8)
+		if vp._phase == "hold":
+			await _key(KEY_1)
+			await _key(KEY_3)
+			_ok(vp._holds == [true, false, true, false, false], "poker: keys 1 and 3 hold those cards (%s)" % [vp._holds])
+			await _key(KEY_1)
+			_ok(not vp._holds[0], "poker: 1 again frees the card")
+			vp._on_go()
+			_ok(vp.is_busy() or Motion.reduced(), "poker: busy while the drawn cards turn over")
+			var t_vp := Time.get_ticks_msec()
+			while vp.is_busy() and Time.get_ticks_msec() - t_vp < 5000:
+				await _settle(0.2)
+			_ok(not vp.is_busy() and vp._phase == "idle", "poker: idle again after the draw")
+		else:
+			_ok(false, "poker: Space deals (phase %s)" % vp._phase)
 		lobby.close_game()
 		await _settle(0.3)
 	# Roulette: Right picks the next chip.
