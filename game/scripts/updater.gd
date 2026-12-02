@@ -101,7 +101,7 @@ func _ready() -> void:
 	if ci and args.has("--smoke-relaunched"):
 		# CI: the game the update helper started. Say where it runs, then quit.
 		_write_text(RELAUNCHED, "RELAUNCHED %s\n" % OS.get_executable_path())
-		GameLog.info("update", "Started again after the update: %s" % OS.get_executable_path())
+		GameLog.info("update", "Started again after the update: %s" % OS.get_executable_path().get_file())
 		get_tree().quit.call_deferred(0)
 		return
 	if ci and args.has("--smoke-selfupdate"):
@@ -486,7 +486,7 @@ func _on_exe_downloaded(result: int, code: int) -> void:
 		return
 	if _in_place:
 		_write_text(EXE_META, latest_version)   # kept across starts (a crash never means a second download)
-	GameLog.info("update", "Checked v%s (%s) at %s" % [latest_version, GameLog.bytes(size), saved_path])
+	GameLog.info("update", "Checked v%s (%s) as %s" % [latest_version, GameLog.bytes(size), saved_path.get_file()])   # the name only: a folder can hold a user name
 	_downloaded()
 
 
@@ -636,7 +636,7 @@ func _self_update_possible() -> bool:
 	var probe := dir.path_join(".sol-write-test")
 	var f := FileAccess.open(probe, FileAccess.WRITE)
 	if f == null:
-		GameLog.info("update", "Can't write beside the game (%s): updates go to Downloads" % dir)
+		GameLog.info("update", "Can't write beside the game: updates go to Downloads")
 		return false
 	f.store_string("ok")
 	f.close()
@@ -850,7 +850,7 @@ func _smoke_swap() -> void:
 	for i in 10:
 		await get_tree().process_frame
 	var p := _plan()
-	GameLog.info("smoke", "self-update from %s" % p["running"])
+	GameLog.info("smoke", "self-update from %s" % String(p["running"]).get_file())
 	if not FileAccess.file_exists(String(p["new"])) or GameLog.file_size(String(p["new"])) < MIN_EXE_BYTES:
 		GameLog.error("smoke", "no Sol.exe.new beside the game")
 		get_tree().quit(1)

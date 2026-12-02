@@ -18,7 +18,7 @@ GAME = os.path.join(ROOT, "game")
 SCRIPTS = sorted(glob.glob(os.path.join(GAME, "scripts", "*.gd")))
 TESTS = sorted(glob.glob(os.path.join(GAME, "tests", "*.gd")))
 DOCS = [os.path.join(ROOT, p) for p in ("README.md", "LICENSE", "CLAUDE.md")] + sorted(
-    glob.glob(os.path.join(ROOT, "docs", "*.md")))
+    glob.glob(os.path.join(ROOT, "docs", "*.md")) + glob.glob(os.path.join(ROOT, "docs", "archive", "*.md")))
 
 problems = []
 
@@ -369,4 +369,4 @@ if problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

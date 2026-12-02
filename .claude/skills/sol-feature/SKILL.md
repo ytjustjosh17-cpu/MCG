@@ -19,12 +19,14 @@ Replies: short, simple, British English, small chunks.
    Add a check to `tests/smoke_test.gd` (engine) or `tests/scroll_test.gd`
    (touch) for the new behaviour.
 5. **Money, multipliers or automation changed?** Run the pacing robot
-   (BALANCE.md) and compare "Completion 90%" with the last number in BALANCE.md.
+   (BALANCE.md) before and after, and compare "Completion 90%" with the last
+   number in BALANCE.md. (`check_all.sh` also runs a short seeded week,
+   `pacing_sim -- check`, that fails when the pace is several times off.)
 6. **Screen changed?** `tools/shots.sh`, then look at the changed PNGs.
 7. **Docs in the same commit:** a line at the top of `CHANGELOG.md`, the area
-   doc, `WHATS_NEW` in `data.gd` for big things, README picture if that screen
-   is one of the six.
-8. **Full check:** `tools/check_all.sh` (13 suites, 14 runs, about 4 minutes). Must say ALL PASS.
+   doc, `WHATS_NEW` in `data.gd` for big things, a fresh README picture if
+   that screen is one of the ten in `docs/screenshots/readme/`.
+8. **Full check:** `tools/check_all.sh` (21 suites, 24 runs in 5 lanes, about 4 to 6 minutes). Must say ALL PASS.
 9. **Commit.** Tell the owner in a few lines what changed.
 10. **Push finished, tested work** with `tools/release.sh` (checks unless
     these exact files already passed, pushes, waits for the checks). A push
@@ -37,8 +39,8 @@ Replies: short, simple, British English, small chunks.
     stays. Check the tag and certificate, add "Released as v1.5.N" (then bump `VERSION`) under the
     top CHANGELOG section, push, and tell the owner the version and "tap Update".
 12. **After every release:** tidy and optimise the project folder, update any
-    `.md` that needs it, re-run the checks (R12 secrets and R13 private
-    details must pass) and push.
+    `.md` that needs it, re-run the checks (R12 secrets, R13 private details,
+    R16 history and R17 release scan must pass) and push.
 
 Release after a couple of updates. Going to a new minor version (1.5 to
 1.6) needs a large planned batch of new and improved things (CLAUDE.md). For a big batch, split work by file between

@@ -64,7 +64,7 @@ It's a game. There's no real money, no real shares and no real crypto here. Comp
 
 ## Checking it's safe
 
-Every `Sol.apk` and `Sol.exe` is built by GitHub Actions from the code in this repo, never on a personal computer, and each release links to its build log. Both carry a signed GitHub stamp you can check with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/Sol` (or `Sol.exe`). Each release lists both files' SHA-256, so you can compare them with your download, and the in-game Update does the same check before it uses anything. There's a VirusTotal link for each file too. Before every release, `Sol.exe` is started on a Windows machine in GitHub Actions to check that it loads and saves.
+Every `Sol.apk` and `Sol.exe` is built by GitHub Actions from the code in this repo, never on a personal computer, and each release names the commit it was built from. Both carry a signed GitHub stamp you can check with `gh attestation verify Sol.apk -R ytjustjosh17-cpu/Sol` (or `Sol.exe`). Each release lists both files' SHA-256, so you can compare them with your download, and the in-game Update does the same check before it uses anything. There's a VirusTotal link for each file too. Before every release, `Sol.exe` is started on a Windows machine in GitHub Actions to check that it loads and saves.
 
 The app asks for three permissions:
 
@@ -76,7 +76,7 @@ The app asks for three permissions:
 
 Android warns about any app that isn't from the Play Store. That's normal for apps you install yourself. Only install `Sol.apk` from this repo's Releases page.
 
-On Windows, `Sol.exe` is one file with nothing to install; double-click it to play. It isn't signed with a paid certificate, so Windows SmartScreen may say "Windows protected your PC". Choose More info, then Run anyway, but only for a `Sol.exe` from this repo's Releases page. A few antivirus tools flag unsigned game files like this one by mistake; the VirusTotal link on each release shows the full scan. It asks for no special permissions. Its save lives in `%APPDATA%\Sol`. Updates come by themselves: a new `Sol.exe` downloads while you play (checked against the release's SHA-256) and goes in when you close the game, or straight away from "Update ready · Restart" at the top. The game stays one file called `Sol.exe`, and an old copy with a version in its name is removed. Settings > Update automatically turns this off. If Sol sits in a folder it can't write to (such as Program Files), the new file goes to your Downloads folder instead.
+On Windows, `Sol.exe` is one file with nothing to install; double-click it to play. It isn't signed with a paid certificate, so Windows SmartScreen may say "Windows protected your PC". Choose More info, then Run anyway, but only for a `Sol.exe` from this repo's Releases page. A few antivirus tools flag unsigned game files like this one by mistake; the VirusTotal link on each release shows the full scan. It asks for no special permissions. Its save lives in `%APPDATA%\Sol`. Updates download by themselves: a new `Sol.exe` downloads while you play (checked against the release's SHA-256), then "Update ready · Restart" shows at the top. Nothing changes until you click it; the file is checked again, then Sol restarts into the new version. The game stays one file called `Sol.exe`, and an old copy with a version in its name is removed. Settings > Update automatically turns the download off. If Sol sits in a folder it can't write to (such as Program Files), the new file goes to your Downloads folder instead.
 
 ## Privacy
 
@@ -90,6 +90,9 @@ Your progress is saved on your phone or computer and nowhere else. The app colle
 - [Phosphor](https://github.com/phosphor-icons/core) icons (MIT), see `game/assets/icons/LICENSE-phosphor.txt`
 - Coin logos from [cryptocurrency-icons](https://github.com/spothq/cryptocurrency-icons) (CC0), see `game/assets/coins/LICENSE.txt`
 - Playing cards from Kenney's Boardgame Pack (CC0), see `game/assets/cards/LICENSE-kenney.txt`
+- Casino sounds from Kenney and OpenGameArt (CC0), see `game/assets/sounds/casino/LICENSE.txt`
+
+In the game, Settings > Licences lists all of these with their full licence texts, and the libraries inside Godot.
 
 ## For developers
 

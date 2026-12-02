@@ -6,6 +6,7 @@
 - PC: a downloaded update is kept if Sol closes or crashes, so it isn't downloaded twice.
 - Phone: Settings can turn off update downloads, and on mobile data an update waits for Wi-Fi (when the phone can tell).
 - Settings > Licences lists what Sol is built with (Godot, its libraries, the fonts, icons, cards and sounds) with each full licence text.
+- PC: the problem report no longer shows the folder Sol runs from (it could hold your user name).
 
 ## Smart spend fixes
 
