@@ -12,7 +12,7 @@ You start with one shop. Every company has units to buy, a stage to expand to, u
 
 There are 19 companies in all. Alongside them you can buy shares, property and coins (with miners), and there's a bank with savings, fixed terms and loans. Shares pay more the longer you hold them, and rent grows the longer you own a place. Daily, weekly and monthly goals, a daily gift calendar, golden suns, rivals and achievements keep things moving between visits.
 
-Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 11 games, all played with chips you buy with in-game cash. Nothing in it costs real money.
+Once you're worth £10B you can rebirth. That resets the run but gives you points for a tree of 669 upgrades, which stays for good and opens new companies, estates and a casino. The casino has 12 games, including Sic Bo, all played with chips you buy with in-game cash, and you can run a casino company of your own. Nothing in it costs real money.
 
 On a phone it works upright or sideways, and there's a home screen widget that shows your income an hour.
 
@@ -38,7 +38,7 @@ On a phone it works upright or sideways, and there's a home screen widget that s
 
 ## On a computer
 
-There's a Windows version too, `Sol.exe`, built from the same project, with its own layout for a mouse and keyboard: a sidebar with a section each for Shares, Property, Crypto, the Bank, Goals, Achievements, Stats and Rebirth, your cash big on the top bar, tables you can sort, a panel that opens beside the page, right-click menus and a key for nearly everything (1 to 9 for the sections, Space taps the tower, Esc goes back). It runs at your screen's full frame rate, with livelier scenes, and Settings has a frame rate limit, VSync, window mode, monitor and resolution, an FPS counter, an effects level and separate volume sliders. The casino gets full-size tables, and Quit saves and closes the game. Your phone and computer saves are separate, but a backup code moves a save from one to the other.
+There's a Windows version too, `Sol.exe`, built from the same project, with its own layout for a mouse and keyboard: a sidebar with a section each for Shares, Property, Crypto, the Bank, Goals, Achievements, Stats and Rebirth, your cash big on the top bar, tables you can sort, a panel that opens beside the page, right-click menus and a key for nearly everything (1 to 9 for the sections, Space taps the tower, Esc goes back). It runs at your screen's full frame rate, with livelier scenes, and Settings has a frame rate limit, VSync, window mode, monitor and resolution, an FPS counter, an effects level and separate volume sliders. The casino is a lit casino floor with full-size tables, real sounds and a mute button, and Quit saves and closes the game. Your phone and computer saves are separate, but a backup code moves a save from one to the other.
 
 <p align="center">
   <img src="docs/screenshots/readme/desktop_01_earn.png" width="760" alt="Sol on a computer: the Earn page with the tower, the status bar and the goals column"><br>

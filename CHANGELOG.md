@@ -2,6 +2,8 @@
 
 ## Smart spend, your way
 
+Released as v1.5.0.
+
 - Earn: Spend smart now asks once what it may buy (Companies, Shares, Crypto, Bank, Property) and how much each press spends (A quarter, Half or All). After that one press spends at once, with no pop-up, and a short note says what it bought, like "Spent £4.2M: 3 companies, shares".
 - It picks whatever pays back fastest from real income: company buys, dividends, crypto locks, savings up to the full rate, fixed terms and rent. It never borrows, sells or goes past a cap, and never banks while you owe.
 - Hold Spend to change it (on a computer: right-click it, or the gear beside it). Settings has a Smart spend section too.
