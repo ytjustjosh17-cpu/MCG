@@ -802,13 +802,13 @@ func _run() -> void:
 	await create_timer(0.4).timeout
 	main.pop()
 	await create_timer(0.4).timeout
-	# Every node owned: the button says so and does nothing.
+	# Every node owned: Rebirth still opens; its points are kept as spare points.
 	g.rebirth = {"count": 9, "earned": 30000, "nodes": {}}
 	for tn in RebirthTree.nodes():
 		if String(tn["id"]) != "core":
 			g.rebirth["nodes"][String(tn["id"])] = true
 	g._rb_cache = {}
-	g.rebirth["earned"] = g.rbp_spent()   # nothing left to spend, never below zero
+	g.rebirth["earned"] = g.rbp_spent() + 40   # a few spare points, never below zero
 	g._rb_cache = {}
 	main.push(RebirthPage.new())
 	await create_timer(1.0).timeout

@@ -236,6 +236,8 @@ func _build_desk() -> void:
 	], "", true)
 	_dt.selectable = false
 	tp.body.add_child(_dt)
+	# A tall window: net worth over every run so far fills the foot (a4 #7).
+	body.add_child(SpareChart.new(self, 1, "Net worth over time"))
 	resized.connect(_desk_fit)
 	_desk_fit()
 

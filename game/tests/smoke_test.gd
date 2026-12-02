@@ -3241,6 +3241,13 @@ func _desktop(game) -> void:
 	var st_cap: float = game.offline_cap_h() * 3600.0
 	var st_t0: float = game.sim_time
 	var st_went := -1.0
+	game.sim_time = st_t0 + 7200.0   # two hours live with nobody there (not away yet: the save notes them)
+	var st_live: float = float(game.to_dict()["counters"].get("live_idle_s", -1.0))
+	game.sim_time = st_t0
+	game._desk_seen_at = -1.0
+	game.note_input()
+	var st_fresh: bool = not game.to_dict()["counters"].has("live_idle_s")
+	_check(absf(st_live - 7200.0) < 1.0 and st_fresh, "desktop, keep running when idle: the save notes live idle hours (%.0f s) so a load counts them towards the cap" % st_live)
 	while game.sim_time - st_t0 < st_cap + 120.0:
 		game.sim_time += 20.0
 		if game._desk_tick():

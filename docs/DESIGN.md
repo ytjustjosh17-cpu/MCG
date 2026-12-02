@@ -68,7 +68,7 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 | Need | Use |
 |---|---|
 | A page | `Page` (`page.gd`): `card()`, `padded()`, `section()`, `separator()`, `button()` |
-| A list row | `Row` (`row.gd`), with `set_texts()`, `set_change()`, `set_lead()` |
+| A list row | `Row` (`row.gd`), with `set_texts()`, `set_texts_change()`, `set_lead()` |
 | Personal item picture | `ItemArt` (`item_art.gd`): every watch, painting, car, jet, yacht and island drawn with its own details; shown in quiet greys of its own picture until owned |
 | Company or coin mark | `AssetTile` (`asset_tile.gd`): coins show their real logo (`assets/coins`, CC0); shares their company's own made-up logo (`assets/logos`); anything else a plain letter disc |
 | Tabs inside a page | `Segmented.new(labels, "tabs")` (underlined words); chart ranges use `"bare"`; the filled look only for choices inside a game or sheet |

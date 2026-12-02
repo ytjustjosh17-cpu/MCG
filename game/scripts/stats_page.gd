@@ -225,25 +225,12 @@ class HistoryChart extends Control:
 	var field := 1
 	var span := 86400.0
 
-	var _hover := -1.0   # desktop: the mouse's x over the chart (-1 none)
-
 	func _init(f := 1) -> void:
+		## The drawing and the reading are StatsChart's (stats_chart.gd).
 		field = f
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
-		if Kit.desktop:
-			# A computer: point at the line to read a value and when it was.
-			clip_contents = true
-			mouse_filter = Control.MOUSE_FILTER_PASS
-			mouse_default_cursor_shape = Control.CURSOR_CROSS
-			mouse_exited.connect(func():
-				_hover = -1.0
-				queue_redraw())
-
-	func _gui_input(e: InputEvent) -> void:
-		if Kit.desktop and e is InputEventMouseMotion:
-			_hover = (e as InputEventMouseMotion).position.x
-			queue_redraw()
+		clip_contents = Kit.desktop
 
 	func first_value() -> float:
 		## The oldest value in the span (0 when there is none).

@@ -71,7 +71,6 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
 | `column_width()` | content width: `page_width()` less margins, at most `column_max()` |
 | `art_max()` | widest a picture that fills its width should get (560; 420 sideways), so art doesn't grow very tall on wide upright screens. Centre it in the spare room |
 | `narrow()` | the content is under 310 units (only a fold's cover): rows use their short words |
-| `fits_cols(n, min_each)` | the page area has `n` columns and each keeps at least `min_each` (320) units of content |
 | `two_cols_for(min_content)` | `wide`, and the content across both columns is at least `min_content` |
 | `cols_for(width, most)` | columns a box of that width fits (about 300 each), at most `cols` |
 | `sheet_width(wide)` | pop-up card width: phone upright full width less 14 each side; sideways 420 (720 wide); bigger screens a centred 520 (720 wide) |

@@ -315,7 +315,7 @@ static func buy_plan(points: int) -> Array:
 
 
 # The whole tree owned: what a rebirth gives then (a6 #2).
-const SPARE := "Tree complete. A rebirth still starts a new run. Its points are kept as spare points for new nodes."
+const SPARE := "Rebirth still starts a new run. New points are kept as spare points."
 
 
 static func buys_line(points: int) -> String:

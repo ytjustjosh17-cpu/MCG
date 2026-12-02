@@ -650,7 +650,7 @@ static var desk_range := 1           # the net worth chart's range: 0 1D, 1 1W, 
 
 var _view_tabs: Plain.DeskTabs   # Overview, Rivals, Records in the header
 var _new_b: Button               # What's new, with a red dot until opened
-var _new_dot: Panel
+var _d_new_dot: Panel
 var _view_root: Control          # the view's area under the header
 var _host: Control          # right of the list: the dashboard or a hosted page
 var _hosted: Page
@@ -700,16 +700,16 @@ func _build_desk() -> void:
 	_new_b.pressed.connect(func():
 		_show_whats_new()
 		refresh())
-	_new_dot = Panel.new()
-	_new_dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 3))
-	_new_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_new_dot.anchor_left = 1.0
-	_new_dot.anchor_right = 1.0
-	_new_dot.offset_left = -8.0
-	_new_dot.offset_right = -2.0
-	_new_dot.offset_top = 4.0
-	_new_dot.offset_bottom = 10.0
-	_new_b.add_child(_new_dot)
+	_d_new_dot = Panel.new()
+	_d_new_dot.add_theme_stylebox_override("panel", UI.box(UI.RED, 3))
+	_d_new_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_d_new_dot.anchor_left = 1.0
+	_d_new_dot.anchor_right = 1.0
+	_d_new_dot.offset_left = -8.0
+	_d_new_dot.offset_right = -2.0
+	_d_new_dot.offset_top = 4.0
+	_d_new_dot.offset_bottom = 10.0
+	_new_b.add_child(_d_new_dot)
 	header_right.add_child(_new_b)
 	_host = Control.new()
 	_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1168,7 +1168,7 @@ func _refresh_side() -> void:
 	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())
 	(_view_tabs._btns[1] as Button).tooltip_text = "%s\n%s" % [String(rt[1]), String(rt[0])]
 	_new_b.tooltip_text = "v" + Updater.current_version()
-	_new_dot.visible = whats_new_unseen()
+	_d_new_dot.visible = whats_new_unseen()
 
 
 func _refresh_update_desk() -> void:

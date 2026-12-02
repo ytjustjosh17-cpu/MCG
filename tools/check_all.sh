@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 21 test suites, 24 runs (5 lanes in parallel)
+#   tools/check_all.sh          rules + all 21 test suites, 25 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.

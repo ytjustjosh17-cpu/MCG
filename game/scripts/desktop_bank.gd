@@ -69,18 +69,12 @@ class GrowthChart extends Control:
 	var _more: Array = []
 	var _cap := 0.0
 	var _paused := false     # a loan runs: _more is the "would earn" ghost
-	var _hover := -1.0
 	var _sig := ""
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 168)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mouse_filter = Control.MOUSE_FILTER_PASS
-		mouse_default_cursor_shape = Control.CURSOR_CROSS
-		resized.connect(queue_redraw)
-		mouse_exited.connect(func():
-			_hover = -1.0
-			queue_redraw())
+		resized.connect(queue_redraw)   # the drawing and the mouse reading are BankChart's
 
 	func update(saved: float, cash: float, cap: float, paused := false) -> void:
 		## Works the lines out again when the inputs moved enough to show

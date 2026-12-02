@@ -64,6 +64,13 @@
 - One drop-down look on Invest and Achievements; Achievements puts the medal bonus beside its filter.
 - Records no longer says your best day twice; Goals: tap the season card to see each prize and how points come.
 - First-time guide: stays on the company page and points at +1, points at "+ New", and ends with Items and Goals. While it runs, it is the only prompt on Earn.
+- With the whole Rebirth tree owned, Rebirth still opens. Its points are kept as spare points.
+- "Points" instead of "RBP" everywhere. Next step says "Buy a unit for ...".
+- PC: Settings > Keep running when idle keeps Sol going on screen up to your away limit. It pays no more than closing it.
+- PC: Profile's views are tabs at the top. The bank lines up its labels and values. One Expand button on a company.
+- PC: if Sol can't update itself, it says to close Sol and put the new Sol.exe from Downloads in place of the old one.
+- Plainer bank words. BIG TAP is easier to read over the sun. One buzz, not two, when a tap is refused.
+- Large text: switch rows drop the On/Off word before a name would be cut.
 
 ## Smart spend fixes
 

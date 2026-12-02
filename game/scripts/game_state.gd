@@ -5152,6 +5152,16 @@ func _desk_idle_due() -> bool:
 		or (not _desk_focus and t - _desk_blur_at >= lim[2])
 
 
+func _note_live_idle() -> void:
+	## Saved with the game (in counters, no new field): seconds of live pay
+	## with nobody at the PC past the usual 5 minutes (only with Keep running
+	## when idle on). The next load counts them towards the away cap.
+	if desktop and desk_stay_on and not desk_away() and _desk_input_at > 0.0 and now() - _desk_input_at > Data.DESK_IDLE_S:
+		counters["live_idle_s"] = minf(now() - _desk_input_at, offline_cap_h() * 3600.0)
+	else:
+		counters.erase("live_idle_s")
+
+
 func desk_idle_limits() -> Array:
 	## [no input, mouse only moving, in the background] in seconds before a
 	## PC goes away. Keep running when idle: the away cap for all three (the
@@ -5924,6 +5934,7 @@ func _record_history() -> void:
 # ==== saving ==============================================================
 
 func to_dict() -> Dictionary:
+	_note_live_idle()
 	return {
 		"version": SAVE_VERSION, "saved_at": _desk_away_at if _desk_away_at > 0.0 else now(),
 		"cash": cash, "total_earned": total_earned, "level": level, "taps": taps,
@@ -7004,7 +7015,12 @@ func load_game() -> void:
 		house_seed = _house_seed_for(started_at)
 	_init_market()
 	recalc()
-	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(counters.get("clock_seen", 0.0))))
+	# Keep running when idle (PC): hours already paid live with nobody there
+	# use up the away cap, as when coming back (so closing Sol then can't
+	# start a fresh cap on top).
+	var live_idle := float(counters.get("live_idle_s", 0.0))
+	counters.erase("live_idle_s")
+	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(counters.get("clock_seen", 0.0))), live_idle if is_finite(live_idle) else 0.0)
 	if history.is_empty():
 		_record_history()
 	_start_visit()
