@@ -33,6 +33,8 @@ extends RefCounted
 ##   deal_to(node, from, to, delay)    slide a card from the shoe to its spot with a tilt
 ##   chip_slide(node, to, delay, sound) slide a chip in and drop the last 6 px with a click
 ## Sounds: Kit.sfx.play("chip") etc. (names in Sfx.CASINO); Kit.sfx.ambience(true/false).
+## Every sound is a one-shot: "wheel_spin" (1.2 s) and "reel_spin" (0.9 s) don't
+## loop and have no stop, so play them again while a wheel or reel runs.
 
 const LIGHT_ANGLE := -PI * 0.75   # every bevel is lit from the top left
 const FIBRE_TILE := 128
@@ -149,7 +151,7 @@ static func _ok(rect: Rect2, radius: float) -> bool:
 static func felt(ci: CanvasItem, rect: Rect2, radius := 16.0) -> void:
 	## Table felt: the dark edge colour, a warm lamp pool lifting the middle,
 	## fine fibre over it and a soft shadow just inside the edge.
-	radius = maxf(0.0, radius)
+	radius = maxf(1.0, radius)   # square corners still need distinct points
 	if not _ok(rect, radius):
 		return
 	var poly := UI.rounded_rect_poly(rect, radius)
@@ -259,6 +261,7 @@ static func brass_ring(ci: CanvasItem, c: Vector2, ri: float, ro: float) -> void
 static func brass_rect(ci: CanvasItem, rect: Rect2, radius := 12.0, width := 3.0) -> void:
 	## A bevelled brass frame `width` wide just inside rect, each side lit by
 	## how much it faces the top-left light.
+	radius = maxf(radius, width + 1.0)   # the inner edge keeps a real curve
 	if not _ok(rect, radius):
 		return
 	var seg := 6
@@ -535,7 +538,7 @@ static func chip_slide(node: Control, to: Vector2, delay := 0.0, sound := "chip_
 class Lights extends Control:
 	## Chase bulbs round this control's edge, redrawn at 12 fps (only the
 	## bulbs, so put it over static art). Reduce Motion: all lit, still.
-	## flash(seconds): every bulb flashes at 4 Hz, for a big win.
+	## flash(seconds): every bulb flashes (about 3 Hz), for a big win.
 	var spacing := 18.0
 	var inset := 6.0
 	var col: Color = UI.BULB_ON
@@ -581,8 +584,8 @@ class Lights extends Control:
 	func _draw() -> void:
 		var p := phase
 		if _flash_left > 0.0:
-			# 4 Hz: three ticks lit, three dark.
-			if (phase / 3) % 2 == 1:
+			# About 3 Hz: two ticks lit, two dark.
+			if (phase / 2) % 2 == 1:
 				p = -2
 			else:
 				p = -1
@@ -629,5 +632,5 @@ class MuteButton extends Button:
 
 static func mute_button() -> Button:
 	## The speaker button for the top right of the lobby and each game page:
-	## 34 px on a computer, 44 px (a thumb) on a phone.
-	return MuteButton.new(34.0 if Kit.desktop else 44.0)
+	## 34 px on a computer, 48 px (a thumb) on a phone.
+	return MuteButton.new(34.0 if Kit.desktop else 48.0)

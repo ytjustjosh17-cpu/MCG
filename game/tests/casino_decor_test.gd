@@ -173,5 +173,7 @@ class DrawProbe extends Control:
 		for t in 6:
 			CG.draw_chip(self, Vector2(60 + t * 40, 300), 18.0, t, "1K")
 		CG.draw_chip_stack(self, Vector2(340, 300), 18.0, 4, "2.5K", 3)
+		D.felt(self, Rect2(400, 400, 120, 80), 0.0)          # square corners
+		D.brass_rect(self, Rect2(540, 400, 120, 80), 2.0, 4.0)  # radius under the width
 		D.vignette(self, Rect2(Vector2.ZERO, size))
 		done = true

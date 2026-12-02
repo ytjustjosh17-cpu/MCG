@@ -51,6 +51,7 @@ var _amb: AudioStreamPlayer
 var _amb_stream: AudioStreamWAV
 var _amb_want := false
 var _amb_building := false
+var _amb_task := -1
 var _amb_timer: Timer
 
 
@@ -174,7 +175,7 @@ func _amb_update() -> void:
 	if _amb_stream == null:
 		if not _amb_building:
 			_amb_building = true
-			WorkerThreadPool.add_task(_amb_build)
+			_amb_task = WorkerThreadPool.add_task(_amb_build)
 		return
 	if _amb == null:
 		_amb = AudioStreamPlayer.new()
@@ -191,6 +192,9 @@ func _amb_build() -> void:
 
 
 func _amb_ready(w: AudioStreamWAV) -> void:
+	if _amb_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_amb_task)
+		_amb_task = -1
 	_amb_stream = w
 	_amb_building = false
 	_amb_update()
