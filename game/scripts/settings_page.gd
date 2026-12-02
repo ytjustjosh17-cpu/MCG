@@ -84,9 +84,16 @@ func build() -> void:
 	_upd_row = _row(hc, "update", true)
 	_upd_row.pressed.connect(_check_updates)
 	separator(hc, 50)
+	if Updater.has_method("set_auto"):
+		# On: a new version downloads by itself (W6's Updater setting).
+		_switch_row(hc, "download", "Update automatically", bool(Updater.call("auto_on")), func(on: bool):
+			Updater.call("set_auto", on))
+		separator(hc, 50)
 	_report_row = _row(hc, "bug", true)
 	_report_row.pressed.connect(_on_report)
 	separator(hc, 50)
+	if _licences_row(hc) != null:
+		separator(hc, 50)
 	var bk := _row(hc, "copy", true)
 	bk.set_texts("Backup")
 	bk.pressed.connect(_on_backup_menu)
@@ -109,6 +116,22 @@ func build() -> void:
 
 	# Reset: a quiet row of its own, with a confirm. Never next to the rest.
 	_reset_row(card())
+
+
+const LICENCES := "res://scripts/licences_page.gd"
+
+
+func _licences_row(parent: Control) -> Row:
+	## Licences (W6's LicencesPage), once that page is in the game.
+	if not ResourceLoader.exists(LICENCES):
+		return null
+	var lic := _row(parent, "info", true)
+	lic.name = "Licences"
+	lic.set_texts("Licences")
+	lic.pressed.connect(func():
+		Kit.tick()
+		push_page.emit(load(LICENCES).new()))
+	return lic
 
 
 func _reset_row(rc: Control) -> void:
@@ -553,13 +576,16 @@ func _build_desk() -> void:
 	tab_game.add_child(upd)
 	_upd_row = _row(upd.body, "update", true)
 	_upd_row.pressed.connect(_check_updates)
-	# On: a new version downloads by itself; it goes in when you click it.
-	_auto_upd = _switch_row(upd.body, "download", "Update automatically", _win_bool("auto_update", true), func(on: bool):
+	# On: a new version downloads by itself; goes in on Restart.
+	_auto_upd = _switch_row(upd.body, "download", "Update automatically", _auto_now(), func(on: bool):
 		if Kit.window != null:
-			Kit.window.set_auto_update(on))
+			Kit.window.set_auto_update(on)
+		if Updater.has_method("set_auto"):
+			Updater.call("set_auto", on))
 	_auto_upd.name = "AutoUpdate"
 	_report_row = _row(upd.body, "bug", true)
 	_report_row.pressed.connect(_on_report)
+	_licences_row(upd.body)
 	_storage = GameLog.bytes(GameLog.storage_used())
 	Updater.state_changed.connect(_on_update_state)
 	Updater.check_finished.connect(_on_check_finished)
@@ -857,6 +883,13 @@ static func _scale_pref() -> float:
 	return Kit.window.scale_pref() if Kit.window != null else 1.0
 
 
+static func _auto_now() -> bool:
+	## Update automatically: the Updater's own setting once it has one.
+	if Updater.has_method("auto_on"):
+		return bool(Updater.call("auto_on"))
+	return _win_bool("auto_update", true)
+
+
 static func _win_bool(key: String, fallback: bool) -> bool:
 	if Kit.window == null:
 		return fallback
@@ -903,7 +936,7 @@ func _refresh_desk() -> void:
 		_fx_row.set_texts("Effects", "", String(DeskWindow.FX_NAMES[Kit.window.fx()]))
 		_sync(_vsync_sw, Kit.window.vsync())
 		_sync(_showfps_sw, Kit.window.show_fps())
-		_sync(_auto_upd, Kit.window.auto_update())
+		_sync(_auto_upd, _auto_now())
 		if _stay_sw != null:
 			_sync(_stay_sw, Kit.window.stay_on())
 		var scr: Array = Kit.window.screen_sizes()
