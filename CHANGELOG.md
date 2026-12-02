@@ -1,10 +1,10 @@
 # Changelog
 
-
 ## Smart spend fixes
 
 - Smart spend switches now flip when you tap the switch itself (they flipped twice and looked stuck).
 - With Auto deposit on, Smart spend now uses your savings too, so it no longer sits at £0 after spending all your cash.
+
 ## Smart spend, your way
 
 Released as v1.5.0.
