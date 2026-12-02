@@ -5,6 +5,7 @@
 - PC: a new Sol.exe still downloads by itself, but only goes in when you click "Update ready · Restart". Closing Sol never swaps it. The file is checked again just before the swap.
 - PC: a downloaded update is kept if Sol closes or crashes, so it isn't downloaded twice.
 - Phone: Settings can turn off update downloads, and on mobile data an update waits for Wi-Fi (when the phone can tell).
+- Settings > Licences lists what Sol is built with (Godot, its libraries, the fonts, icons, cards and sounds) with each full licence text.
 
 ## Smart spend fixes
 

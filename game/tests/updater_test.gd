@@ -167,8 +167,48 @@ func _run() -> void:
 		DirAccess.remove_absolute(up.saved_path)
 		DirAccess.remove_absolute(dir)
 		_in_place(up, kit, blob)
+	await _licences()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _licences() -> void:
+	## Settings > Licences: every text in licences.gd matches its file in
+	## game/assets, Godot's parts come from the engine, and the page opens a
+	## licence's text on a tap.
+	var L = load("res://scripts/licences.gd")
+	var names := []
+	for item in L.LIST:
+		names.append(String(item["name"]))
+		var path := String(item["file"])
+		if path != "":
+			var want := FileAccess.get_file_as_string(path).replace("\r\n", "\n")
+			_ok(want != "" and String(item["text"]) == want, "licences: the %s text matches %s" % [item["name"], path])
+		_ok(L.text_of(item).length() > 100, "licences: %s has its text" % item["name"])
+	for need in ["Godot Engine", "Inter", "Phosphor Icons", "Kenney Boardgame Pack", "Casino sounds", "Switzer and Tanker"]:
+		_ok(names.has(need), "licences: %s is listed" % need)
+	_ok(L.text_of(L.LIST[0]).contains("Godot Engine contributors"), "licences: Godot's MIT text comes from the engine")
+	var parts: Array = L.engine_parts()
+	var has_ft := parts.any(func(x): return String(x["name"]).contains("FreeType"))
+	_ok(parts.size() > 10 and has_ft, "licences: the engine's parts are listed (%d, FreeType too)" % parts.size())
+	var ft: Dictionary = parts.filter(func(x): return String(x["name"]).contains("FreeType"))[0] if has_ft else {}
+	_ok(not has_ft or L.licence_text(String(ft["licence"])).length() > 100, "licences: FreeType's licence text is there")
+	var page = load("res://scripts/licences_page.gd").new()
+	root.add_child(page)
+	for i in 4:
+		await process_frame
+	var rows: Array = page.find_children("*", "Row", true, false)
+	_ok(rows.size() == L.LIST.size() + parts.size(), "licences page: one row each (%d)" % rows.size())
+	if rows.size() > 1:
+		rows[1].pressed.emit()
+		await process_frame
+		var box: Control = page.text_box(rows[1])
+		var lab: Label = box.find_children("*", "Label", true, false)[0] if box != null else null
+		_ok(box != null and box.visible and lab != null and lab.text.contains("SIL Open Font License"), "licences page: a tap shows the licence text")
+		rows[1].pressed.emit()
+		_ok(box != null and not box.visible, "licences page: a second tap hides it")
+	page.queue_free()
+	await process_frame
 
 
 func _in_place(up, kit, blob: PackedByteArray) -> void:
