@@ -71,6 +71,7 @@
 - PC: if Sol can't update itself, it says to close Sol and put the new Sol.exe from Downloads in place of the old one.
 - Plainer bank words. BIG TAP is easier to read over the sun. One buzz, not two, when a tap is refused.
 - Large text: switch rows drop the On/Off word before a name would be cut.
+- Tests: casino suites deal the same rounds every run; timing checks hold on a busy machine; key buttons get a real tap.
 
 ## Smart spend fixes
 

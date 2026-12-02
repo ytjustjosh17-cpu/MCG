@@ -34,7 +34,7 @@ var main
 
 
 func _initialize() -> void:
-	create_timer(240.0).timeout.connect(func():
+	create_timer(300.0).timeout.connect(func():
 		print("FAIL  timed out")
 		print("Failures: ", fails + 1)
 		quit(1))
@@ -179,6 +179,7 @@ func _run() -> void:
 	var ahead := 0
 	var moved := 0
 	var last := _num(lab.text)
+	var calib0 := _calib_ms()
 	var t0 := Time.get_ticks_usec()
 	var prev := t0
 	while Time.get_ticks_usec() - t0 < int(SECS * 1e6):
@@ -219,7 +220,14 @@ func _run() -> void:
 	print("INFO  %s: %d clicks in %.1f s (%.0f a second), %d frames, %d paid taps" % [tag, sent, secs, rate, frames, paid[0]])
 	_ok(rate >= CPS * 0.6, "%s: about %d clicks a second went in (%.0f)" % [tag, int(CPS), rate])
 	var avg := ft_sum / maxf(1.0, float(frames))
-	_ok(avg <= FRAME_AVG_MS and ft_max <= FRAME_MAX_MS, "%s: frames stay smooth (average %.1f ms, longest %.1f ms)" % [tag, avg, ft_max])
+	# The budgets are for a quiet machine. A loaded one (other lanes, other
+	# helpers) runs everything slower, so they scale by a fixed CPU loop
+	# (about 80 ms when quiet), timed before and after the run, keeping the
+	# slower. Never below the budget and never past 1.5 times it (the budgets
+	# are already wide), so a real stutter still fails (at load 35 on 4 cores
+	# frames stayed near 17 ms).
+	var slow := clampf(maxf(calib0, _calib_ms()) / 80.0, 1.0, 1.5)
+	_ok(avg <= FRAME_AVG_MS * slow and ft_max <= FRAME_MAX_MS * slow, "%s: frames stay smooth (average %.1f ms, longest %.1f ms; budget %.0f and %.0f ms, machine x%.1f)" % [tag, avg, ft_max, FRAME_AVG_MS * slow, FRAME_MAX_MS * slow, slow])
 	_ok(combo_end == sent, "%s: every click counts towards the combo, paid or not (%d of %d)" % [tag, combo_end, sent])
 	# Money: the cap, and every paid tap adds up to the cash gained.
 	var n_paid: int = g.taps - taps0
@@ -251,3 +259,16 @@ func _run() -> void:
 	_ok(lab.text == _cash_text(g.cash), "%s: it lands exactly on a new sum too (%s, %s)" % [tag, lab.text, _cash_text(g.cash)])
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _calib_ms() -> float:
+	## Time a fixed loop twice and keep the faster run (machine speed right
+	## now; the same loop as stress_test).
+	var best := INF
+	for k in 2:
+		var t := Time.get_ticks_msec()
+		var x := 0.0
+		for i in 2000000:
+			x += sqrt(float(i)) * 0.5
+		best = minf(best, float(Time.get_ticks_msec() - t) + (0.0 if x > 0.0 else 1.0))
+	return best

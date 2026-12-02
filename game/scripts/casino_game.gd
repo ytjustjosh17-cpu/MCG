@@ -55,7 +55,29 @@ func _init(t := "", _back := true) -> void:   # pushed page: back in the bottom 
 const SCREEN_GROUP := "casino_screen"   # the lobby and every game: the murmur plays while one shows
 
 
+# ---- test seed (tests only; W7) ----------------------------------------------
+## UI tests set this so every game deals the same rounds on every run (random
+## picks made the casino suites flaky). -1, the default and always so in play,
+## leaves each game's maths random. Each page gets its own seed from it.
+static var test_seed := -1
+static var _test_pages := 0
+
+
+func _seed_for_test() -> void:
+	if test_seed < 0:
+		return
+	_test_pages += 1
+	for p in get_property_list():
+		if not (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE):
+			continue
+		var v = get(String(p["name"]))
+		if v is Object and is_instance_valid(v) and "rng" in v and v.rng is RandomNumberGenerator:
+			v.rng.seed = test_seed * 1000 + _test_pages
+# ---- end test seed -------------------------------------------------------------
+
+
 func build() -> void:
+	_seed_for_test()
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED   # the table never scrolls while you play
 	if body.get_child_count() > 0 and not (body.get_child(0) is Label):
 		_gap = body.get_child(0) as Control

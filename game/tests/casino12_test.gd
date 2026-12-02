@@ -18,7 +18,16 @@ func _ok(c: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	create_timer(300.0).timeout.connect(func():
+	# Casino rounds deal the same on every run, so a random pick can't fail
+	# the suite now and then. --seed=N (after --) tries another deal.
+	var sd := 7
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			sd = int(a.get_slice("=", 1))
+	CasinoGame.test_seed = sd
+	seed(sd)
+	print("INFO  casino seed %d" % sd)
+	create_timer(600.0).timeout.connect(func():
 		print("FAIL  test timed out")
 		quit(1))
 	_run.call_deferred()
@@ -166,97 +175,185 @@ func _tap(c: Control) -> void:
 	await create_timer(0.3).timeout
 
 
-func _double_tap(c: Control) -> void:
+func _tap_at(p: Vector2) -> void:
+	## A plain tap (no wobble) on a point, for drawn boards.
+	_ev_button(p, true)
+	await process_frame
+	_ev_button(p + Vector2(1, 1), false)
+	await process_frame
+	await process_frame
+
+
+func _double_tap(c: Control) -> int:
 	## Two quick taps on the same spot (about 50 ms apart), as a thumb does.
+	## Returns how far apart they landed in real ms: the game's double-tap
+	## guard is real time, so on a loaded machine a gap past it is a second
+	## tap, not a double tap (see _report).
 	var p := c.get_global_rect().get_center()
 	_ev_button(p, true)
 	await process_frame
+	var t1 := Time.get_ticks_msec()   # before the first release: the guard starts no earlier
 	_ev_button(p, false)
 	await process_frame
 	await process_frame
 	_ev_button(p + Vector2(2, 1), true)
 	await process_frame
 	_ev_button(p + Vector2(2, 1), false)
+	var gap := Time.get_ticks_msec() - t1
 	await process_frame
+	return gap
 
 
 func _bets(g) -> float:
 	return float(g.counters.get("casino_bet", 0.0))
 
 
+func _dt_done(res: Dictionary) -> bool:
+	## Every double tap in this try landed inside the guard: the try counts.
+	return int(res["gap"]) < CasinoGame.TAP_HOLD_MS
+
+
+func _report(res: Dictionary) -> void:
+	for c in res["checks"]:
+		_ok(bool(c[0]) and _dt_done(res), "%s (taps %d ms apart at most)" % [c[1], int(res["gap"])])
+
+
 func _double_taps(main, g) -> void:
 	## One-shot buttons: a fast double tap does one thing and charges once.
+	## Each game tries up to 3 times, until its taps land as a double tap.
 	g.reduce_motion = false
+	var res := {}
+	for attempt in 3:
+		res = await _dt_poker(main, g)
+		if _dt_done(res):
+			break
+	_report(res)
+	for attempt in 3:
+		res = await _dt_crash(main, g)
+		if _dt_done(res):
+			break
+	_report(res)
+	for attempt in 3:
+		res = await _dt_tower(main, g)
+		if _dt_done(res):
+			break
+	_report(res)
+	g.reduce_motion = true
+	for attempt in 3:
+		res = await _dt_races(main, g)
+		if _dt_done(res):
+			break
+	_report(res)
+	g.reduce_motion = false
+	await _dt_plinko(main, g)
+
+
+func _dt_poker(main, g) -> Dictionary:
 	# Video poker: Deal twice deals (no instant draw); Draw twice draws (no new hand).
+	var checks: Array = []
 	var vp = load("res://scripts/video_poker_page.gd").new()
 	main.push(vp)
 	await create_timer(0.8).timeout
 	var b0 := _bets(g)
-	await _double_tap(vp._go)
-	_ok(vp._phase == "hold" and absf(_bets(g) - b0 - vp._bet_now) < 0.01, "poker: Deal tapped twice deals one hand and waits for holds (%s)" % vp._phase)
+	var gap: int = await _double_tap(vp._go)
+	checks.append([vp._phase == "hold" and absf(_bets(g) - b0 - vp._bet_now) < 0.01, "poker: Deal tapped twice deals one hand and waits for holds (%s)" % vp._phase])
 	await create_timer(0.6).timeout
-	await _double_tap(vp._go)
-	await create_timer(1.2).timeout
-	_ok(vp._phase == "idle" and absf(_bets(g) - b0 - vp._bet_now) < 0.01, "poker: Draw tapped twice draws once, no new hand is bet (%s)" % vp._phase)
+	if vp._phase == "hold":
+		gap = maxi(gap, await _double_tap(vp._go))
+		await create_timer(1.2).timeout
+	checks.append([vp._phase == "idle" and absf(_bets(g) - b0 - vp._bet_now) < 0.01, "poker: Draw tapped twice draws once, no new hand is bet (%s)" % vp._phase])
 	main.pop()
 	await create_timer(0.6).timeout
+	return {"checks": checks, "gap": gap}
+
+
+func _dt_crash(main, g) -> Dictionary:
 	# Crash: Bet twice bets (no instant cash out); Cash out twice doesn't skip;
 	# a tap just after the crash is not a new bet.
+	var checks: Array = []
 	var cp = load("res://scripts/crash_page.gd").new()
 	main.push(cp)
 	await create_timer(0.8).timeout
 	cp._target_i = 0   # auto cash out off
 	cp.refresh()
-	b0 = _bets(g)
-	await _double_tap(cp._go)
+	# (test only) a round that climbs long, known before the tap: a low roll
+	# crashed within the double tap on a slow machine and failed all three checks.
+	var long_s := 1
+	while CrashMath.new(long_s).roll() < 100.0:
+		long_s += 1
+	cp._cm = CrashMath.new(long_s)
+	var b0 := _bets(g)
+	var gap: int = await _double_tap(cp._go)
 	var stake: float = float(cp._round.get("stake", 0.0))
-	_ok(cp._running and not bool(cp._round.get("paid", false)) and absf(_bets(g) - b0 - stake) < 0.01, "crash: Bet tapped twice bets once and keeps climbing")
-	cp._round["crash"] = 1000.0   # (test only) a long climb, so Cash out comes before the crash
-	await create_timer(0.6).timeout
-	await _double_tap(cp._go)
-	_ok(bool(cp._round.get("paid", false)) and cp._running, "crash: Cash out tapped twice cashes out and doesn't skip the rest")
+	checks.append([cp._running and not bool(cp._round.get("paid", false)) and absf(_bets(g) - b0 - stake) < 0.01, "crash: Bet tapped twice bets once and keeps climbing (crash at %.2fx)" % float(cp._round.get("crash", 0.0))])
+	if cp._running:
+		cp._round["crash"] = 1000.0   # (test only) a long climb, so Cash out comes before the crash
+		await create_timer(0.6).timeout
+		gap = maxi(gap, await _double_tap(cp._go))
+	checks.append([bool(cp._round.get("paid", false)) and cp._running, "crash: Cash out tapped twice cashes out and doesn't skip the rest"])
 	cp._skip()
 	await _tap(cp._go)
-	_ok(not cp._running and absf(_bets(g) - b0 - stake) < 0.01, "crash: a tap just after the round ends is not a new bet")
+	checks.append([not cp._running and absf(_bets(g) - b0 - stake) < 0.01, "crash: a tap just after the round ends is not a new bet"])
+	if cp._running:
+		cp._skip()
 	main.pop()
 	await create_timer(0.6).timeout
-	# Tower: Cash out twice cashes out, it doesn't start a new climb.
+	return {"checks": checks, "gap": gap}
+
+
+func _dt_tower(main, g) -> Dictionary:
+	# Tower: Start twice starts one climb; Cash out twice cashes out, it
+	# doesn't start a new climb.
+	var checks: Array = []
 	g.ui.erase("tower_round")
 	var tp = load("res://scripts/tower_page.gd").new()
 	main.push(tp)
 	await create_timer(0.8).timeout
-	b0 = _bets(g)
-	await _double_tap(tp._go)
-	_ok(tp._live() and absf(_bets(g) - b0 - tp._bet.value) < 0.01, "tower: Start tapped twice starts one climb")
-	var r: Dictionary = g.ui["tower_round"]
-	var bad: Array = r["layout"][0]
-	for bx in int(TowerMath.mode(String(r["mode"]))["boxes"]):
-		if not bad.has(bx):
-			tp._on_pick(bx)
-			break
+	var b0 := _bets(g)
+	var gap: int = await _double_tap(tp._go)
+	checks.append([tp._live() and absf(_bets(g) - b0 - tp._bet.value) < 0.01, "tower: Start tapped twice starts one climb"])
+	if tp._live():
+		var r: Dictionary = g.ui["tower_round"]
+		var bad: Array = r["layout"][0]
+		# A safe box, picked with a real tap on the board (the board is drawn,
+		# so this proves its taps reach the page).
+		await create_timer(0.4).timeout   # past the start's double-tap hold
+		for bx in int(TowerMath.mode(String(r["mode"]))["boxes"]):
+			if not bad.has(bx):
+				var cell: Rect2 = tp._board._cell(0, bx)
+				await _tap_at(tp._board.get_global_transform() * cell.get_center())
+				break
+	checks.append([int(g.ui.get("tower_round", {}).get("step", 0)) == 1, "tower: a real tap on a safe box climbs a row"])
 	await create_timer(0.5).timeout
-	await _double_tap(tp._go)
+	gap = maxi(gap, await _double_tap(tp._go))
 	await create_timer(0.3).timeout
-	_ok(not tp._live() and absf(_bets(g) - b0 - tp._bet.value) < 0.01, "tower: Cash out tapped twice doesn't start a new climb")
+	checks.append([not tp._live() and absf(_bets(g) - b0 - tp._bet.value) < 0.01, "tower: Cash out tapped twice doesn't start a new climb"])
 	main.pop()
 	await create_timer(0.6).timeout
+	g.ui.erase("tower_round")
+	return {"checks": checks, "gap": gap}
+
+
+func _dt_races(main, g) -> Dictionary:
 	# Races with Less motion (the race ends at once): Race twice is one race.
-	g.reduce_motion = true
 	var ra = load("res://scripts/race_page.gd").new()
 	main.push(ra)
 	await create_timer(0.8).timeout
-	b0 = _bets(g)
-	await _double_tap(ra._go)
+	var b0 := _bets(g)
+	var gap: int = await _double_tap(ra._go)
 	await create_timer(0.3).timeout
-	_ok(absf(_bets(g) - b0 - ra._bet.value) < 0.01, "races: Race tapped twice runs one race, even with Less motion")
+	var checks: Array = [[absf(_bets(g) - b0 - ra._bet.value) < 0.01, "races: Race tapped twice runs one race, even with Less motion"]]
 	main.pop()
 	await create_timer(0.6).timeout
-	g.reduce_motion = false
+	return {"checks": checks, "gap": gap}
+
+
+func _dt_plinko(main, g) -> void:
 	# Plinko: Drop is meant to repeat: two fast taps drop two balls.
 	var pp = load("res://scripts/plinko_page.gd").new()
 	main.push(pp)
 	await create_timer(0.8).timeout
-	b0 = _bets(g)
+	var b0 := _bets(g)
 	await _double_tap(pp._go)
 	_ok(absf(_bets(g) - b0 - 2.0 * pp._bet.value) < 0.01, "plinko: two fast taps drop two balls (drops repeat)")
 	var risk0: int = pp._seg.index
@@ -497,8 +594,19 @@ func _pages() -> void:
 	await create_timer(0.8).timeout
 	while kit.close_top():
 		await create_timer(0.2).timeout
-	var rwon := float(g.counters.get("casino_won", 0.0)) - rw0
-	_ok(g.jackpot_pending() == 0.0 and jrp._win_l.text.ends_with("jackpot") and jrp.status.win_l.text == g.money_short(rwon) and jrp.status.chips_l.text == g.money(g.chips()), "jackpot: roulette says so, Win shows %s and the chips are current" % g.money_short(rwon))
+	# A winning bet's chips are paid across first (a short animation), so poll
+	# with a generous deadline: the figures must all settle on the paid sums.
+	var rwon := 0.0
+	var r_ok := false
+	for _w in range(40):
+		rwon = float(g.counters.get("casino_won", 0.0)) - rw0
+		r_ok = g.jackpot_pending() == 0.0 and jrp._win_l.text.ends_with("jackpot") and jrp.status.win_l.text == g.money_short(rwon) and jrp.status.chips_l.text == g.money(g.chips())
+		if r_ok:
+			break
+		await create_timer(0.25).timeout
+		while kit.close_top():
+			await create_timer(0.2).timeout
+	_ok(r_ok, "jackpot: roulette says so, Win shows %s and the chips are current (line '%s', win '%s', chips '%s' of %s)" % [g.money_short(rwon), jrp._win_l.text, jrp.status.win_l.text, jrp.status.chips_l.text, g.money(g.chips())])
 	main.pop()
 	await create_timer(0.5).timeout
 	# Bets: a game opens at about 2% of the table limit, then at the last bet you chose.

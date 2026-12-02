@@ -19,7 +19,16 @@ var kit
 
 
 func _initialize() -> void:
-	create_timer(300.0).timeout.connect(func():
+	# Casino rounds deal the same on every run, so a random pick can't fail
+	# the suite now and then. --seed=N (after --) tries another deal.
+	var sd := 7
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			sd = int(a.get_slice("=", 1))
+	CasinoGame.test_seed = sd
+	seed(sd)
+	print("INFO  casino seed %d" % sd)
+	create_timer(600.0).timeout.connect(func():
 		print("FAIL  timed out")
 		print("Failures: ", fails + 1)
 		quit(1))
@@ -53,6 +62,19 @@ func _key(k: Key, echo := false) -> void:
 
 func _click(c: Control) -> void:
 	var p := c.get_global_rect().get_center()
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		e.global_position = p
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		root.push_input(e, true)
+		await process_frame
+	await _settle(0.15)
+
+
+func _click_at(p: Vector2) -> void:
 	for down in [true, false]:
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
@@ -385,7 +407,7 @@ func _run() -> void:
 			await _settle(2.5)
 		_ok(bj._bj.phase != "player", "blackjack: S stands")
 		var t_idle := Time.get_ticks_msec()
-		while bj.is_busy() and Time.get_ticks_msec() - t_idle < 6000:
+		while bj.is_busy() and Time.get_ticks_msec() - t_idle < 30000:   # polls: a generous deadline costs nothing when it passes
 			await _settle(0.2)
 		_ok(not bj.is_busy(), "blackjack: not busy once the result has shown")
 		lobby.close_game()
@@ -406,7 +428,7 @@ func _run() -> void:
 			vp._on_go()
 			_ok(vp.is_busy() or Motion.reduced(), "poker: busy while the drawn cards turn over")
 			var t_vp := Time.get_ticks_msec()
-			while vp.is_busy() and Time.get_ticks_msec() - t_vp < 5000:
+			while vp.is_busy() and Time.get_ticks_msec() - t_vp < 30000:
 				await _settle(0.2)
 			_ok(not vp.is_busy() and vp._phase == "idle", "poker: idle again after the draw")
 		else:
@@ -452,7 +474,7 @@ func _run() -> void:
 		var cashed := false
 		var skipped := false
 		var t0 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t0 < 20000:
+		while Time.get_ticks_msec() - t0 < 60000:
 			if bp.is_busy():
 				was_busy = true
 				ps._tick()   # the rail's timer, while the round plays
@@ -469,7 +491,7 @@ func _run() -> void:
 			await _settle(0.05)
 		var t1 := Time.get_ticks_msec()
 		ps._tick()
-		while ps._sig == sig0 and Time.get_ticks_msec() - t1 < 8000:   # a loaded machine: give it a moment
+		while ps._sig == sig0 and Time.get_ticks_msec() - t1 < 20000:   # a loaded machine: give it a moment
 			await _settle(0.1)
 			ps._tick()
 		# A lost Tower climb changes nothing after its start (the stake was booked
@@ -575,6 +597,20 @@ func _run() -> void:
 	# Another section ends the game, as leaving it does on a phone.
 	lobby._on_game("tower")
 	await _settle(0.4)
+	# Tower with real clicks (above, the climb is driven from code to keep its
+	# timing tight): the main button starts a climb, a click on a box picks it.
+	var tw = lobby.hosted_game()
+	if tw != null:
+		var tb0 := float(g.counters.get("casino_bet", 0.0))
+		if not tw._live():
+			await _click(tw.go_button())
+		var started: bool = tw._live() and float(g.counters.get("casino_bet", 0.0)) > tb0
+		await _settle(0.5)   # past the start's double-tap hold
+		var rr: Dictionary = g.ui.get("tower_round", {})
+		var picks0 := (rr.get("picks", []) as Array).size()
+		var cell: Rect2 = tw._board._cell(int(rr.get("step", 0)), 0)
+		await _click_at(tw._board.get_global_transform() * cell.get_center())
+		_ok(started and (rr.get("picks", []) as Array).size() == picks0 + 1, "tower: a real click on the main button starts a climb, a click on a box picks it")
 	main.show_page(0)
 	await _settle(0.4)
 	_ok(lobby.hosted_game() == null, "leaving the Casino section closes the game")

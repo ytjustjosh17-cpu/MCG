@@ -2788,6 +2788,15 @@ func _load_devices() -> void:
 	_ok(devices.size() >= 7 and need.all(func(n): return names.has(n)), "the desktop sizes load (%d: %s)" % [devices.size(), ", ".join(names)])
 
 
+static func _longest(list: Array) -> String:
+	## The symbol with the longest name in Data.STOCKS or Data.COINS.
+	var best: Array = list[0]
+	for a in list:
+		if String(a[1]).length() > String(best[1]).length():
+			best = a
+	return String(best[0])
+
+
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	Engine.max_fps = 0
@@ -2824,6 +2833,11 @@ func _run() -> void:
 		g.buy_asset("share", s[0], 3.3e11)
 	for c in Data.COINS:
 		g.buy_asset("coin", c[0], 3.3e11)
+	# The charts open on your biggest holding. Hold most of the longest-named
+	# share and coin, so each chart always shows its longest name (with even
+	# holdings, random prices picked the name and the fit check was a coin toss).
+	g.buy_asset("share", _longest(Data.STOCKS), 3.3e11)
+	g.buy_asset("coin", _longest(Data.COINS), 3.3e11)
 	for i in Data.PROPERTIES.size():
 		g.buy_property(i)
 	for nid in ["u_casino", "u_tables", "u_frontier", "u_isles", "u_relics"]:
@@ -2836,6 +2850,19 @@ func _run() -> void:
 	g.streak_unseen = []
 	g.away_unseen = false
 	g.recalc()
+	await _close_all()
+	# The charts open on the longest names (the fit audit below relies on it).
+	for sec in [[8, Data.STOCKS, "Shares"], [10, Data.COINS, "Crypto"]]:
+		main.show_page(int(sec[0]))
+		await _settle(0.3)
+		var mp = main._pages[int(sec[0])]
+		var want := ""
+		for a in sec[1]:
+			if String(a[0]) == _longest(sec[1]):
+				want = String(a[1])
+		var shown: String = String(mp._c_name.text) if mp != null and mp.get("_c_name") != null else ""
+		_ok(want != "" and shown == want, "%s: the chart opens on the longest name ('%s', wants '%s')" % [sec[2], shown, want])
+	main.show_page(0)
 	await _close_all()
 	_min_window()
 	await _self_checks()

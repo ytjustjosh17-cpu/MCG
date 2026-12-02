@@ -163,6 +163,9 @@ Lines saying `Identifier not found: Game` at the start are harmless (scripts com
 - Taps must be real input events with a few pixels of wobble (`_wobble_tap` in `scroll_test.gd`). Calling a handler directly skips the bugs that matter on a phone.
 - The navigation ignores a second page opened within 450 ms (spam guard). Wait 0.6 s between pushes in tests.
 - Big cash in a test makes "rival passed" toasts appear. Set `game.counters["rivals"] = 10` first if that gets in the way.
+- Casino UI suites set `CasinoGame.test_seed` (and `seed()`) at start, so every game deals the same rounds each run. `-- --seed=N` tries another deal; fix any check that fails on some seed.
+- Never assert on the wall clock. Time animations on the game's clock (sum `root.get_process_delta_time()`), poll for a state with a generous deadline instead of a fixed sleep, and scale speed budgets by a CPU loop timed before and after (`_calib_ms()` in `stress_test.gd`).
+- If a check calls a handler from code to keep its timing tight, keep one real tap on that button too, so a covered or unwired button still fails.
 - Name throwaway scripts `_dbg_something.gd` (or `_agent`, `_bench`, `_touch`, `_stress`, `_ld`, `_mk` first) and delete them. Rule R8 fails if one is committed.
 - A wall-clock limit (frame times, a toast's seconds, a suite's watchdog) must leave room for a busy machine: five lanes run at once, often beside other helpers. Loosen a limit that flakes; never loosen what the game does.
 

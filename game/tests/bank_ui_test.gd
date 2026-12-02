@@ -13,7 +13,7 @@ var kit
 
 
 func _initialize() -> void:
-	create_timer(240.0).timeout.connect(func():
+	create_timer(480.0).timeout.connect(func():
 		print("FAIL  timed out")
 		print("Failures: ", fails + 1)
 		quit(1))
@@ -32,6 +32,22 @@ func _button(root_c: Node, prefix: String) -> Button:
 		if b.is_visible_in_tree() and b.text.begins_with(prefix):
 			return b
 	return null
+
+
+func _tap(c: Control) -> void:
+	## A real tap in the middle of a control (press, a frame, release): a
+	## button that is covered or not wired up does nothing.
+	var p := c.get_global_rect().get_center()
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		e.global_position = p
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		root.push_input(e, true)
+		await process_frame
+	await process_frame
 
 
 func _on_screen(c: Control, land: bool) -> bool:
@@ -74,7 +90,7 @@ func _run() -> void:
 		bd.scroll.ensure_control_visible(bd._up_btn)
 		await create_timer(0.3).timeout
 		_ok(_on_screen(bd._up_btn, land), "%s: upgrade button fits the screen" % tag)
-		bd._up_btn.pressed.emit()
+		await _tap(bd._up_btn)   # a real tap: a covered or unwired button fails
 		await create_timer(0.3).timeout
 		_ok(g.biz_up_level("shop") == lvl0 + 1, "%s: tapping Upgrade buys the step" % tag)
 		main.pop()
@@ -105,7 +121,7 @@ func _run() -> void:
 		await create_timer(0.5).timeout
 		var go2 := _button(kit._stack.back()["root"], "Lock")
 		if go2 != null:
-			go2.pressed.emit()
+			await _tap(go2)   # a real tap this time (the first Lock is pressed twice from code)
 		await create_timer(0.5).timeout
 		var before_break: float = g.cash
 		var n1: int = g.terms().size()
@@ -114,7 +130,7 @@ func _run() -> void:
 		var brk := _button(kit._stack.back()["root"], "Break")
 		_ok(brk != null, "%s: breaking early asks first" % tag)
 		if brk != null:
-			brk.pressed.emit()
+			await _tap(brk)
 		await create_timer(0.5).timeout
 		_ok(g.terms().size() == n1 - 1 and g.cash > before_break, "%s: Break early returns cash" % tag)
 		while kit.close_top():
@@ -305,16 +321,19 @@ func _toast_stays() -> void:
 	var hold: float = kit.toast_time(text)
 	kit.toast(text)
 	var pill: Control = kit._toast
-	var t0 := Time.get_ticks_msec()
+	# Timed on the game's own clock (the frame times its tweens run on), not
+	# the wall clock: on a loaded machine the two drift apart and the check
+	# failed though the toast was right.
+	var s := 0.0
 	var low := 1.0
 	var gone_at := -1.0
-	while Time.get_ticks_msec() - t0 < int((hold + 4.0) * 1000.0):
+	while s < hold + 3.0:
 		await process_frame
-		var s := (Time.get_ticks_msec() - t0) / 1000.0
+		s += root.get_process_delta_time()
 		if not is_instance_valid(pill):
 			gone_at = s
 			break
 		if s >= 0.5 and s <= hold:
 			low = minf(low, pill.modulate.a)
 	_ok(low >= 0.99, "a toast stays fully shown from 0.5 s to its %.1f s (lowest %.2f)" % [hold, low])
-	_ok(gone_at >= hold and gone_at <= hold + 3.0, "then it leaves (gone after %.1f s)" % gone_at)   # wall clock: room for a busy machine
+	_ok(gone_at >= hold and gone_at <= hold + 1.5, "then it leaves (gone after %.1f s)" % gone_at)   # game clock: the 0.7 s way out and a frame

@@ -20,7 +20,16 @@ func _ok(c: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	create_timer(240.0).timeout.connect(func():
+	# Casino rounds deal the same on every run, so a random pick can't fail
+	# the suite now and then. --seed=N (after --) tries another deal.
+	var sd := 7
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			sd = int(a.get_slice("=", 1))
+	CasinoGame.test_seed = sd
+	seed(sd)
+	print("INFO  casino seed %d" % sd)
+	create_timer(480.0).timeout.connect(func():
 		print("FAIL  test timed out")
 		quit(1))
 	_run.call_deferred()
@@ -96,8 +105,8 @@ func _check_targets(root_c: Control, list_out: Array) -> void:
 
 
 func _run() -> void:
-	if OS.get_cmdline_user_args().size() > 0:
-		out = OS.get_cmdline_user_args()[0]
+	if OS.get_cmdline_user_args().size() > 0 and not OS.get_cmdline_user_args()[0].begins_with("--"):
+		out = OS.get_cmdline_user_args()[0]   # a folder for pictures (not --seed=N)
 	g = root.get_node("Game")
 	root.size = Vector2i(390, 844)   # the phone's screen in game units (as fit_test)
 	main = load("res://scenes/main.tscn").instantiate()
@@ -177,8 +186,13 @@ func _roulette(kit) -> void:
 	for i in 60:
 		rp._place("straight:5", "straight", 5)
 	_ok(rp._table_total() <= mx + 0.001, "the table never goes over the limit (%s of %s)" % [g.money(rp._table_total()), g.money(mx)])
-	rp._on_undo()
-	rp._on_clear()
+	# Undo and Clear with real taps (a covered or unwired button fails here).
+	var n_undo: int = rp._bets.size()
+	var t_undo: float = rp._table_total()
+	await _tap(rp._undo_b)
+	_ok(rp._table_total() < t_undo - 0.001 or rp._bets.size() < n_undo, "roulette: a real tap on Undo takes the last chip back (%s, was %s)" % [g.money(rp._table_total()), g.money(t_undo)])
+	await _tap(rp._clear_b)
+	_ok(rp._bets.is_empty() and rp._table_total() < 0.001, "roulette: a real tap on Clear empties the table")
 	await process_frame
 	await _tap(await _show_cell(rp, "straight:17"))
 	await _tap(await _show_cell(rp, "red"))
@@ -219,6 +233,14 @@ func _roulette(kit) -> void:
 	rp._on_spin()
 	await process_frame
 	_ok(not rp._spinning and absf(g.chips() - (b2 - total + (_won() - w2))) < 0.01, "with Less motion the result shows at once")
+	# The Spin button itself, with a real tap (above it is pressed from code,
+	# to read the save in the same frame).
+	await _tap(rp._again_b)
+	var b3: float = g.chips()
+	var w3 := _won()
+	var h3: int = rp._history.size()
+	await _tap(rp._spin_b)
+	_ok(rp._history.size() == h3 + 1 and absf(g.chips() - (b3 - total + (_won() - w3))) < 0.01, "roulette: a real tap on Spin spins once, chips exact")
 	g.reduce_motion = false
 	main.pop()
 	await create_timer(0.6).timeout
@@ -345,18 +367,24 @@ func _blackjack(kit) -> void:
 	await _double_taps_roulette()
 
 
-func _double_tap(c: Control) -> void:
+func _double_tap(c: Control) -> int:
 	## Two quick taps on the same spot (about 50 ms apart), as a thumb does.
+	## Returns how far apart they landed in real ms: the game's double-tap
+	## guard is real time, so on a loaded machine a gap past it is a second
+	## tap, not a double tap, and the check tries again.
 	var p := c.get_global_rect().get_center()
 	_ev_button(p, true)
 	await process_frame
+	var t1 := Time.get_ticks_msec()   # before the first release: the guard starts no earlier
 	_ev_button(p, false)
 	await process_frame
 	await process_frame
 	_ev_button(p + Vector2(2, 1), true)
 	await process_frame
 	_ev_button(p + Vector2(2, 1), false)
+	var gap := Time.get_ticks_msec() - t1
 	await process_frame
+	return gap
 
 
 func _bets() -> float:
@@ -371,24 +399,31 @@ func _double_taps_bj() -> void:
 	var bp = main._stack.back()
 	var dealt := false
 	var stood := false
+	var gap := 0
 	for i in 30:
 		while bp._revealing:
 			await process_frame
+		while bp._bj.phase == "player":   # a hand left from a try that came too slow
+			bp._hold_until = 0
+			bp._stand_b.pressed.emit()
+			await process_frame
 		await create_timer(0.4).timeout
 		var b0 := _bets()
-		await _double_tap(bp._deal_b)
-		if bp._bj.phase != "player":
+		gap = await _double_tap(bp._deal_b)
+		if bp._bj.phase != "player" or gap >= CasinoGame.TAP_HOLD_MS:
 			continue
 		var n0: int = (bp._bj.hands[0]["cards"] as Array).size()
 		dealt = n0 == 2 and absf(_bets() - b0 - bp._bet) < 0.01
 		await create_timer(0.5).timeout
 		var b1 := _bets()
-		await _double_tap(bp._stand_b)
+		gap = await _double_tap(bp._stand_b)
 		await create_timer(0.2).timeout
 		stood = bp._bj.phase != "player" and absf(_bets() - b1) < 0.01
+		if gap >= CasinoGame.TAP_HOLD_MS:
+			continue
 		break
-	_ok(dealt, "blackjack: Deal tapped twice deals one hand and plays no move on it")
-	_ok(stood, "blackjack: Stand tapped twice ends the hand and deals no new one")
+	_ok(dealt and gap < CasinoGame.TAP_HOLD_MS, "blackjack: Deal tapped twice deals one hand and plays no move on it")
+	_ok(stood and gap < CasinoGame.TAP_HOLD_MS, "blackjack: Stand tapped twice ends the hand and deals no new one (taps %d ms apart)" % gap)
 	main.pop()
 	await create_timer(0.8).timeout
 
@@ -404,8 +439,14 @@ func _double_taps_roulette() -> void:
 	rp._on_spin()
 	g.reduce_motion = false
 	await create_timer(0.5).timeout
-	await _double_tap(rp._again_b)
-	_ok(absf(rp._table_total() - total) < 0.01, "roulette: Rebet tapped twice puts the bets back once (%s, not %s)" % [g.money(rp._table_total()), g.money(total * 2.0)])
+	var gap := 0
+	for attempt in 3:
+		gap = await _double_tap(rp._again_b)
+		if gap < CasinoGame.TAP_HOLD_MS:
+			break
+		rp._on_clear()   # too slow to be a double tap: clear and try again
+		await create_timer(0.5).timeout
+	_ok(absf(rp._table_total() - total) < 0.01 and gap < CasinoGame.TAP_HOLD_MS, "roulette: Rebet tapped twice puts the bets back once (%s, not %s; taps %d ms apart)" % [g.money(rp._table_total()), g.money(total * 2.0), gap])
 	main.pop()
 	await create_timer(0.6).timeout
 
@@ -459,5 +500,11 @@ func _sicbo(_kit) -> void:
 	await _shot("42_sicbo_result")
 	await _tap(sp._again_b)
 	_ok(absf(sp._table_total() - total) < 0.01, "sic bo: Rebet puts the last bets back")
+	# The Roll button itself, with a real tap (above it is pressed from code,
+	# to read the save in the same frame).
+	var rb0 := _bets()
+	await _tap(sp._roll_b)
+	_ok(absf(_bets() - rb0 - total) < 0.01, "sic bo: a real tap on Roll rolls, the stake taken once")
+	await create_timer(3.0).timeout
 	main.pop()
 	await create_timer(0.6).timeout

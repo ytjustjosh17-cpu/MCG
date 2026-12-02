@@ -12,7 +12,7 @@ func _ok(c: bool, what: String) -> void:
 
 
 func _initialize() -> void:
-	create_timer(300.0).timeout.connect(func():
+	create_timer(400.0).timeout.connect(func():
 		print("FAIL  test timed out")
 		quit(1))
 	_run.call_deferred()
@@ -897,17 +897,34 @@ func _double_tap_checks(main, g) -> void:
 	_ok(sform != null and float(g.smart_spend["frac"]) == 1.0, "settings: Smart spend > All saves at once")
 	await _settle(main)
 	# Tabs: a double tap on Business switches once and lets the fade finish.
+	# The game's clock runs at a quarter speed here, so a slow frame on a
+	# loaded machine can't finish the fade by itself; and the two taps must
+	# land inside the tab's real-time debounce (else it is a fresh tap: try
+	# again, at most 3 times).
 	var nav_b: Button = main._nav._buttons[1]
 	var np: Vector2 = nav_b.get_global_rect().get_center()
-	_ev_button(np, true)
-	await process_frame
-	_ev_button(np, false)
-	await create_timer(0.04).timeout
-	_ev_button(np, true)
-	await process_frame
-	_ev_button(np, false)
-	await process_frame
-	_ok(main._current == 1 and main._pages[1].modulate.a < 0.99, "double tap on a tab doesn't cut its fade short (alpha %.2f)" % main._pages[1].modulate.a)
+	var fade_a := 1.0
+	var gap_ms := -1
+	for attempt in 3:
+		main.show_page(0)
+		await create_timer(0.6).timeout
+		Engine.time_scale = 0.25
+		_ev_button(np, true)
+		await process_frame
+		_ev_button(np, false)
+		var tap1 := Time.get_ticks_msec()
+		await process_frame
+		await process_frame
+		_ev_button(np, true)
+		await process_frame
+		_ev_button(np, false)
+		gap_ms = Time.get_ticks_msec() - tap1
+		await process_frame
+		fade_a = main._pages[1].modulate.a
+		Engine.time_scale = 1.0
+		if gap_ms < main.TAB_DEBOUNCE_MS:
+			break
+	_ok(main._current == 1 and fade_a < 0.99 and gap_ms < main.TAB_DEBOUNCE_MS, "double tap on a tab doesn't cut its fade short (alpha %.2f, taps %d ms apart)" % [fade_a, gap_ms])
 	await create_timer(0.5).timeout
 	await _settle(main)
 	# A pushed row (Profile > Settings): one page.

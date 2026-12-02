@@ -13,7 +13,16 @@ var out := ""
 
 
 func _initialize() -> void:
-	create_timer(240.0).timeout.connect(func():
+	# Casino rounds deal the same on every run, so a random pick can't fail
+	# the suite now and then. --seed=N (after --) tries another deal.
+	var sd := 7
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			sd = int(a.get_slice("=", 1))
+	CasinoGame.test_seed = sd
+	seed(sd)
+	print("INFO  casino seed %d" % sd)
+	create_timer(480.0).timeout.connect(func():
 		print("FAIL  timed out")
 		quit(1))
 	_run.call_deferred()
@@ -100,22 +109,28 @@ func _settle(sp) -> void:
 		guard += 1
 
 
-func _double_tap(p: Vector2) -> void:
+func _double_tap(p: Vector2) -> int:
 	## Two quick taps on the same spot (about 50 ms apart), as a thumb does.
+	## Returns how far apart the two taps landed, in real ms: the game's
+	## double-tap guard is real time, so on a loaded machine a gap past it is
+	## a second tap, not a double tap, and the check tries again.
 	_ev_button(p, true)
 	await process_frame
+	var t1 := Time.get_ticks_msec()   # before the first release: the guard starts no earlier
 	_ev_button(p, false)
 	await process_frame
 	await process_frame
 	_ev_button(p + Vector2(2, 1), true)
 	await process_frame
 	_ev_button(p + Vector2(2, 1), false)
+	var gap := Time.get_ticks_msec() - t1
 	await process_frame
+	return gap
 
 
 func _run() -> void:
-	if OS.get_cmdline_user_args().size() > 0:
-		out = OS.get_cmdline_user_args()[0]
+	if OS.get_cmdline_user_args().size() > 0 and not OS.get_cmdline_user_args()[0].begins_with("--"):
+		out = OS.get_cmdline_user_args()[0]   # a folder for pictures (not --seed=N)
 	var g = root.get_node("Game")
 	g.reset_game(true)
 	g.sim_time = -1.0
@@ -180,22 +195,35 @@ func _run() -> void:
 	await _settle(sp)
 	sp.set_ante(false)
 	# A fast double tap on SPIN: one spin, one charge, and the tumbles aren't skipped.
-	await create_timer(0.3).timeout
-	var dt0: float = g.chips()
-	var dt_st: float = sp.stake()
-	await _double_tap(sp._spin_b.get_global_rect().get_center())
-	var dt_paid := float(sp._last.get("paid", 0.0))
-	_ok(absf(g.chips() - (dt0 - dt_st + dt_paid)) < 0.01 and sp._busy and not sp._fast, "SPIN tapped twice spins once and doesn't skip the tumbles")
-	await _settle(sp)
+	var dt_ok := false
+	var dt_gap := 0
+	for attempt in 3:
+		await create_timer(0.3).timeout
+		var dt0: float = g.chips()
+		var dt_st: float = sp.stake()
+		dt_gap = await _double_tap(sp._spin_b.get_global_rect().get_center())
+		var dt_paid := float(sp._last.get("paid", 0.0))
+		dt_ok = absf(g.chips() - (dt0 - dt_st + dt_paid)) < 0.01 and sp._busy and not sp._fast
+		await _settle(sp)
+		if dt_gap < sp.SKIP_HOLD_MS:
+			break
+	_ok(dt_ok and dt_gap < sp.SKIP_HOLD_MS, "SPIN tapped twice spins once and doesn't skip the tumbles (taps %d ms apart)" % dt_gap)
 	# STOP AUTO tapped twice in the gap between autospins: autoplay ends, no extra spin.
-	await create_timer(0.3).timeout
-	sp.auto_on = true   # (as between two autospins)
-	sp.auto_left = 5
-	sp._update_buttons()
-	var st0: float = g.chips()
-	var st_last: Dictionary = sp._last
-	await _double_tap(sp._spin_b.get_global_rect().get_center())
-	_ok(not sp.auto_on and not sp._busy and sp._last == st_last and absf(g.chips() - st0) < 0.01, "STOP AUTO tapped twice ends autoplay and spins nothing")
+	var st_ok := false
+	var st_gap := 0
+	for attempt in 3:
+		await create_timer(0.3).timeout
+		sp.auto_on = true   # (as between two autospins)
+		sp.auto_left = 5
+		sp._update_buttons()
+		var st0: float = g.chips()
+		var st_last: Dictionary = sp._last
+		st_gap = await _double_tap(sp._spin_b.get_global_rect().get_center())
+		st_ok = not sp.auto_on and not sp._busy and sp._last == st_last and absf(g.chips() - st0) < 0.01
+		if st_gap < CasinoGame.TAP_HOLD_MS:
+			break
+		await _settle(sp)
+	_ok(st_ok and st_gap < CasinoGame.TAP_HOLD_MS, "STOP AUTO tapped twice ends autoplay and spins nothing (taps %d ms apart)" % st_gap)
 	# Saved before the grid moves: spin, then read the disk in the same frame.
 	var started: bool = sp.spin()
 	var busy: bool = sp._busy
