@@ -427,6 +427,7 @@ func _run() -> void:
 		var ps = bp._desk_play
 		ps._tick()
 		var sig0: String = ps._sig
+		var won0 := float(g.casino_game_stats(bid).get("won", 0.0))
 		if bid == "tower":
 			# Called directly: key timing on a busy machine made this flaky.
 			bp._on_go()   # start a climb
@@ -464,7 +465,10 @@ func _run() -> void:
 		while ps._sig == sig0 and Time.get_ticks_msec() - t1 < 4000:   # a loaded machine: give it a moment
 			await _settle(0.1)
 			ps._tick()
-		_ok(was_busy and not leaked and ps._sig != sig0, "%s: busy while the round plays, the rail's numbers wait, then show it (busy %s, early %s, %s to %s, game %s)" % [bid, was_busy, leaked, sig0, ps._sig, g.casino_game])
+		# A lost Tower climb changes nothing after its start (the stake was booked
+		# then), so the numbers only have to move when something was won.
+		var moved: bool = ps._sig != sig0 or (bid == "tower" and float(g.casino_game_stats(bid).get("won", 0.0)) == won0)
+		_ok(was_busy and not leaked and moved, "%s: busy while the round plays, the rail's numbers wait, then show it (busy %s, early %s, %s to %s, game %s)" % [bid, was_busy, leaked, sig0, ps._sig, g.casino_game])
 		lobby.close_game()
 		await _settle(0.3)
 	g.reduce_motion = true
