@@ -109,7 +109,7 @@ func _run() -> void:
 		var n1: int = g.terms().size()
 		bp._on_break(n1 - 1)
 		await create_timer(0.5).timeout
-		var brk := _button(kit._stack.back()["root"], "Break early")
+		var brk := _button(kit._stack.back()["root"], "Break")
 		_ok(brk != null, "%s: breaking early asks first" % tag)
 		if brk != null:
 			brk.pressed.emit()
@@ -166,7 +166,7 @@ func _shown_is_paid() -> void:
 	g._accrue(60.0)
 	var paid_h: float = (g.savings() - s0) * 60.0
 	bp.refresh()
-	_ok(absf(paid_h - g.savings_per_hour()) <= maxf(0.01, paid_h * 1e-6) and bp._rate.text == "Earns %s an hour" % g.money_short(g.savings_per_hour()), "savings label is the interest paid (%s, paid %.2f/h)" % [bp._rate.text, paid_h])
+	_ok(absf(paid_h - g.savings_per_hour()) <= maxf(0.01, paid_h * 1e-6) and bp._rate.text == "Earns %s /h" % g.money_short(g.savings_per_hour()), "savings label is the interest paid (%s, paid %.2f/h)" % [bp._rate.text, paid_h])
 	_ok(bp._full.text.contains(g.money_short(full)) and absf(bp_s.saved_earns(full) - full * Data.BANK_RATE_H) <= full * 1e-9 and absf(bp_s.saved_earns(full * 2.0) - bp_s.saved_earns(full)) <= full * 1e-9, "full rate holds up to the line shown, and no more above it (%s)" % bp._full.text)
 	# The deposit sheet says what the savings will earn afterwards.
 	load("res://scripts/trade_sheet.gd").open("bank", "", "bank_in")

@@ -307,7 +307,7 @@ func refresh() -> void:
 	_rank_bar.visible = String(rk["next_title"]) != ""
 	_rank_next.text = ("Next: %s at %s" % [rk["next_title"], Game.money_short(float(rk["next_at"]))]) if String(rk["next_title"]) != "" else "The top rank"
 	var nd := Game.next_days_milestone()
-	_days_row.set_texts("Days played", ("Next reward on day %d" % nd) if nd > 0 else "Every milestone reached", Game.group(Game.days_played()))
+	_days_row.set_texts("Days played", ("Reward on day %d" % nd) if nd > 0 else "All reached", Game.group(Game.days_played()))
 	_fill_showcase()
 	_chart.visible = NetChart.week_points() >= 2
 	var c := clampf(Game.completion(), 0.0, 1.0)
@@ -349,17 +349,17 @@ func refresh() -> void:
 		_ach_row.set_texts("Achievements", sub, "%d/%d" % [Game.achieved.size(), Game.achievements().size()])
 	var pend := Game.rebirth_pending()
 	var free := Game.rbp_free()
-	var sub := "Tree complete" if Game.tree_complete() else ("Ready: +%s points" % Game.group(pend)) if pend > 0 else ("Unlocks at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Game.rebirth_at()))
-	var bank_sub := "Save and borrow"
+	var sub := "Tree complete" if Game.tree_complete() else ("Ready: +%s points" % Game.group(pend)) if pend > 0 else ("Opens at %s net worth" % Game.money_short(Data.REBIRTH_MIN) if Game.rebirths() == 0 else "Next at %s net worth" % Game.money_short(Game.rebirth_at()))
+	var bank_sub := ""
 	if not Game.loan().is_empty():
 		bank_sub = "Loan: %s left" % Game.money_short(Game.loan_owed())
 	elif Game.savings() > 0.0:
-		bank_sub = "+%s an hour" % Game.money_short(Game.savings_per_hour())
+		bank_sub = "+%s /h" % Game.money_short(Game.savings_per_hour())
 	_bank_row.set_texts("Bank", bank_sub, Game.money_short(Game.savings()) if Game.savings() > 0.0 else "")
 	_reb_row.set_texts("Rebirth", sub, ("%s to spend" % Game.group(free)) if free > 0 else "")
 	var rt := rivals_text(Game.net_worth(), Game.rivals_beaten())
 	_rival_row.set_texts("Rivals", rt[0], rt[1])
-	_rec_row.set_texts("Records", "This run and all-time bests")
+	_rec_row.set_texts("Records")
 
 
 func _refresh_update() -> void:
@@ -613,7 +613,7 @@ func _pick_showcase() -> void:
 		grid.add_child(b)
 		tiles[key] = b
 	paint.call()
-	Kit.sheet("Showcase", "Pick up to four items to show on your profile.", [
+	Kit.sheet("Showcase", "Up to four items.", [
 		{"text": "Done", "style": "primary", "call": func():
 			Game.set_showcase(sel)
 			_show_sig = "-"
@@ -963,7 +963,7 @@ func _build_dash() -> void:
 	wh.add_theme_constant_override("separation", 16)
 	wp.body.add_child(wh)
 	_d_worth = UI.display("", 44)
-	DeskUI.tip(_d_worth, "Everything you own at today's prices: companies, property, shares, coins, items, your home and cash, less any loan")
+	DeskUI.tip(_d_worth, "All you own at today's prices, less any loan")
 	wh.add_child(_d_worth)
 	var wv := VBoxContainer.new()
 	wv.add_theme_constant_override("separation", 0)
@@ -1019,13 +1019,13 @@ func _build_dash() -> void:
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 16)
 	rp.body.add_child(sr)
-	_d_done = DeskPanel.Stat.new("Game done", "Medals, companies, property, items, the tree and more, all counted together")
+	_d_done = DeskPanel.Stat.new("Game done", "Medals, companies, property, items, the tree and more")
 	_d_done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sr.add_child(_d_done)
 	_d_level = DeskPanel.Stat.new("Level")
 	_d_level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sr.add_child(_d_level)
-	_d_days = DeskPanel.Stat.new("Days played", "Every day you open the game counts")
+	_d_days = DeskPanel.Stat.new("Days played", "Each day you open the game")
 	_d_days.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sr.add_child(_d_days)
 	_d_done_bar = Meter.new()
@@ -1034,7 +1034,7 @@ func _build_dash() -> void:
 	# Showcase: four items you own, picked by you.
 	var sp := DeskPanel.new("Showcase")
 	_dcol_b.add_child(sp)
-	var edit := DeskUI.button("Edit", "plain", "Pick up to four items to show here")
+	var edit := DeskUI.button("Edit", "plain", "Pick up to four items")
 	edit.pressed.connect(_pick_showcase)
 	sp.header_right.add_child(edit)
 	var g := GridContainer.new()
@@ -1047,7 +1047,7 @@ func _build_dash() -> void:
 	# Bests: three records, the rest one click away.
 	var bp := DeskPanel.new("Bests")
 	_dcol_b.add_child(bp)
-	var all := DeskUI.button("All records", "plain", "Every record, with the day it was set")
+	var all := DeskUI.button("All records", "plain", "Every record and its day")
 	all.pressed.connect(func():
 		Kit.tick()
 		_show_view("records"))
@@ -1082,7 +1082,7 @@ func _build_dash() -> void:
 	_d_inc.selectable = false
 	_d_inc.row_height = 36
 	ip.body.add_child(_d_inc)
-	DeskUI.tip(ip, "Companies, rent and dividends add up to the Income in the top bar; mining pays in coins on top")
+	DeskUI.tip(ip, "Companies, rent and dividends; mining pays in coins on top")
 	_fit_dash()
 
 
@@ -1119,29 +1119,29 @@ func _refresh_desk() -> void:
 	else:
 		_d_change.text = "No change yet"
 		_d_change.add_theme_color_override("font_color", UI.sub())
-	_d_sub.text = ["Over the past day", "Over the past week", "Since this run began"][desk_range] + "  ·  %s taps" % Game.group(Game.taps)
+	_d_sub.text = ["Past day", "Past week", "This run"][desk_range] + "  ·  %s taps" % Game.group(Game.taps)
 	var rk: Dictionary = Game.rank_title()
 	_d_rank.text = String(rk["title"])
 	var top := String(rk["next_title"]) == ""
 	_d_rank_bar.visible = not top
 	_d_rank_bar.set_value(float(rk["progress"]))
-	_d_rank_next.text = ("Next: %s at %s net worth" % [rk["next_title"], Game.money_short(float(rk["next_at"]))]) if not top else "The top rank"
-	DeskUI.tip(_d_rank_bar, "" if top else "%d%% of the way to %s (counted in powers of ten)" % [int(float(rk["progress"]) * 100.0), rk["next_title"]])
+	_d_rank_next.text = ("Next: %s at %s" % [rk["next_title"], Game.money_short(float(rk["next_at"]))]) if not top else "The top rank"
+	DeskUI.tip(_d_rank_bar, "" if top else "%d%% of the way to %s" % [int(float(rk["progress"]) * 100.0), rk["next_title"]])
 	var c := clampf(Game.completion(), 0.0, 1.0)
 	_d_done.set_value("%d%%" % int(c * 100.0))
 	_d_done_bar.set_value(c)
 	_d_level.set_value(str(Game.level))
 	var nd := Game.next_days_milestone()
 	_d_days.set_value(Game.group(Game.days_played()))
-	_d_days.tooltip_text = ("Every day you open the game counts. Next reward on day %d" % nd) if nd > 0 else "Every day you open the game counts. Every milestone reached"
+	_d_days.tooltip_text = ("Reward on day %d" % nd) if nd > 0 else "All reached"
 	# Money: the same parts and colours as the phone's list.
 	var vals := {
 		"biz": Game.business_value(), "props": Game.props_value(), "shares": Game.book_value(Game.shares),
 		"coins": Game.book_value(Game.coins), "items": Game.items_value() + Game.home_value(), "cash": Game.cash,
 	}
 	var tips := {"biz": "What your companies would sell for", "props": "Your buildings at today's prices",
-		"shares": "Your shares at today's prices", "coins": "Your coins at today's prices, locked ones too",
-		"items": "Collections and your home", "cash": "Money in hand (a loan can take it below zero)"}
+		"shares": "Your shares at today's prices", "coins": "Your coins, locked ones too",
+		"items": "Collections and your home", "cash": "Money in hand"}
 	var parts: Array = []
 	var total := 0.0
 	for p in PARTS:
@@ -1240,7 +1240,7 @@ func _refresh_update_desk() -> void:
 	var dl := Updater.state == Updater.State.DOWNLOADING
 	_d_upd_bar.visible = dl
 	_d_upd_bar.set_value(Updater.progress)
-	_d_upd_sub.text = "Version %s is out (you have %s). Your save carries over." % [Updater.latest_version, Updater.current_version()]
+	_d_upd_sub.text = "v%s (you have v%s). Save kept." % [Updater.latest_version, Updater.current_version()]
 
 
 class SideRow extends Button:

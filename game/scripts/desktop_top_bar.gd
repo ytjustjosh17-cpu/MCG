@@ -72,7 +72,7 @@ func _ready() -> void:
 	income = DeskPanel.Stat.new("Income", "")
 	income.name = "Income"
 	cbox.add_child(income)
-	worth = DeskPanel.Stat.new("Net worth", "Cash, chips, savings, companies, shares, coins, property, items and home, less loans")
+	worth = DeskPanel.Stat.new("Net worth", "All you own, less loans")
 	row.add_child(worth)
 	level = DeskPanel.Stat.new("Level", "")
 	row.add_child(level)
@@ -333,7 +333,7 @@ func refresh() -> void:
 		_lv_pct.text = "Top"
 	else:
 		_lv_pct.text = "%d%%" % int(floor(p * 100.0))
-		level.tooltip_text = "Level %d. Level up for %s on Earn\nYour cash is %d%% of it" % [Game.level + 1, Game.money_short(Game.level_cost()), int(floor(p * 100.0))]
+		level.tooltip_text = "Level %d: %s on Earn\nYou have %d%% of it" % [Game.level + 1, Game.money_short(Game.level_cost()), int(floor(p * 100.0))]
 	var st: Dictionary = Game.next_step()
 	var kind := String(st.get("kind", ""))
 	var txt := String(st.get("text", ""))
@@ -357,7 +357,7 @@ func refresh() -> void:
 func _income_tip() -> String:
 	## All your income an hour, and where it comes from (the Business page's
 	## Income is the companies' part only).
-	var t := "Income per hour now: %s (companies + dividends + rent)" % Game.money_short(Game.income_per_hour)
+	var t := "%s: companies + dividends + rent" % UI.per_h(Game.income_per_hour)
 	var parts = Game.get("_income_parts")
 	if parts is Dictionary and not (parts as Dictionary).is_empty():
 		var lines: Array = []

@@ -275,7 +275,7 @@ func _on_report() -> void:
 	Kit.tick()
 	GameLog.copy_report()
 	_storage = GameLog.bytes(GameLog.storage_used())
-	Kit.sheet("Report a problem", "Copied (a %s log). Open Claude, paste it, say what went wrong." % _storage, [
+	Kit.sheet("Report a problem", "Copied a %s log. Paste it to Claude and say what went wrong." % _storage, [
 		{"text": "Done", "style": "primary"},
 	])
 	refresh()
@@ -287,14 +287,14 @@ func _on_backup_menu() -> void:
 		if v == "copy":
 			_on_backup()
 		else:
-			_on_restore(), "Your whole game in one code. Pasting a code replaces this game.")
+			_on_restore(), "Your game as one code. Pasting one replaces this game.")
 
 
 func _on_backup() -> void:
 	Game.save_game()
 	DisplayServer.clipboard_set(Game.backup_code())
 	Kit.haptic("success")
-	Kit.sheet("Backup", "Copied. Paste it into Notes to keep it safe.", [
+	Kit.sheet("Backup", "Copied. Keep it in Notes.", [
 		{"text": "Done", "style": "primary"},
 	])
 
@@ -495,7 +495,7 @@ func _build_desk() -> void:
 	var about := DeskPanel.new("About")
 	cols.right.add_child(about)
 	_about_l = {}
-	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "On this computer, in the Sol folder. Backup gives a code that moves it to another device."], ["Space used", ""]])
+	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "In the Sol folder. Backup moves it."], ["Space used", ""]])
 	about.body.add_child(ag)
 	_about_l["ver"] = ag.get_child(1)
 	_about_l["room"] = ag.get_child(5)
@@ -575,7 +575,7 @@ func _build_preview(parent: Control) -> void:
 	col.add_child(_prev_fig)
 	_prev_line = UI.label("Preview: the game at this size", Kit.fs_body(), UI.sub())
 	col.add_child(_prev_line)
-	var reset := DeskUI.button("Reset", "secondary", "Automatic interface size and 100% text")
+	var reset := DeskUI.button("Reset", "secondary", "Auto size, 100% text")
 	reset.name = "ResetSizes"
 	reset.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	reset.pressed.connect(_reset_sizes)
@@ -683,7 +683,7 @@ func _on_fps() -> void:
 	Kit.pick("Frame rate limit", opts, cur, func(v):
 		if Kit.window != null:
 			Kit.window.set_fps(int(v))
-		refresh(), "The most frames a second Sol draws. Screen matches your monitor. Away, it drops to save power.")
+		refresh(), "Screen matches your monitor. Drops when away.")
 
 
 func _on_mode() -> void:
@@ -695,7 +695,7 @@ func _on_mode() -> void:
 	Kit.pick("Window", opts, cur, func(v):
 		if Kit.window != null:
 			Kit.window.set_window_mode(String(v))
-		refresh(), "F11 switches between a window and full screen.")
+		refresh(), "F11 toggles full screen.")
 
 
 func _on_fx() -> void:
@@ -705,7 +705,7 @@ func _on_fx() -> void:
 	Kit.pick("Effects", opts, cur, func(v):
 		if Kit.window != null:
 			Kit.window.set_fx(int(v))
-		refresh(), "How much moves and glows in the city and on the pages. Low is the lightest.")
+		refresh(), "How much moves and glows. Low is lightest.")
 
 
 class DeskSlider:
@@ -831,7 +831,7 @@ func _on_screen() -> void:
 		opts.append([i, DeskWindow.screen_name(i, scr[i])])
 	Kit.pick("Monitor", opts, Kit.window.screen_now(), func(v):
 		Kit.window.set_screen(int(v))
-		refresh(), "The screen Sol plays on. It keeps its window or full screen.")
+		refresh(), "The screen Sol plays on.")
 
 
 func _on_resolution() -> void:
@@ -840,11 +840,11 @@ func _on_resolution() -> void:
 		return
 	if Kit.window.window_mode() != "windowed":
 		Kit.pick("Resolution", [["desktop", res_label()]], "desktop", func(_v): pass,
-			"Full screen always runs at your screen's own resolution, so text stays sharp. Interface size sets how big things look. Pick Windowed under Window to choose a size.")
+			"Full screen uses your screen's own size. To pick a size, choose Windowed.")
 		return
 	var opts: Array = []
 	for v in Kit.window.window_sizes():
 		opts.append([v, "%d x %d" % [v.x, v.y]])
 	Kit.pick("Resolution", opts, Kit.window.window_size(), func(v):
 		Kit.window.set_window_size(v)
-		refresh(), "The window's size. Interface size sets how big things look in it.")
+		refresh(), "The window's size.")

@@ -168,18 +168,18 @@ func chip_tip() -> String:
 	## The top bar chip's tooltip for the current state.
 	match state:
 		State.DOWNLOADING:
-			return "Downloading the new version. Click to restart into it once it's ready."
+			return "Downloading. Click to restart once ready."
 		State.INSTALLING:
-			return "Restarting into the new version"
+			return "Restarting"
 		State.READY:
 			if not _in_place:
-				return "The new Sol.exe is in your Downloads folder. Click to show it."
+				return "The new Sol.exe is in Downloads. Click to show it."
 			if auto_on():
-				return "The new version is ready. Click to restart into it now, or it goes in when you close Sol. Your save carries over."
-			return "The new version is ready. Click to restart into it now. Your save carries over."
+				return "Click to restart now, or it installs when you close Sol. Save kept."
+			return "Click to restart now. Save kept."
 		State.FAILED:
-			return "The update didn't work. Click to try again."
-	return "A new version is out. Click to download it and restart. Your save carries over."
+			return "Update failed. Click to try again."
+	return "New version out. Click to update. Save kept."
 
 
 func chip_text() -> String:
@@ -338,7 +338,7 @@ func start_update(auto := false) -> void:
 				open_download()
 				return
 			GameLog.info("update", "Sol can't replace itself where it is; using Downloads")
-			_say("Sol can't update itself in this folder, so the new version goes to your Downloads folder")
+			_say("Can't update in this folder. The new version goes to Downloads.")
 			# A versioned name: the Sol.exe that is running may sit in Downloads.
 			saved_path = dir.path_join("Sol-%s.exe" % latest_version)
 		_part = saved_path + ".part"
@@ -759,7 +759,7 @@ func _to_downloads() -> void:
 	saved_path = dest
 	GameLog.warn("update", "Sol couldn't update itself; v%s is in Downloads" % latest_version)
 	_set_state(State.READY)
-	_say("Sol couldn't update itself here, so the new version is in your Downloads folder")
+	_say("Couldn't update here. The new version is in Downloads.")
 	OS.shell_show_in_file_manager(dest)
 
 

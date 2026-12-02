@@ -89,7 +89,7 @@ func build() -> void:
 	# Where income comes from.
 	var mc := _card_in(charts)
 	var mp := padded(mc, 16, 8)
-	mp.add_child(UI.label("Income comes from", 13, UI.SUB))
+	mp.add_child(UI.label("Income from", 13, UI.SUB))
 	_mix = IncomeMix.new()
 	mp.add_child(_mix)
 	# Totals, two columns.
@@ -423,7 +423,7 @@ class HistoryChart extends Control:
 			draw_string(f, Vector2(right + 12.0, y + fs * 0.36), _fmt(t), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
 		if _log:
 			# Steps of ten, said in a quiet caption (a tooltip would cover the hover card).
-			draw_string(f, Vector2(0, fs + 2.0), "Each line is ten times the one below", HORIZONTAL_ALIGNMENT_LEFT, right - 8.0, fs, UI.SUB)
+			draw_string(f, Vector2(0, fs + 2.0), "Each line is ×10", HORIZONTAL_ALIGNMENT_LEFT, right - 8.0, fs, UI.SUB)
 		# Time across: the oldest point on the left, now on the right.
 		# (The earliest and latest times, not the first and last points: a
 		# clock that went back must never draw the line outside the chart.)
@@ -540,13 +540,13 @@ const DESK_GROUPS := [
 	["Rebirth and casino", ["rebirths", "rbp", "casino_bet", "casino_net"]],
 ]
 const DESK_TIPS := {
-	"taps": "Every tap on the tower, all runs", "crits": "Taps that paid many times over",
+	"taps": "Tower taps, all runs", "crits": "Taps that paid many times over",
 	"suns": "Golden suns caught", "played": "Time with the game open",
-	"streak": "Days in a row you have opened the game", "earned": "All money earned, all runs",
-	"best": "The highest income per hour you have reached", "mined": "What your rigs have mined, at the price then",
+	"streak": "Days in a row played", "earned": "All money earned, all runs",
+	"best": "Your highest income per hour", "mined": "Mined by your rigs, at the price then",
 	"staked": "Coins earned by locking coins", "units": "Units bought across every company",
 	"expansions": "Company expansions finished", "deals": "Deals taken", "goals": "Goals finished",
-	"achievements": "Medal tiers reached of all", "rebirths": "Times you started again for points",
+	"achievements": "Medal tiers reached of all", "rebirths": "Times you rebirthed",
 	"rbp": "Rebirth points earned in total", "casino_bet": "Chips bet in total",
 	"casino_net": "Won less bet, all games",
 }
@@ -598,7 +598,7 @@ func _build_desk() -> void:
 	_d_lower = BoxContainer.new()
 	_d_lower.add_theme_constant_override("separation", 16)
 	body.add_child(_d_lower)
-	var mp := DeskPanel.new("Income comes from", true)
+	var mp := DeskPanel.new("Income from", true)
 	mp.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_d_lower.add_child(mp)
 	_d_mix = DeskTable.new([
