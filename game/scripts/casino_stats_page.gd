@@ -2,11 +2,11 @@ class_name CasinoStatsPage
 extends Page
 ## Casino stats, pushed from the casino lobby: the all-time result in big
 ## type, the totals in two columns, then each game you've played with its
-## rounds, what it paid back, its best win and its result.
+## rounds, its best win and its result (no percentages: the owner keeps
+## return figures off the casino screens).
 
 const TOTALS := [
 	["rounds", "Rounds played"],
-	["return", "Paid back"],
 	["bet", "Bet in total"],
 	["won", "Won in total"],
 	["best", "Biggest win"],
@@ -105,7 +105,6 @@ func _build_desk() -> void:
 	_table = DeskTable.new([
 		{"key": "name", "title": "Game", "min": 96, "semibold": true},
 		{"key": "rounds", "title": "Rounds", "width": 60, "align": "right"},
-		{"key": "back", "title": "Back", "width": 56, "align": "right", "tip": "Paid back: what this game returned of what you bet"},
 		{"key": "best", "title": "Best", "width": 64, "align": "right", "tip": "Biggest win"},
 		{"key": "net", "title": "Result", "width": 72, "align": "right", "tip": "Won less bet"},
 	], "rounds", false)
@@ -137,7 +136,6 @@ func _fit_table() -> void:
 		_grid.columns = cols
 	var need := 24.0 + 12.0 + 96.0 + 60.0 + 72.0 + 3.0 * 12.0   # picture, name, Rounds, Result
 	_table.set_column_visible("best", room >= need + 64.0 + 12.0)
-	_table.set_column_visible("back", room >= need + 64.0 + 56.0 + 24.0)
 
 
 func _desk_rows() -> void:
@@ -150,7 +148,6 @@ func _desk_rows() -> void:
 			continue
 		var g_net := float(st.get("won", 0.0)) - float(st.get("bet", 0.0))
 		var g_bet := float(st.get("bet", 0.0))
-		var back := float(st.get("won", 0.0)) / g_bet if g_bet > 0.0 else 0.0
 		var jps := int(st.get("jackpots", 0.0))
 		if not _arts.has(gid):
 			var a := CasinoPage.CasinoArt.new(gid, 24.0)
@@ -160,11 +157,11 @@ func _desk_rows() -> void:
 			"tip": "Bet %s, won %s%s.%s" % [Game.money_short(float(st.get("bet", 0.0))), Game.money_short(float(st.get("won", 0.0))),
 				(", %d jackpot%s" % [jps, "" if jps == 1 else "s"]) if jps > 0 else "",
 				(" Last played " + DeskCasino.last_text(float(st.get("last", 0.0))).to_lower() + ".") if float(st.get("last", 0.0)) > 0.0 else ""],
-			"cells": {"name": String(gm[1]), "rounds": Game.group(int(rounds)), "back": "%d%%" % int(round(back * 100.0)),
+			"cells": {"name": String(gm[1]), "rounds": Game.group(int(rounds)),
 				"best": Game.money_short(float(st.get("best", 0.0))) if float(st.get("best", 0.0)) > 0.0 else "None",
 				"net": Plain.signed(g_net)},
 			"colors": {"net": UI.UP if g_net >= 0.0 else UI.DOWN},
-			"sort": {"rounds": rounds, "back": back, "best": float(st.get("best", 0.0)), "net": g_net}})
+			"sort": {"rounds": rounds, "best": float(st.get("best", 0.0)), "net": g_net}})
 	_table.set_rows(rows)
 
 
@@ -183,7 +180,6 @@ func refresh() -> void:
 	var best_at := float(c.get("casino_best_at", 0.0))
 	var vals := {
 		"rounds": Game.group(int(c.get("casino_rounds", 0))),
-		"return": ("%.1f%%" % (won / bet * 100.0)) if bet > 0.0 else none,
 		"bet": Game.money_short(bet),
 		"won": Game.money_short(won),
 		"best": (Game.money_short(float(c.get("casino_best", 0.0))) + (("  " + RecordsPage.when_text(best_at, "").trim_prefix("Set ")) if best_at > 0.0 else "")) if float(c.get("casino_best", 0.0)) > 0.0 else none,
@@ -233,7 +229,7 @@ func _games_list() -> void:
 		var r := Row.new("", "", false)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.set_lead(CasinoPage.CasinoArt.new(String(gm[0]), 40.0))
-		var sub := "%s rounds · %d%% paid" % [Game.group(int(rounds)), int(round(float(st.get("wins", 0.0)) / rounds * 100.0))]
+		var sub := "%s rounds" % Game.group(int(rounds))
 		if float(st.get("jackpots", 0.0)) > 0.0:
 			sub += " · %d jackpot%s" % [int(st["jackpots"]), "" if int(st["jackpots"]) == 1 else "s"]
 		var best := ("Biggest win " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""

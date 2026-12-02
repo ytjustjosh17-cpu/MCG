@@ -745,19 +745,15 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.4"
-const BANK_RATE_H_OLD := 0.002   # savings an hour before 1.4 (What's new compares)
+const RELEASE := "1.5"
 const WHATS_NEW := [   # one change a line, in plain sentences
-	"Casino: new look on PC, real sounds, Sic Bo.",
-	"Savings pay %d× more. Loans can pay their way." % int(BANK_RATE_H / BANK_RATE_H_OLD + 0.5),
-	"Fixed terms pay far more.",
-	"Shares pay more held longer, and per sector.",
-	"Property rent and value grow each day.",
-	"Locked coins earn more.",
-	"Companies earn more.",
-	"A bigger Rebirth tree.",
-	"New art for every item.",
-	"PC: new sidebar, Quit, graphics settings, livelier scenes.",
+	"Casino on PC: a lit casino floor and real tables.",
+	"Real casino sounds. Tap the speaker (or M) to mute.",
+	"New table game: Sic Bo.",
+	"New company: your own casino. Set the house edge.",
+	"Smart spend: choose what it buys, then one press.",
+	"Auto deposit: every pound earned goes to the bank.",
+	"Much less to read on every screen.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
