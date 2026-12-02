@@ -78,7 +78,7 @@ func build() -> void:
 	var sc := card()
 	var sp := padded(sc, 16, 14)
 	sp.add_theme_constant_override("separation", 4)
-	sp.add_child(UI.label("Items bonus", 13, UI.SUB))
+	sp.add_child(UI.label("Items bonus · Sells back %d%%" % int(round(Data.ITEM_RESALE * 100.0)), 13, UI.SUB))
 	var sh := HBoxContainer.new()
 	sp.add_child(sh)
 	_sum_pct = UI.display("+0%", 28)

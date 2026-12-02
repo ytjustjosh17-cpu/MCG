@@ -633,7 +633,7 @@ func refresh() -> void:
 			_sum_right_sub.text = "Earns"
 			_sum_right.text = Game.money_short(sph + mph) + " /h"
 			_sum_right_note.visible = sph + mph > 0.0
-			_sum_right_note.text = "locks + miners" if sph > 0.0 and mph > 0.0 else ("locks" if sph > 0.0 else "miners")
+			_sum_right_note.text = "from locks + miners" if sph > 0.0 and mph > 0.0 else ("from locks" if sph > 0.0 else "from miners")
 			_mood_box.visible = true
 			_reinvest_box.visible = false
 			_mood_value = Game.market_mood()
@@ -656,7 +656,7 @@ func refresh() -> void:
 				if held > 0.0:
 					r.set_texts_change(c[1], "%s %s · %s" % [AssetDetail.qty_sum([Game.holding(Game.coins, c[0]), Game.staked(c[0])]), c[0], AssetDetail.price_text(cp)], Game.money_short(held * cp), Game.change_pct(c[0], 1440))
 				else:
-					r.set_texts_change(c[1], ("%s · ~%d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))] if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
+					r.set_texts_change(c[1], ("%s · %d%%" % [c[0], int(round(Game.coin_day_swing(c[0])))] if Kit.narrow() else "%s · %s" % [c[0], risk_swing(c[0])]), AssetDetail.price_text(cp), Game.change_pct(c[0], 1440))
 			_refresh_mining()
 
 
@@ -680,9 +680,17 @@ static func risk_name(kind: String, sym: String) -> String:
 	return "Low" if cv <= 0.012 else ("Medium" if cv <= 0.02 else "High")
 
 
+static func _span(s: float) -> String:
+	## A wait in words: under an hour in whole minutes ("56 min", never "56m",
+	## which reads like millions), longer in the page's duration style.
+	if s < 3600.0:
+		return "%d min" % maxi(1, int(ceil(s / 60.0)))
+	return Plain.dur(s)
+
+
 static func risk_swing(sym: String) -> String:
-	## A coin's risk word with its typical move a day: "Low ~20%".
-	return "%s ~%d%%" % [risk_name("coin", sym), int(round(Game.coin_day_swing(sym)))]
+	## A coin's risk word with its typical move a day: "Low 20%".
+	return "%s %d%%" % [risk_name("coin", sym), int(round(Game.coin_day_swing(sym)))]
 
 
 func _sort_pill(key: String) -> Button:
@@ -929,9 +937,9 @@ func _refresh_miner_ups() -> void:
 		var mx := Game.miner_up_max(kind)
 		var sub := ""
 		if kind == "speed":
-			sub = "Mining +%d%% · Lv %d of %d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% a level · Lv 0 of %d" % [int(round(float(u["step"]) * 100.0)), mx]
+			sub = "Mining +%d%% · Lv %d/%d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% a level · Lv 0/%d" % [int(round(float(u["step"]) * 100.0)), mx]
 		else:
-			sub = "Cap %d%% of company income · Lv %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
+			sub = "Cap %d%% · Lv %d/%d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
 		if lvl >= mx:
 			r.set_texts(String(u["name"]), sub)
 			BusinessPage.plain_value(r, "Max", UI.SUB)
@@ -944,7 +952,7 @@ func _refresh_miner_ups() -> void:
 				if after > now * 1.001:
 					sub = "Mining " + BusinessPage.change_text(now, after)
 				elif kind == "speed" and Game.mining_capped():
-					sub = "Capped: cooling first · Lv %d of %d" % [lvl, mx]
+					sub = "Capped: cooling first · Lv %d/%d" % [lvl, mx]
 			r.set_texts(String(u["name"]), sub)
 			if Game.rigs_total() < Game.miner_up_need(kind):
 				BusinessPage.plain_value(r, miners_text(Game.miner_up_need(kind)), UI.SUB)
@@ -982,7 +990,7 @@ func _refresh_mining() -> void:
 		capped = gain < 0.01 or back_h > 24.0 * 365.0
 		# A useless buy shouldn't look like the main action: quiet while capped.
 		Plain.desk_enabled(_rig_btn, Game.cash >= Game.rig_price(), not capped)
-		note = "Capped: a new miner adds nothing. Upgrade cooling." if capped else "Pays back in ~%s" % Plain.dur(back_h * 3600.0)
+		note = "Capped: a new miner adds nothing. Upgrade cooling." if capped else "Pays back in %s" % _span(back_h * 3600.0)
 	_mine_note.text = note
 	_mine_note.visible = note != ""
 	_refresh_miner_ups()

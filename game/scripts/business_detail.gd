@@ -739,7 +739,9 @@ func _refresh_extras() -> void:
 		for t in Data.TWISTS[id]:
 			if String(t[0]) == mode:
 				_tw_pill.text = String(t[1]) + "  ▾"
-				_tw_note.text = String(t[2]) + "." + _lock_text()
+				# Normal needs no note ("Normal pay." only repeated the pill); the lock wait still shows.
+				_tw_note.text = (String(t[2]) + "." + _lock_text()) if mode != "auto" else _lock_text().strip_edges()
+				_tw_note.visible = _tw_note.text != ""
 	if _night != null:
 		if _night.on != Game.night_on(id):
 			_night.set_on(Game.night_on(id))

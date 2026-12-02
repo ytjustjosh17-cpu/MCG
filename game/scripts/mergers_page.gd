@@ -99,7 +99,7 @@ static func _need(n: Array) -> Array:
 	match n[0]:
 		"biz":
 			if not Game.biz.has(n[1]):
-				return [String(Data.business(n[1])["name"]), "Not owned"]
+				return [String(Data.business(n[1])["name"]), "Not owned · Need stage %d" % int(n[2])]
 			return [String(Data.business(n[1])["name"]), "Stage %d / %d" % [int(Game.biz[n[1]]["stage"]), n[2]]]
 		"props":
 			return ["Properties", "%d / %d" % [Game.props_owned(), n[1]]]

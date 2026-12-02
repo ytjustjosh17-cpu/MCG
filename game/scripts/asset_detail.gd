@@ -198,7 +198,7 @@ static func info_line(k: String, s: String) -> String:
 	var a: Array = Game._stock(s) if k == "share" else Game._coin(s)
 	if k == "share":
 		return "%s · %s · %s risk" % [s, a[4], InvestPage.risk_name(k, s)]
-	var t := "%s risk · ~%d%% a day" % [InvestPage.risk_name(k, s), int(round(Game.coin_day_swing(s)))]
+	var t := "%s risk · About %d%% a day" % [InvestPage.risk_name(k, s), int(round(Game.coin_day_swing(s)))]
 	return t if String(a[1]) == s else s + " · " + t
 
 

@@ -300,7 +300,30 @@ class Podium extends PanelContainer:
 			var it: Dictionary = top[i]
 			(c[2] as Label).text = String(it["name"])
 			(c[3] as Label).text = Game.money_short(float(it["worth"]))
+			if Kit.desktop:
+				(c[3] as Label).tooltip_text = "Net worth " + RivalsPage.long_worth(float(it["worth"]))
+				(c[3] as Label).mouse_filter = Control.MOUSE_FILTER_PASS
 			(c[2] as Label).add_theme_color_override("font_color", UI.TEXT)
+
+
+const _LONG := {"K": "thousand", "M": "million", "B": "billion", "T": "trillion", "Qa": "quadrillion",
+	"Qi": "quintillion", "Sx": "sextillion", "Sp": "septillion", "Oc": "octillion", "No": "nonillion", "Dc": "decillion"}
+
+
+static func long_worth(v: float) -> String:
+	## A fortune in words for a tooltip, from a trillion up: £2.37Qi reads
+	## "£2.37Qi (2.37 quintillion, 2.37e18)", so the short units still read.
+	var a := absf(v)
+	if a < 1e12:
+		return Game.money_short(v)
+	var short := Game.money_short(v)
+	var ex := int(floor(log(a) / log(10.0) + 1e-9))
+	var sci := str(snappedf(a / pow(10.0, float(ex)), 0.01)).trim_suffix(".0") + "e%d" % ex
+	for u in Game.BIG_UNITS:
+		if a >= float(u[0]) * 0.9995:
+			var x := str(snappedf(a / float(u[0]), 0.01)).trim_suffix(".0")
+			return "%s (%s %s, %s)" % [short, x, String(_LONG.get(String(u[1]), "")), sci]
+	return short
 
 
 static func worth_text(v: float) -> String:
@@ -457,6 +480,7 @@ func _refresh_desk() -> void:
 		var nx: Dictionary = rows[me - 1]
 		_s_next.text = "Next: %s, %s" % [nx["name"], String(nx["sub"]).to_lower()] if String(nx["sub"]) != "" else "Next: %s" % nx["name"]
 		_s_gap.set_value(Game.money_short(float(nx["worth"]) - nw))
+		_s_gap.tooltip_text = long_worth(float(nx["worth"]) - nw)
 	else:
 		_s_next.text = "Richest of all"
 		_s_gap.set_value("None", UI.SUB)
@@ -470,8 +494,8 @@ func _refresh_desk() -> void:
 		var it: Dictionary = rows[i]
 		var w := float(it["worth"])
 		var gap := w - nw
-		var tip := "" if it["me"] else "%s%s\nNet worth %s\n%s" % [it["name"], (", " + String(it["sub"]).to_lower()) if String(it["sub"]) != "" else "", Game.money_short(w),
-			("%s ahead of you" % Game.money_short(gap)) if gap > 0.0 else "Passed by %s" % Game.money_short(-gap)]
+		var tip := ("You\nNet worth %s" % long_worth(w)) if it["me"] else "%s%s\nNet worth %s\n%s" % [it["name"], (", " + String(it["sub"]).to_lower()) if String(it["sub"]) != "" else "", long_worth(w),
+			("%s ahead of you" % long_worth(gap)) if gap > 0.0 else "Passed by %s" % long_worth(-gap)]
 		out.append({"id": "me" if it["me"] else String(it["name"]), "tip": tip, "dim": i > me,
 			"cells": {"rank": str(i + 1), "name": String(it["name"]), "sub": String(it["sub"]), "worth": worth_text(w)},
 			"sort": {"rank": i, "worth": w},
