@@ -439,6 +439,13 @@ func _run() -> void:
 			if bp._live() and not bp.is_busy():
 				bp._on_go()   # a safe box: cash out, which reveals it too
 		else:
+			if bid == "crash":
+				# A seeded round that climbs past 2x: about 3% of real rounds
+				# crash at 1.00x at once, too fast to see it busy (a CI flake).
+				var cs := 1
+				while CrashMath.new(cs).roll() < 2.0 and cs < 200:
+					cs += 1
+				bp._cm = CrashMath.new(cs)
 			await _key(KEY_SPACE)
 		var was_busy := false
 		var leaked := false
