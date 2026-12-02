@@ -118,7 +118,7 @@ func refresh() -> void:
 		var sub := when_text(float(rec[2]), "") if v > 0.0 else ""
 		r.set_texts(str(rec[0]), sub, value_text(v, str(rec[3])) if v > 0.0 else "Not yet")
 		r.value_l.add_theme_color_override("font_color", UI.TEXT if v > 0.0 else UI.SUB)
-	_days.set_texts("Days played", "Counts every day you open the game", value_text(float(Game.days_played()), "days"))
+	_days.set_texts("Days played", "", value_text(float(Game.days_played()), "days"))
 
 
 static func run_start() -> float:
@@ -155,14 +155,14 @@ static func run_lines() -> Array:
 		var best := float(c.get("best_%s_s" % t[1], 0.0))
 		var reached := v > 0.0 or top >= float(t[0])
 		var val := span_text(v) if v > 0.0 else ("Reached" if reached else "Not yet")
-		out.append(["Time to %s" % Game.money_short(float(t[0])), ("Fastest ever %s" % span_text(best)) if best > 0.0 else "",
+		out.append(["Time to %s" % Game.money_short(float(t[0])), ("Best %s" % span_text(best)) if best > 0.0 else "",
 			val, reached, true])
 	var day_best := float(c.get("best_day", 0.0))
 	# Before a first rebirth this run is every run, so the all-time day counts.
 	# After one, the row waits until the game keeps this run's best day.
 	var known := c.has("run_best_day") or Game.rebirths() == 0
 	var day := float(c.get("run_best_day", day_best if Game.rebirths() == 0 else 0.0))
-	out.append(["Best day", ("Best ever %s" % Game.money_short(day_best)) if day_best > 0.0 else "",
+	out.append(["Best day", ("Best %s" % Game.money_short(day_best)) if day_best > 0.0 else "",
 		Game.money_short(day) if day > 0.0 else "Not yet", day > 0.0, known])
 	return out
 
@@ -218,9 +218,9 @@ func _build_desk() -> void:
 	_d_grid.add_theme_constant_override("h_separation", 16)
 	_d_grid.add_theme_constant_override("v_separation", 16)
 	body.add_child(_d_grid)
-	_d_cards.append(_desk_card("Highest net worth", "The most you have been worth, in any run", true))
-	_d_cards.append(_desk_card("This run", "Runs start again at each rebirth; records here stay"))
-	var tips := ["From the start of this run", "From the start of this run", "The most earned in one day this run"]
+	_d_cards.append(_desk_card("Highest net worth", "Any run", true))
+	_d_cards.append(_desk_card("This run", "Since your last rebirth"))
+	var tips := ["From the run start", "From the run start", "Most earned in a day"]
 	var lines := run_lines()
 	for i in range(lines.size()):
 		_d_cards.append(_desk_card(String(lines[i][0]), tips[mini(i, tips.size() - 1)]))
@@ -230,7 +230,7 @@ func _build_desk() -> void:
 		# Fits beside Profile's list with the inspector open (a 1024 window).
 		{"key": "name", "title": "Record", "min": 120, "semibold": true},
 		{"key": "value", "title": "Best", "width": 124, "align": "right", "sortable": false},
-		{"key": "when", "title": "Set", "width": 100, "align": "right", "tip": "The day it was set (blank: not kept)"},
+		{"key": "when", "title": "Set", "width": 100, "align": "right", "tip": "The day it was set"},
 	], "", true)
 	_dt.selectable = false
 	tp.body.add_child(_dt)
@@ -297,6 +297,6 @@ func _refresh_desk() -> void:
 		rows.append({"id": "r%d" % i, "dim": v <= 0.0,
 			"cells": {"name": String(rec[0]), "value": value_text(v, String(rec[3])) if v > 0.0 else "Not yet", "when": ("" if at <= 0.0 else when_text(at, "Today").trim_prefix("Set ")) if v > 0.0 else ""},
 			"sort": {"when": at if v > 0.0 else -1.0}})
-	rows.append({"id": "days", "tip": "Counts every day you open the game",
+	rows.append({"id": "days", "tip": "Days you opened the game",
 		"cells": {"name": "Days played", "value": value_text(float(Game.days_played()), "days"), "when": ""}, "sort": {"when": -1.0}})
 	_dt.set_rows(rows)

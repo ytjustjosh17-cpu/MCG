@@ -284,7 +284,7 @@ func _map() -> void:
 	var pend: int = g.rebirth_pending()
 	var later: int = g.rbp_for(maxf(g.net_worth(), load("res://scripts/data.gd").REBIRTH_MIN) * 10.0)
 	var line: String = page_script.later_line()
-	_ok(pend > 0 and line.contains("%s points instead of %s" % [g.group(later), g.group(pend)]), "waiting is worded as points instead of today's (%s)" % line)
+	_ok(pend > 0 and line.contains("%s RBP, not %s" % [g.group(later), g.group(pend)]), "waiting is worded as points instead of today's (%s)" % line)
 	g.cash = keep_cash
 	var lost: String = page_script.LOST
 	_ok(lost.contains("savings") and lost.contains("loan") and lost.contains("locked"), "the Lost list says what happens to savings, a loan and locked coins")

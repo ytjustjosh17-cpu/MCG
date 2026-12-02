@@ -40,7 +40,7 @@ func build() -> void:
 	_grid.columns = 1
 	_grid.add_theme_constant_override("v_separation", 0)
 	pad.add_child(_grid)
-	_shown = UI.label("Items you buy appear here.", 15, UI.SUB)
+	_shown = UI.label("Nothing yet", 15, UI.SUB)
 	_shown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_shown)
 	_two = TwoColMove.new(body, [_sub, c.get_parent()], [_shown_head, _shown_card, _shown], 0.56)
@@ -55,7 +55,7 @@ func refresh() -> void:
 	if _room == null:
 		return
 	var h: Array = Data.HOMES[Game.home]
-	_sub.text = "%s · home %d of %d" % [h[1], Game.home + 1, Data.HOMES.size()]
+	_sub.text = "%s · %d / %d" % [h[1], Game.home + 1, Data.HOMES.size()]
 	if Game.home > 0:
 		_sub.text = "%s · +%d%% income" % [h[1], int(round(Data.HOME_BONUS * 100.0 * float(Game.home)))]
 	var parts: Array = []
@@ -840,8 +840,8 @@ func _d_build() -> void:
 	g.add_theme_constant_override("separation", 16)
 	sp.body.add_child(g)
 	_d_where = DeskPanel.Stat.new("Where")
-	_d_home = DeskPanel.Stat.new("Home", "Move up a home in Items")
-	_d_bonus = DeskPanel.Stat.new("Income bonus", "Every home up the ladder adds to all income")
+	_d_home = DeskPanel.Stat.new("Home", "Move up in Items")
+	_d_bonus = DeskPanel.Stat.new("Income bonus", "Each home up adds to all income")
 	for st in [_d_where, _d_home, _d_bonus]:
 		if g.get_child_count() > 0:
 			g.add_child(DeskUI.hairline(true))
@@ -861,7 +861,7 @@ func _d_build() -> void:
 	_d_rows = VBoxContainer.new()
 	_d_rows.add_theme_constant_override("separation", 0)
 	_d_list.body.add_child(_d_rows)
-	_d_empty = UI.label("Items you buy stand here: paintings on the wall, a watch on the table, a car in the garage.", Kit.fs_secondary(), BusinessPage.dsub())
+	_d_empty = UI.label("Nothing on show yet", Kit.fs_secondary(), BusinessPage.dsub())
 	_d_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var em := MarginContainer.new()
 	em.add_theme_constant_override("margin_left", DeskPanel.PAD)
@@ -897,9 +897,9 @@ func _d_room_h() -> void:
 func _d_refresh() -> void:
 	var h: Array = Data.HOMES[Game.home]
 	_d_where.set_value(String(h[1]))
-	_d_home.set_value("%d of %d" % [Game.home + 1, Data.HOMES.size()])
+	_d_home.set_value("%d / %d" % [Game.home + 1, Data.HOMES.size()])
 	var pct := int(round(Data.HOME_BONUS * 100.0 * float(Game.home)))
-	_d_bonus.set_value(("+%d%%" % pct) if pct > 0 else "None yet", UI.TEXT if pct > 0 else BusinessPage.dsub())
+	_d_bonus.set_value(("+%d%%" % pct) if pct > 0 else "None", UI.TEXT if pct > 0 else BusinessPage.dsub())
 	_d_room_h()
 	var parts: Array = []
 	for col in Game.collections():
@@ -922,7 +922,7 @@ func _d_refresh() -> void:
 			m.mouse_filter = Control.MOUSE_FILTER_PASS
 			var c := Game.collection(String(pt[0]))
 			var best := HomePage.best_item(String(pt[0]))
-			m.tooltip_text = "Best on show: %s" % String(c["items"][best][0]) if best >= 0 else ""
+			m.tooltip_text = "Best: %s" % String(c["items"][best][0]) if best >= 0 else ""
 			_d_rows.add_child(m)
 			var cell := HBoxContainer.new()
 			cell.custom_minimum_size.y = Kit.row_h()

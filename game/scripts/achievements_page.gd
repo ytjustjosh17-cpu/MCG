@@ -15,20 +15,8 @@ const KIND_ICON := {"taps": "earn", "boosts": "bolt", "level": "level", "worth":
 	"stake_earned": "lock", "collections": "diamond", "suns": "star", "goals": "list", "synergies": "sparkle",
 	"full50": "business", "upgrades": "gear"}
 const MONEY := ["worth", "shares", "crypto_profit", "dividends", "stake_earned"]
-## How to earn a medal whose name doesn't say it (Profile's "Next" line and the
-## medal rows). Game.medal_how(metric), if the game has one, comes first.
-const HOW := {
-	"crypto_profit": "Sell a coin for more than you paid",
-	"dividends": "Own shares that pay dividends",
-	"stake_earned": "Lock coins to earn more coins",
-	"collections": "Finish a set on the Items tab",
-	"mergers": "Merge companies on the Business tab",
-	"synergies": "Buy a synergy on a company page",
-	"managers": "Hire a manager on a company page",
-	"upgrades": "Buy upgrades in Head office",
-	"deals": "Take a deal when one comes",
-}
-## The same, short enough for a medal row beside its "0 / 10".
+## How to earn a medal whose name doesn't say it, short enough for a medal
+## row beside its "0 / 10". Profile's "Next" line reads Game.medal_how first.
 const HOW_SHORT := {
 	"crypto_profit": "Sell a coin at a profit",
 	"dividends": "Own dividend shares",
@@ -100,7 +88,7 @@ func refresh() -> void:
 	if _list == null:
 		return
 	_pill.text = "Show: " + _label(_filter) + "  ▾"
-	_bonus.text = "+%.1f%% income from achievements (max %d%%)" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
+	_bonus.text = "+%.1f%% income (max %d%%)" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
 	# One medal per kind of achievement. Waiting rewards first, then the ones
 	# under way (closest first), finished medals last.
 	var gs: Array = []
@@ -179,7 +167,7 @@ static func how(metric: String) -> String:
 			return s
 	if metric == "suns":
 		return "Catch golden suns, up to %d a day" % Game.sun_per_day()
-	return String(HOW.get(metric, ""))
+	return String(HOW_SHORT.get(metric, ""))
 
 
 static func suns_today() -> int:
@@ -200,9 +188,9 @@ static func why(grp: Dictionary) -> String:
 			# In words, so today's count never reads like the medal's own
 			# count beside it ("0/4" next to "23 / 25").
 			if n >= cap:
-				return "All %d of today's suns caught, more tomorrow" % cap
-			return ("Up to %d a day, none caught yet today" % cap) if n == 0 else ("%d of today's %d caught" % [n, cap])
-		return ("%d/%d today, more tomorrow" % [n, cap]) if n >= cap else ("%d/%d suns so far today" % [n, cap])
+				return "Today: all %d caught" % cap
+			return "Today: %d of %d caught" % [n, cap]
+		return "%d/%d today" % [n, cap]
 	if m in NEEDS_BIZ and Game.biz.is_empty():
 		return "Start a company first"
 	if Game.metric(m) > 0.0:
@@ -243,14 +231,14 @@ var _claim_ms := -100000
 
 
 func _build_desk() -> void:
-	_filter_b = DeskUI.button("", "secondary", "Show one kind of medal")
+	_filter_b = DeskUI.button("", "secondary")
 	_filter_b.pressed.connect(func():
 		Kit.tick()
 		Kit.pick("Show", FILTERS, _filter, func(v):
 			_filter = v
 			refresh()))
 	header_right.add_child(_filter_b)
-	_all_b = DeskUI.button("", "primary", "Claim every medal reward that waits")
+	_all_b = DeskUI.button("", "primary")
 	_all_b.pressed.connect(_desk_claim_all)
 	header_right.add_child(_all_b)
 	# Three figures over the table.
@@ -259,9 +247,9 @@ func _build_desk() -> void:
 	var sh := HBoxContainer.new()
 	sh.add_theme_constant_override("separation", 24)
 	sp.body.add_child(sh)
-	_s_tiers = DeskPanel.Stat.new("Tiers done", "Every medal climbs a tier at a time")
-	_s_bonus = DeskPanel.Stat.new("Income bonus", "Each medal tier adds a little to all income, up to %d%%" % int(Data.ACH_BONUS_CAP * 100.0))
-	_s_wait = DeskPanel.Stat.new("Waiting to claim", "Rewards are fixed when a tier is reached: waiting never pays more")
+	_s_tiers = DeskPanel.Stat.new("Tiers done")
+	_s_bonus = DeskPanel.Stat.new("Income bonus", "Each tier adds a little, up to %d%%" % int(Data.ACH_BONUS_CAP * 100.0))
+	_s_wait = DeskPanel.Stat.new("To claim", "Waiting never pays more")
 	for st in [_s_tiers, _s_bonus, _s_wait]:
 		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sh.add_child(st)
@@ -301,11 +289,11 @@ func _desk_fit() -> void:
 		_dt.queue_free()
 	var cols: Array = [{"key": "name", "title": "Medal", "min": 96 if tiny else 120, "semibold": true}]
 	if not tiny:
-		cols.append({"key": "tier", "title": "Tier", "width": 56, "align": "center", "tip": "Tiers done of all its tiers"})
+		cols.append({"key": "tier", "title": "Tier", "width": 56, "align": "center", "tip": "Tiers done"})
 	if not narrow:
-		cols.append({"key": "next", "title": "Next", "ratio": 1.4, "tip": "The next tier, or how to start it"})
-	cols.append({"key": "prog", "title": "Progress", "width": 110 if tiny else (170 if narrow else 220), "tip": "How close the next tier is"})
-	cols.append({"key": "act", "title": "Reward", "width": 72 if tiny else 124, "align": "right", "tip": "Rewards waiting first, the biggest at the top; click a row to claim"})
+		cols.append({"key": "next", "title": "Next", "ratio": 1.4, "tip": "The next tier"})
+	cols.append({"key": "prog", "title": "Progress", "width": 110 if tiny else (170 if narrow else 220), "tip": "To the next tier"})
+	cols.append({"key": "act", "title": "Reward", "width": 72 if tiny else 124, "align": "right", "tip": "Click a row to claim"})
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
 	_dt.row_height = 48
 	_dt.selectable = false
@@ -334,7 +322,7 @@ func _refresh_desk() -> void:
 		tiers += (grp["tiers"] as Array).size()
 	_s_tiers.set_value("%d of %d" % [Game.achieved.size(), tiers])
 	_s_bonus.set_value("+%.1f%%" % (Game.ach_bonus() * 100.0))
-	_s_bonus.tooltip_text = "+%.1f%% on all income from medals (at most %d%%)" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
+	_s_bonus.tooltip_text = "+%.1f%% on all income (max %d%%)" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
 	_s_wait.set_value(("%d · %s" % [n, Game.money_short(total)]) if n > 0 else "None", UI.TEXT if n > 0 else UI.SUB)
 	var rows: Array = []
 	for grp in Game.medal_groups():

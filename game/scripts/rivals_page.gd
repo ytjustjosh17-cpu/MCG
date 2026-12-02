@@ -161,7 +161,7 @@ func refresh() -> void:
 	var start := 0 if _top_open else maxi(0, me - 3)
 	var stop := rows.size() - 1 if _open else mini(rows.size() - 1, me + 3)
 	if me > 3:
-		var t := _toggle("Hide richer rivals" if _top_open else "Show %d richer" % (me - 3), _top_open)
+		var t := _toggle("Hide richer" if _top_open else "Show %d richer" % (me - 3), _top_open)
 		t.pressed.connect(func():
 			Kit.tick()
 			_top_open = not _top_open
@@ -239,7 +239,7 @@ func _toggle(text: String, open: bool) -> Row:
 
 
 func _add_toggle(n: int, phone: VBoxContainer) -> void:
-	var t := _toggle("Hide passed rivals" if _open else "Show %d passed" % n, _open)
+	var t := _toggle("Hide passed" if _open else "Show %d passed" % n, _open)
 	t.pressed.connect(func():
 		Kit.tick()
 		_open = not _open
@@ -357,9 +357,9 @@ func _build_desk() -> void:
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 16)
 	sp.body.add_child(sr)
-	_s_gap = DeskPanel.Stat.new("To pass", "Net worth you still need to pass the next rival")
-	_s_passed = DeskPanel.Stat.new("Passed", "Rivals below you this run")
-	_s_best = DeskPanel.Stat.new("Most passed", "The most rivals you have passed in any run")
+	_s_gap = DeskPanel.Stat.new("To pass", "Net worth to pass the next rival")
+	_s_passed = DeskPanel.Stat.new("Passed", "This run")
+	_s_best = DeskPanel.Stat.new("Most passed", "Any run")
 	for st in [_s_gap, _s_passed, _s_best]:
 		(st as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sr.add_child(st)
@@ -426,7 +426,7 @@ func _desk_fit() -> void:
 	if not narrow:
 		cols.append({"key": "sub", "title": "Known for", "ratio": 1.2})
 	if not tiny:
-		cols.append({"key": "worth", "title": "Net worth", "width": 104, "align": "right", "tip": "Their fortune (rivals stand still; you climb)"})
+		cols.append({"key": "worth", "title": "Net worth", "width": 104, "align": "right", "tip": "Rivals stand still; you climb"})
 	if not ["rank", "name", "sub", "worth"].has(String(desk_sort[0])):
 		desk_sort = ["rank", true]   # a sort on the old Gap column
 	_dt = DeskTable.new(cols, String(desk_sort[0]), bool(desk_sort[1]))
@@ -471,7 +471,7 @@ func _refresh_desk() -> void:
 		var w := float(it["worth"])
 		var gap := w - nw
 		var tip := "" if it["me"] else "%s%s\nNet worth %s\n%s" % [it["name"], (", " + String(it["sub"]).to_lower()) if String(it["sub"]) != "" else "", Game.money_short(w),
-			("%s more than you" % Game.money_short(gap)) if gap > 0.0 else "You passed them by %s" % Game.money_short(-gap)]
+			("%s ahead of you" % Game.money_short(gap)) if gap > 0.0 else "Passed by %s" % Game.money_short(-gap)]
 		out.append({"id": "me" if it["me"] else String(it["name"]), "tip": tip, "dim": i > me,
 			"cells": {"rank": str(i + 1), "name": String(it["name"]), "sub": String(it["sub"]), "worth": worth_text(w)},
 			"sort": {"rank": i, "worth": w},

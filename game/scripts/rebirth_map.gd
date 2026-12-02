@@ -639,7 +639,7 @@ func _build_search() -> void:
 	_search.placeholder_text = "Find a node"
 	_search.custom_minimum_size = Vector2(240, 36)
 	_search.clear_button_enabled = true
-	_search.tooltip_text = "Type a name or an effect (Ctrl+F). Enter goes to the first match"
+	_search.tooltip_text = "Name or effect (Ctrl+F)"
 	_search.add_theme_font_override("font", UI.REG)
 	_search.add_theme_font_size_override("font_size", 14)
 	_search.add_theme_color_override("font_color", UI.TEXT)
@@ -999,12 +999,12 @@ func _paint_card(c: Control, id: String) -> void:
 			tail = "Owned"
 			tail_col = UI.TEXT
 		elif st == 1:
-			tail = "%s RBP · click, then Buy" % Game.group(int(n["cost"]))
+			tail = "%s RBP" % Game.group(int(n["cost"]))
 			tail_col = UI.TEXT
 		elif st == 0:
 			tail = "%s RBP · you have %s" % [Game.group(int(n["cost"])), Game.group(Game.rbp_free())]
 		else:
-			tail = "%s RBP · buy a node next to it first" % Game.group(int(n["cost"]))
+			tail = "%s RBP · buy a linked node first" % Game.group(int(n["cost"]))
 	var w := 280.0
 	var pad := 12.0
 	var tf: Font = UI.SEMI

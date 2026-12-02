@@ -78,7 +78,7 @@ func build() -> void:
 	var sc := card()
 	var sp := padded(sc, 16, 14)
 	sp.add_theme_constant_override("separation", 4)
-	sp.add_child(UI.label("Income bonus from items", 13, UI.SUB))
+	sp.add_child(UI.label("Items bonus", 13, UI.SUB))
 	var sh := HBoxContainer.new()
 	sp.add_child(sh)
 	_sum_pct = UI.display("+0%", 28)
@@ -87,9 +87,6 @@ func build() -> void:
 	_sum_cash = UI.label("", 15, UI.TEXT, true)
 	_sum_cash.size_flags_vertical = Control.SIZE_SHRINK_END   # sits on the big number's baseline
 	sh.add_child(_sum_cash)
-	var how := UI.label("Finish a set to keep its bonus. Items sell back for %d%%." % int(round(Data.ITEM_RESALE * 100.0)), 13, UI.SUB)
-	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sp.add_child(how)
 
 	# Home: where you live, and the next step up.
 	var hc := card()
@@ -207,10 +204,10 @@ func refresh() -> void:
 	if open:
 		# A very narrow row (a fold's cover): the amount without "Chips".
 		var narrow := Kit.narrow()
-		_casino_row.set_texts("Casino", "Slots and tables", (("" if narrow else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
+		_casino_row.set_texts("Casino", "", (("" if narrow else "Chips ") + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "")
 		_casino_row.sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if narrow else TextServer.AUTOWRAP_OFF
 	else:
-		_casino_row.set_texts("Casino", "Unlocks in the Rebirth tree", "")
+		_casino_row.set_texts("Casino", "Rebirth tree", "")
 	_casino_row.lead.modulate.a = 1.0 if open else 0.35
 	_casino_chev.visible = open
 	_casino_row.title_l.add_theme_color_override("font_color", UI.TEXT if open else UI.SUB)
@@ -230,7 +227,7 @@ func refresh() -> void:
 		_home_art.add_child(sc)
 	_home_name.text = h[0]
 	var step := int(round(Data.HOME_BONUS * 100.0))
-	_home_sub.text = ("Each move up: +%d%% income" % step) if Game.home == 0 else ("Home bonus +%d%% income" % (step * Game.home))
+	_home_sub.text = ("+%d%% income a move" % step) if Game.home == 0 else ("+%d%% income" % (step * Game.home))
 	for i in range(_ladder.size()):
 		_ladder[i].color = UI.TEXT if i < Game.home else UI.RAISED
 	_steps.text = "%d / %d" % [Game.home, _ladder.size()]
@@ -242,10 +239,10 @@ func refresh() -> void:
 		if can:
 			_move.text = "Move up · " + Game.money_short(nc)
 		else:
-			_move.text = Game.money_short(nc) + ((" · afford in " + wait) if wait != "" else "")
+			_move.text = Game.money_short(nc) + ((" · in " + wait) if wait != "" else "")
 		Page.set_enabled(_move, can)
 		var g := gain_h(Data.HOME_BONUS)
-		_next.text = "Next: %s, +%d%% income" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" (+" + Game.money_short(g) + " /h)") if g >= 1.0 else "")
+		_next.text = "Next: %s +%d%%" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
 	else:
 		_next.text = "Top home"
 	var done := 0
@@ -261,12 +258,12 @@ func refresh() -> void:
 		var sub := ""
 		if n == total:
 			done += 1
-			sub = "Done · %s income" % pct(b)
+			sub = "Done · %s" % pct(b)
 		else:
-			sub = "Full set %s income" % pct(b)   # the £ an hour lives on the set's page
+			sub = "%s income" % pct(b)   # the £ an hour lives on the set's page
 		var r: Row = _rows[cid]
 		r.set_texts(col["name"], sub, "%d / %d" % [n, total])
-	_total.text = "Complete %d / %d" % [done, Game.collections().size()]
+	_total.text = "%d / %d done" % [done, Game.collections().size()]
 
 
 class CollectionPage extends Page:
@@ -369,14 +366,14 @@ class CollectionPage extends Page:
 		if done:
 			_gain.text = "Until you rebirth" + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
 		else:
-			_gain.text = ("+" + Game.money_short(g) + " /h at your income now") if g >= 1.0 else "Adds to all your income"
+			_gain.text = ("+" + Game.money_short(g) + " /h now") if g >= 1.0 else "All income"
 		_bar.value = have
-		_have.text = "%d of %d owned" % [have, total]
+		_have.text = "%d / %d" % [have, total]
 		var cost_left := 0.0
 		for i in range(total):
 			if not Game.item_owned(cid, i):
 				cost_left += float(col["items"][i][1])
-		_left.text = "" if done else Game.money_short(cost_left) + " to finish"
+		_left.text = "" if done else Game.money_short(cost_left) + " left"
 		var next := -1
 		for i in range(_rows.size()):
 			var it: Array = col["items"][i]
@@ -391,12 +388,12 @@ class CollectionPage extends Page:
 			var can := Game.cash >= price
 			# Only the next one to buy says what it does (repeating it on
 			# every row was noise); the last missing one says it finishes.
-			var sub := "Completes the set" if have == total - 1 else ""
+			var sub := "Last one" if have == total - 1 else ""
 			if next < 0:
 				next = i
 				var wait := ItemsPage.wait_text(price)
 				if sub == "":
-					sub = "Next · %d of %d" % [have + 1, total]
+					sub = "Next"
 				if not can and wait != "":
 					sub = "Afford in " + wait   # one idea per line, so "~4 min of tapping" fits
 			r.set_texts(it[0], sub)
@@ -478,14 +475,14 @@ class CollectionPage extends Page:
 		if done:
 			_gain.text = "Until you rebirth" + ((" · " + Plain.per_h(g, true)) if g >= 1.0 else "")
 		else:
-			_gain.text = (Plain.per_h(g, true) + " at your income now") if g >= 1.0 else "Adds to all your income"
+			_gain.text = (Plain.per_h(g, true) + " now") if g >= 1.0 else "All income"
 		_bar.value = have
-		_have.text = "%d of %d owned" % [have, total]
+		_have.text = "%d / %d" % [have, total]
 		var cost_left := 0.0
 		for i in range(total):
 			if not Game.item_owned(cid, i):
 				cost_left += float(items[i][1])
-		_left.text = "" if done else Game.money_short(cost_left) + " to finish"
+		_left.text = "" if done else Game.money_short(cost_left) + " left"
 		var rows: Array = []
 		var next := -1
 		for i in range(total):
@@ -508,7 +505,7 @@ class CollectionPage extends Page:
 				Plain.desk_enabled(bt, can)
 				var wait := ItemsPage.wait_text(price)
 				bt.tooltip_text = ("Buy for " + Game.money(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash) + (" · afford in " + wait if wait != "" else ""))
-				tip = "Completes the set" if have == total - 1 else ("Next to buy" if i == next else "")
+				tip = "Last one" if have == total - 1 else ("Next" if i == next else "")
 			rows.append({"id": str(i), "lead": _rows[i], "tip": (String(it[0]) + ("\n" + tip if tip != "" else "")),
 				"cells": {"name": it[0], "price": "Owned" if own else Game.money_short(price), "act": bt},
 				"colors": {"price": Plain.sub_col() if own or Game.cash < price else UI.TEXT}})
@@ -525,7 +522,7 @@ class CollectionPage extends Page:
 		if Game.item_owned(cid, i):
 			if Time.get_ticks_msec() - int(_bought_at.get(i, -100000)) < 600:
 				return  # double tap after buying: ignore, don't offer to sell
-			var note := "The set bonus stops until you buy it back." if Game.collection_done(cid) else ""
+			var note := "The set bonus stops." if Game.collection_done(cid) else ""
 			Kit.alert("Sell for %s (%d%%)?" % [Game.money_short(float(it[1]) * Data.ITEM_RESALE), int(round(Data.ITEM_RESALE * 100.0))], note, [
 				{"text": "Keep", "style": "primary"},
 				{"text": "Sell", "style": "secondary", "call": func():
@@ -613,7 +610,7 @@ func _build_desk() -> void:
 	var stats := Plain.desk_row(24)
 	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(stats)
-	for spec in [["Income bonus", "Full sets and your home add to all income until you rebirth", true], ["Adds to income", "", false]]:
+	for spec in [["Items bonus", "Sets and home, until you rebirth", true], ["Adds", "", false]]:
 		var st := DeskPanel.Stat.new(String(spec[0]), String(spec[1]), bool(spec[2]))
 		st.custom_minimum_size.x = 120
 		stats.add_child(st)
@@ -660,7 +657,7 @@ func _build_desk() -> void:
 	# Home: the picture, the ladder, the next move.
 	_dk_home = DeskPanel.new("Home")
 	_dk_left.add_child(_dk_home)
-	var inside := DeskUI.button("Look inside", "plain", "Walk round your home")
+	var inside := DeskUI.button("Look inside", "plain")
 	inside.custom_minimum_size.y = 28
 	inside.pressed.connect(_look_inside)
 	_dk_home.header_right.add_child(inside)
@@ -855,11 +852,11 @@ func _dk_refresh() -> void:
 	# Name the base: the bonus is a % of income before every bonus (gain_h).
 	var before := gain_h(1.0)
 	var based := now > 0.0 and before > 0.0
-	_dk_stats[1].tooltip_text = ("%s of %s, your income before bonuses (achievements, sets and home)" % [pct(now), Plain.per_h(before)]) if based else "What the bonus adds an hour at your income now"
-	var ht := ("The bonus is %s of %s, your income before bonuses. " % [pct(now), Plain.per_h(before)] if based else "") + "Finish a set to keep its bonus. Items sell back for %d%%." % int(round(Data.ITEM_RESALE * 100.0))
+	_dk_stats[1].tooltip_text = ("%s of %s (income before bonuses)" % [pct(now), Plain.per_h(before)]) if based else "Per hour, at your income now"
+	var ht := ("%s of %s (income before bonuses)\n" % [pct(now), Plain.per_h(before)] if based else "") + "Items sell back for %d%%" % int(round(Data.ITEM_RESALE * 100.0))
 	if _dk_how.text != ht:
 		_dk_how.text = ht
-		_dk_stats[0].tooltip_text = "Full sets and your home add to all income until you rebirth.\n" + ht
+		_dk_stats[0].tooltip_text = "Sets and home, until you rebirth\n" + ht
 	# Home.
 	var h: Array = Data.HOMES[Game.home]
 	if _home_kind != String(h[3]):
@@ -872,7 +869,7 @@ func _dk_refresh() -> void:
 		_home_art.add_child(sc)
 	_home_name.text = h[0]
 	var step := int(round(Data.HOME_BONUS * 100.0))
-	_home_sub.text = ("Each move up: +%d%% income" % step) if Game.home == 0 else ("Home bonus +%d%% income" % (step * Game.home))
+	_home_sub.text = ("+%d%% income a move" % step) if Game.home == 0 else ("+%d%% income" % (step * Game.home))
 	for i in range(_ladder.size()):
 		_ladder[i].color = UI.TEXT if i <= Game.home else UI.RAISED
 	_steps.text = "%d / %d" % [Game.home + 1, _ladder.size()]
@@ -881,17 +878,17 @@ func _dk_refresh() -> void:
 	if nc > 0.0:
 		var can := Game.cash >= nc
 		var wait := wait_text(nc)
-		var t := ("Move up · " + Game.money_short(nc)) if can else Game.money_short(nc) + ((" · afford in " + wait) if wait != "" else "")
+		var t := ("Move up · " + Game.money_short(nc)) if can else Game.money_short(nc) + ((" · in " + wait) if wait != "" else "")
 		if _move.text != t:
 			_move.text = t
 		Plain.desk_enabled(_move, can, true)
 		var g := gain_h(Data.HOME_BONUS)
-		_next.text = "Next: %s, +%d%% income" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" (" + Plain.per_h(g, true) + ")") if g >= 1.0 else "")
+		_next.text = "Next: %s +%d%%" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" · " + Plain.per_h(g, true)) if g >= 1.0 else "")
 	else:
 		_next.text = "Top home"
 	# Casino.
 	var open := Game.casino_open()
-	_dk_cas_sub.text = ("Slots and tables" + (" · chips " + Game.money_short(Game.chips()) if Game.chips() >= 0.01 else "")) if open else "Unlocks in the Rebirth tree"
+	_dk_cas_sub.text = (("Chips " + Game.money_short(Game.chips())) if Game.chips() >= 0.01 else "Slots and tables") if open else "Rebirth tree"
 	_dk_cas_art.modulate.a = 1.0 if open else 0.35
 	_dk_cas_btn.visible = open
 	# Sets.
@@ -913,7 +910,7 @@ func _dk_refresh() -> void:
 		(t["bonus"] as Label).add_theme_color_override("font_color", UI.TEXT if full else Plain.sub_col())
 		(t["art"] as ItemArt).set_owned(true)
 		(t["art"] as Control).modulate.a = 1.0 if full else (0.8 if n > 0 else 0.6)
-		var tip := "%s: the full set adds %s income" % [String(col["name"]), pct(b)]
+		var tip := "%s: %s income" % [String(col["name"]), pct(b)]
 		var g := gain_h(b)
 		if g >= 1.0:
 			tip += " (%s now)" % Plain.per_h(g)
@@ -925,9 +922,9 @@ func _dk_refresh() -> void:
 			if not own:
 				left += float(items[i][1])
 		if left > 0.0:
-			tip += "\n\n%s to finish. Click to open." % Game.money_short(left)
+			tip += "\n\n%s left" % Game.money_short(left)
 		(t["btn"] as Control).tooltip_text = tip
-	_total.text = "Complete %d / %d" % [done, Game.collections().size()]
+	_total.text = "%d / %d done" % [done, Game.collections().size()]
 	if _dk_n != Game.collections().size():
 		_dk_arrange()   # relics joined: tile the rows again
 	_dk_refresh_next()
@@ -966,14 +963,14 @@ func _dk_refresh_next() -> void:
 	var it: Array = Game.collection(cid2)["items"][idx]
 	_dk_buy_key = "%s:%d" % [cid2, idx]
 	var can2 := Game.cash >= price2
-	_dk_buy_cap.text = "Next item: %s, %s" % [String(it[0]), String(best[3]).to_lower()]
+	_dk_buy_cap.text = "Next: %s, %s" % [String(it[0]), String(best[3]).to_lower()]
 	var t := "Buy · " + Game.money_short(price2)
 	if _dk_buy.text != t:
 		_dk_buy.text = t
 	Plain.desk_enabled(_dk_buy, can2, true)
 	var left := (Game.collection(cid2)["items"] as Array).size() - Game.collection_count(cid2)
 	var wait := wait_text(price2)
-	_dk_buy.tooltip_text = ("Completes the set" if left == 1 else "%d left to finish the set" % left) + ("" if can2 else "\nNeed %s more%s" % [Game.money_short(price2 - Game.cash), (", afford in " + wait) if wait != "" else ""])
+	_dk_buy.tooltip_text = ("Last one in the set" if left == 1 else "%d left in the set" % left) + ("" if can2 else "\nNeed %s more%s" % [Game.money_short(price2 - Game.cash), (", in " + wait) if wait != "" else ""])
 
 
 func _dk_on_buy() -> void:
