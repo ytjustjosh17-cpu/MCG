@@ -386,11 +386,11 @@ func _fit_mute() -> void:
 
 
 func _desk_rail_order() -> void:
-	## A computer's rail, top to bottom: the game's own rows, spare room, your
-	## numbers here and this visit's rounds, then chips and win just above
-	## the bet bar and the main button, the keys at the foot. No dead gap
-	## between the money and the button that bets it.
-	var tail: Array = [side.get_node_or_null("DockSpacer"), _desk_info, _desk_play, _desk_recent, status, _rail_trim, dock, _keys_l]
+	## A computer's rail, top to bottom: the game's own rows, your numbers
+	## here and this visit's rounds (as many as fit fill the middle), spare
+	## room, then chips and win just above the bet bar and the main button,
+	## the keys at the foot. No gap between the money and the button that bets it.
+	var tail: Array = [_desk_info, _desk_play, _desk_recent, side.get_node_or_null("DockSpacer"), status, _rail_trim, dock, _keys_l]
 	var head: Array = []
 	for c in side.get_children():
 		if not tail.has(c):
