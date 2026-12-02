@@ -1870,7 +1870,7 @@ func _smartspend(game) -> void:
 	r24.erase("smart_spend")
 	r24["version"] = 24
 	var mg: Dictionary = game._migrate(r24)
-	_check(int(mg["version"]) == game.SAVE_VERSION and game.SAVE_VERSION >= 25 and typeof(mg.get("smart_spend")) == TYPE_DICTIONARY and not bool(mg["smart_spend"]["set"]),
+	_check(int(mg["version"]) == game.SAVE_VERSION and game.SAVE_VERSION >= 26 and typeof(mg.get("smart_spend")) == TYPE_DICTIONARY and not bool(mg["smart_spend"]["set"]),
 		"smart spend: a v24 save migrates with it not set up")
 	var junk: Dictionary = game.smart_clean({"set": "yes", "biz": false, "shares": 1, "frac": 0.33, "evil": true})
 	_check(not bool(junk["set"]) and not bool(junk["biz"]) and bool(junk["shares"]) and float(junk["frac"]) == 0.5 and not junk.has("evil") and game.smart_clean(NAN)["frac"] == 0.5,

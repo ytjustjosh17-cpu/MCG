@@ -113,6 +113,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Tapping the current tab scrolls back to the top.
 - Locked buttons say how long until you can afford them (`Game.eta()`: "~12 min").
 - Hold +1 to keep buying; it speeds up the longer you hold.
+- Set up once, then one tap: a button that acts on its own (Spend smart) asks for its settings in a small sheet the first time (switches, one segmented choice, Save, at most one line of help). After that it acts at once and a one-line toast says what it did. Hold it (a computer: right-click, or a gear beside it) to change the settings; Settings has them too (`SmartSpendForm`).
 - The game remembers screen choices (`Game.ui`): Invest tab, sector filter, chart range.
 - The Away card on Earn says how many hours were paid, that the money is already in your cash, short notes on what happened, and what waits to claim by name (its own Claim). A rewards calendar on Goals gives a gift each day you play; a missed day just waits.
 - Long names end in "..." rather than running into art.

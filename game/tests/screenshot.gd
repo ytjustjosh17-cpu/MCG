@@ -445,6 +445,13 @@ func _run() -> void:
 	await create_timer(0.6).timeout
 	_section(SettingsPage.new())
 	await _shot("23_settings")
+	# 1.4.x: the Smart spend section, scrolled into view.
+	var ssf = _top().get("_smart")
+	if ssf != null:
+		_top().scroll.ensure_control_visible(ssf)
+		await create_timer(0.4).timeout
+		await _shot("23a_settings_smart")
+		_top().scroll.scroll_vertical = 0
 	_top()._on_backup_menu()
 	await _shot("23b_backup")
 	root.get_node("Kit").close_top()

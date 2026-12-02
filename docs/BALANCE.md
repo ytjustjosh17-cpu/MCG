@@ -116,6 +116,25 @@ Where the money comes from (normal, seed 1, after): day 11 companies £174M an h
 
 Auto deposit and the pacing robot (1.4.x, every pound earned to savings): the normal robot never turns it on, so before and after are the same: seed 1 £10B day 11.52, 90% day 18.5; seed 2 11.75 and 18.5. `SIM_AUTODEP=1` (the switch on from the start; the robot still takes savings out to spend at the start of each visit) gives 11.52 and 18.5 on seed 1: no faster. It only puts earnings where a hand deposit could, stops at the full-rate line and never while you owe, so it can't add income beyond 1.4's savings rules.
 
+### Smart spend (1.4.x)
+
+Spend smart can buy every kind the player switches on: company buys (as before), shares, crypto locks, savings, fixed terms and property. Each option is ranked by hours to earn back its price from the income it really adds now (`spend_smart()` makes the change for a moment and puts it back): a unit or step by its company's extra income, a share by the dividends the holding then pays (held days blend down, sector bonus, both caps), a lock by its rate up to the lock cap, savings at 0.8% an hour up to the full-rate line, a term by days x 24 / its rate (7 days: 70 h), a property by day-one rent. Price gains never count. It re-ranks after every buy and stops at the chosen share of cash (a quarter, half or all). It never borrows, sells or touches a loan, never banks or opens a term while you owe, opens no term while a loan would pay for itself (a term blocks loans), and skips what pays nothing (over `SMART_NOTHING_H`, about 11 years). There was no payback threshold before beyond "adds income", and none was added.
+
+Robot (`SIM_SMART=1`: presses the real button's call, `Game.spend_smart_now()`, with every kind on and All, in place of its own company, property, share, term and lock picks; it still levels, merges, opens companies, mines and hires as before). 40 days:
+
+| Player | £10B day | 90% day |
+|---|---|---|
+| Normal, seed 1 (before = after) | 11.5 | 18.5 |
+| Normal, seed 2 (before = after) | 11.8 | 18.5 |
+| Smart spend, every kind, All, seed 1 | 11.9 | 32.5 |
+| Smart spend, every kind, All, seed 2 | 11.8 | 34.5 |
+| Smart spend, every kind, Half, seed 1 | 13.3 | not in 40 days |
+| Smart spend, Companies + Bank + Property, All, seed 1 | 11.5 | 25.3 |
+
+Never faster than a careful player. With shares and All on, spare cash goes into shares each visit, so it saves up for mergers and collections more slowly (90% comes later). Smoke `_smartspend` checks the ranking (each kind wins when it pays back fastest), the share of cash, every cap, the loan rule, nothing worth buying, and that the robot calls the button's own function.
+
+Exploits checked: buying and selling at once loses the 0.5% spread (smoke); a share bought just before the hourly payout earns one hour at most (about 0.2% to 0.8%), under the spread; savings interest is paid every second, so there is no tick to time; a term's rate is fixed and its cap holds; cash under £1 or in the minus buys nothing; the settings survive a rebirth but nothing else does. Known cost, not an exploit: adding to a coin's lock restarts that coin's 24 hours (the lock rule since 1.4).
+
 ### Open questions for the owner
 
 - 1.4.x: with mining capped after the tree, the tree's mining nodes (+1,058% in all) only help reach the cap with fewer miners; once capped they add nothing. Options: let them raise the cap a little, or swap them for other effects.
