@@ -133,6 +133,9 @@ func _run() -> void:
 		g.buy_property(i)
 	for nid in ["u_casino", "u_tables", "u_frontier", "u_isles", "u_relics"]:
 		g.grant_node(nid)
+	g.open_business("gaming", Data.GAMING["names"][1])   # the Casino company (the Sol Casino node opens it)
+	g.biz["gaming"]["stage"] = 6
+	g.biz["gaming"]["units"] = g.capacity("gaming") - 3
 	g.cash = 4.56789e15
 	g.buy_chips(9.87654e12)
 	g.deposit(1.23456e13)
@@ -150,7 +153,7 @@ func _run() -> void:
 		main.show_page(2)
 		inv._seg.select(seg, true)
 		await _audit("invest %d" % seg)
-	for path_arg in [["res://scripts/business_detail.gd", "shop"], ["res://scripts/start_business_page.gd", ""],
+	for path_arg in [["res://scripts/business_detail.gd", "shop"], ["res://scripts/business_detail.gd", "gaming"], ["res://scripts/start_business_page.gd", ""],
 			["res://scripts/settings_page.gd", ""], ["res://scripts/goals_page.gd", ""], ["res://scripts/stats_page.gd", ""],
 			["res://scripts/bank_page.gd", ""], ["res://scripts/achievements_page.gd", ""], ["res://scripts/rivals_page.gd", ""],
 			["res://scripts/records_page.gd", ""], ["res://scripts/mergers_page.gd", ""], ["res://scripts/head_office_page.gd", ""],

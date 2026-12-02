@@ -310,7 +310,7 @@ func _device(d: Dictionary) -> void:
 		probs.append_array(await _audit("%s tab %d" % [where, ti]))
 	main.show_page(1)
 	await _settle(0.05)
-	for mk in [func(): return BusinessDetail.new("shop"), func(): return AssetDetail.new("coin", "SHIB"),
+	for mk in [func(): return BusinessDetail.new("shop"), func(): return BusinessDetail.new("gaming"), func(): return AssetDetail.new("coin", "SHIB"),
 			func(): return load("res://scripts/settings_page.gd").new(), func(): return load("res://scripts/goals_page.gd").new(),
 			func(): return load("res://scripts/casino_page.gd").new()]:
 		var pg: Control = mk.call()
@@ -541,6 +541,9 @@ func _run() -> void:
 		g.buy_property(i)
 	for nid in ["u_casino", "u_tables", "u_frontier", "u_isles", "u_relics"]:
 		g.grant_node(nid)
+	g.open_business("gaming", Data.GAMING["names"][1])   # the Casino company (the Sol Casino node opens it)
+	g.biz["gaming"]["stage"] = 6
+	g.biz["gaming"]["units"] = g.capacity("gaming") - 3
 	g.cash = 4.56789e15
 	g.buy_chips(9.87654e12)
 	g.deposit(1.23456e13)

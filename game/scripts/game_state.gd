@@ -1116,7 +1116,10 @@ func house_edge() -> int:
 	## The house edge in whole per cent.
 	if not biz.has(GAMING_ID):
 		return Data.EDGE_START
-	return clampi(int(float(biz[GAMING_ID].get("edge", Data.EDGE_START))), Data.EDGE_MIN, Data.EDGE_MAX)
+	var e = biz[GAMING_ID].get("edge", Data.EDGE_START)
+	if typeof(e) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(float(e)):
+		return Data.EDGE_START
+	return clampi(int(float(e)), Data.EDGE_MIN, Data.EDGE_MAX)
 
 
 func house_target() -> float:
@@ -1162,7 +1165,9 @@ func edge_lock_left() -> float:
 	## The edge can change once every 2 h (like a twist's lock).
 	if not biz.has(GAMING_ID):
 		return 0.0
-	var at := float(biz[GAMING_ID].get("ea", 0.0))
+	# The stamp lives in counters too, so selling and reopening the casino
+	# (or a rebirth) can't clear the lock.
+	var at := maxf(float(biz[GAMING_ID].get("ea", 0.0)), float(counters.get("edge_at", 0.0)))
 	return maxf(0.0, at + Data.EDGE_LOCK_S - maxf(now(), float(counters.get("clock_seen", 0.0))))
 
 
@@ -1176,6 +1181,8 @@ func set_edge(edge: int) -> bool:
 	biz[GAMING_ID]["edge"] = e
 	biz[GAMING_ID]["lv"] = minf(lv, house_target())   # a dearer edge: visitors leave at once
 	biz[GAMING_ID]["ea"] = maxf(now(), float(counters.get("clock_seen", 0.0)))
+	counters["edge_at"] = float(biz[GAMING_ID]["ea"])
+	_guard_trade()   # a backup from before can't undo the change (or its lock)
 	_save_soon = true
 	recalc()
 	return true

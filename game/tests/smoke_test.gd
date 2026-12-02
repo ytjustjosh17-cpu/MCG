@@ -3334,7 +3334,28 @@ func _house(game) -> void:
 	_check(game.do_rebirth() > 0 and game.house_seed == seed_now and not game.biz.has("gaming"), "house: rebirth keeps the seed, the company goes")
 	game.cash = 1.0e9
 	_check(game.open_business("gaming", "Again") and game.house_edge() == Data.EDGE_START, "house: a reopened casino starts at %d%%" % Data.EDGE_START)
+	# Selling and reopening can't clear the 2 h lock.
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(20)
+	game.sell_business("gaming")
+	game.open_business("gaming", "Again")
+	_check(game.edge_lock_left() > 7000.0 and not game.set_edge(25), "house: selling and reopening keeps the edge lock")
+	# A backup from before a change can't come back (no free undo of a bad edge).
+	var keep_t2: float = game.sim_time
+	game.sim_time = -1.0
+	game.restore_guard = true
+	game.counters["edge_at"] = 0.0
+	game.biz["gaming"]["ea"] = 0.0
+	game.counters["clock_seen"] = 0.0
+	game.save_game()
+	var pre_code: String = game.backup_code()
+	var edge_ok: bool = game.set_edge(33)
+	_check(edge_ok and not game.restore_code(pre_code) and game.house_edge() == 33, "house: a backup from before an edge change is refused")
+	game.restore_guard = false
+	game.sim_time = keep_t2
 	# Damaged values load safely.
+	game.biz["gaming"]["edge"] = "x"
+	_check(game.house_edge() == Data.EDGE_START, "house: a non-number edge reads as the start edge")
 	game.biz["gaming"]["edge"] = 900.0
 	game.biz["gaming"]["lv"] = NAN
 	_check(game.house_edge() == Data.EDGE_MAX and is_equal_approx(game.house_level(), game.house_target()) and is_finite(game.biz_income("gaming")), "house: a damaged edge or visitor level reads safely")
