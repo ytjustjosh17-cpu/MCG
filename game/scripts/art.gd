@@ -303,6 +303,16 @@ static func _draw_kind(ci: CanvasItem, kind: String, o: Vector2, s: float, lit: 
 			_rect(ci, o, s, 44, 12, 32, 3, ink)
 			_rect(ci, o, s, 40, 7, 6, 13, ink)
 			_rect(ci, o, s, 74, 7, 6, 13, ink)
+		"gaming":
+			# A low casino hall under a dome, a tall sign, and a lit door.
+			_rect(ci, o, s, 14, 34, 92, 36, ink)
+			_poly(ci, o, s, [[38, 34], [42, 24], [52, 18], [60, 16], [68, 18], [78, 24], [82, 34]], ink)
+			_rect(ci, o, s, 58, 8, 4, 9, ink)
+			for wx in [20, 30, 82, 92]:
+				_rect(ci, o, s, wx, 42, 7, 12, win)
+			_rect(ci, o, s, 30, 42, 7, 12, red if lit > 1 else win)
+			_rect(ci, o, s, 50, 48, 20, 22, red if lit > 0 else win)
+			_rect(ci, o, s, 100, 10, 6, 24, ink)
 		"hotel":
 			_rect(ci, o, s, 34, 2, 52, 68, ink)
 			_rect(ci, o, s, 22, 50, 76, 20, ink)
@@ -712,6 +722,21 @@ static func _extras(ci: CanvasItem, kind: String, o: Vector2, s: float, lit: int
 			_tree(ci, o, s, 108, 18, k)
 			_tree(ci, o, s, 12, 14, k)
 			_person(ci, o, s, 58, k)
+		"gaming":
+			# A canopy, sign lights running down the pylon, a chip on the dome.
+			_poly(ci, o, s, [[46, 46], [74, 46], [77, 49], [43, 49]], k)
+			_box(ci, o, s, 46, 49, 1.2, 21, k)
+			_box(ci, o, s, 72.8, 49, 1.2, 21, k)
+			_box(ci, o, s, 59.4, 48, 1.2, 22, Color(UI.HAZE, 0.6))
+			for sy in range(12, 32, 4):
+				_box(ci, o, s, 101.5, sy, 3, 2, Color(UI.FLASH, 0.7) if sy % 8 == 4 else red)
+			_circle(ci, o, s, 60, 7, 3.4, red)
+			_circle(ci, o, s, 60, 7, 1.6, Color(UI.FLASH, 0.85))
+			for lx in range(16, 106, 6):
+				_circle(ci, o, s, lx, 36, 0.8, Color(UI.FLASH, 0.6))
+			_box(ci, o, s, 14, 34, 92, 0.8, haze)
+			_person(ci, o, s, 34, k)
+			_person(ci, o, s, 86, k)
 		"hotel":
 			# Entrance canopy, flags on the podium, a tall sign and roof light.
 			_poly(ci, o, s, [[44, 54], [76, 54], [78, 57], [42, 57]], k)
@@ -952,6 +977,7 @@ const SCENES := {
 	"gym": {"sun": [0.25, 0.2, 0.42], "sky": "dense", "ground": "street", "pylon": false},
 	"screen": {"sun": [0.55, 0.12, 0.3], "sky": "dense", "ground": "street", "pylon": false},
 	"hotel": {"sun": [0.62, 0.42, 0.8], "sky": "none", "ground": "water", "pylon": false},
+	"gaming": {"sun": [0.2, 0.28, 0.5], "sky": "dense", "ground": "street", "pylon": false},
 	"mast": {"sun": [0.45, 0.62, 0.7], "sky": "hills", "ground": "field", "pylon": false},
 	"bank": {"sun": [0.5, 0.3, 0.6], "sky": "dense", "ground": "street", "pylon": false},
 	"stadium": {"sun": [0.12, 0.5, 0.55], "sky": "city", "ground": "field", "pylon": false},

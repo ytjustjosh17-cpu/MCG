@@ -201,6 +201,36 @@ func _run() -> void:
 			await _shot("03d_%s_twist" % jid)
 			main.pop()
 			await create_timer(0.4).timeout
+	# The Casino company (opened by the Sol Casino node): its house edge, and
+	# the company list with it. Put back after, so later shots are as before.
+	g.rebirth["nodes"]["u_casino"] = true
+	g._rb_cache = {}
+	var cash_keep: float = g.cash
+	g.cash = 1.0e8
+	g.open_business("gaming", "Harbour Crown")
+	g.biz["gaming"]["units"] = 4
+	g.cash = cash_keep
+	g.recalc()
+	main.show_page(1)
+	await create_timer(0.4).timeout
+	await _shot("02c_business_casino")
+	main.push(BusinessDetail.new("gaming"))
+	await create_timer(0.3).timeout
+	await _shot("03e_casino")
+	if root.get_node("Kit").desktop:
+		_top().show_group(2)
+		await create_timer(0.2).timeout
+	else:
+		await _aim(_top(), _top()._tw_note)
+	_top()._edge_step(1)
+	_top()._edge_step(1)
+	await _shot("03f_casino_edge")
+	main.pop()
+	await create_timer(0.4).timeout
+	g.biz.erase("gaming")
+	g.rebirth["nodes"].erase("u_casino")
+	g._rb_cache = {}
+	g.recalc()
 	# A full company: the units line says the way past it.
 	g.biz["shop"]["units"] = g.capacity("shop")
 	g.recalc()

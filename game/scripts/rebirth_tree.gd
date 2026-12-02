@@ -417,7 +417,7 @@ static func describe(fx: Dictionary) -> String:
 			"rbp": parts.append("Rebirth RBP +%d%%" % int(round(v * 100.0)))
 			"deals": parts.append("Deals come %d%% sooner" % int(round(v * 100.0)))
 			"casino": parts.append("Casino limits doubled")
-			"u_casino": parts.append("Opens Sol Casino: slots")
+			"u_casino": parts.append("Opens Sol Casino: slots, and a Casino company")
 			"u_tables": parts.append("Opens roulette and blackjack (needs Sol Casino)")
 			"u_frontier": parts.append("New companies: Fusion plant, Orbital yards")
 			"u_isles": parts.append("New properties: lighthouse, observatory, skyport")

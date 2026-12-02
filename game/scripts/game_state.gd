@@ -17,7 +17,7 @@ signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop wh
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
-const SAVE_VERSION := 24   # 1.4.x: the auto deposit switch
+const SAVE_VERSION := 25   # the Casino company's seed (house_seed)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -94,6 +94,7 @@ var payouts: Array = []  # [{amount, at}] money owed later by a deal
 var history: Array = []
 var vibrate := true
 var div_reinvest := false   # 1.3: dividends buy more of the same share
+var house_seed := 1   # v25: picks this save's casino sweet spot (never shown); kept by rebirth and backups
 var auto_deposit := false   # 1.4.x (v24): every pound earned goes straight into savings
 var last_banked := 0.0       # what the last earning put into savings (a tap's "+£" reads it; not saved)
 var _bank_pot := 0.0         # banked earnings held until this tick's interest is paid (not saved)
@@ -585,7 +586,7 @@ func biz_income(id: String, extras := true) -> float:
 	var v := units_eff(id) * float(b["unit_income"]) * pow(float(b["stage_mult"]), int(s["stage"]) - 1)
 	v *= 1.0 + Data.BIZ_UP_STEP * float(s.get("ups", 0))
 	if extras:
-		v *= cond_factor(id) * twist_mult(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored)
+		v *= cond_factor(id) * twist_mult(id) * house_pay(id)   # 1.3: well-kept bonus and the business's twist (1.0 when ignored); the casino's edge
 	v *= Data.INCOME_SCALE * merger_mult(id) * global_mult() * milestone_mult(id) * synergy_mult(id) * (1.0 + rb("income") + rb("all"))
 	if extras and ibost_active():
 		v *= 2.0
@@ -1085,6 +1086,138 @@ func _tick_jobs() -> void:
 		add_reward("job:%s:%d:%d:%d" % [id, int(started_at), int(j.get("n", 0)), int(float(j.get("start", 0.0)))], "job", "%s done" % String(j["name"]).get_slice(" · ", 0), float(j["pay"]))
 
 
+# ---- the Casino company: the house edge (opened by the Sol Casino node) -----
+# Income = visitors x stake x edge. Visitors fall as the edge rises
+# (Data.edge_draw); edge x visitors peaks at this save's sweet spot, which
+# comes from house_seed and is never shown. Visitors leave at once when the
+# edge goes up and come back slowly (Data.VIS_TAU_S) when it comes down, and
+# pay never passes what the edge draws once settled: no pattern of changes
+# beats sitting at the sweet spot. All of it lives in biz["gaming"] ("edge",
+# "lv" visitors as a share of the most, "ea" when the edge last changed),
+# so it resets with the company; the seed is kept by a rebirth and backups.
+
+const GAMING_ID := "gaming"
+
+
+static func _house_seed_for(t: float) -> int:
+	## The seed a game gets from its start time: unpredictable, but the same
+	## every time for the same game (an old save or backup never re-rolls).
+	return maxi(1, hash("house:%d" % int(t)) & 0x7fffffff)
+
+
+func house_sweet() -> float:
+	## This save's sweet spot as a share (0.08 to 0.22). Never shown.
+	var r := RandomNumberGenerator.new()
+	r.seed = house_seed
+	return float(r.randi_range(int(Data.EDGE_SWEET[0]), int(Data.EDGE_SWEET[1]))) / 100.0
+
+
+func house_edge() -> int:
+	## The house edge in whole per cent.
+	if not biz.has(GAMING_ID):
+		return Data.EDGE_START
+	return clampi(int(float(biz[GAMING_ID].get("edge", Data.EDGE_START))), Data.EDGE_MIN, Data.EDGE_MAX)
+
+
+func house_target() -> float:
+	## Visitors (share of the most) the edge draws once settled.
+	return Data.edge_draw(float(house_edge()) / 100.0, house_sweet())
+
+
+func house_level() -> float:
+	## Visitors now, as a share of the most: never above the settled level.
+	if not biz.has(GAMING_ID):
+		return house_target()
+	var lv = biz[GAMING_ID].get("lv", -1.0)
+	var t := house_target()
+	if typeof(lv) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(float(lv)) or float(lv) < 0.0:
+		return t
+	return clampf(float(lv), 0.0, t)
+
+
+func house_noise() -> float:
+	## Visitors swing a little hour to hour: the same at every edge, never above 1.
+	var hr := int(floor(_tw_now() / 3600.0))
+	var u := float(absi(hash([house_seed, hr])) % 1000) / 999.0
+	return 1.0 - Data.VIS_NOISE * u
+
+
+func house_pay(id: String) -> float:
+	## The casino's income share now (1.0 at the sweet spot once settled,
+	## less anywhere else); 1.0 for every other company.
+	if id != GAMING_ID or not biz.has(id):
+		return 1.0
+	return Data.edge_pay(float(house_edge()) / 100.0, house_sweet(), house_level()) * house_noise()
+
+
+func house_visitors() -> float:
+	## Visitors an hour (shown): tables x a stage's pull x visitors now.
+	if not biz.has(GAMING_ID):
+		return 0.0
+	var st := int(biz[GAMING_ID]["stage"])
+	return units_eff(GAMING_ID) * Data.VIS_PER_TABLE * pow(1.2, st - 1) * house_level() * house_noise()
+
+
+func edge_lock_left() -> float:
+	## The edge can change once every 2 h (like a twist's lock).
+	if not biz.has(GAMING_ID):
+		return 0.0
+	var at := float(biz[GAMING_ID].get("ea", 0.0))
+	return maxf(0.0, at + Data.EDGE_LOCK_S - maxf(now(), float(counters.get("clock_seen", 0.0))))
+
+
+func set_edge(edge: int) -> bool:
+	if not biz.has(GAMING_ID) or edge_lock_left() > 0.0:
+		return false
+	var e := clampi(edge, Data.EDGE_MIN, Data.EDGE_MAX)
+	if e == house_edge():
+		return false
+	var lv := house_level()
+	biz[GAMING_ID]["edge"] = e
+	biz[GAMING_ID]["lv"] = minf(lv, house_target())   # a dearer edge: visitors leave at once
+	biz[GAMING_ID]["ea"] = maxf(now(), float(counters.get("clock_seen", 0.0)))
+	_save_soon = true
+	recalc()
+	return true
+
+
+func _house_level_after(lv: float, dt: float) -> float:
+	## Visitors after dt seconds: they come back slowly towards the settled level.
+	var t := house_target()
+	if lv >= t:
+		return t
+	return t - (t - lv) * exp(-maxf(0.0, dt) / Data.VIS_TAU_S)
+
+
+func _house_visitors(dt: float) -> void:
+	## Moves the casino's visitors on by dt seconds of paid time.
+	if not biz.has(GAMING_ID) or not (dt > 0.0) or not is_finite(dt):
+		return
+	var lv := house_level()
+	var nv := _house_level_after(lv, dt)
+	biz[GAMING_ID]["lv"] = nv
+	if absf(nv - lv) > 0.0005:
+		recalc()
+
+
+func house_avg(t0: float, span: float) -> float:
+	## The casino's average income share over `span` seconds of paid time from
+	## t0 (time away), with visitors moving as they would have.
+	if not biz.has(GAMING_ID) or not (span > 0.0) or not is_finite(span):
+		return house_pay(GAMING_ID)
+	var n := clampi(int(span / 900.0), 1, 96)
+	var e := float(house_edge()) / 100.0
+	var sw := house_sweet()
+	var lv0 := house_level()
+	var sum := 0.0
+	for k in n:
+		var dt := span * (float(k) + 0.5) / float(n)
+		_tw_at = t0 + dt
+		sum += Data.edge_pay(e, sw, _house_level_after(lv0, dt)) * house_noise()
+	_tw_at = -1.0
+	return sum / float(n)
+
+
 func _managers_work() -> void:
 	## Managers start the next expansion as soon as a company is full and
 	## there's cash for it. They never buy units. (1.3: they also restock
@@ -1417,8 +1550,13 @@ func open_business(id: String, name: String) -> bool:
 		return false
 	if b in Data.FRONTIER and rb("u_frontier") <= 0.0:
 		return false   # Frontier companies open with the tree unlock
+	if id == GAMING_ID and not casino_open():
+		return false   # the Casino company opens with the Sol Casino node
 	cash -= float(b["cost"])
 	biz[id] = {"name": name, "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}   # new: plain pay until serviced
+	if id == GAMING_ID:
+		biz[id]["edge"] = Data.EDGE_START
+		biz[id]["lv"] = house_target()
 	GameLog.info("biz", "Opened %s (%s) for %s" % [name, id, money(b["cost"])])
 	recalc()
 	return true
@@ -1580,7 +1718,7 @@ func _unit_payback_h(id: String) -> float:
 	## Payback of the last unit slot at this stage (not the next cheap one), so
 	## the price doesn't depend on how many units you hold right now.
 	var u := int(biz[id]["units"])
-	var per_unit := biz_income(id) / float(maxi(u, 1))
+	var per_unit := biz_income(id) / maxf(house_pay(id), 1e-6) / float(maxi(u, 1))   # the casino: priced as if at its best, whatever the edge
 	if per_unit <= 0.0:
 		return Data.BIZ_UP_MIN_H
 	var cap := maxi(capacity(id), 1)
@@ -1600,7 +1738,7 @@ func biz_up_next(id: String) -> Dictionary:
 	# Priced from what the company makes with every unit slot filled, so buying
 	# steps with one unit and filling up later isn't a cheap trick.
 	var u := maxi(int(biz[id]["units"]), 1)
-	var full_gain := gain / float(u) * float(maxi(capacity(id), u))
+	var full_gain := gain / maxf(house_pay(id), 1e-6) / float(u) * float(maxi(capacity(id), u))   # a starved casino can't buy steps cheap
 	var hours := maxf(Data.BIZ_UP_MIN_H, _unit_payback_h(id) * Data.BIZ_UP_X)
 	var need := 2 * k + 2
 	return {"index": k, "name": String(steps[k][0]), "line": String(steps[k][1]),
@@ -2525,7 +2663,15 @@ func prop_price(i: int) -> float:
 # ---- tree unlock content: the lists the player can use right now ----------
 
 func businesses() -> Array:
-	return Data.BUSINESSES + Data.FRONTIER if rb("u_frontier") > 0.0 else Data.BUSINESSES
+	var out: Array = Data.BUSINESSES
+	if casino_open():   # the Casino company sits by price, after the hotel
+		out = Data.BUSINESSES.duplicate()
+		var at := 0
+		for i in out.size():
+			if String(out[i]["id"]) == Data.GAMING_AFTER:
+				at = i + 1
+		out.insert(at, Data.GAMING)
+	return out + Data.FRONTIER if rb("u_frontier") > 0.0 else out
 
 
 func property_count() -> int:
@@ -3374,7 +3520,7 @@ func metric(m: String) -> float:
 	match m:
 		"taps": return float(taps)
 		"worth": return _nw_check if _nw_check >= 0.0 else net_worth()
-		"biz": return float(biz.size())
+		"biz": return float(biz.size() - (1 if biz.has(GAMING_ID) else 0))   # the Casino company is tree content: not a step to "17 companies"
 		"expansions": return float(counters.get("expansions", 0))
 		"props": return float(props.size())
 		"shares": return book_value(shares)
@@ -4158,6 +4304,7 @@ func advance(dt: float, earn_income := true) -> void:
 	_tick_jobs()
 	_twist_clock()
 	if earn_income:
+		_house_visitors(dt)
 		_wear(dt)
 		_managers_work()
 		var flow := income_per_hour - float(_income_parts.get("div", 0.0))   # dividends come on the hour
@@ -4505,6 +4652,9 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 		var cur := twist_mult(id)
 		if cur > 0.0:
 			base += biz_income(id) * (twist_avg(id, t_left, t_left + capped) / cur - 1.0)
+	var hp := house_pay(GAMING_ID)
+	if biz.has(GAMING_ID) and hp > 0.0:
+		base += biz_income(GAMING_ID) * (house_avg(t_left, capped) / hp - 1.0)   # visitors move while away
 	ibost_until = keep_ib
 	var gained := (base - dividends_per_hour()) * capped / 3600.0 + biz_base * ib_part / 3600.0   # dividends: paid by the hour
 	var exp0 := int(counters.get("expansions", 0))
@@ -4526,6 +4676,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	advance(s, false)
 	_in_offline = false
 	_wear(capped)   # 1.3: companies wear for the capped time only
+	_house_visitors(capped)   # the casino's visitors move for the paid time only
 	recalc()
 	_earn(gained)
 	_accrue(capped)
@@ -5125,7 +5276,7 @@ func to_dict() -> Dictionary:
 		"ui": ui, "streak": streak, "streak_day": streak_day,
 		"sun_wait": sun_wait, "sun_day": sun_day, "sun_count": sun_count,
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
-		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit,
+		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed,
 	}
 
 
@@ -5754,6 +5905,12 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# v24 (1.4.x): the auto deposit switch starts off (nothing moves by itself).
 		d["auto_deposit"] = bool(d.get("auto_deposit", false))
 		v = 24
+	if v < 25:
+		# v25: the Casino company's seed comes from the game's start time, so
+		# the same old save or backup always gets the same sweet spot.
+		var st = d.get("started_at", 0.0)
+		d["house_seed"] = _house_seed_for(float(st) if typeof(st) in [TYPE_FLOAT, TYPE_INT] else 0.0)
+		v = 25
 	d["version"] = v
 	return d
 
@@ -5880,6 +6037,7 @@ func _reset_state() -> void:
 	history = []
 	away_earned = 0.0
 	started_at = now()
+	house_seed = _house_seed_for(started_at)
 
 
 func load_game() -> void:
@@ -5962,6 +6120,9 @@ func load_game() -> void:
 	reduce_motion = bool(_field(d, "reduce_motion", false))
 	sci = bool(ui.get("sci", false))
 	started_at = float(_field(d, "started_at", now()))
+	house_seed = int(_field(d, "house_seed", 0.0))
+	if house_seed <= 0:
+		house_seed = _house_seed_for(started_at)
 	_init_market()
 	recalc()
 	apply_offline(now() - maxf(float(_field(d, "saved_at", now())), float(counters.get("clock_seen", 0.0))))
@@ -6359,7 +6520,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
 	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit",
-	"reduce_motion", "started_at", "rebirth", "casino"]   # casino: the unlock stays, chips are cleared
+	"reduce_motion", "started_at", "rebirth", "casino", "house_seed"]   # casino: the unlock stays, chips are cleared
 
 
 func rb(stat: String) -> float:
@@ -6529,6 +6690,7 @@ func do_rebirth() -> int:
 	auto_deposit = bool(keep.get("auto_deposit", false))   # the setting stays; the bank itself is emptied
 	reduce_motion = bool(keep["reduce_motion"])
 	started_at = float(keep["started_at"])
+	house_seed = int(keep["house_seed"])   # the casino's sweet spot stays the same run after run
 	rebirth = keep["rebirth"]
 	# Chips are money: they go (the tree keeps the unlock). The day's wheel spin
 	# and the jackpot salt stay, so a rebirth never gives a second spin that day.

@@ -80,6 +80,27 @@ const FRONTIER := [
 		"unit_cost": 6.0e12, "unit_income": 1.15e11, "stage_mult": 1.45, "exp_cost": 6.0e13, "exp_growth": 2.5, "exp_min": 110.0,
 		"names": ["Farline Yards", "Red Sun Orbital Works", "Halo Docks"]},
 ]
+# The Casino company (the Sol Casino node opens it with the casino games).
+# Listed by price between the hotel and the TV station; tree content, so it
+# is never in completion %. Its income follows the house edge the player
+# sets: visitors x stake x edge. unit_income is what a table earns at the
+# save's own sweet spot once visitors have settled, and never more: per £ it
+# sits under the hotel and the TV station (1.5% of a unit's price an hour
+# against their 1.6%).
+const GAMING := {"id": "gaming", "name": "Casino", "kind": "gaming", "cost": 3.6e6, "unit": "table", "units": "tables",
+	"unit_cost": 1.2e6, "unit_income": 18000.0, "stage_mult": 1.45, "exp_cost": 1.2e7, "exp_growth": 2.6, "exp_min": 20.0,
+	"names": ["Harbour Crown", "Silver Tern Club", "Lantern Rooms"]}
+const GAMING_AFTER := "hotel"     # where it sits in the company list
+const EDGE_MIN := 1               # house edge, whole per cent
+const EDGE_MAX := 40
+const EDGE_START := 10            # a new casino's edge
+const EDGE_SWEET := [8, 22]       # each save's sweet spot lies in here (from its seed; never shown)
+const EDGE_LOCK_S := 7200.0       # the edge can change once every 2 h
+const VIS_TAU_S := 7200.0         # visitors come back slowly (most of the way in about 6 h)...
+# ...but leave at once: paid visitors never exceed what the edge draws when
+# settled, so no edge pattern can beat sitting at the sweet spot.
+const VIS_PER_TABLE := 60.0       # visitors an hour per table at stage 1 (shown only)
+const VIS_NOISE := 0.03           # visitors swing up to 3% hour to hour (same at any edge, never above 1)
 # Island estates (the Island estates node). Saved by index after PROPERTIES.
 const ISLES := [
 	["Lantern Rock Light", "Tern Islands", 5.0e10, "lighthouse"],
@@ -612,7 +633,7 @@ const MODEL_NAMES := {
 	"sports": ["Youth", "Pros", "Stars"], "mining": ["Pit", "Shaft", "Deep mine"],
 	"oil": ["Onshore well", "Platform", "Deepwater rig"], "airline": ["Regional jet", "Airliner", "Wide-body"],
 	"space": ["Small rocket", "Medium", "Heavy reusable"], "fusion": ["Test reactor", "Plant", "Star core"],
-	"orbital": ["Small dock", "Yard", "Mega dock"],
+	"orbital": ["Small dock", "Yard", "Mega dock"], "gaming": ["Card room", "Gaming floor", "High-roller suite"],
 }
 # Condition is a bonus earned by a Service tap, never a penalty: just after a
 # service a company earns +WELL_KEPT, fading to exactly 1.2's pay at 75%
@@ -658,7 +679,7 @@ const BIZ_SECTOR := {
 	"shop": "Retail", "food": "Food", "taxi": "Transport", "shipping": "Transport", "factory": "Industry",
 	"construction": "Industry", "dealer": "Retail", "gym": "Retail", "it": "Tech", "hotel": "Retail",
 	"tv": "Tech", "bank": "Finance", "sports": "Retail", "mining": "Industry", "oil": "Energy",
-	"airline": "Transport", "space": "Tech", "fusion": "Energy", "orbital": "Tech",
+	"airline": "Transport", "space": "Tech", "fusion": "Energy", "orbital": "Tech", "gaming": "Retail",
 }
 const OFFERS_EVERY_S := 21600.0   # shipping offers refresh every 6 h
 const CARGO := ["Furniture", "Fresh food", "Steel", "Electronics", "Books", "Paper", "Machinery", "Clothes", "Timber", "Glass"]
@@ -685,6 +706,7 @@ const BIZ_UPS := {
 	"mining": [["Deeper shaft", "Richer seams."], ["Bigger trucks", "More per haul."], ["Wash plant", "Cleaner ore."], ["Rail spur", "Straight to port."], ["Second pit", "Double the dig."]],
 	"oil": [["New rig", "More barrels."], ["Pipeline", "Cheaper transport."], ["Refinery unit", "Higher grade."], ["Offshore field", "Deep water."], ["Tanker fleet", "Your own ships."]],
 	"airline": [["New routes", "More cities."], ["Lounge", "Business class fills."], ["Bigger jets", "More seats a flight."], ["Cargo wing", "Freight at night."], ["Hub airport", "Everyone changes here."]],
+	"gaming": [["Free drinks", "Guests stay longer."], ["Live band", "Busy weekends."], ["Valet parking", "High rollers arrive."], ["Hotel tower", "Guests sleep over."], ["Grand floor", "Lights all night."]],
 	"space": [["Reusable boosters", "Cheaper launches."], ["Satellite deals", "Steady contracts."], ["Second pad", "Twice the launches."], ["Crew capsule", "Paying passengers."], ["Orbital station", "Rent in the sky."]],
 }
 const BIZ_UPS_DEFAULT := [["Better kit", "Faster work."], ["Night crew", "Round the clock."], ["Big contract", "Steady orders."], ["New wing", "Room to grow."], ["Flagship", "Best in the business."]]
@@ -701,7 +723,23 @@ static func business(id: String) -> Dictionary:
 	for b in FRONTIER:
 		if b["id"] == id:
 			return b
+	if id == GAMING["id"]:
+		return GAMING
 	return {}
+
+
+static func edge_draw(edge: float, sweet: float) -> float:
+	## Share of the most visitors a house edge draws once settled (0..1):
+	## falls smoothly as the edge rises. edge x draw peaks at the sweet spot.
+	var r := edge / maxf(sweet, 0.0001)
+	return exp(-0.5 * r * r)
+
+
+static func edge_pay(edge: float, sweet: float, level: float) -> float:
+	## Income share at this edge with `level` visitors (as a share of the
+	## most), against the settled sweet spot: 1.0 there, less anywhere else.
+	var top := sweet * edge_draw(sweet, sweet)
+	return clampf(edge * minf(level, edge_draw(edge, sweet)) / maxf(top, 1e-9), 0.0, 1.0)
 
 
 # ---- what's new (shown from Profile) -------------------------------------

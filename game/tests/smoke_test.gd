@@ -1826,6 +1826,7 @@ func _test_v13(game) -> void:
 	_eco14(game)
 	_autodep(game)
 	_rbfix(game)
+	_house(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
@@ -1855,7 +1856,7 @@ func _autodep(game) -> void:
 	r20.erase("auto_deposit")
 	r20["version"] = 23
 	var mg: Dictionary = game._migrate(r20)
-	_check(game.SAVE_VERSION == 24 and int(mg["version"]) == 24 and mg.has("auto_deposit") and not bool(mg["auto_deposit"]), "auto deposit: a v23 save migrates to v24 with it off")
+	_check(game.SAVE_VERSION >= 24 and int(mg["version"]) == game.SAVE_VERSION and mg.has("auto_deposit") and not bool(mg["auto_deposit"]), "auto deposit: a v23 save migrates to v24 with it off")
 	_check(not game.banking(), "auto deposit: off, nothing is banked")
 	# Company income each tick: into savings; cash stays still.
 	game.cash = 1000.0
@@ -3145,3 +3146,195 @@ func _rbfix(game) -> void:
 	game.rebirth["nodes"] = {}
 	game._rb_cache = {}
 	game.recalc()
+
+
+func _house_sum(game, edges: Array, period_h: float, hours: float) -> float:
+	## Income share earned over `hours` (5-minute steps) changing the edge
+	## through `edges` every `period_h` hours (as soon as the lock allows).
+	var total := 0.0
+	var t := 0.0
+	var i := 0
+	var next := 0.0
+	while t < hours * 3600.0:
+		if t >= next:
+			game.set_edge(int(edges[i % edges.size()]))
+			i += 1
+			next = t + period_h * 3600.0
+		total += game.house_pay("gaming") / game.house_noise() * 300.0
+		game.sim_time += 300.0
+		game._house_visitors(300.0)
+		t += 300.0
+	return total / 3600.0
+
+
+func _house(game) -> void:
+	## The Casino company: opened by the Sol Casino node, income from the
+	## house edge, a sweet spot per save that is never shown or re-rolled.
+	game.restore_guard = false
+	game.reset_game(true)
+	game.sim_time = 2.0e9
+	game.cash = 1.0e9
+	_check(not game.open_business("gaming", "Test Casino") and not game.businesses().has(Data.GAMING), "house: no Casino company before the Sol Casino node")
+	game.grant_node("u_casino")
+	var names: Array = []
+	for b in game.businesses():
+		names.append(String(b["id"]))
+	_check(names.find("gaming") == names.find("hotel") + 1 and game.open_business("gaming", "Test Casino") and game.house_edge() == Data.EDGE_START, "house: the node opens it, listed after the hotel, edge %d%%" % Data.EDGE_START)
+	_check(game.metric("biz") == 0.0 and game.completion() == game.completion(), "house: it is tree content, not a step to the company medals")
+	# Every seed's sweet spot lies in 8% to 22%, and seeds spread over it.
+	var seen := {}
+	var keep_seed: int = game.house_seed
+	var in_range := true
+	for k in 300:
+		game.house_seed = game._house_seed_for(1.7e9 + float(k) * 3571.0)
+		var sw := int(round(game.house_sweet() * 100.0))
+		seen[sw] = true
+		in_range = in_range and sw >= int(Data.EDGE_SWEET[0]) and sw <= int(Data.EDGE_SWEET[1])
+	_check(in_range and seen.size() >= 13, "house: sweet spots stay in %d%% to %d%% and spread (%d values)" % [int(Data.EDGE_SWEET[0]), int(Data.EDGE_SWEET[1]), seen.size()])
+	# The demand curve: visitors fall as the edge rises; settled pay peaks
+	# at the sweet spot at exactly 1 (the company's unit_income), nowhere above.
+	for sd in [keep_seed, 7, 99]:
+		game.house_seed = sd
+		var sweet: float = game.house_sweet()
+		var mono := true
+		var best_e := 0
+		var best_p := -1.0
+		for e in range(Data.EDGE_MIN, Data.EDGE_MAX + 1):
+			var d1 := Data.edge_draw(float(e) / 100.0, sweet)
+			var d2 := Data.edge_draw(float(e + 1) / 100.0, sweet)
+			mono = mono and d2 < d1
+			var p := Data.edge_pay(float(e) / 100.0, sweet, 1.0)
+			if p > best_p:
+				best_p = p
+				best_e = e
+		_check(mono and best_e == int(round(sweet * 100.0)) and is_equal_approx(best_p, 1.0), "house: visitors fall with the edge, pay peaks at the sweet spot (seed %d: %d%%)" % [sd, best_e])
+	game.house_seed = keep_seed
+	var sw0 := int(round(game.house_sweet() * 100.0))
+	# Noise: the same at every edge in an hour, never above 1.
+	var n_ok := true
+	for h in 200:
+		game.sim_time = 2.0e9 + float(h) * 3600.0
+		var nz: float = game.house_noise()
+		n_ok = n_ok and nz <= 1.0 and nz >= 1.0 - Data.VIS_NOISE - 1e-9
+	_check(n_ok, "house: the hourly swing stays within 3%, never above 1")
+	game.sim_time = 2.1e9
+	# Lock: one change every 2 h; a clock set back doesn't open it.
+	game.biz["gaming"]["ea"] = 0.0
+	_check(game.set_edge(sw0) and not game.set_edge(sw0 + 3) and game.edge_lock_left() > 7000.0, "house: the edge locks for 2 h after a change")
+	game.counters["clock_seen"] = game.sim_time
+	game.sim_time -= 86400.0
+	_check(not game.set_edge(sw0 + 3), "house: setting the clock back doesn't open the lock")
+	game.sim_time += 86400.0 + Data.EDGE_LOCK_S + 1.0
+	# Settle at the sweet spot, then lag: down is slow, up is at once.
+	game._house_visitors(86400.0)
+	_check(is_equal_approx(game.house_pay("gaming") / game.house_noise(), 1.0), "house: settled at the sweet spot pays the full rate")
+	game.set_edge(maxi(1, sw0 - 5))
+	var t_low: float = game.house_target()
+	var lv0: float = game.house_level()
+	game._house_visitors(3600.0)
+	var lv1: float = game.house_level()
+	game._house_visitors(12.0 * 3600.0)
+	_check(lv1 > lv0 and lv1 < t_low - 0.05 * (t_low - lv0) and absf(game.house_level() - t_low) < 0.01, "house: visitors come back slowly after a lower edge (%.2f, %.2f of %.2f)" % [lv0, lv1, t_low])
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(sw0 + 15)
+	_check(absf(game.house_level() - game.house_target()) < 1e-9, "house: visitors leave at once after a higher edge")
+	# The real exploit check: no pattern of edges beats sitting at the sweet spot.
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(sw0)
+	game._house_visitors(86400.0)
+	var base_sum := _house_sum(game, [sw0], 1000.0, 72.0)
+	var worst := 0.0
+	var worst_txt := ""
+	for pat in [[1, 40], [40, 1], [5, 30], [sw0 - 4, sw0 + 4], [sw0 + 4, sw0 - 4], [1, sw0], [sw0 + 8, sw0], [maxi(1, sw0 - 8), sw0 + 2]]:
+		for per in [2.0, 3.0, 6.0, 12.0]:
+			game.sim_time += Data.EDGE_LOCK_S + 1.0
+			game.set_edge(sw0)
+			game._house_visitors(86400.0)
+			game.sim_time += Data.EDGE_LOCK_S + 1.0
+			var got := _house_sum(game, pat, per, 72.0)
+			if got / base_sum > worst:
+				worst = got / base_sum
+				worst_txt = "%s every %d h" % [str(pat), int(per)]
+	_check(worst <= 1.0 + 1e-6, "house: no edge pattern beats the sweet spot (best other %.3f of it: %s)" % [worst, worst_txt])
+	# Time away pays what the visitors would have, for the paid time only.
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(1)
+	game._house_visitors(86400.0)
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(sw0)   # settled at 1%: many visitors; the sweet spot drops them at once
+	_check(game.house_level() <= game.house_target() + 1e-9, "house: a jump from 1% to the sweet spot can't keep the 1% crowd")
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(sw0 + 10)
+	game._house_visitors(86400.0)
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(sw0)   # few visitors: they come back over the hours away
+	game.recalc()
+	var r0: float = game.biz_income("gaming")
+	var avg: float = game.house_avg(game.sim_time, game.offline_cap_h() * 3600.0)
+	var pay0: float = game.house_pay("gaming")
+	var c0: float = game.cash
+	game.sim_time += 3.0 * 86400.0
+	game.apply_offline(3.0 * 86400.0)
+	var lv_after: float = game.house_level()
+	_check(avg > pay0 and avg < 1.0 and game.cash - c0 >= r0 * game.offline_cap_h() * avg / pay0 * 0.98, "house: time away pays as visitors come back (avg %.2f, start %.2f)" % [avg, pay0])
+	var want: float = game._house_level_after(Data.edge_draw(float(sw0 + 10) / 100.0, game.house_sweet()), game.offline_cap_h() * 3600.0)
+	_check(absf(lv_after - want) < 0.01, "house: visitors move for the paid time away only (%.3f, want %.3f)" % [lv_after, want])
+	# Upgrade steps cost the same at any edge (a starved casino can't buy cheap).
+	game.biz["gaming"]["stage"] = 4
+	game.biz["gaming"]["units"] = 12
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(sw0)
+	game._house_visitors(86400.0)
+	var cost_a: float = float(game.biz_up_next("gaming")["cost"])
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(40)
+	var cost_b: float = float(game.biz_up_next("gaming")["cost"])
+	_check(absf(cost_a - cost_b) <= cost_a * 1e-6, "house: an upgrade step costs the same at any edge (%s, %s)" % [game.money_short(cost_a), game.money_short(cost_b)])
+	# The robot's unit gain matches the real income (the same edge factor).
+	var sim = load("res://tests/pacing_sim.gd")
+	var g40: float = sim.unit_gain(game, "gaming")
+	var i40: float = game.biz_income("gaming") / game.house_noise()
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(sw0)
+	game._house_visitors(86400.0)
+	var gs: float = sim.unit_gain(game, "gaming")
+	var is_: float = game.biz_income("gaming") / game.house_noise()
+	var b: Dictionary = Data.GAMING
+	_check(absf(g40 / gs - i40 / is_) < 1e-6 and is_equal_approx(gs, float(b["unit_income"]) * pow(float(b["stage_mult"]), 3)), "house: the robot's casino gain matches biz_income (%.4f, %.4f)" % [g40 / gs, i40 / is_])
+	# Per £, at its best it earns less than the hotel and the TV station.
+	var per := func(bd: Dictionary) -> float: return float(bd["unit_income"]) / float(bd["unit_cost"])
+	_check(per.call(Data.GAMING) < per.call(Data.business("hotel")) and per.call(Data.GAMING) < per.call(Data.business("tv")), "house: at its sweet spot a table pays less per £ than a hotel floor or a TV channel")
+	# Saves: edge, visitors and the lock round-trip; the seed survives
+	# rebirth, backup, restore, and an old save always gets the same seed.
+	game.sim_time += Data.EDGE_LOCK_S + 1.0
+	game.set_edge(17)
+	var lv_s: float = game.house_level()
+	var ea_s: float = float(game.biz["gaming"]["ea"])
+	var keep_t: float = game.sim_time
+	game.sim_time = -1.0   # the real clock: saves are written
+	game.save_game()
+	game.load_game()
+	_check(game.house_edge() == 17 and absf(game.house_level() - lv_s) < 0.02 and is_equal_approx(float(game.biz["gaming"]["ea"]), ea_s) and game.house_seed == keep_seed, "house: edge, visitors, lock and seed survive a save and load (%d %.3f/%.3f %d/%d)" % [game.house_edge(), game.house_level(), lv_s, game.house_seed, keep_seed])
+	var code: String = game.backup_code()
+	_check(int(_decode(code).get("house_seed", 0)) == keep_seed, "house: a backup code holds the seed")
+	game.house_seed = 12345
+	_check(game.restore_code(code) and game.house_seed == keep_seed, "house: a restore brings the same seed back (no re-roll)")
+	var old: Dictionary = game.to_dict()
+	old.erase("house_seed")
+	old["version"] = 24
+	var m1: Dictionary = game._migrate(old.duplicate(true))
+	var m2: Dictionary = game._migrate(old.duplicate(true))
+	_check(int(m1["house_seed"]) == int(m2["house_seed"]) and int(m1["house_seed"]) == game._house_seed_for(float(old["started_at"])) and int(m1["version"]) == game.SAVE_VERSION, "house: an old save always gets the same seed from its start")
+	game.restore_code(_code_of(JSON.stringify(old)))
+	_check(game.house_seed == game._house_seed_for(float(old["started_at"])), "house: an old backup restores with that same seed")
+	game.sim_time = keep_t
+	var seed_now: int = game.house_seed
+	game.cash = 1.0e13
+	game.recalc()
+	_check(game.do_rebirth() > 0 and game.house_seed == seed_now and not game.biz.has("gaming"), "house: rebirth keeps the seed, the company goes")
+	game.cash = 1.0e9
+	_check(game.open_business("gaming", "Again") and game.house_edge() == Data.EDGE_START, "house: a reopened casino starts at %d%%" % Data.EDGE_START)
+	# Damaged values load safely.
+	game.biz["gaming"]["edge"] = 900.0
+	game.biz["gaming"]["lv"] = NAN
+	_check(game.house_edge() == Data.EDGE_MAX and is_equal_approx(game.house_level(), game.house_target()) and is_finite(game.biz_income("gaming")), "house: a damaged edge or visitor level reads safely")

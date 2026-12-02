@@ -62,6 +62,10 @@ var _night: Switch
 var _job_box: VBoxContainer
 var _job_sig := ""
 var _job_bar: ProgressBar
+# The Casino company's house edge: - and + step a draft, Set makes it live.
+var _edge_l: Label
+var _edge_set: Button
+var _edge_draft := -1
 # The rest.
 var _mgr: Row
 var _mgr_sep: Control
@@ -433,7 +437,7 @@ func _build_upgrade() -> void:
 
 const RESTOCK_FULL_S := 43200.0   # more than 12 h of bonus left: no restock yet
 const EXTRA_TITLE := {"shop": "Product focus", "food": "Where to trade", "factory": "Product",
-	"taxi": "Night cars", "shipping": "Contracts", "construction": "Projects"}
+	"taxi": "Night cars", "shipping": "Contracts", "construction": "Projects", "gaming": "House edge"}
 
 
 func _build_extras() -> void:
@@ -457,6 +461,8 @@ func _build_extras() -> void:
 		_tw_pill.pressed.connect(_on_twist)
 		Kit.press_fx(_tw_pill)
 		th.add_child(_tw_pill)
+	elif id == Game.GAMING_ID:
+		th.add_child(_edge_stepper())
 	elif id == "taxi":
 		_night = Switch.new(Game.night_on(id))
 		_night.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -484,6 +490,9 @@ func _build_extras() -> void:
 			Game.flush_changes()
 			refresh())
 		tp.add_child(_tw_btn)
+	if id == Game.GAMING_ID:
+		_edge_set = button("Set", false, _on_edge_set)
+		tp.add_child(_edge_set)
 	if Data.JOBS.has(id):
 		_job_box = VBoxContainer.new()
 		_job_box.add_theme_constant_override("separation", 0)
@@ -509,6 +518,73 @@ func _on_twist() -> void:
 			Kit.haptic("success")
 			Game.flush_changes()
 		refresh(), head + "\n".join(lines))
+
+
+func _edge_stepper() -> HBoxContainer:
+	## "- 12% +": steps a draft edge by 1%; Set makes it live.
+	var h := HBoxContainer.new()
+	h.name = "EdgeStepper"
+	h.add_theme_constant_override("separation", 4)
+	h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var down := CasinoGame.icon_quiet("minus", func(): _edge_step(-1))
+	down.name = "EdgeDown"
+	h.add_child(down)
+	_edge_l = UI.label("", 17, UI.TEXT, true)
+	_edge_l.custom_minimum_size = Vector2(56, 0)
+	_edge_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_edge_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(_edge_l)
+	var up := CasinoGame.icon_quiet("plus", func(): _edge_step(1))
+	up.name = "EdgeUp"
+	h.add_child(up)
+	if Kit.desktop:
+		for b in [down, up]:
+			b.custom_minimum_size = Vector2(32, 32)
+	return h
+
+
+func _edge_step(d: int) -> void:
+	var l := Game.edge_lock_left()
+	if l > 0.0:
+		Kit.toast("Change again in %s" % BusinessPage.clk(l))
+		return
+	Kit.tick()
+	_edge_draft = clampi((_edge_draft if _edge_draft > 0 else Game.house_edge()) + d, Data.EDGE_MIN, Data.EDGE_MAX)
+	refresh()
+
+
+func _on_edge_set() -> void:
+	if _edge_draft <= 0 or _edge_draft == Game.house_edge():
+		return
+	if not Game.set_edge(_edge_draft):
+		Kit.toast("Change again in %s" % BusinessPage.clk(Game.edge_lock_left()))
+		_edge_draft = Game.house_edge()
+	else:
+		Kit.haptic("success")
+		Kit.toast("House edge %d%%" % Game.house_edge())
+		Game.flush_changes()
+	refresh()
+
+
+func _refresh_edge() -> void:
+	## The edge, visitors an hour, and the lock. Never a hint of the best edge.
+	var cur := Game.house_edge()
+	var l := Game.edge_lock_left()
+	if _edge_draft <= 0 or l > 0.0:
+		_edge_draft = cur
+	_edge_l.text = "%d%%" % _edge_draft
+	var pending := _edge_draft != cur
+	_edge_set.visible = pending
+	_edge_set.text = "Set %d%%" % _edge_draft
+	var lines: Array = ["Visitors %s/h" % Game.group(int(round(Game.house_visitors())))]
+	if pending:
+		lines = ["Now %d%%" % cur]
+	elif l > 0.0:
+		lines.append("Change again in %s" % BusinessPage.clk(l))
+	elif Game.house_level() < Game.house_target() - 0.005:
+		lines.append("More coming back")
+	_tw_note.text = " · ".join(lines)
+	_tw_note.visible = true
 
 
 # ---- manager, partners, sell ------------------------------------------------
@@ -734,6 +810,8 @@ func _refresh_upgrade() -> void:
 func _refresh_extras() -> void:
 	if _tw_note == null:
 		return
+	if _edge_l != null:
+		_refresh_edge()
 	if _tw_pill != null:
 		var mode := Game.twist_mode(id)
 		for t in Data.TWISTS[id]:
@@ -1605,6 +1683,8 @@ func _d_build_extras() -> void:
 		UI.paint_outline(_tw_pill, UI.TEXT, 8)
 		_tw_pill.pressed.connect(_on_twist)
 		_d_extra_panel.header_right.add_child(_tw_pill)
+	elif id == Game.GAMING_ID:
+		_d_extra_panel.header_right.add_child(_edge_stepper())
 	elif id == "taxi":
 		_night = Switch.new(Game.night_on(id))
 		_night.custom_minimum_size.y = 32
@@ -1640,6 +1720,11 @@ func _d_build_extras() -> void:
 			Game.flush_changes()
 			refresh())
 		v.add_child(_tw_btn)
+	if id == Game.GAMING_ID:
+		_edge_set = DeskUI.button("Set", "secondary")
+		_edge_set.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_edge_set.pressed.connect(_on_edge_set)
+		v.add_child(_edge_set)
 	if Data.JOBS.has(id):
 		var jm := MarginContainer.new()   # rows (12 px inside) line up with the panel's 16
 		jm.add_theme_constant_override("margin_left", DeskPanel.PAD - 12)

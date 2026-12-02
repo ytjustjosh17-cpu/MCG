@@ -316,6 +316,11 @@ func _spend() -> void:
 		for b in g.businesses():
 			if not g.owns(b["id"]) and g.cash >= b["cost"]:
 				g.open_business(b["id"], b["names"][0]); bought = true
+				# The Casino company: the robot plays the worst case, a player
+				# who knows the save's sweet spot and sets it at once.
+				if b["id"] == "gaming":
+					g.set_edge(int(round(g.house_sweet() * 100.0)))
+					print("  Casino company opened, day %.1f, edge %d%%" % [(g.sim_time - g.started_at) / 86400.0, g.house_edge()])
 				break
 		# Expand full companies.
 		for b in g.businesses():
@@ -335,7 +340,7 @@ func _spend() -> void:
 			var id: String = b["id"]
 			if g.owns(id) and g.biz[id]["units"] < g.capacity(id):
 				var p: float = g.unit_price(id)
-				var gain: float = float(b["unit_income"]) * pow(float(b["stage_mult"]), int(g.biz[id]["stage"]) - 1) * float(Data.MODELS[g.model_of(id)][1])
+				var gain: float = unit_gain(g, id)
 				var roi := gain / p
 				if p <= g.cash and roi > best_roi:
 					best_roi = roi
@@ -387,13 +392,25 @@ func _spend() -> void:
 			g.buy_asset("coin", "SOL", g.cash * 0.05)
 
 
+static func unit_gain(gs, id: String) -> float:
+	## What the robot thinks one more unit of the chosen model pays (before
+	## the global bonuses): unit income x the stage x the model, and for the
+	## Casino company its edge and visitors now (smoke checks it against
+	## biz_income).
+	var b: Dictionary = Data.business(id)
+	var v: float = float(b["unit_income"]) * pow(float(b["stage_mult"]), int(gs.biz[id]["stage"]) - 1) * float(Data.MODELS[gs.model_of(id)][1])
+	if id == "gaming":
+		v *= Data.edge_pay(float(gs.house_edge()) / 100.0, gs.house_sweet(), gs.house_level())
+	return v
+
+
 func _milestones() -> void:
 	var nw: float = g.net_worth()
 	if g.biz.size() >= 1: _mark("biz1", "First company")
 	if g.biz.size() >= 3: _mark("biz3", "Three companies")
 	if g.biz.size() >= 6: _mark("biz6", "Six companies")
 	if g.biz.size() >= 11: _mark("biz11", "Eleven companies")
-	if g.biz.size() >= Data.BUSINESSES.size(): _mark("bizall", "All companies")
+	if g.biz.size() - (1 if g.biz.has("gaming") else 0) >= Data.BUSINESSES.size(): _mark("bizall", "All companies")
 	if g.props_owned() >= 1: _mark("prop1", "First property")
 	for e in [5, 6, 7, 8, 9, 10, 11, 12]:
 		if nw >= pow(10.0, e): _mark("nw%d" % e, "Net worth $1e%d" % e)
@@ -528,6 +545,8 @@ func _run() -> void:
 	g._tap_rng.seed = int(OS.get_environment("SIM_SEED")) if OS.get_environment("SIM_SEED") != "" else 1234
 	g._news_rng.seed = g._tap_rng.seed + 1
 	g.reset_game(true)
+	g.house_seed = maxi(1, hash("robot:%d" % g._tap_rng.seed) & 0x7fffffff)   # each seed its own sweet spot
+	print("Casino sweet spot %d%%" % int(round(g.house_sweet() * 100.0)))
 	g.sim_time = 1.7e9
 	g.started_at = g.sim_time
 	g.history = []
