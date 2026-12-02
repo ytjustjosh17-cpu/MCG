@@ -123,7 +123,8 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - Settings live on their own page (Profile > Settings): Less motion, Pop-ups drop-down (All / Deals only / None), Keep screen on, Backup, Reset.
 - Tap combo counter on the tower ("25 COMBO"): keep tapping without a pause and from a 10 combo each tap pays a little more, up to `Data.COMBO_MAX_MULT` at a 100 combo (`Game.combo_mult()`). The auto clicker never gets it.
 - A golden sun sometimes drifts across the tower (max 4 a day, only while playing). Tap it for a small prize.
-- Filters and sorts are drop-downs (`Kit.drop_pill()` + `Kit.pick()`), never rows of chips. `Kit.pick()` and sheets that offer amounts show plain rows (label left, value right, a bare tick on the current one), not stacked pills. Lists don't jump while you look at them.
+- Filters and sorts are drop-downs (`Kit.drop_pill()` + `Kit.pick()`), never rows of chips. On a phone every drop-down is the filled pill (`InvestPage.filled()`, the same as on a company card), never a loose "▾". `Kit.pick()` and sheets that offer amounts show plain rows (label left, value right, a bare tick on the current one), not stacked pills. Lists don't jump while you look at them.
+- The away card on Earn: the main news in 15 px text, and when the away limit cut the pay, "Paid for 8h, the away limit." with Head office as an offer ("Head office can raise it to 9h (£100K).").
 - Earn shows cash to the penny (£1,385.62) as the big number; income and net worth sit below it. One quiet next-step line under income (`Game.next_step()`), tappable, never a card.
 - Every art kind has its own setting in `Art.SCENES`: where the sun sits and how big, the skyline (city, dense, cranes, hills, none) and the ground (street, water with the sun's reflection, runway, field). Only some get a pylon. A new kind needs its own entry, so no two pictures look alike.
 - A company page (phone) shows one fact per block: units "Adds +£X /h", the next stage "Adds +£X /h", the upgrade "Adds +£X /h", condition "Wears 8% a day". A tap on a block (it carries a chevron) opens a sheet with the rest: before and after, the next milestone, "when full", Well kept.
@@ -142,7 +143,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 
 ## Words and terms
 
-One word per idea, everywhere: "units" (not outlets/spaces), "Stage", "Expand", "Lv", "Net worth", "/h", "X more", "Done", "Reset", "Upgrades", "Lock" (staking).
+One word per idea, everywhere: "units" (not outlets, cars, lines or lorries; company pages and Business say "units"), "Stage", "Expand", "Level" ("Lv" only on Earn's small level pill), "Net worth", "/h", "X more", "Done", "Reset", "Upgrades", "Lock" (staking), "points" (rebirth; never "RBP" in player text), "Auto taps" on a phone ("Auto clicker" on a computer, as its button says). Plain words over short codes: "Hour, Day, Week" (not 1H 1D 1W), "Paid each" (not Avg buy); big units from a quadrillion (Qa, Qi) get a key where they show.
 
 ## Words
 
@@ -158,7 +159,7 @@ One word per idea, everywhere: "units" (not outlets/spaces), "Stage", "Expand", 
 - Run-on lines with 3 or more facts joined by dots ("A · B · C · D"). Use 2 at most, or labelled columns.
 - Text under 13 px. `DIM` as a text colour. Grey text on a grey card. Text over busy art without a panel behind it.
 - Two equal primary buttons stacked. A full-width destructive button as loud as Buy.
-- Normal data that looks disabled. Disabled buttons with no reason shown.
+- Normal data that looks disabled. Disabled buttons with no reason shown. A "no" is `Motion.shake()` (it buzzes once itself, so no extra `Kit.haptic("error")`) plus a toast that says why: with Less motion and Buzz off a shake alone says nothing.
 - Tappable rows with no chevron or trailing pill. A lone chip on its own line. A loose "▾" as a control: drop-downs always use the `Kit.drop_pill` look.
 - Different controls for the same job on similar screens. Per-page row heights and paddings.
 - Empty space over 120 px at the bottom of a screen.

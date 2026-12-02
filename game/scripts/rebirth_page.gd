@@ -317,7 +317,7 @@ static func buy_plan(points: int) -> Array:
 
 
 static func buys_line(points: int) -> String:
-	## "Buys 3 nodes, like Sol Casino": what a rebirth's points get you now.
+	## "With 24 points: 3 nodes, like Sol Casino": what you could buy after a rebirth.
 	var plan := buy_plan(points)
 	if plan.is_empty():
 		return "Not enough for a node yet"
@@ -327,9 +327,12 @@ static func buys_line(points: int) -> String:
 			pick = String(nid)   # a big step or an unlock says more than a small one
 			break
 	var nm := String(RebirthTree.node(pick)["name"])
+	# The points you would have then (these plus the ones not spent yet),
+	# so it never reads as what the new points alone buy.
+	var total := Game.rbp_free() + maxi(0, points)
 	if plan.size() == 1:
-		return "Buys 1 node: %s" % nm
-	return "Buys %d nodes, like %s" % [plan.size(), nm]
+		return "With %s points: 1 node, %s" % [Game.group(total), nm]
+	return "With %s points: %d nodes, like %s" % [Game.group(total), plan.size(), nm]
 
 
 func _do_rebirth() -> void:

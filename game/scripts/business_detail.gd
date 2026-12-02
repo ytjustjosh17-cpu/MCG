@@ -1533,7 +1533,7 @@ func _d_next() -> Dictionary:
 	match String(nb["what"]):
 		"unit":
 			return {"what": "unit", "cost": cost, "gain": gain,
-				"text": "Buy 1 %s · %s" % [String(Data.business(id).get("unit", "unit")), Game.money_short(cost)]}
+				"text": "Buy 1 unit · %s" % Game.money_short(cost)}
 		"expand":
 			return {"what": "expand", "cost": cost, "gain": gain,
 				"text": "Expand to stage %d · %s" % [stage + 1, Game.money_short(cost)]}
@@ -1917,7 +1917,7 @@ func _d_refresh_stats() -> void:
 	_d_inc_note.text = " · ".join(notes.slice(0, 2))
 	_d_inc_note.visible = not notes.is_empty()
 	var tip := "%s a day · %s each %s\nBefore bonuses %s" % [Game.money_short(inc * 24.0), UI.per_h(inc / float(maxi(1, units))),
-		String(Data.business(id).get("unit", "unit")), UI.per_h(plain)]
+		"unit", UI.per_h(plain)]
 	if not notes.is_empty():
 		tip += "\n" + "\n".join(notes)
 	if Game.has_manager(id):

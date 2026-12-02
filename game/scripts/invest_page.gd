@@ -1006,7 +1006,12 @@ func _refresh_mining() -> void:
 		capped = miner_capped()
 		# Capped: a buy would add nothing, so the button is off (a tap says why, a3 M7).
 		Plain.desk_enabled(_rig_btn, Game.cash >= Game.rig_price() and not capped, not capped)
-		note = "Capped: a new miner adds nothing. Upgrade cooling." if capped else "Pays back in %s" % _span(back_h * 3600.0)
+		if capped:
+			note = "Capped: a new miner adds nothing. Upgrade cooling."
+		elif _adds_nothing():
+			note = "Capped: adds nothing now. Cooling opens at %d miners." % Game.miner_up_need("cool")
+		else:
+			note = "Pays back in %s" % _span(back_h * 3600.0)
 	_mine_note.text = note
 	_mine_note.visible = note != ""
 	_refresh_miner_ups()
@@ -1015,10 +1020,21 @@ func _refresh_mining() -> void:
 static func miner_capped() -> bool:
 	## A new miner would add nothing (or take over a year to pay back): the
 	## page blocks the buy, so a capped miner is never a trap.
-	if Game.rigs_total() >= Data.RIG_MAX:
+	## Never a dead end: while Better cooling waits for more miners, buying
+	## is the way to it, so it stays open (the note says so).
+	if Game.rigs_total() >= Data.RIG_MAX or cool_waits():
 		return false
+	return _adds_nothing()
+
+
+static func _adds_nothing() -> bool:
 	var gain := Game.miner_gain()
 	return gain < 0.01 or Game.rig_price() / maxf(gain, 0.001) > 24.0 * 365.0
+
+
+static func cool_waits() -> bool:
+	## Better cooling isn't maxed and needs more miners than you have.
+	return Game.miner_up_level("cool") < Game.miner_up_max("cool") and Game.rigs_total() < Game.miner_up_need("cool")
 
 
 func _on_buy_rig() -> void:

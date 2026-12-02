@@ -545,7 +545,12 @@ func _capped_miner(g, main) -> void:
 		g.buy_asset("coin", "BTC", 1000.0)
 		g.buy_miner()
 	var keep_hash = g.miners.get("hash", 0.0)
+	var keep_cool = g.miners.get("cool", 0)
 	g.miners["hash"] = 1.0e30   # far past the cap: the next miner adds nothing
+	# While Better cooling still waits for more miners, buying stays open (no dead end).
+	g.miners["cool"] = 0
+	_ok(g.rigs_total() >= g.miner_up_need("cool") or not InvestPage.miner_capped(), "capped miner: still buyable while cooling waits for more miners")
+	g.miners["cool"] = g.miner_up_max("cool")   # cooling done: now a miner adds nothing at all
 	main.show_page(2)
 	await create_timer(0.4).timeout
 	var ip = main._pages[2]
@@ -557,6 +562,7 @@ func _capped_miner(g, main) -> void:
 	await _wobble_tap(ip._rig_btn.get_global_rect().get_center())
 	_ok(g.rigs_total() == n0, "capped miner: a tap buys nothing (%d -> %d)" % [n0, g.rigs_total()])
 	g.miners["hash"] = keep_hash
+	g.miners["cool"] = keep_cool
 	ip._seg.select(0, true)
 	await create_timer(0.3).timeout
 

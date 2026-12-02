@@ -42,6 +42,7 @@ func build() -> void:
 	_units_key.name = "UnitsKey"
 	_units_key.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_units_key.visible = false
+	body.add_child(_units_key)   # under the podium, where the big figures are
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 12)
 	body.add_child(_list)
@@ -143,8 +144,6 @@ func refresh() -> void:
 	var key_t := units_key(rows)
 	_units_key.text = key_t
 	_units_key.visible = key_t != ""
-	if _units_key.get_parent() == null:
-		body.add_child(_units_key)   # after the list: a footnote for the page
 	_pin_num.text = str(me + 1)
 	_pin_row.set_texts("You", "", worth_text(nw))
 	_place_pin.call_deferred()

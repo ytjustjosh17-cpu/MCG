@@ -50,12 +50,12 @@
 - Text size Large and Extra now really make text bigger on every phone, small ones too.
 - Phone: once you scroll, a solid strip with the page name sits under your cash, so the cash never covers a button.
 - Phone: no more text showing through the tab bar.
-- Rebirth says "points" everywhere (no more "RBP"), and shows what your points would buy now ("Buys 3 nodes, like Sol Casino").
+- Rebirth says "points" everywhere (no more "RBP"), and shows what your points would buy after a rebirth ("With 24 points: 3 nodes, like Sol Casino").
 - The rebirth check is two short rows, Lose and Keep, with the full list one tap away.
 - Rebirth tree: the start view sits clear of the zoom buttons, and locked nodes have a dashed ring, not just a darker one.
 - Company page: one short fact per block ("Adds +£5K /h"); tap a block for the details. The ×1 button now says "Buy ×1".
 - Casino is now the first row on Items, and Rebirth and Bank sit near the top of Profile.
-- Crypto: Buy miner is off while a new miner would add nothing (a tap says why), so it can't take your money for nothing.
+- Crypto: Buy miner is off while a new miner would add nothing (a tap says why), unless Better cooling still needs more miners.
 - Plainer words: "Hour, Day, Week" on price charts, "Paid each", "Kept 3 days +3%", "Rent +4%, rises 23 more days", "Level 6"; Rivals says what Qa and Qi mean.
 - Company pages and Business say "units" everywhere; the phone says "Auto taps" on the button, its card and its toast.
 - A greyed +1 says when you can afford it, and a tap that buys nothing says why (with one buzz, not two).

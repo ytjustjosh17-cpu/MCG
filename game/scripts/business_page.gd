@@ -1005,7 +1005,7 @@ func _d_act(id: String, nb: Dictionary, can: bool):
 		else:
 			UI.paint_off(btn, 8)
 	var cost := float(nb["cost"])
-	var does := ("Buy 1 %s for %s: +%s" % [String(Data.business(id).get("unit", "unit")), Game.money_short(cost), per_h(float(nb["gain"]))]) if what == "unit" \
+	var does := ("Buy 1 %s for %s: +%s" % ["unit", Game.money_short(cost), per_h(float(nb["gain"]))]) if what == "unit" \
 		else ("Expand to stage %d for %s: +%s once built" % [int(Game.biz[id]["stage"]) + 1, Game.money_short(cost), per_h(float(nb["gain"]))])
 	btn.tooltip_text = does + ("" if can else "\n" + _need_text(cost))
 	return btn
@@ -1207,7 +1207,7 @@ func _d_refresh_next(picks: Array) -> void:
 	var can := Game.cash >= cost
 	_d_next_cap.text = String(Game.biz[id]["name"])
 	_d_next_pay.text = "Pays back in " + payback_text(cost, float(nb["gain"]))
-	var t := ("Buy 1 %s · %s" % [String(Data.business(id).get("unit", "unit")), Game.money_short(cost)]) if unit \
+	var t := ("Buy 1 %s · %s" % ["unit", Game.money_short(cost)]) if unit \
 		else ("Expand to stage %d · %s" % [stage + 1, Game.money_short(cost)])
 	if _d_next_btn.text != t:
 		_d_next_btn.text = t
