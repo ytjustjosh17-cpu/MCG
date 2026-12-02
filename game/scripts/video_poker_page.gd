@@ -191,7 +191,7 @@ func _draw_cabinet(felt: Control) -> void:
 	var depth := glass.size.y * 0.3
 	for t in [0.0, 1.0]:   # (the straight top as two points: a row of points in line won't fill)
 		sh.append(Vector2(glass.position.x + 10.0 + (glass.size.x - 20.0) * t, top))
-		cols.append(Color(UI.TEXT, 0.06))
+		cols.append(Color(UI.TEXT, 0.035))
 	for i in range(1, 16):
 		var t := 1.0 - float(i) / 16.0
 		sh.append(Vector2(glass.position.x + 10.0 + (glass.size.x - 20.0) * t, top + depth * (0.55 + 0.45 * sin(PI * t))))
