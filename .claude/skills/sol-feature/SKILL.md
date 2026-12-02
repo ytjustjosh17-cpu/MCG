@@ -34,12 +34,12 @@ Replies: short, simple, British English, small chunks.
     (`actions_run_trigger`, run_workflow, ref = the working branch). If the
     push of this commit already passed, it only publishes (about a minute). When it
     passes, run `tidy-releases.yml` the same way so only the newest release
-    stays. Check the tag and certificate, add "Released as v1.3.N" under the
+    stays. Check the tag and certificate, add "Released as v1.5.N" (then bump `VERSION`) under the
     top CHANGELOG section, push, and tell the owner the version and "tap Update".
 12. **After every release:** tidy and optimise the project folder, update any
     `.md` that needs it, re-run the checks (R12 secrets and R13 private
     details must pass) and push.
 
-Release after a couple of updates. Going to a new minor version (1.3 to
-1.4) needs a large planned batch of new and improved things (CLAUDE.md). For a big batch, split work by file between
+Release after a couple of updates. Going to a new minor version (1.5 to
+1.6) needs a large planned batch of new and improved things (CLAUDE.md). For a big batch, split work by file between
 helper agents in worktrees (CLAUDE.md), then cherry-pick and run step 8.
