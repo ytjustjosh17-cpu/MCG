@@ -1693,6 +1693,27 @@ func _waking_click() -> void:
 	await _settle(0.2)
 	_ok(not g.desk_away() and had == 1 and _stack_size() == had, "the mouse's back button only wakes the PC (%d pages, then %d)" % [had, _stack_size()])
 	await _close_all()
+	# a4 #14: when Expand is the next step, the summary's button is the only Expand on the page.
+	if g.owns("shop") and not g.expanding("shop") and int(g.biz["shop"]["stage"]) < Data.MAX_STAGE:
+		var ex_u0: int = int(g.biz["shop"]["units"])
+		g.biz["shop"]["units"] = g.capacity("shop")
+		g.recalc()
+		var bdx = BusinessDetail.new("shop")
+		await _push(bdx)
+		bdx.refresh()
+		await _settle(0.1)
+		var ex_what := String(BusinessPage.next_buy("shop")["what"])
+		_ok(ex_what == "expand" and not bdx._exp_btn.visible and String(bdx._d_main.text).begins_with("Expand"), "one Expand on a full company's page, the summary's (%s, card button shown %s)" % [ex_what, bdx._exp_btn.visible])
+		await _close_all()
+		g.biz["shop"]["units"] = ex_u0
+		g.recalc()
+	# a4 #7: on a tall window a chart fills Business's spare foot, and never makes the page scroll.
+	main.show_page(1)
+	await _settle(0.4)
+	var bpg = main._pages[1]
+	var spc = bpg.find_child("SpareChart", true, false)
+	var sp_need: float = bpg.body.get_combined_minimum_size().y + float(bpg._margin.get_theme_constant("margin_top") + bpg._margin.get_theme_constant("margin_bottom"))
+	_ok(spc != null and (not spc.visible or sp_need <= bpg.scroll.size.y + 2.0), "Business: the spare-room chart (shown %s at %dx%d) never makes the page scroll (%d of %d)" % [spc.visible if spc != null else false, int(_view().x), int(_view().y), int(sp_need), int(bpg.scroll.size.y)])
 	# A page's own _input (the casino's mouse back closes a game) never sees it either.
 	main.set("_last_tab_ms", -100000)
 	main.show_page(6)
