@@ -725,6 +725,18 @@ class Board extends Control:
 			CasinoDecor.brass_rect(self, c, rad, 2.0 if on_row else 1.2)
 		else:
 			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(c, rad)), UI.BRASS_LO.lerp(UI.SIDE, 0.35), 1.2, true)
+		if mark == "":
+			_emblem(inner.get_center(), minf(inner.size.x, inner.size.y) * 0.2, on_row)
+
+	func _emblem(p: Vector2, r: float, lit: bool) -> void:
+		## A closed box: a small sun stamped in brass on its glass (brighter on
+		## the row to pick), so the tower reads as made, not as empty boxes.
+		var col := Color(UI.BRASS_HI if lit else UI.BRASS_LO, 0.75 if lit else 0.45)
+		draw_arc(p, r, 0.0, TAU, 28, col, 1.4, true)
+		draw_circle(p, r * 0.42, Color(col, col.a * 0.8), true, -1.0, true)
+		for i in 8:
+			var a := TAU * float(i) / 8.0
+			draw_line(p + Vector2(cos(a), sin(a)) * r * 1.3, p + Vector2(cos(a), sin(a)) * r * 1.65, col, 1.4, true)
 
 	static func _vgrad(poly: PackedVector2Array, r: Rect2, top: Color, bottom: Color) -> PackedColorArray:
 		var cols := PackedColorArray()

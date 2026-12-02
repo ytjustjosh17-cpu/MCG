@@ -1,42 +1,50 @@
 class_name PriceChart
 extends Control
-## Pale line of a price history with one lit point at the end.
-## `range_name` is "1H", "1D" or "1W". Press and drag to read a price.
+## A price over the last hour, day or week, in the game's one chart look
+## (ChartKit): the line takes UP or DOWN by the move over the range shown (the
+## page beside it says the move with ▲ or ▼ and a sign), a soft fill, faint
+## value lines with round figures, and the price now on a tag at the right.
+## `range_name` is "1H", "1D" or "1W". Press and drag (or hold) to read a
+## price; on a computer the mouse reads it, with a small card.
 
 signal scrub(price: float, index: int, count: int)
 
 var sym := ""
 var range_name := "1H"
 var interactive := false
-var line_col := UI.TEXT
-var avg_price := 0.0   # your average buy price; 0 = none owned, no line
-var show_range := false   # faint high and low prices at the right
-var _touch := -1.0
-var _start := Vector2(-1, -1)
+var line_col := UI.TEXT   # used only when by_trend is false
+var by_trend := true      # the line in UP or DOWN by the range's move
+var avg_price := 0.0:   # your average buy price; 0 = none owned, no line
+	set(v):
+		if v != avg_price:
+			avg_price = v
+			queue_redraw()
+var show_range := false   # value figures and the now tag at the right
 var _pts := PackedVector2Array()
 var _vals: Array = []
+var _plot := Rect2()
+var _col := UI.TEXT
+var _reader: ChartKit.Reader
+var _over: ChartKit.Overlay
 
 
 func _init(s := "", r := "1H", touch := false) -> void:
 	sym = s
 	range_name = r
 	interactive = touch
-	mouse_filter = Control.MOUSE_FILTER_PASS if touch else Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
-	if touch and Kit.desktop:
-		# A computer: the mouse reads a price just by moving over the chart.
-		mouse_default_cursor_shape = Control.CURSOR_CROSS
-		mouse_exited.connect(func():
-			if _touch >= 0.0:
-				_touch = -1.0
-				scrub.emit(-1.0, -1, 0)
-				queue_redraw())
+	_over = ChartKit.Overlay.new(_paint_over)
+	add_child(_over)
+	if touch:
+		_reader = ChartKit.Reader.new(self)
+		_reader.moved.connect(_on_read)
 
 
 func set_range(r: String) -> void:
 	range_name = r
-	_touch = -1.0
-	_start = Vector2(-1, -1)
+	if _reader != null:
+		_reader.stop()
 	queue_redraw()
 
 
@@ -50,124 +58,98 @@ func values() -> Array:
 
 
 func _gui_input(e: InputEvent) -> void:
-	## Press and drag sideways to read old prices. A mostly-up/down drag is
-	## left to the page so it still scrolls (10 px before deciding).
-	if not interactive:
-		return
-	if Kit.desktop:
-		if e is InputEventMouseMotion:
-			_touch = clampf(e.position.x, 0.0, size.x)
-			_emit_scrub()
-			queue_redraw()
-		return
-	if e is InputEventScreenTouch or e is InputEventMouseButton:
-		if e is InputEventMouseButton and e.button_index != MOUSE_BUTTON_LEFT:
-			return
-		if e.pressed:
-			_start = e.position
-			_touch = -1.0
-		else:
-			_start = Vector2(-1, -1)
-			if _touch >= 0.0:
-				_touch = -1.0
-				scrub.emit(-1.0, -1, 0)
-				queue_redraw()
-	elif (e is InputEventScreenDrag or e is InputEventMouseMotion) and _start.x >= 0.0:
-		if _touch < 0.0:
-			var d: Vector2 = e.position - _start
-			if d.length() < 10.0:
-				return
-			if absf(d.x) < absf(d.y):
-				_start = Vector2(-1, -1)  # vertical: let the page scroll
-				return
-			Kit.haptic("selection")
-		_touch = clampf(e.position.x, 0.0, size.x)
-		accept_event()
-		_emit_scrub()
-		queue_redraw()
+	if _reader != null:
+		_reader.feed(e)
 
 
-func _emit_scrub() -> void:
-	var h := values()
-	if h.size() < 2 or size.x < 20.0:
+func _index_at(x: float) -> int:
+	## The point under x (the same for the drawing and the read-out).
+	var n := _vals.size()
+	if n < 2 or _plot.size.x <= 0.0:
+		return -1
+	return clampi(int(round((x - _plot.position.x) / _plot.size.x * float(n - 1))), 0, n - 1)
+
+
+func _on_read() -> void:
+	_over.queue_redraw()
+	if _reader.x < 0.0:
+		scrub.emit(-1.0, -1, 0)
 		return
-	var i := clampi(int(round(_touch / (size.x - 12.0) * float(h.size() - 1))), 0, h.size() - 1)
-	scrub.emit(float(h[i]), i, h.size())
+	if _vals.size() < 2 or size.x < 20.0:
+		_vals = values()
+	var i := _index_at(_reader.x)
+	if i >= 0:
+		scrub.emit(float(_vals[i]), i, _vals.size())
+
+
+static func tick_text(v: float) -> String:
+	## A value line's figure: short for big prices, exact for small ones.
+	return Game.money_short(v) if v >= 1000.0 else AssetDetail.price_text(v)
 
 
 func _draw() -> void:
 	_vals = values()
+	_pts = PackedVector2Array()
 	var h := _vals
-	if h.size() < 2 or size.x < 20.0 or size.y < 20.0:
+	_plot = Rect2(Vector2.ZERO, size)
+	if size.x < 20.0 or size.y < 20.0:
+		return
+	if h.size() < 2:
+		ChartKit.empty(self, _plot, "No price history yet" if show_range else "")
 		return
 	var lo: float = h.min()
 	var hi: float = h.max()
-	if hi - lo <= hi * 1e-6:
-		hi = lo * 1.001 + 1e-9
-	_pts = PackedVector2Array()
-	var w := size.x - 12.0
-	var pad := 20.0 if show_range else 8.0   # room for the high and low text
-	for i in range(h.size()):
-		var y := size.y - pad - (float(h[i]) - lo) / (hi - lo) * (size.y - pad * 2.0)
-		_pts.append(Vector2(w * i / float(h.size() - 1), y))
-	var pts := _pts
-	if Kit.desktop and interactive:
-		# Faint guides at a quarter, half and three quarters of the range.
-		for k in [0.25, 0.5, 0.75]:
-			var gy: float = pad + (size.y - pad * 2.0) * float(k)
-			draw_line(Vector2(0, gy), Vector2(size.x, gy), Color(UI.DESK_LINE, 0.8), 1.0)
-	var area := PackedVector2Array(pts)
-	area.append(Vector2(pts[pts.size() - 1].x, size.y))
-	area.append(Vector2(0, size.y))
-	var cols := PackedColorArray()
-	for p in area:
-		cols.append(Color(line_col, 0.18 * (1.0 - clampf(p.y / size.y, 0.0, 1.0))))
-	draw_polygon(area, cols)
-	draw_polyline(pts, line_col, 2.0, true)
-	var font: Font = UI.REG
-	var fs := 13   # the smallest text size anywhere in the game
-	if avg_price > 0.0 and avg_price >= lo and avg_price <= hi:
-		var ay := size.y - pad - (avg_price - lo) / (hi - lo) * (size.y - pad * 2.0)
-		# The one reference line: your average buy, labelled with its price.
-		draw_dashed_line(Vector2(0, ay), Vector2(size.x, ay), Color(UI.SUB, 0.7), 1.0, 2.0)
-		var at := "avg " + AssetDetail.price_text(avg_price)
-		var aw := font.get_string_size(at, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_rect(Rect2(0, ay - 9.0, aw + 8.0, 18.0), UI.BG)
-		draw_string(font, Vector2(4.0, ay + 5.0), at, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+	_col = ChartKit.trend_col(float(h[0]), float(h[h.size() - 1])) if by_trend else line_col
+	var fs := Kit.fs_caption() if Kit.desktop else 13   # 13: the smallest text anywhere in the game
+	var pad_y := 10.0
+	var rng := ChartKit.span(lo, hi, 0.08)
+	var marks := ChartKit.ticks(rng.x, rng.y, 3) if show_range else []
+	var now_t := AssetDetail.price_text(float(h[h.size() - 1]))
+	var axis := 0.0
 	if show_range:
-		var faint := Plain.sub_col() if Kit.desktop else Color(UI.SUB, 0.75)   # the high and low: quieter than the avg line (a computer: readable at a distance)
-		var tw := 120.0
-		var x0 := size.x - 24.0 - tw
-		draw_string(font, Vector2(x0, float(fs) + 1.0), AssetDetail.price_text(hi), HORIZONTAL_ALIGNMENT_RIGHT, tw, fs, faint)
-		draw_string(font, Vector2(x0, size.y - 2.0), AssetDetail.price_text(lo), HORIZONTAL_ALIGNMENT_RIGHT, tw, fs, faint)
-	if _touch >= 0.0:
-		var i := clampi(int(round(_touch / w * float(h.size() - 1))), 0, h.size() - 1)
-		var p := pts[i]
-		draw_line(Vector2(p.x, 0), Vector2(p.x, size.y), UI.SUB, 1.0)
-		draw_circle(p, 5.0, line_col)
-		if Kit.desktop:
-			_draw_tag(p, float(h[i]), h.size() - 1 - i, font, fs)
-	else:
-		# The latest price: a dot coloured by the move over this range (up or
-		# down), with a dark ring. The line itself stays one neutral colour.
-		draw_circle(pts[pts.size() - 1], 6.0, UI.BG)
-		draw_circle(pts[pts.size() - 1], 4.0, UI.change_color(float(h[h.size() - 1]) - float(h[0])))
+		axis = ChartKit.label_w(marks, tick_text, fs, now_t) + 10.0
+	_plot = Rect2(Vector2(0, pad_y), Vector2(size.x - axis - 6.0, size.y - pad_y * 2.0))
+	var n := h.size()
+	for i in n:
+		_pts.append(Vector2(_plot.position.x + _plot.size.x * float(i) / float(n - 1), ChartKit.y_of(float(h[i]), rng.x, rng.y, _plot)))
+	var end := _pts[n - 1]
+	if show_range:
+		ChartKit.grid(self, _plot, marks, rng.x, rng.y, tick_text, fs, _plot.end.x + 10.0, end.y)
+	ChartKit.fill(self, _pts, size.y, _plot.position.y, _col)
+	if avg_price > 0.0 and avg_price >= rng.x and avg_price <= rng.y:
+		# The one reference line: your average buy, labelled with its price.
+		var ay := ChartKit.y_of(avg_price, rng.x, rng.y, _plot)
+		draw_dashed_line(Vector2(0, ay), Vector2(_plot.end.x, ay), Color(UI.SUB, 0.7), 1.0, 2.0)
+		var at := "avg " + AssetDetail.price_text(avg_price)
+		var aw := UI.REG.get_string_size(at, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var ty := clampf(ay, float(fs) * 0.5 + 4.0, size.y - float(fs) * 0.5 - 4.0)
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(0, ty - float(fs) * 0.5 - 4.0, aw + 12.0, float(fs) + 8.0), 5.0), UI.BG)
+		draw_string(UI.REG, Vector2(6.0, ty + float(fs) * 0.36), at, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.SUB)
+	ChartKit.line(self, _pts, _col)
+	if show_range:
+		ChartKit.guide(self, end + Vector2(6, 0), _plot.end.x + 6.0, _col)
+		ChartKit.now_tag(self, _plot.end.x + 6.0, end.y, now_t, _col, fs, size.y)
+	ChartKit.marker(self, end, _col)
 
 
 const STEP_MIN := {"1H": 1, "1D": 15, "1W": 60}   # minutes between points
 
 
-func _draw_tag(p: Vector2, v: float, steps: int, font: Font, fs: int) -> void:
-	## Desktop hover: the price and how long ago, in a small card by the line.
-	draw_dashed_line(Vector2(0, p.y), Vector2(size.x, p.y), Color(UI.SUB, 0.5), 1.0, 3.0)
-	var t := AssetDetail.price_text(v) + "  ·  " + ("now" if steps == 0 else Plain.dur(float(steps * int(STEP_MIN.get(range_name, 1)) * 60)) + " ago")
-	var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 16.0
-	var x := p.x + 10.0 if p.x + 10.0 + tw < size.x else p.x - 10.0 - tw
-	var y := clampf(p.y - 32.0, 0.0, size.y - 24.0)
-	var r := Rect2(x, y, tw, 24.0)
-	draw_rect(r, UI.PANEL)
-	draw_rect(r, UI.DESK_LINE, false, 1.0)
-	draw_string(font, Vector2(x + 8.0, y + 16.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
+func _paint_over(ci: Control) -> void:
+	## The read-out: crosshair, the point, and (a computer) a card with the
+	## price and how long ago. A phone shows the price in the page's header.
+	if _reader == null or _reader.x < 0.0 or _pts.size() < 2:
+		return
+	var i := _index_at(_reader.x)
+	if i < 0 or i >= _pts.size():
+		return
+	var p := _pts[i]
+	ChartKit.crosshair(ci, _plot, p, _col)
+	if Kit.desktop:
+		var steps := _vals.size() - 1 - i
+		var ago := "Now" if steps == 0 else Plain.dur(float(steps * int(STEP_MIN.get(range_name, 1)) * 60)) + " ago"
+		var lines: Array = [[AssetDetail.price_text(float(_vals[i])), UI.TEXT], [ago, Plain.sub_col()]]
+		ChartKit.card(ci, Rect2(Vector2.ZERO, Vector2(_plot.end.x, size.y)), p, lines)
 
 
 static func change_pct(s: String, back := 60) -> float:
@@ -176,9 +158,10 @@ static func change_pct(s: String, back := 60) -> float:
 
 class Spark extends Control:
 	## A computer's market tables: a share's or coin's last 7 days as one thin
-	## line (the hourly history the game already keeps, Game.series "1W"), a
-	## dot at the end coloured by the week's move. No fill, no text: the row
-	## carries the numbers. Redraws only when the price or the history moves.
+	## line (the hourly history the game already keeps, Game.series "1W") in
+	## the chart look (ChartKit), up or down by the week's move with a small
+	## ▲ or ▼ at its end. No text: the row carries the numbers. Redraws only
+	## when the price or the history moves.
 	var sym := ""
 	var _sig := ""
 
@@ -210,17 +193,24 @@ class Spark extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
+		## The line in UP or DOWN by the week's move, a faint wash under it,
+		## and a small ▲ or ▼ at the end (the move never by colour alone).
 		var h := week(sym)
-		if h.size() < 2 or size.x < 24.0:
+		if size.x < 24.0:
 			return
-		var lo: float = h.min()
-		var hi: float = h.max()
-		if hi - lo <= hi * 1e-6:
-			hi = lo * 1.001 + 1e-12
-		var w := size.x - 8.0   # room for the end dot
+		var r := Rect2(Vector2(0, 3), Vector2(size.x - 10.0, size.y - 6.0))   # room for the end mark
+		if h.size() < 2:
+			ChartKit.empty(self, r, "")
+			return
+		var rng := ChartKit.span(h.min(), h.max(), 0.04)
 		var pts := PackedVector2Array()
 		for i in h.size():
-			var y := size.y - 3.0 - (float(h[i]) - lo) / (hi - lo) * (size.y - 6.0)
-			pts.append(Vector2(w * i / float(h.size() - 1), y))
-		draw_polyline(pts, UI.sub(), 1.5, true)
-		draw_circle(pts[pts.size() - 1], 2.5, UI.change_color(float(h[h.size() - 1]) - float(h[0])))
+			pts.append(Vector2(r.position.x + r.size.x * i / float(h.size() - 1), ChartKit.y_of(float(h[i]), rng.x, rng.y, r)))
+		var up := float(h[h.size() - 1]) >= float(h[0])
+		var col := UI.change_color(1.0 if up else -1.0)
+		ChartKit.fill(self, pts, size.y, r.position.y, col, 0.14)
+		ChartKit.line(self, pts, Color(col, 0.9), 1.5, false)
+		var e := pts[pts.size() - 1]
+		var tri := PackedVector2Array([e + Vector2(5, -3.5), e + Vector2(9, 2.5), e + Vector2(1, 2.5)]) if up \
+			else PackedVector2Array([e + Vector2(5, 3.5), e + Vector2(9, -2.5), e + Vector2(1, -2.5)])
+		draw_colored_polygon(tri, col)

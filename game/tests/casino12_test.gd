@@ -571,6 +571,7 @@ func _pages() -> void:
 	var cash0: float = g.cash + g.chips()
 	var got: Dictionary = g.spin_wheel()
 	_ok(not got.is_empty() and absf(g.cash + g.chips() - cash0 - float(got["amount"])) < 0.01, "wheel: the prize is paid")
+	_ok(not got.is_empty() and absf(float(got["amount"]) - WheelSheet.prize(int(got["index"]))) < 0.01, "wheel: the sheet's figure (%s) is what it paid" % g.money_short(float(got.get("amount", 0.0))))
 	_ok(not g.wheel_ready() and g.spin_wheel().is_empty(), "wheel: only once a day")
 	g.reduce_motion = false
 	g.reset_game(true)

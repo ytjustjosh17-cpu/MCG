@@ -13,7 +13,7 @@ extends VBoxContainer
 ##            video poker cabinet) and Arcade (a tote board, a lit pillar).
 ##            One name on each. Sized from the window, so all twelve are
 ##            in view from a 1366 x 768 laptop up. Keys 1 to 9, 0, - and =
-##            open them in floor order (the key shows on hover).
+##            open them in floor order (each card shows its key, top left).
 ## Buy chips, Cash out, Stats and Rules are the page's header actions, the
 ## casino's speaker beside Rules. The wordy parts (limits, the jackpot's
 ## rules) are behind Rules.
@@ -899,8 +899,8 @@ class Card extends Button:
 		if waiting != "":
 			_tag(waiting)
 		_strip()
-		if key_t != "" and hover > 0.02:
-			_key_cap()
+		if key_t != "":
+			_key_cap()   # always shown, brighter under the mouse
 		if has_focus() and _kb:
 			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(Rect2(Vector2(1, 1 - LIFT * hover), size - Vector2(2, 2 - LIFT * hover)), 10.0)), Color(UI.BRASS_HI, 0.85), 2.0, true)
 
@@ -910,7 +910,7 @@ class Card extends Button:
 		var fs := 13
 		var w := maxf(22.0, f.get_string_size(key_t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0)
 		var r := Rect2(Vector2(6, _a.position.y + 6.0), Vector2(w, 22.0))
-		var al := clampf(hover * 1.4, 0.0, 1.0)
+		var al := 0.6 + 0.4 * clampf(hover * 1.4, 0.0, 1.0)
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 2), r.size), 5.0), Color(UI.INK, 0.7 * al))
 		draw_colored_polygon(UI.rounded_rect_poly(r, 5.0), Color(UI.WALNUT_DARK.darkened(0.3), 0.95 * al))
 		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r, 5.0)), Color(UI.BRASS_HI, 0.7 * al), 1.0, true)

@@ -515,7 +515,7 @@ class Graph extends Control:
 				draw_line(Vector2(pad.x, gy), Vector2(pad.x + w, gy), Color(UI.NEON_TEAL, 0.1), 1.0)
 			var gt := "%s×" % CrashPage._fmt(gm)
 			draw_string(f, Vector2(pad.x + w - 60, gy - 6), gt, HORIZONTAL_ALIGNMENT_RIGHT, 60, fs, Color(UI.NEON_TEAL, 0.55))
-			if desk:
+			if desk and gm > 1.0:   # (no 1x at the left: the curve starts there)
 				draw_string(f, Vector2(pad.x + 4.0, gy - 6), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.NEON_TEAL, 0.35))
 		# The curve so far: a neon tube, teal while it climbs, red once it
 		# crashes, gold once you're paid.

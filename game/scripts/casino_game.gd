@@ -326,6 +326,8 @@ func _apply_layout() -> void:
 			side.move_child(_desk_info, side.get_child_count() - 1)   # rules and pays above the spare room
 		if _desk_play != null:
 			side.move_child(_desk_play, side.get_child_count() - 1)   # then your numbers at this game
+		if _keys_more != null:
+			side.move_child(_keys_more, side.get_child_count() - 1)   # then the game's other keys
 		if _desk_recent != null:
 			side.move_child(_desk_recent, side.get_child_count() - 1)   # then this visit's rounds, in the spare room
 		side.move_child(spacer, side.get_child_count() - 1)
@@ -390,7 +392,7 @@ func _desk_rail_order() -> void:
 	## here and this visit's rounds (as many as fit fill the middle), spare
 	## room, then chips and win just above the bet bar and the main button,
 	## the keys at the foot. No gap between the money and the button that bets it.
-	var tail: Array = [_desk_info, _desk_play, _desk_recent, side.get_node_or_null("DockSpacer"), status, _rail_trim, dock, _keys_l]
+	var tail: Array = [_desk_info, _desk_play, _keys_more, _desk_recent, side.get_node_or_null("DockSpacer"), status, _rail_trim, dock, _keys_l]
 	var head: Array = []
 	for c in side.get_children():
 		if not tail.has(c):
@@ -563,6 +565,8 @@ func _desk_keys_line() -> void:
 	_keys_l.mouse_filter = Control.MOUSE_FILTER_PASS   # its tooltip lists every key
 	_keys_l.tooltip_text = all_keys.replace("  ·  ", "\n")
 	side.add_child(_keys_l)
+	_keys_more = KeysBlock.new(all_keys)
+	side.add_child(_keys_more)
 	_desk_play = PlayStats.new(self)
 	side.add_child(_desk_play)
 	if in_jackpot():
@@ -581,6 +585,7 @@ func _desk_keys_line() -> void:
 
 var _desk_info: VBoxContainer
 var _desk_play: PlayStats
+var _keys_more: KeysBlock   # a computer: the game's other keys, in the rail
 var _rail_trim: Label   # "2% of wins feeds the jackpot", under the chips
 var _desk_recent: RecentRounds
 # A computer: the rounds played at each game since the app opened (game id ->
@@ -651,15 +656,24 @@ func _fit_rail_info() -> void:
 	var room := _page_size().y - HEADER_H - 24.0 - _bottom_m() - 32.0
 	if _desk_recent != null and _desk_recent.visible:
 		rest -= _desk_recent.get_combined_minimum_size().y + sep
+	var keys_h := (_keys_more.get_combined_minimum_size().y + sep) if _keys_more != null and _keys_more.has_keys() else 0.0
+	if _keys_more != null and _keys_more.visible:
+		rest -= _keys_more.get_combined_minimum_size().y + sep
 	var info_on := _desk_info != null and rest + info_h <= room
 	var play_on := _desk_play != null and rest + (info_h if info_on else 0.0) + play_h <= room
+	var used := rest + (info_h if info_on else 0.0) + (play_h if play_on else 0.0)
+	var keys_on := keys_h > 0.0 and used + keys_h <= room
+	if keys_on:
+		used += keys_h
 	if _desk_info != null and _desk_info.visible != info_on:
 		_desk_info.visible = info_on
 	if _desk_play != null and _desk_play.visible != play_on:
 		_desk_play.visible = play_on
+	if _keys_more != null and _keys_more.visible != keys_on:
+		_keys_more.visible = keys_on
 	# This visit's rounds take what is left, as many rows as fit.
 	if _desk_recent != null:
-		var left := room - rest - (info_h if info_on else 0.0) - (play_h if play_on else 0.0) - sep - _desk_recent.head_h()
+		var left := room - used - sep - _desk_recent.head_h()
 		var rows := clampi(int(floorf(left / RecentRounds.ROW_H)), 0, RECENT_KEEP)
 		var list: Array = _recent.get(game_id(), [])
 		var on := rows >= 1 and not list.is_empty()
@@ -680,6 +694,47 @@ func _note_round(stake: float, net: float) -> void:
 	_recent[gid] = list
 	if _desk_recent != null:
 		_fit_rail_info()
+
+
+class KeysBlock extends VBoxContainer:
+	## A computer's rail: every key the game answers besides the four under
+	## the main button (Space, I, M, Esc), one per row, the key on the left in
+	## brighter type and what it does beside it. Shown only when it fits.
+	var _n := 0
+
+	func _init(full: String) -> void:
+		add_theme_constant_override("separation", 6)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var short := CasinoGame.desk_keys_short(full).split("  ·  ", false)
+		var rows: Array = []
+		for part in full.split("  ·  ", false):
+			var p := String(part).strip_edges()
+			if p == "" or Array(short).has(p):
+				continue
+			rows.append(p)
+		_n = rows.size()
+		visible = _n > 0
+		if _n == 0:
+			return
+		add_child(DeskUI.hairline())
+		add_child(DeskUI.caption("Keys"))
+		for p in rows:
+			var cut := String(p).find(" ")
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 12)
+			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var k := UI.label(p if cut < 0 else String(p).substr(0, cut), Kit.fs_secondary(), UI.TEXT, true)
+			k.custom_minimum_size.x = 92.0
+			k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(k)
+			if cut >= 0:
+				var d := UI.label(String(p).substr(cut + 1), Kit.fs_secondary(), UI.sub())
+				d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				h.add_child(d)
+			add_child(h)
+
+	func has_keys() -> bool:
+		return _n > 0
 
 
 class RecentRounds extends VBoxContainer:

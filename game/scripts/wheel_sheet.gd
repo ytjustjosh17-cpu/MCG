@@ -14,6 +14,19 @@ static func open() -> void:
 
 var _right: VBoxContainer
 var _cap: HBoxContainer
+var _rate: Label
+
+
+static func prize(i: int) -> float:
+	## What slice i pays now: its minutes of income, as Game.spin_wheel()
+	## works it out (casino12_test checks the two agree).
+	var seg: Array = Data.WHEEL[i]
+	return hour_value() * float(seg[1]) / 60.0
+
+
+static func hour_value() -> float:
+	## One hour of income, as the wheel counts it.
+	return maxf(Game.base_income(), 100.0)
 
 
 func _ready() -> void:
@@ -31,19 +44,24 @@ func _ready() -> void:
 	_prize.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(_prize)
 	# What the slices mean, as a small key: a slice wins that much time of
-	# income; a dot means chips instead.
+	# your income, paid as cash, or as casino chips where it shows a chip.
 	var cap := HBoxContainer.new()
 	cap.alignment = BoxContainer.ALIGNMENT_CENTER
 	cap.add_theme_constant_override("separation", 6)
 	cap.add_child(_Key.new(false))
-	cap.add_child(UI.label("Income", 13, UI.SUB))
+	cap.add_child(UI.label("Cash", 13, UI.SUB))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(10, 0)
 	cap.add_child(gap)
 	cap.add_child(_Key.new(true))
-	cap.add_child(UI.label("Chips", 13, UI.SUB))
+	cap.add_child(UI.label("Casino chips", 13, UI.SUB))
 	_cap = cap
 	_right.add_child(cap)
+	# And what a slice is worth, in money: "1 h of income: £321K".
+	_rate = UI.label("", 13, UI.SUB)
+	_rate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_right.add_child(_rate)
 	_btn = UI.pill("", UI.TEXT, UI.INK, 17, 24)
 	_btn.custom_minimum_size = Vector2(0, 52)
 	if Kit.desktop:
@@ -72,10 +90,12 @@ func _layout() -> void:
 		_view.custom_minimum_size = Vector2(0, 360)   # a computer: a bigger wheel on a tall window
 	# Beside the wheel the key takes the room there (a fixed 240 ran off the card).
 	_cap.custom_minimum_size.x = 0.0 if short else 240.0
+	_rate.custom_minimum_size.x = 0.0 if short else 240.0
 
 
 func _show() -> void:
 	var ready := Game.wheel_ready()
+	_rate.text = "Slices pay time of your income.\n1 h is %s" % Game.money_short(hour_value())
 	_btn.text = "Spin · free" if ready else "Next spin tomorrow"
 	Page.set_enabled(_btn, ready)
 	if Kit.desktop and ready:
@@ -121,7 +141,7 @@ func _spin() -> void:
 	t.tween_property(_view, "angle", target, Motion.d(3.2)).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	t.tween_callback(func():
 		_view.win(seg)
-		var what := "chips" if String(res["kind"]) == "chips" else "cash"
+		var what := "in chips" if String(res["kind"]) == "chips" else "cash"
 		_prize.add_theme_font_size_override("font_size", 32)
 		_prize.text = "+%s %s" % [Game.money_short(float(res["amount"])), what]
 		Kit.haptic("success")
@@ -141,7 +161,7 @@ class _Key extends Control:
 	func _draw() -> void:
 		var m := size * 0.5
 		if chips:
-			draw_circle(m, 4.5, UI.BRASS_HI)
+			WheelView.chip(self, m, 6.5, UI.BRASS_HI)
 			return
 		draw_circle(m, 7.0, UI.IVORY)
 		draw_colored_polygon(PackedVector2Array([m, m + Vector2(7, 0), m + Vector2(0, 7)]), UI.FELT)
@@ -240,6 +260,15 @@ class WheelView extends Control:
 			return [UI.BRASS_HI, UI.INK]
 		return [UI.IVORY, UI.INK] if i % 2 == 0 else [UI.FELT, UI.IVORY]
 
+	static func chip(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+		## A casino chip: a disc with an ivory inlay ring and edge notches,
+		## so a chips slice reads as chips, not as a dot.
+		ci.draw_circle(c, r, col, true, -1.0, true)
+		for k in 6:
+			var a := TAU * float(k) / 6.0
+			ci.draw_line(c + Vector2(cos(a), sin(a)) * r * 0.72, c + Vector2(cos(a), sin(a)) * r, UI.IVORY, maxf(1.2, r * 0.22), true)
+		ci.draw_arc(c, r * 0.55, 0.0, TAU, 16, Color(UI.IVORY, 0.9), maxf(1.0, r * 0.16), true)
+
 	static func time_parts(mins: int) -> Array:
 		## ["5", "min"] or ["1", "h"]: the number and its unit, never "5m"
 		## (which reads as five million).
@@ -294,7 +323,7 @@ class WheelView extends Control:
 			draw_string(f, lp + Vector2(-30 + shift, -1.0), String(tp[0]), HORIZONTAL_ALIGNMENT_CENTER, 60.0, fs, cols[1])
 			draw_string(UI.REG, lp + Vector2(-30, us + 1.0), String(tp[1]), HORIZONTAL_ALIGNMENT_CENTER, 60.0, us, Color(cols[1], 0.8))
 			if chips:
-				draw_circle(lp + Vector2(shift + tw * 0.5 + 7.0, -fs * 0.33), 4.0, UI.BRASS if col != UI.FELT else UI.BRASS_HI)
+				chip(self, lp + Vector2(shift + tw * 0.5 + 9.0, -fs * 0.33), 5.5, UI.BRASS if col != UI.FELT else UI.BRASS_HI)
 		# Brass pegs on the rim between the slices: the pointer clicks on them.
 		for i in n:
 			var a := angle + TAU * float(i) / float(n) - PI / 2.0

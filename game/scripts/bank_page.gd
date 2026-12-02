@@ -551,7 +551,7 @@ func _build_desk() -> void:
 	_full.clip_text = true
 	_full.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sh.add_child(_full)
-	_dk_growth = DeskBank.GrowthChart.new()
+	_dk_growth = BankChart.new()   # the chart look (bank_chart.gd)
 	_dk_growth.name = "GrowthChart"
 	_dk_growth.tooltip_text = ""
 	sv.body.add_child(_dk_growth)

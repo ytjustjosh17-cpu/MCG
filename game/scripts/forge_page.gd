@@ -2,7 +2,8 @@ class_name ForgePage
 extends CasinoGame
 ## Sun Forge: the flagship 6 x 5 slot. Symbols pay anywhere (8 or more),
 ## winners burst and the grid tumbles, sun orbs multiply the win, free spins
-## keep a total multiplier, plus an ante bet and Buy free spins.
+## keep a total multiplier, plus "2× chance" (the ante bet) and Bonus
+## (buy free spins), named as on Red Sun.
 ## Money first: every round (free spins included) is worked out by ForgeMath,
 ## staked and paid (saved) before any animation, then played back.
 
@@ -68,7 +69,7 @@ func build_game() -> void:
 		_grid.head_l = _head
 		_grid.fs_l = _fs_l
 		_grid.tm_l = _tm_l
-	# Dock: the bet, then Buy free spins / Ante / Auto, then SPIN.
+	# Dock: the bet, then Bonus (buy free spins) / 2× chance (the ante) / Auto, then SPIN.
 	_bet = BetBar.new()
 	_bet.external = true
 	_bet.stepped.connect(_step_bet)
@@ -206,11 +207,15 @@ func set_ante(on: bool) -> void:
 
 
 func _refresh_bet() -> void:
-	_bet.show_text(Game.money_short(stake()), ("with ante ×%s" % str(ForgeMath.ANTE_X)) if ante else "")
+	_bet.show_text(Game.money_short(stake()), ("2× chance: bet ×%s" % str(ForgeMath.ANTE_X)) if ante else "")
 	_grid.bet_text = Game.money_short(stake())
-	_buy_b.text = "Buy · " + Game.money_short(math.buy_cost(bet()))
-	# Ante is a switch: gold and filled when on, a plain pill when off.
-	_ante_b.text = "Ante on" if ante else "Ante off"
+	# Named as on Red Sun: "Bonus" buys free spins (the price is in its sheet).
+	_buy_b.text = "Bonus"
+	_buy_b.tooltip_text = "Buy %d free spins for %s" % [ForgeMath.FREE_SPINS, Game.money_short(math.buy_cost(bet()))] if Kit.desktop else ""
+	# The ante, in plain words: a switch, gold and filled when on (the bet
+	# under it then says "2× chance" too, so it is never colour alone).
+	_ante_b.text = "2× chance"
+	_ante_b.tooltip_text = "Bet ×%s for about twice the chance of free spins" % str(ForgeMath.ANTE_X) if Kit.desktop else ""
 	if ante:
 		UI.paint(_ante_b, UI.GOLD, UI.INK, rad(24))
 	else:
@@ -528,7 +533,7 @@ func _on_buy() -> void:
 		return
 	Kit.tick()
 	if ante:
-		Kit.toast("Turn the ante bet off to buy free spins")
+		Kit.toast("Turn 2× chance off to buy the bonus")
 		Motion.shake(_buy_b)
 		return
 	var cost := math.buy_cost(bet())
@@ -540,7 +545,7 @@ func _on_buy() -> void:
 		body += "\nYou have %s." % Game.money_short(Game.chips())
 		acts.append({"text": "Buy chips", "style": "primary", "call": func(): TradeSheet.open("chips", "", "chips_in")})
 	acts.append({"text": "Not now", "style": "plain"})
-	Kit.sheet("Buy free spins", body, acts)
+	Kit.sheet("Bonus buy", body, acts)
 
 
 func _show_info() -> void:
@@ -558,7 +563,7 @@ func _show_info() -> void:
 		box.add_child(_pay_row(s, "%s  %s · %s · %s" % [ForgeMath.NAMES[s], Game.money_short(Game.casino_net(float(p[0]) * b)), Game.money_short(Game.casino_net(float(p[1]) * b)), Game.money_short(Game.casino_net(float(p[2]) * b))]))
 	box.add_child(_pay_row(ForgeMath.SIGIL, "Forge sigil  4: %s · 5: %s · 6: %s, and free spins" % [Game.money_short(Game.casino_net(3.0 * b)), Game.money_short(Game.casino_net(5.0 * b)), Game.money_short(Game.casino_net(100.0 * b))]))
 	box.add_child(_pay_row(ForgeMath.ORB, "Sun orb ×2 to ×100: added up, they multiply a winning spin"))
-	box.add_child(details(details_text("Ante: %s× the bet, about twice the chance of free spins. Buy free spins: %d× the bet. One round pays at most %s× the bet." % [str(ForgeMath.ANTE_X), int(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
+	box.add_child(details(details_text("2× chance: the bet costs %s× as much, free spins come about twice as often. Bonus: buy free spins for %d× the bet. One round pays at most %s× the bet." % [str(ForgeMath.ANTE_X), int(ForgeMath.BUY_X), Game.group(int(ForgeMath.MAX_WIN_X))])))
 	box.add_child(jackpot_note())
 	Kit.sheet("Sun Forge", "", [{"text": "Close", "style": "plain"}], true, box)
 

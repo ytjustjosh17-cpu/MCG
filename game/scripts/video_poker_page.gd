@@ -144,30 +144,27 @@ func _set_margins(fsb: StyleBoxEmpty) -> void:
 
 
 func _draw_cabinet(felt: Control) -> void:
-	## A computer: a video poker machine. A dark lacquered body in chrome
-	## trim, a deep bezel, a curved CRT glass with scan lines and a sheen,
+	## A computer: a video poker machine in the casino's frame family (walnut
+	## and brass), a deep bezel, a curved CRT glass with scan lines and a sheen,
 	## and a strip of amber LED meters (bet and win) along its foot.
 	var r := Rect2(Vector2.ZERO, felt.size)
 	if r.size.x < 200.0 or r.size.y < 200.0:
 		return
-	# The body: black lacquer lit from above, darker towards the sides.
-	var bp := UI.rounded_rect_poly(r, 22.0)
-	_rgrad(felt, bp, r.position.y, r.end.y, UI.SIDE.lerp(UI.RAISED, 0.4), UI.INK)
-	var sw := r.size.x * 0.08
-	_grad(felt, Rect2(r.position + Vector2(6, 22), Vector2(sw, r.size.y - 44.0)), Color(UI.VIGNETTE, 0.4), Color(UI.VIGNETTE, 0.0), true)
-	_grad(felt, Rect2(Vector2(r.end.x - 6.0 - sw, 22.0), Vector2(sw, r.size.y - 44.0)), Color(UI.VIGNETTE, 0.0), Color(UI.VIGNETTE, 0.4), true)
-	_chrome(felt, r, 22.0, 6.0 * _k)
-	# Chrome screws in the four corners of the face.
-	var sc := 14.0 * _k
-	for p in [r.position + Vector2(sc, sc), Vector2(r.end.x - sc, sc), Vector2(sc, r.end.y - sc), r.end - Vector2(sc, sc)]:
-		felt.draw_circle(p + Vector2(0.6, 1.0), 3.5 * _k, Color(UI.VIGNETTE, 0.8))
-		felt.draw_circle(p, 3.5 * _k, UI.DIM)
-		felt.draw_circle(p - Vector2(1, 1) * _k, 1.6 * _k, Color(UI.TEXT, 0.6))
+	# The case: the casino's one frame family (as Crash, Plinko, Races and
+	# Tower): dark walnut with a lit top edge, then a brass bezel.
+	var rad := 22.0
+	felt.draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 6), r.size), rad), Color(UI.INK, 0.6))
+	felt.draw_colored_polygon(UI.rounded_rect_poly(r, rad), UI.WALNUT_DARK)
+	CasinoDecor.wood_rail(felt, r, rad, 14.0 * _k)
+	CasinoDecor.brass_rect(felt, r.grow(-14.0 * _k), rad - 14.0 * _k, maxf(3.0, 4.0 * _k))
+	var face := r.grow(-18.0 * _k)
+	var fp := UI.rounded_rect_poly(face, 12.0)
+	_rgrad(felt, fp, face.position.y, face.end.y, UI.SIDE.lerp(UI.RAISED, 0.3), UI.INK)
 	var bz := r.grow(-24.0 * _k)
 	# The bezel: a deep dark lip, chrome, then the tube's black surround.
 	felt.draw_colored_polygon(UI.rounded_rect_poly(bz.grow(3.0), 17.0), Color(UI.VIGNETTE, 0.9))
 	felt.draw_colored_polygon(UI.rounded_rect_poly(bz, 14.0), UI.VIGNETTE)
-	_chrome(felt, bz, 14.0, 5.0 * _k)
+	CasinoDecor.brass_rect(felt, bz, 14.0, maxf(3.0, 4.0 * _k))
 	var glass := bz.grow(-12.0 * _k)
 	var gp := UI.rounded_rect_poly(glass, 14.0)
 	felt.draw_colored_polygon(gp, UI.INK)
@@ -214,31 +211,6 @@ func _draw_cabinet(felt: Control) -> void:
 	var ww := UI.DISPLAY.get_string_size(wt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	CasinoDecor.neon_text(felt, UI.DISPLAY, Vector2(m.end.x - 14.0 - ww, base), wt, fs, amber, 0.55 if _shown_win <= 0.0 else 1.0)
 	felt.draw_string(UI.SEMI, Vector2(m.end.x - 14.0 - ww - 44.0, base - 2.0), "WIN", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(amber, 0.6))
-
-
-static func _chrome(ci: CanvasItem, rect: Rect2, radius: float, width: float) -> void:
-	## A bevelled chrome frame `width` wide just inside rect, each side lit by
-	## how much it faces the top-left light (as the slot cabinets' trim).
-	radius = maxf(radius, width + 1.0)
-	if rect.size.x <= radius * 2.0 + 2.0 or rect.size.y <= radius * 2.0 + 2.0:
-		return
-	var seg := 6
-	var outer := UI.rounded_rect_poly(rect, radius, seg)
-	var inner := UI.rounded_rect_poly(rect.grow(-width), maxf(0.0, radius - width), seg)
-	var angles := PackedFloat32Array()
-	for k in 4:
-		var base := [-PI / 2.0, 0.0, PI / 2.0, PI][k] as float
-		for i in seg + 1:
-			angles.append(base + (PI / 2.0) * float(i) / float(seg))
-	var lo := UI.DIM.darkened(0.35)
-	var hi := UI.TEXT
-	for i in outer.size():
-		var j := (i + 1) % outer.size()
-		var ca := lo.lerp(hi, 0.5 + 0.5 * cos(angles[i] - CasinoDecor.LIGHT_ANGLE))
-		var cb := lo.lerp(hi, 0.5 + 0.5 * cos(angles[j] - CasinoDecor.LIGHT_ANGLE))
-		ci.draw_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), PackedColorArray([ca, cb, cb, ca]))
-	var gy := rect.position.y + width * 0.35
-	ci.draw_line(Vector2(rect.position.x + radius, gy), Vector2(rect.end.x - radius, gy), Color(UI.TEXT, 0.45), maxf(1.0, width * 0.25), true)
 
 
 static func _rgrad(ci: CanvasItem, poly: PackedVector2Array, top_y: float, bot_y: float, top: Color, bot: Color) -> void:
@@ -636,7 +608,7 @@ class PayTable extends Control:
 		draw_colored_polygon(gp, Color(UI.LAMP_WARM, 0.13), uv, CasinoDecor.radial_texture(1.2))
 		var gr := pr.grow(-5.0)
 		VideoPokerPage._grad(self, Rect2(gr.position, Vector2(gr.size.x, gr.size.y * 0.35)), Color(UI.TEXT, 0.07), Color(UI.TEXT, 0.0))
-		VideoPokerPage._chrome(self, pr, 12.0, 4.0)
+		CasinoDecor.brass_rect(self, pr, 12.0, 3.0)
 		CasinoDecor.neon_text(self, UI.DISPLAY, Vector2(pr.position.x, pr.position.y + (40.0 if big else 32.0)), "JACKS OR BETTER", 32 if big else 25, UI.NEON, 1.0, pr.size.x)
 		var y0 := pr.position.y + head
 		var cw := (pr.size.x - 32.0) / 2.0
