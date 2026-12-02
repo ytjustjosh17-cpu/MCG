@@ -88,7 +88,7 @@ const FRONTIER := [
 # a table's price an hour, a third of the hotel's and the TV station's 1.6%.
 # Robot-tuned (BALANCE.md "Casino company"): at 1.5% and 0.83% a first run
 # with the company was faster than without it (one more ladder of cheap
-# units); at 0.5% it is slower on all four seeds.
+# units); at 0.5% it is later on average over four seeds.
 const GAMING := {"id": "gaming", "name": "Casino", "kind": "gaming", "cost": 3.6e6, "unit": "table", "units": "tables",
 	"unit_cost": 1.2e6, "unit_income": 6000.0, "stage_mult": 1.45, "exp_cost": 1.2e7, "exp_growth": 2.6, "exp_min": 20.0,
 	"names": ["Harbour Crown", "Silver Tern Club", "Lantern Rooms"]}

@@ -265,9 +265,11 @@ Robot (the worst case: it sets the save's true sweet spot the moment it opens th
 | 3 | 11.34 / 17.8 | | | 11.75 / 18.8 |
 | 4 | 11.34 / 18.5 | | | 11.94 / 18.8 |
 
+- Careful player (`SIM_CAREFUL=1`: casino units by payback only, never its expansions or a manager for it), seeds 1 to 4: £10B 11.75 / 11.94 / 11.75 / 11.75, 90% 18.5 / 18.8 / 18.8 / 18.8 (average 11.80 and 18.73 against the control's 11.69 and 18.4). Seed 1 is ahead of its control (11.75 against 12.34, 18.5 against 18.8), the others behind: one seed moves up to a day either way by chance.
+- Open: 25% complete comes 0.4 to 0.7 days sooner on three seeds of four (average 6.85 against 7.05, both robots); every later milestone is later on average.
 - Even below its peers per £ the company sped the robot up at 1.5% and 0.83%: one more ladder of units at x1.13 each makes the marginal unit cheaper. At 0.5% the average over four seeds is later on every milestone but 25% (25% 6.85 against 7.05, 50% 11.6 against 10.6, 75% 15.7 against 15.5, 90% 18.8 against 18.4, £10B 11.8 against 11.7).
 - Normal robot (no node), before and after: identical (seed 1: 11.52 / 18.5; seed 2: 11.75 / 18.5).
-- Rate-rebirth robot (60 days, seeds 1 / 2): first rebirth unchanged (day 37.8 / 37.3). Run 2 reaches £10B on day 43.3 / 42.8 (before 42.9 / 42.8). The rate rule then rebirths early for few RBP (+117 / +20, before +1,514 / +1,523 on day 58.8 / 58.5), so the tree comes slower, never faster.
+- Rate-rebirth robot (60 days, seeds 1 / 2): first rebirth unchanged (day 37.8 / 37.3). Run 2 reaches £10B on day 43.3 / 42.8 (before 42.9 / 42.8); on seed 1 it reaches 50% and 75% a little sooner (42.5 and 44.5, before 42.8 and 45.3: as on first-run seed 1, where it bought property, items and homes sooner, not more income). A robot artefact follows: the rate rule rebirths early for few RBP (+117 / +20, before +1,514 / +1,523 on day 58.8 / 58.5), so later tree measurements with this robot are not comparable with older ones.
 - Exploit checks (smoke `_house`): every two-edge pattern (1% and 40%, around the sweet spot, every 2 to 12 h, 72 h each) earns at most 0.93 of sitting at the sweet spot; a 1% crowd can't be kept by jumping to a dear edge; time away pays the visitors' real path over the capped time; locks, clock back, damaged values, save and load, backup and restore (no re-roll), an old save, rebirth and a reopened casino are all checked.
 
 ## Rebirth and the RBP tree

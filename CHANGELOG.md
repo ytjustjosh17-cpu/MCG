@@ -2,7 +2,8 @@
 
 ## Casino company
 
-- The Sol Casino node now also opens a Casino company. Set its house edge from 1% to 40%. A higher edge takes more from each bet, but fewer people come. Find the edge that earns most: the game won't tell you. Visitors take a few hours to come back after you lower it, and the edge can change once every 2 hours.
+- The Sol Casino node now also opens a Casino company. Set its house edge (1% to 40%): a higher edge takes more per bet, but fewer people come.
+- Visitors take hours to come back, and the edge can change once every 2 hours.
 
 ## Casino on PC
 

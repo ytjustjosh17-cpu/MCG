@@ -327,6 +327,8 @@ func _spend() -> void:
 		# Expand full companies.
 		for b in g.businesses():
 			var id: String = b["id"]
+			if id == "gaming" and OS.get_environment("SIM_CAREFUL") == "1":
+				continue   # a careful player: casino units by payback only, never its expansions
 			if g.owns(id) and g.biz[id]["units"] >= g.capacity(id) and g.can_expand(id):
 				g.start_expansion(id); bought = true
 		# 1.4: a property that pays back as fast as the best company buy (the
@@ -352,7 +354,7 @@ func _spend() -> void:
 		# Hire managers when cheap compared to cash.
 		if trader != "nodeals":
 			for id in g.biz.keys():
-				if not g.has_manager(id) and g.manager_cost(id) <= g.cash * 0.15:
+				if not g.has_manager(id) and g.manager_cost(id) <= g.cash * 0.15 and not (id == "gaming" and OS.get_environment("SIM_CAREFUL") == "1"):
 					g.hire_manager(id); bought = true
 		# Move home when it is a small part of cash.
 		if trader != "nohome" and g.next_home_cost() > 0.0 and g.next_home_cost() <= g.cash * 0.4:
