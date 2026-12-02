@@ -162,6 +162,23 @@ func _header_actions() -> void:
 	var mute := CasinoDecor.mute_button()
 	mute.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	page.header_right.add_child(mute)
+	center_icon(mute)
+
+
+static func center_icon(b: Control) -> void:
+	## The speaker's icon in the middle of its button (MuteButton centres it
+	## only on resized, which a fixed-size button never sends).
+	var fit := func():
+		for ch in b.get_children():
+			if ch is Control:
+				var c := ch as Control
+				var cs := c.size if c.size.x > 0.5 else c.get_combined_minimum_size()
+				c.position = ((b.size - cs) * 0.5).round()
+	b.item_rect_changed.connect(fit)
+	for ch in b.get_children():
+		if ch is Control:
+			(ch as Control).resized.connect(fit)
+	b.ready.connect(fit.call_deferred)
 
 
 func _rules() -> void:
@@ -579,21 +596,21 @@ class Sign extends Control:
 		var cap := "JACKPOT"
 		var cf := maxi(10, int(float(jf) * 0.34))
 		var cw := f.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cf).x
-		var jw := UI.SEMI.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
+		var jw := f.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
 		var gap := float(jf) * 0.4
 		var row_w := cw + gap + jw
 		if row_w > board.size.x - 24.0:
 			jf = int(float(jf) * (board.size.x - 24.0 - cw - gap) / maxf(1.0, jw))
-			jw = UI.SEMI.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
+			jw = f.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
 			row_w = cw + gap + jw
 		var bx := board.get_center().x - row_w * 0.5
 		var by := board.get_center().y + float(jf) * 0.36
 		draw_string(f, Vector2(bx, by), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cf, Color(UI.BRASS_HI, 0.8))
-		# The pot: Tanker has no £, so the amount is set in Switzer, gold with a glow.
+		# The pot in Tanker, gold with a soft glow.
 		var jx := bx + cw + gap
-		for g in [[10, 0.1], [4, 0.22]]:
-			draw_string_outline(UI.SEMI, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, int(g[0]), Color(UI.GOLD, float(g[1])))
-		draw_string(UI.SEMI, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, UI.BRASS_HI)
+		for g in [[12, 0.08], [5, 0.2]]:
+			draw_string_outline(f, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, int(g[0]), Color(UI.GOLD, float(g[1])))
+		draw_string(f, Vector2(jx, by), jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf, UI.BRASS_HI)
 
 
 class Card extends Button:

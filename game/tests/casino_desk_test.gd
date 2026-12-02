@@ -134,6 +134,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var desk = lobby._desk
+	_ok(kit.sfx == null or kit.sfx.ambience_on(), "the room murmur is on in the lobby")
 	_ok(desk._cards.size() == lobby.GAMES.size(), "the casino floor shows every game (%d)" % desk._cards.size())
 	# The number on each card is the game's own return (from Data).
 	var ret_ok := true
@@ -178,6 +179,7 @@ func _run() -> void:
 	await _click(desk._cards["plinko"])
 	var pg: Control = lobby.hosted_game()
 	_ok(pg != null and pg.get_script().resource_path.ends_with("plinko_page.gd"), "a click on a game's card opens it in the casino page")
+	_ok(kit.sfx == null or kit.sfx.ambience_on(), "the room murmur keeps on with a game open")
 	_ok(main._stack.is_empty(), "the game is not in the inspector")
 	if pg != null:
 		# Space drops a ball: one stake, saved.
@@ -360,5 +362,6 @@ func _run() -> void:
 	main.show_page(0)
 	await _settle(0.4)
 	_ok(lobby.hosted_game() == null, "leaving the Casino section closes the game")
+	_ok(kit.sfx == null or not kit.sfx.ambience_on(), "leaving the Casino section stops the room murmur")
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)

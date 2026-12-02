@@ -92,7 +92,10 @@ func build() -> void:
 	mute.anchor_left = 1.0
 	mute.anchor_right = 1.0
 	mute.offset_left = -mute.custom_minimum_size.x
+	mute.offset_right = 0.0
+	mute.offset_top = 0.0
 	mute.offset_bottom = mute.custom_minimum_size.y
+	DeskCasino.center_icon(mute)
 	sign.add_child(mute)
 	# Locked: one clear way in, and a dimmed look at what's inside.
 	_locked = VBoxContainer.new()
