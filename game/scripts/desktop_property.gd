@@ -631,7 +631,7 @@ class HomeCard extends PanelContainer:
 		if absf(f - _grow_f) >= 0.002:
 			_grow_f = f
 			_grow.queue_redraw()
-		var lt := ("Rent +%d%% · grows to %s" % [int(round(g * 100.0)), grow_word()]) if f < 0.999 else "Rent +%d%% · fully grown" % int(round(g * 100.0))
+		var lt := ("Rent +%d%% · Grows to %s" % [int(round(g * 100.0)), grow_word()]) if f < 0.999 else "Rent +%d%% · Fully grown" % int(round(g * 100.0))
 		if _line.text != lt:
 			_line.text = lt
 		_line.get_parent().tooltip_text = "%s\nWorth +%d%% since you bought it. Pays back in %s." % [extra, int(round(Game.property_value_growth(index) * 100.0)), UI.dur(Game.prop_payback_h(index) * 3600.0)]

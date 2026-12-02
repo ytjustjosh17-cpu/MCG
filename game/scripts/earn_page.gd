@@ -554,9 +554,9 @@ func _refresh() -> void:
 	var maxed := Game.level >= Data.MAX_LEVEL
 	var prog := 1.0 if maxed else clampf(Game.level_progress(), 0.0, 1.0)
 	if maxed:
-		_level_pill.text = "Lv %d · max" % Game.level
+		_level_pill.text = "Lv %d · Max" % Game.level
 	elif Game.can_level_up():
-		_level_pill.text = "Lv %d · ready" % Game.level
+		_level_pill.text = "Lv %d · Ready" % Game.level
 	else:
 		_level_pill.text = "Lv %d · %d%%" % [Game.level, int(prog * 100.0)]
 	_lv_fill.size = Vector2(_lv_track.size.x * prog, 4)
@@ -1350,7 +1350,7 @@ func _tick_desk() -> void:
 	var mult := _tap_mult()
 	var shown := tv * mult * (Data.TAP_TIRED_MULT if tired else 1.0)
 	_dk_pertap.set_value(Game.money_short(shown), EarnDesk.sub() if tired else UI.TEXT)
-	_dk_pertap.cap.text = "Per tap · tired" if tired else ("Per tap · ×%d" % int(mult) if mult > 1.0 else "Per tap")
+	_dk_pertap.cap.text = "Per tap · Tired" if tired else ("Per tap · ×%d" % int(mult) if mult > 1.0 else "Per tap")
 	_dk_pertap.tooltip_text = _pertap_tip(tv, tired)
 	_dk_crit.set_value("%s%% · ×%d" % [_pct(Game.crit_chance()), int(Game.crit_mult())])
 	_dk_crit.tooltip_text = "Each tap has a %s%% chance to be a big tap, paying ×%d (%s now). The chance grows %s%% a level." % [
@@ -1535,7 +1535,7 @@ func _on_auto_desk() -> void:
 		return
 	if Game.buy_auto():
 		Kit.sound("buy")
-		Kit.toast("Auto clicker · level %d · %s" % [Game.auto_level, auto_rate_text(Game.auto_rate(), true)], true)
+		Kit.toast("Auto clicker · Level %d · %s" % [Game.auto_level, auto_rate_text(Game.auto_rate(), true)], true)
 		_dk_log.add("autobuy", "Auto clicker level %d" % Game.auto_level, -cost)
 		Game.flush_changes()
 		_tick()

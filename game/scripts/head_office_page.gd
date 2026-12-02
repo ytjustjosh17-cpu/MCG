@@ -154,7 +154,7 @@ static func _on_tap(id: String) -> void:
 		{"text": ("Buy · " + Game.money_short(cost)) if can else ("Need %s more" % Game.money_short(cost - Game.cash)) + (" · " + wait if wait != "" else ""), "style": "primary", "disabled": not can, "call": func():
 			if Game.buy_upgrade(id):
 				Kit.haptic("success")
-				Kit.toast(String(u[1]) + " · done", true)
+				Kit.toast(String(u[1]) + " · Done", true)
 				Game.flush_changes()},
 		{"text": "Close", "style": "plain"},
 	])

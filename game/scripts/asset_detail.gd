@@ -422,19 +422,19 @@ func refresh() -> void:
 		var rate := "%s a day" % pct_text(float(la["day"]))
 		var pd := Game.stake_payback_days(sym)
 		if pd != INF and pd < 1000.0 and not Kit.narrow():
-			rate += " · earns back in %dd" % int(ceil(pd))   # days a lock takes to earn its value again in coins
+			rate += " · Earns back in %dd" % int(ceil(pd))   # days a lock takes to earn its value again in coins
 		if locked <= 0.0:
 			_lock_row.set_texts(lock_label(sym), rate if rate.contains("back in") else "%s · %d hours" % [rate, int(Data.STAKE_LOCK_H)], "")
 		elif left > 0.0:
-			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate.get_slice(" · earns back", 0), Plain.dur(left))   # the timer sits beside it: no second time
+			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate.get_slice(" · Earns back", 0), Plain.dur(left))   # the timer sits beside it: no second time
 		else:
-			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · can unlock", "Unlock")
+			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · Can unlock", "Unlock")
 		_convert.modulate.a = 1.0 if free > 0.0 else 0.55
 	Page.set_enabled(_sell, free > 0.0, false)
 	# Why Sell can't be used goes on the button itself, so it can't be missed.
 	var sell_t := "Sell"
 	if free <= 0.0 and locked > 0.0:
-		sell_t = ("Sell · locked " + Plain.dur(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "Sell · unlock first"
+		sell_t = ("Sell · Locked " + Plain.dur(Game.stake_left(sym))) if Game.stake_left(sym) > 0.0 else "Sell · Unlock first"
 	if _sell.text != sell_t:
 		_sell.text = sell_t
 	var why := ""
@@ -493,7 +493,7 @@ func _blocked_sell() -> bool:
 		return false
 	Kit.haptic("error")
 	if kind == "coin" and Game.staked(sym) > 0.0 and Game.stake_left(sym) > 0.0:
-		Kit.toast("All locked · free in " + Plain.dur(Game.stake_left(sym)))
+		Kit.toast("All locked · Free in " + Plain.dur(Game.stake_left(sym)))
 	elif kind == "coin" and Game.staked(sym) > 0.0:
 		Kit.toast("Unlock first")
 	else:

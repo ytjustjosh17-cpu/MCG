@@ -273,9 +273,9 @@ func _on_node(id: String) -> void:
 	if Game.node_owned(id):
 		body += "\nOwned"
 	elif not Game.node_open(id):
-		body += "\n%d RBP · buy a linked node first" % cost
+		body += "\n%d RBP · Buy a linked node first" % cost
 	else:
-		body += "\n%d RBP · you have %s" % [cost, Game.group(Game.rbp_free())]
+		body += "\n%d RBP · You have %s" % [cost, Game.group(Game.rbp_free())]
 	# Where it leads: the next nodes along that you don't own yet.
 	var ahead: Array = []
 	for l in n["links"]:
@@ -683,11 +683,11 @@ func _desk_node_panel() -> void:
 		_d_state.text = "Owned"
 		_d_state.add_theme_color_override("font_color", UI.TEXT)
 	elif not Game.node_open(id):
-		_d_state.text = "%d RBP · buy a linked node first" % cost
+		_d_state.text = "%d RBP · Buy a linked node first" % cost
 		_d_state.add_theme_color_override("font_color", UI.sub())
 	else:
 		buy = true
-		_d_state.text = "%d RBP · you have %s" % [cost, Game.group(Game.rbp_free())]
+		_d_state.text = "%d RBP · You have %s" % [cost, Game.group(Game.rbp_free())]
 		_d_state.add_theme_color_override("font_color", UI.sub())
 	var ahead: Array = []
 	for l in n["links"]:

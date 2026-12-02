@@ -360,7 +360,7 @@ func _update() -> void:
 	_warn.visible = false
 	if mode == "bank_in" or mode == "bank_out":
 		var dep := mode == "bank_in"
-		_have.text = "Cash %s · saved %s" % [Game.money(Game.cash), Game.money(Game.savings())]
+		_have.text = "Cash %s · Saved %s" % [Game.money(Game.cash), Game.money(Game.savings())]
 		_big.text = Game.money_short(amount)
 		# What the savings would really earn an hour afterwards (after the cap).
 		var left_saved := Game.savings() + (amount if dep else -amount)
@@ -381,7 +381,7 @@ func _update() -> void:
 		_go.text = "Borrow · " + Game.money_short(amount)
 	elif mode == "chips_in" or mode == "chips_out":
 		var inn := mode == "chips_in"
-		_have.text = "Cash %s · chips %s" % [Game.money(Game.cash), Game.money(Game.chips())]
+		_have.text = "Cash %s · Chips %s" % [Game.money(Game.cash), Game.money(Game.chips())]
 		_big.text = Game.money_short(amount)
 		_sub.text = ""
 		_after.text = "After: %s chips · %s cash" % [Game.money_short(Game.chips() + (amount if inn else -amount)), Game.money_short(Game.cash + (-amount if inn else amount))]
@@ -390,7 +390,7 @@ func _update() -> void:
 		_big.text = Game.money_short(amount)
 		_sub.text = "%s %s at %s" % [InvestPage.qty_short(units), sym, AssetDetail.price_text(p)]
 		var lk := Game.staked(sym) if kind == "coin" else 0.0
-		_have.text = "Cash %s · you own %s %s" % [Game.money(Game.cash), AssetDetail.qty_sum([free, lk]), sym]
+		_have.text = "Cash %s · You own %s %s" % [Game.money(Game.cash), AssetDetail.qty_sum([free, lk]), sym]
 		_after.text = "After: %s %s · %s cash" % [AssetDetail.qty_sum([free, lk, units]), sym, Game.money_short(Game.cash - amount)]
 		_go.text = "Buy · " + Game.money_short(amount)
 	else:

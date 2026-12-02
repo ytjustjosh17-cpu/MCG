@@ -654,7 +654,7 @@ func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool
 		_exp_btn.visible = false
 		_exp_eta.visible = false
 		return
-	_exp_title.text = "Stage %d · builds in %s" % [stage + 1, _span(Game.expansion_seconds(id))]
+	_exp_title.text = "Stage %d · Builds in %s" % [stage + 1, _span(Game.expansion_seconds(id))]
 	_exp_body.visible = true
 	# What it is worth: the stage lift now, and with the new units filled too.
 	var inc := Game.biz_income(id)
@@ -768,12 +768,12 @@ func _refresh_manager(stage: int) -> void:
 	_mgr_sep.visible = _mgr.visible
 	if Game.has_manager(id):
 		# A computer's panel is already called Manager: its row says the state.
-		_mgr.set_texts("Hired" if _desk else "Manager", ("Expands for you · takes %d%%" % cut) if Game.manager_on(id) else "", "On" if Game.manager_on(id) else "Off")
+		_mgr.set_texts("Hired" if _desk else "Manager", ("Expands for you · Takes %d%%" % cut) if Game.manager_on(id) else "", "On" if Game.manager_on(id) else "Off")
 		if not _mgr.has_meta("hired"):
 			_mgr.set_meta("hired", true)
 			_mgr.set_lead(Icon.new("check", UI.TEXT, 22.0))
 	else:
-		var sub := ("Expands for you · takes %d%%" % cut) if cut > 0 else "Expands for you, free"
+		var sub := ("Expands for you · Takes %d%%" % cut) if cut > 0 else "Expands for you, free"
 		_mgr.set_texts("Hire a manager" if _desk else "Manager", sub, Game.money_short(Game.manager_cost(id)))
 		_mgr.value_l.add_theme_color_override("font_color", UI.TEXT)
 
@@ -872,7 +872,7 @@ func _on_upgrade() -> void:
 	if Game.buy_biz_up(id):
 		Kit.haptic("success")
 		Motion.pop(_up_name, 1.06)
-		Kit.toast("%s · upgrade %d of %d" % [String(nx["name"]), Game.biz_up_level(id), Data.biz_ups(id).size()], true)
+		Kit.toast("%s · Upgrade %d of %d" % [String(nx["name"]), Game.biz_up_level(id), Data.biz_ups(id).size()], true)
 		Game.flush_changes()
 		refresh()   # the next step and its price show at once
 	else:

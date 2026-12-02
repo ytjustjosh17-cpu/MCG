@@ -1002,9 +1002,9 @@ func _paint_card(c: Control, id: String) -> void:
 			tail = "%s RBP" % Game.group(int(n["cost"]))
 			tail_col = UI.TEXT
 		elif st == 0:
-			tail = "%s RBP · you have %s" % [Game.group(int(n["cost"])), Game.group(Game.rbp_free())]
+			tail = "%s RBP · You have %s" % [Game.group(int(n["cost"])), Game.group(Game.rbp_free())]
 		else:
-			tail = "%s RBP · buy a linked node first" % Game.group(int(n["cost"]))
+			tail = "%s RBP · Buy a linked node first" % Game.group(int(n["cost"]))
 	var w := 280.0
 	var pad := 12.0
 	var tf: Font = UI.SEMI

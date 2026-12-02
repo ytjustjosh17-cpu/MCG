@@ -579,7 +579,7 @@ func refresh() -> void:
 				else:
 					# Its ticker (news names it) and what it pays, so shares compare without
 					# opening each one. How much it swings is on its own page.
-					r.set_texts_change(st[1], "%s · pays %s a day" % [st[0], AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))], AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
+					r.set_texts_change(st[1], "%s · Pays %s a day" % [st[0], AssetDetail.pct_text(AssetDetail.div_pct_day(st[0]))], AssetDetail.price_text(p), Game.change_pct(st[0], 1440))
 		1:
 			var isles := Game.rb("u_isles") > 0.0
 			_isles_l.get_parent().visible = isles
@@ -894,7 +894,7 @@ func _on_miner_up(kind: String) -> void:
 		Kit.haptic("success")
 		if r != null:
 			Motion.pop(r, 1.03)
-		Kit.toast("%s · level %d" % [String(Data.MINER_UPS[kind]["name"]), Game.miner_up_level(kind)], true)
+		Kit.toast("%s · Level %d" % [String(Data.MINER_UPS[kind]["name"]), Game.miner_up_level(kind)], true)
 		Game.flush_changes()
 	else:
 		Kit.haptic("error")
@@ -995,7 +995,7 @@ func _on_buy_rig() -> void:
 	if Game.buy_miner():
 		Kit.haptic("success")
 		Motion.pop(_rig_btn, 1.04)
-		Kit.toast("Miner %d · mining %s" % [Game.rigs_total(), Data.coin(Game.mine_target)[1]], true)
+		Kit.toast("Miner %d · Mining %s" % [Game.rigs_total(), Data.coin(Game.mine_target)[1]], true)
 		Game.flush_changes()
 	else:
 		Kit.haptic("error")
@@ -1707,7 +1707,7 @@ func _dk_refresh_pups() -> void:
 			var tip := "%s at %s: %s for %s rent\nPays for itself in about %s. Click to open %s." % [imp[0], home, Plain.money(cost), Plain.per_h(float(u["gain"]), true), Plain.dur(cost / maxf(float(u["gain"]), 0.0001) * 3600.0), home]
 			if not can:
 				var wait := Plain.wait_fix(ItemsPage.wait_text(cost))
-				tip += "\nNeed %s more" % Plain.money(cost - Game.cash) + (" · afford in " + wait if wait != "" else "")
+				tip += "\nNeed %s more" % Plain.money(cost - Game.cash) + (" · Afford in " + wait if wait != "" else "")
 			# An upgrade sits a step in from its home (a small blank lead).
 			var pad: Control = _dk_leads.get("pu:%d" % n, null)
 			if pad == null:
@@ -1735,7 +1735,7 @@ func _dk_refresh_coins() -> void:
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Earns", Plain.per_h(sph + mph), "Locks %s · miners %s" % [Plain.per_h(sph), Plain.per_h(mph)])
+	_dk_stat(3, "Earns", Plain.per_h(sph + mph), "Locks %s · Miners %s" % [Plain.per_h(sph), Plain.per_h(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
 	var rows: Array = []
 	var mine: Array = []
@@ -1749,7 +1749,7 @@ func _dk_refresh_coins() -> void:
 		var val := held * p
 		var tip := "%s (%s) · %s risk" % [c[1], sym, risk_name("coin", sym)]
 		if held > 0.0:
-			tip += "\nFree %s · locked %s · worth %s" % [qty_short(free), qty_short(locked), Plain.money(val)]
+			tip += "\nFree %s · Locked %s · Worth %s" % [qty_short(free), qty_short(locked), Plain.money(val)]
 		rows.append({"id": sym, "lead": _dk_lead("m", sym), "tip": tip, "pin": held > 0.0,
 			"cells": {"name": c[1], "tick": sym, "spark": _dk_spark(sym), "price": AssetDetail.price_text(p), "ch": AssetDetail.change_text(ch),
 				"risk": risk_swing(sym), "held": qty_short(held) if held > 0.0 else "", "val": Plain.money(val) if held > 0.0 else ""},

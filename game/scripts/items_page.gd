@@ -239,7 +239,7 @@ func refresh() -> void:
 		if can:
 			_move.text = "Move up · " + Game.money_short(nc)
 		else:
-			_move.text = Game.money_short(nc) + ((" · afford in " + wait) if wait != "" else "")
+			_move.text = Game.money_short(nc) + ((" · Afford in " + wait) if wait != "" else "")
 		Page.set_enabled(_move, can)
 		var g := gain_h(Data.HOME_BONUS)
 		_next.text = "Next: %s +%d%%" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" · +" + Game.money_short(g) + " /h") if g >= 1.0 else "")
@@ -504,7 +504,7 @@ class CollectionPage extends Page:
 				bt.text = "Buy"
 				Plain.desk_enabled(bt, can)
 				var wait := ItemsPage.wait_text(price)
-				bt.tooltip_text = ("Buy for " + Game.money(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash) + (" · afford in " + wait if wait != "" else ""))
+				bt.tooltip_text = ("Buy for " + Game.money(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash) + (" · Afford in " + wait if wait != "" else ""))
 				tip = "Last one" if have == total - 1 else ("Next" if i == next else "")
 			rows.append({"id": str(i), "lead": _rows[i], "tip": (String(it[0]) + ("\n" + tip if tip != "" else "")),
 				"cells": {"name": it[0], "price": "Owned" if own else Game.money_short(price), "act": bt},
@@ -878,7 +878,7 @@ func _dk_refresh() -> void:
 	if nc > 0.0:
 		var can := Game.cash >= nc
 		var wait := wait_text(nc)
-		var t := ("Move up · " + Game.money_short(nc)) if can else Game.money_short(nc) + ((" · afford in " + wait) if wait != "" else "")
+		var t := ("Move up · " + Game.money_short(nc)) if can else Game.money_short(nc) + ((" · Afford in " + wait) if wait != "" else "")
 		if _move.text != t:
 			_move.text = t
 		Plain.desk_enabled(_move, can, true)

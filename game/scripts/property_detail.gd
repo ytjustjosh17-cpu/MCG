@@ -79,7 +79,7 @@ func refresh() -> void:
 	if _rent == null or not Game.prop_owned(index):
 		return
 	_rent.text = Game.money_short(Game.prop_rent(index))
-	_tenant.text = "%s · pays back in %s" % [_tenant_short(), Plain.dur(Game.prop_payback_h(index) * 3600.0)]
+	_tenant.text = "%s · Pays back in %s" % [_tenant_short(), Plain.dur(Game.prop_payback_h(index) * 3600.0)]
 	var st := "Sell for " + Game.money_short(Game.sell_property_value(index))
 	if _sell.text != st:
 		_sell.text = st

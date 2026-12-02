@@ -689,7 +689,7 @@ static func _desk_columns(set_name: String) -> Array:
 	## spread evenly instead of leaving a gap after the name.
 	var small := set_name == "small"
 	var cols: Array = [{"key": "name", "title": "Company", "semibold": true, "min": 110 if small else 150, "ratio": 1.3,
-		"tip": "Click to open a company · right-click for more"}]
+		"tip": "Click to open a company · Right-click for more"}]
 	if not small:
 		cols.append({"key": "type", "title": "Type", "min": 128, "ratio": 1.0,
 			"tip": "The kind of company. Mergers and New company use these names"})
@@ -821,7 +821,7 @@ func _d_refresh() -> void:
 	var per_hour := Game.business_per_hour()
 	_d_income.set_value(per_h(per_hour))
 	var away := int(Game.away_steps()["hours_now"])
-	_d_income.tooltip_text = "Every company together, an hour, every bonus in\n%s a day · earns for up to %s while you're away\n\n%s" % [Game.money_short(per_hour * 24.0), UI.dur(away * 3600.0), _d_income_parts()]
+	_d_income.tooltip_text = "Every company together, an hour, every bonus in\n%s a day · Earns for up to %s while you're away\n\n%s" % [Game.money_short(per_hour * 24.0), UI.dur(away * 3600.0), _d_income_parts()]
 	var building := 0
 	var mgrs := 0
 	var can_mgr := 0
@@ -1329,7 +1329,7 @@ func _d_buy_unit(id: String) -> bool:
 	Kit.haptic("light")
 	if Game.milestone_mult(id) > m0 + 0.0001:
 		Kit.sound("fanfare")
-		Kit.toast("%s · income ×%s" % [String(Game.biz[id]["name"]), str(snappedf(Game.milestone_mult(id) / m0, 0.01))], true)
+		Kit.toast("%s · Income ×%s" % [String(Game.biz[id]["name"]), str(snappedf(Game.milestone_mult(id) / m0, 0.01))], true)
 	Game.flush_changes()
 	return true
 
@@ -1359,7 +1359,7 @@ func _d_context(id: String, at: Vector2) -> void:
 		u_tip = "Full: expand it for more room"
 	elif Game.cash < uc:
 		u_tip = _need_text(uc)
-	items.append({"text": ("Buy 1 unit · " + Game.money_short(uc)) if room > 0 else "Buy 1 unit · full",
+	items.append({"text": ("Buy 1 unit · " + Game.money_short(uc)) if room > 0 else "Buy 1 unit · Full",
 		"disabled": u_tip != "", "tip": u_tip, "call": func(): _d_buy_unit(id)})
 	# Service.
 	var sc := Game.service_cost(id)
@@ -1382,7 +1382,7 @@ func _d_context(id: String, at: Vector2) -> void:
 	var ex_t := "Expand · " + Game.money_short(ec)
 	var ex_tip := ""
 	if stage >= Data.MAX_STAGE:
-		ex_t = "Expand · fully expanded"
+		ex_t = "Expand · Fully expanded"
 		ex_tip = "Stage %d is the last" % Data.MAX_STAGE
 	elif Game.expanding(id):
 		ex_t = "Expanding · %s left" % clk(Game.expansion_left(id))
@@ -1523,10 +1523,10 @@ class BizCard extends Button:
 			frac = 1.0 - Game.expansion_left(id) / maxf(1.0, Game.expansion_seconds(id))
 			_hint.text = ""
 		elif units >= cap and int(s["stage"]) < Data.MAX_STAGE:
-			_status.text = "Stage %d · full" % s["stage"]
+			_status.text = "Stage %d · Full" % s["stage"]
 			_hint.text = "Can expand" if Game.can_expand(id) else ""
 		elif units >= cap:
-			_status.text = "Stage %d · max" % s["stage"]
+			_status.text = "Stage %d · Max" % s["stage"]
 			_hint.text = ""
 		else:
 			_status.text = "Stage %d · %d/%d %s" % [s["stage"], units, cap, unit_word]
