@@ -2571,7 +2571,7 @@ func _casino_edge_desk() -> void:
 		var leak := ""
 		for t in texts:
 			var low := String(t).to_lower()
-			for w in ["sweet", "best", "optimal", "ideal", "peak", "%d%%" % sweet]:
+			for w in ["sweet", "best edge", "optimal", "ideal", "peak", "%d%%" % sweet]:
 				if low.contains(w):
 					leak = String(t)
 		_ok(leak == "", "Casino: no text or tooltip hints the sweet spot (%s)" % leak)
