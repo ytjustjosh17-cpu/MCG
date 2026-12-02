@@ -13,7 +13,7 @@ extends VBoxContainer
 ##            video poker cabinet) and Arcade (a tote board, a lit pillar).
 ##            One name on each. Sized from the window, so all twelve are
 ##            in view from a 1366 x 768 laptop up. Keys 1 to 9, 0, - and =
-##            open them in floor order (each card shows its key, top left).
+##            open them in floor order (each card shows its key at the right of its name).
 ## Buy chips, Cash out, Stats and Rules are the page's header actions, the
 ## casino's speaker beside Rules. The wordy parts (limits, the jackpot's
 ## rules) are behind Rules.
@@ -905,11 +905,13 @@ class Card extends Button:
 			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(Rect2(Vector2(1, 1 - LIFT * hover), size - Vector2(2, 2 - LIFT * hover)), 10.0)), Color(UI.BRASS_HI, 0.85), 2.0, true)
 
 	func _key_cap() -> void:
-		## The key that opens this game, as a small key top left.
+		## The key that opens this game, as a small key at the right end of
+		## the name strip (off the art, so it never covers a board).
 		var f: Font = UI.SEMI
 		var fs := 13
 		var w := maxf(22.0, f.get_string_size(key_t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0)
-		var r := Rect2(Vector2(6, _a.position.y + 6.0), Vector2(w, 22.0))
+		var sh := _strip_h()
+		var r := Rect2(Vector2(size.x - w - 10.0, size.y - sh * 0.5 - 11.0), Vector2(w, 22.0))
 		var al := 0.6 + 0.4 * clampf(hover * 1.4, 0.0, 1.0)
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 2), r.size), 5.0), Color(UI.INK, 0.7 * al))
 		draw_colored_polygon(UI.rounded_rect_poly(r, 5.0), Color(UI.WALNUT_DARK.darkened(0.3), 0.95 * al))
@@ -930,7 +932,7 @@ class Card extends Button:
 		draw_colored_polygon(UI.rounded_rect_poly(r, 8.0), Color(UI.INK, 0.62 + 0.1 * hover))
 		draw_line(Vector2(r.position.x + 8.0, r.position.y + 0.5), Vector2(r.end.x - 8.0, r.position.y + 0.5), Color(UI.BRASS_HI, 0.2 + 0.35 * hover), 1.0, true)
 		var fs := int(clampf(size.x * 0.075, 13.0, 17.0))
-		var room := maxf(10.0, r.size.x - 24.0)
+		var room := maxf(10.0, r.size.x - 24.0 - (34.0 if key_t != "" else 0.0))   # (the key sits at the right end)
 		var name := title_t
 		var nfs := fs
 		while nfs > 12 and UI.SEMI.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x > room:

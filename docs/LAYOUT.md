@@ -507,7 +507,7 @@ a real exception):
   name on a strip (no return figures). All twelve are in view from 1366 x 768
   up; a narrow page (the inspector open) folds and wraps. Keys 1 to 9, 0, -
   and = open them in floor order, never while a game is open over the lobby;
-  each card shows its key top left (brighter under the mouse).
+  each card shows its key at the right of its name (brighter under the mouse).
 - **A game** fills the frame: a dark casino room (vignette, a warm light pool)
   with the table as big as the space allows, and a compact rail on the right
   (chips, bet, the main button, your numbers at this game, one keys line).

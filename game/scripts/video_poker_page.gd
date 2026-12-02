@@ -597,7 +597,7 @@ class PayTable extends Control:
 		var tot := head + h * float(per) + 18.0
 		var pr := Rect2(Vector2(floorf((size.x - pw) * 0.5), floorf((size.y - tot) * 0.5)), Vector2(pw, tot))
 		# Lit glass: a dark panel with a warm light behind it (brightest in
-		# the middle), a chrome frame and the glass's own reflection.
+		# the middle), a brass frame and the glass's own reflection.
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(pr.position + Vector2(0, 5), pr.size), 12.0), Color(UI.INK, 0.6))
 		draw_colored_polygon(UI.rounded_rect_poly(pr, 12.0), UI.VIGNETTE)
 		var gp := UI.rounded_rect_poly(pr.grow(-4.0), 9.0)

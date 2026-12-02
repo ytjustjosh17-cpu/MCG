@@ -95,7 +95,7 @@ func _layout() -> void:
 
 func _show() -> void:
 	var ready := Game.wheel_ready()
-	_rate.text = "Slices pay time of your income.\n1 h is %s" % Game.money_short(hour_value())
+	_rate.text = "Each slice pays that much of your income.\n1 h is %s" % Game.money_short(hour_value())
 	_btn.text = "Spin · free" if ready else "Next spin tomorrow"
 	Page.set_enabled(_btn, ready)
 	if Kit.desktop and ready:
