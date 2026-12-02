@@ -537,7 +537,7 @@ func _pages() -> void:
 	# Figures the player reads come from Data: the jackpot's share under the
 	# boards, the return on the Details line and in the status row.
 	var trim := int(round(Data.JP_TRIM * 100.0))
-	_ok(CasinoGame.trim_line().text == "Wins pay %d%% (%d%% feeds the jackpot)" % [100 - trim, trim], "plinko and roulette: the wins-pay line reads its figure from Data")
+	_ok(CasinoGame.trim_line().text == "%d%% of wins feeds the jackpot" % trim, "plinko and roulette: the jackpot share line reads its figure from Data")
 	for pa in [["res://scripts/plinko_page.gd", "plinko"], ["res://scripts/roulette_page.gd", "roulette"], ["res://scripts/blackjack_page.gd", "blackjack"], ["res://scripts/video_poker_page.gd", "poker"]]:
 		var ip = load(pa[0]).new()
 		main.push(ip)
