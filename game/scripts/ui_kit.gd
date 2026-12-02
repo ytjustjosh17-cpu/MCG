@@ -58,6 +58,7 @@ func _ready() -> void:
 signal layout_changed(landscape: bool)
 const UNIT_DP := 1.055       # one unit in dp: a 411 dp phone (Galaxy S23) is 390 units wide, as designed
 const MIN_SIDE := 360.0      # the window's shorter side is at least this many units...
+const MIN_SIDE_LARGE := 330.0   # Text size Large may shrink the shorter side to this (see min_side())
 const MIN_UNIT_DP := 0.9     # ...unless a unit would then be smaller than 0.9 dp
 const NARROWEST := 320.0     # but never fewer than this many units: the narrowest layout pages must fit (a 280 dp fold cover)
 const HYST := 16.0           # a class only changes back once the size is this far past its edge
@@ -202,13 +203,29 @@ func _scale_for(win: Vector2) -> float:
 	# A narrow or short window: shrink a little so the shorter side still
 	# fits MIN_SIDE units, but never so far that text gets tiny.
 	var side := minf(win.x, win.y)
-	if side / s < MIN_SIDE:
-		s = maxf(side / MIN_SIDE, d * MIN_UNIT_DP)
+	var floor_side := min_side(win)
+	if side / s < floor_side:
+		s = maxf(side / floor_side, d * MIN_UNIT_DP)
 	# A very narrow window (a fold's cover screen): text may go below 0.9 dp
 	# rather than squeeze pages under NARROWEST units.
 	if side / s < NARROWEST:
 		s = side / NARROWEST
 	return s
+
+
+func min_side(win: Vector2) -> float:
+	## The fewest units the shorter side may shrink to before text stops
+	## growing (phones). Normal keeps MIN_SIDE (360); Large and Extra give up
+	## some of that room so their text really grows on a 360 dp phone too:
+	## Large 330, Extra NARROWEST (320, the narrowest every page fits).
+	## Only on an upright, tall window (_scale_for): a split or sideways
+	## screen keeps MIN_SIDE, as its height is the short side.
+	var t := text_scale()
+	if t <= 1.0 or win.y < win.x * 1.5:
+		return MIN_SIDE
+	if t <= 1.15:
+		return lerpf(MIN_SIDE, MIN_SIDE_LARGE, (t - 1.0) / 0.15)
+	return maxf(NARROWEST, lerpf(MIN_SIDE_LARGE, NARROWEST, (t - 1.15) / 0.15))
 
 
 func text_scale() -> float:

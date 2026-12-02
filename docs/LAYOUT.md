@@ -18,9 +18,15 @@ it is on.
   Extra 1.3, kept in `Game.ui["text_size"]`) multiplies the same scale, so
   everything grows together.
 - **Floor**: the window's shorter side is always at least 360 units
-  (`Kit.MIN_SIDE`), unless a unit would then be smaller than 0.9 dp. So on an
-  upright phone Large and Extra stop growing at 360 units wide; tablets and
-  bigger windows get the full size.
+  (`Kit.MIN_SIDE`), unless a unit would then be smaller than 0.9 dp. On an
+  upright phone (height at least 1.5 times the width) Large and Extra give up
+  some of that room so their text really grows: the floor is 330 units at
+  Large and 320 (`Kit.NARROWEST`) at Extra (`Kit.min_side()`). A 360 dp phone
+  is 360, 330 and 320 units wide at Normal, Large and Extra (text +9% and
+  +12.5%); a 412 dp phone 391, 340 and 320 (+15% and +22%). Split and
+  sideways windows keep 360. Tablets and bigger windows get the full size.
+  The 280 dp fold cover is already at 320 units, so it cannot grow.
+  `devices_test --text=1.3` runs the whole audit at a text size.
 - **Narrowest**: below that, the shorter side is never under 320 units
   (`Kit.NARROWEST`), even if a unit goes under 0.9 dp. A 280 dp fold cover
   is 320 units (a unit is 0.875 dp, so 13 unit text is about 11 dp): small

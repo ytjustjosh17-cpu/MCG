@@ -47,6 +47,7 @@
 - Daily wheel: says which slices pay cash and which pay casino chips, and what 1 hour of income is worth.
 - PC casino: Video poker now has the same walnut and brass frame as the other games; Tower's boxes carry a small brass sun; Crash's "1.00×" no longer sits under the line.
 - PC Shares: the chart's heading shows the name and symbol only, so "Brightwave Media" is no longer cut off (the sector is in the market's filter tabs and the tooltip).
+- Text size Large and Extra now really make text bigger on every phone, small ones too.
 
 ## Smart spend fixes
 

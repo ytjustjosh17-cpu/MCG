@@ -12,7 +12,8 @@ extends SceneTree
 ## Then: the size-class breakpoints (599/600, 839/840, 1199/1200) with room for
 ## hysteresis, and a resize sequence (upright, sideways, split, unfolded, back)
 ## that must keep the open page, its scroll position and an open sheet.
-##   godot --headless --path game -s res://tests/devices_test.gd [-- --dp-scale=2.625] [--only=phone,tablet]
+##   godot --headless --path game -s res://tests/devices_test.gd [-- --dp-scale=2.625] [--only=phone,tablet] [--text=1.3]
+## (--text: Settings > Text size, e.g. 1.15 Large or 1.3 Extra: pages must still fit)
 ##
 ## Layout rules that only hold once screens lay out in dp (the all-screens
 ## work) are written as invariants, never as today's numbers. Until then the
@@ -36,6 +37,7 @@ var dp := 1.0
 var dp_given := false
 var only: Array = []
 var units_are_dp := false
+var text := 1.0   # --text=: Settings > Text size for the whole run
 var checked := 0
 var devices: Array = []
 var ran := 0
@@ -147,10 +149,10 @@ func _screen_size_ok(where: String, d: Dictionary, v: Vector2) -> void:
 	if unit_dp > normal + 0.002:
 		bad.append("a unit is %.3f dp, more than %.3f" % [unit_dp, normal])
 	if unit_dp < normal - 0.002:
-		var why := absf(side - float(kit.MIN_SIDE)) < 1.0 or absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 or absf(side - float(kit.NARROWEST)) < 1.0
+		var why := absf(side - float(kit.min_side(Vector2(root.size)))) < 1.0 or absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 or absf(side - float(kit.NARROWEST)) < 1.0
 		if not why:
 			bad.append("a unit shrank to %.3f dp for no reason" % unit_dp)
-		if absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 and side > float(kit.MIN_SIDE) + 1.0:
+		if absf(unit_dp - float(kit.MIN_UNIT_DP)) < 0.002 and side > float(kit.min_side(Vector2(root.size))) + 1.0:
 			bad.append("shrank past MIN_SIDE")
 	# Run without --dp-scale, one unit is one dp of the list (at Normal text)
 	# unless the window is narrower than MIN_SIDE.
@@ -507,6 +509,27 @@ func _load_devices() -> void:
 	_ok(devices.size() >= 20, "the device list loads (%d sizes)" % devices.size())
 
 
+func _text_steps() -> void:
+	## Settings > Text size: each step makes text truly bigger on an upright
+	## phone, a 360 dp one included (a3 H1: Large and Extra once did nothing
+	## there). The 280 dp fold cover is already at NARROWEST and cannot grow.
+	var keep = g.ui.get("text_size", 1.0)
+	for w in [360.0, 412.0]:
+		var dens: float = float(kit._density())
+		var units: Array = []
+		var last := 0.0
+		var grows := true
+		for t in [0.9, 1.0, 1.15, 1.3]:
+			g.ui["text_size"] = t
+			var k: float = float(kit._scale_for(Vector2(w, 800.0) * dens)) / dens
+			units.append("%s %.3f dp (%d units)" % [t, k, int(round(w / k))])
+			if k <= last + 0.02 and t > 1.0:
+				grows = false
+			last = k
+		_ok(grows, "Text size grows at every step on a %d dp phone: %s" % [int(w), ", ".join(units)])
+	g.ui["text_size"] = keep
+
+
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	Engine.max_fps = 0   # the game caps at 60; layout checks only need frames, not time
@@ -516,12 +539,15 @@ func _run() -> void:
 			dp_given = true
 		elif a.begins_with("--only="):
 			only = Array(a.get_slice("=", 1).split(","))
+		elif a.begins_with("--text="):
+			text = clampf(float(a.get_slice("=", 1)), 0.9, 1.3)
 	_load_devices()
 	g = root.get_node("Game")
 	kit = root.get_node("Kit")
 	root.size = Vector2i(roundi(412 * dp), roundi(915 * dp))
 	g.reset_game(true)
 	g.ui["guide_done"] = true
+	g.ui["text_size"] = text
 	g.reduce_motion = true
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -559,9 +585,10 @@ func _run() -> void:
 	units_are_dp = absf(v.x - 600.0) < 2.0 and absf(v.y - 960.0) < 2.0
 	# With --dp-scale the game uses a real density: a unit is UNIT_DP dp, so
 	# the list's sizes are not units (the screen-size check still holds).
-	_soft(units_are_dp, "screens are laid out in dp (else the breakpoint checks are skipped)", STRICT_ALL and not dp_given)
+	_soft(units_are_dp or not is_equal_approx(text, 1.0), "screens are laid out in dp (else the breakpoint checks are skipped)", STRICT_ALL and not dp_given)
 	print("NOTE  screens are laid out in %s (600x960 dp shows %dx%d units)" % ["dp" if units_are_dp else "the old fixed design size", int(v.x), int(v.y)])
 	await _self_checks()
+	_text_steps()
 	for d in devices:
 		if not only.is_empty() and not only.has(d["group"]) and not only.has(d["name"]):
 			continue

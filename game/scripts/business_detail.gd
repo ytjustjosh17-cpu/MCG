@@ -530,7 +530,7 @@ func _edge_stepper() -> HBoxContainer:
 	down.name = "EdgeDown"
 	h.add_child(down)
 	_edge_l = UI.label("", 17, UI.TEXT, true)
-	_edge_l.custom_minimum_size = Vector2(56, 0)
+	_edge_l.custom_minimum_size = Vector2(44, 0)   # fits "12%"; a 320 unit page has no room for more
 	_edge_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_edge_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(_edge_l)
