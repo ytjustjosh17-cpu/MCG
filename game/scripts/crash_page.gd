@@ -27,6 +27,10 @@ var _running := false
 var _hidden_win := 0.0
 var _history: Array = []
 var _go_key := ""
+var _tick_at := 1.1       # the next multiplier that ticks (a rising tick as it climbs)
+var _tick_ms := 0
+const TICK_STEP := 0.1
+const TICK_GAP_MS := 80   # never a buzz, however fast it climbs
 
 
 func _init() -> void:
@@ -61,7 +65,7 @@ func build_game() -> void:
 	_auto_row = HBoxContainer.new()
 	_auto_row.add_theme_constant_override("separation", 8)
 	dock.add_child(_auto_row)
-	var al := UI.label("Auto", 15, UI.TEXT)
+	var al := UI.label("Auto stop", 15, UI.TEXT)
 	al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_auto_row.add_child(al)
@@ -89,6 +93,11 @@ func build_game() -> void:
 
 func desk_board_max() -> Vector2:
 	return DESK_MAX
+
+
+func is_busy() -> bool:
+	## The rail waits while the curve climbs (its result isn't shown yet).
+	return _running
 
 
 func rail_info_content() -> Control:
@@ -169,6 +178,10 @@ func _update_go() -> void:
 	_go_key = key
 	_go.text = t
 	set_go(_go, true, state == 1)
+	if state == 1 and not Kit.desktop:
+		# A phone: Cash out is a pale button like every other main button,
+		# with a red edge (never a red fill).
+		UI.paint(_go, UI.TEXT, UI.INK, rad(28), UI.RED)
 
 
 static func _fmt(x: float) -> String:
@@ -208,6 +221,7 @@ func _on_go() -> void:
 		_round["paid_at"] = target
 		Game.save_game()
 	_t = 0.0
+	_tick_at = 1.0 + TICK_STEP
 	_running = true
 	hold_taps()   # Bet becomes Cash out under the finger: a double tap only bets
 	_graph.start(crash)
@@ -228,8 +242,17 @@ func _cash_out() -> void:
 	hold_taps()   # Cash out becomes Skip: a double tap doesn't skip the rest
 	_graph.cashed = m
 	if is_inside_tree():
+		_paid_sound(got, float(_round["stake"]))
 		win_fx(got, float(_round["stake"]))
 		refresh()
+
+
+func _paid_sound(paid: float, stake: float) -> void:
+	## Chips paid across, and a small win tune for a real win that win_fx
+	## doesn't already celebrate (a big win or a jackpot has its own).
+	Kit.sound("chip_pay")
+	if is_real_win(paid, stake) and paid < stake * CONFETTI_X and Game.jackpot_pending() <= 0.0:
+		Kit.sound("win_small")
 
 
 func _skip() -> void:
@@ -242,6 +265,7 @@ func _skip() -> void:
 		var won := _hidden_win
 		_hidden_win = 0.0
 		status.set_chips(Game.chips())
+		_paid_sound(won, float(_round["stake"]))
 		win_fx(won, float(_round["stake"]))
 	_t = CrashMath.time_to(float(_round["crash"]))
 	_finish()
@@ -259,10 +283,19 @@ func _process(delta: float) -> void:
 		var won := _hidden_win
 		_hidden_win = 0.0
 		status.set_chips(Game.chips())
+		_paid_sound(won, float(_round["stake"]))
 		win_fx(won, float(_round["stake"]))
 	if m >= crash:
 		_finish()
 		return
+	if m >= _tick_at:
+		# A tick each tenth as it climbs: further apart at first, then faster.
+		while _tick_at <= m:
+			_tick_at += TICK_STEP
+		var ms := Time.get_ticks_msec()
+		if ms - _tick_ms >= TICK_GAP_MS:
+			_tick_ms = ms
+			Kit.sound("ball_tick")
 	_graph.now = m
 	_graph.queue_redraw()
 	_update_go()
@@ -277,6 +310,7 @@ func _finish() -> void:
 	_graph.crashed = true
 	_graph.queue_redraw()
 	if not bool(_round.get("paid", false)):
+		Kit.sound("reel_stop")   # the crash: a dull thud
 		win_fx(0.0, float(_round["stake"]))
 	if results != null:
 		results.add_text("%s×" % _fmt(crash), crash >= 2.0)
@@ -353,6 +387,20 @@ class Cabinet extends Control:
 		while gy > glass.position.y + 4.0:
 			draw_line(Vector2(glass.position.x + 4.0, gy), Vector2(glass.end.x - 4.0, gy), Color(UI.NEON_TEAL, 0.035), 1.0)
 			gy -= cell
+		if Kit.desktop:
+			# A night sky the sun climbs into: faint stars, more of them higher up.
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 41
+			var n := int(clampf(glass.size.x * glass.size.y / 9000.0, 40.0, 220.0))
+			for i in n:
+				var u := rng.randf()
+				var v := pow(rng.randf(), 1.6) * 0.75
+				var sp := glass.position + Vector2(10.0 + u * (glass.size.x - 20.0), 10.0 + v * (glass.size.y - 20.0))
+				var a := rng.randf_range(0.08, 0.32) * (1.0 - v)
+				var sr := rng.randf_range(0.6, 1.5)
+				if rng.randf() < 0.08:
+					draw_circle(sp, sr * 3.0, Color(UI.IVORY, a * 0.25))
+				draw_circle(sp, sr, Color(UI.IVORY, a))
 		# The glass: a faint sheen across the top left, a dark lip under the bezel.
 		var sheen := Color(UI.TEXT, 0.035)
 		var clear := Color(UI.TEXT, 0.0)
@@ -402,42 +450,98 @@ class Graph extends Control:
 		var t := create_tween()
 		t.tween_property(self, "flash", 0.0, Motion.d(0.7)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
+	func _tube(pts: PackedVector2Array, col: Color, w: float, on: float) -> void:
+		## The neon tube. A phone draws a lighter one (one glow, one core).
+		if Kit.desktop:
+			CasinoDecor.neon_line(self, pts, col, w, on)
+			return
+		draw_polyline(pts, Color(col, 0.2 * on), w + 8.0, true)
+		draw_polyline(pts, Color(col.lerp(UI.TEXT, 0.35), on), w, true)
+
+	func _glow_text(pos: Vector2, text: String, fs: int, col: Color, on: float) -> void:
+		## Neon lettering. A phone: one soft glow and the letters.
+		if Kit.desktop:
+			CasinoDecor.neon_text(self, UI.DISPLAY, pos, text, fs, col, on, size.x)
+			return
+		draw_string_outline(UI.DISPLAY, pos, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, 10, Color(col, 0.22 * on))
+		draw_string(UI.DISPLAY, pos, text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color(col.lerp(UI.TEXT, 0.3), on))
+
+	func _pill(cx: float, y: float, text: String, fs: int, col: Color, edge: Color) -> void:
+		## A small dark pill with a line of text, centred on cx.
+		var f: Font = UI.SEMI
+		var sw := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 28.0
+		var sb := Rect2(Vector2(cx - sw * 0.5, y), Vector2(sw, fs + 14.0))
+		draw_colored_polygon(UI.rounded_rect_poly(sb, sb.size.y * 0.5), Color(UI.VIGNETTE, 0.85))
+		if edge.a > 0.0:
+			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(sb, sb.size.y * 0.5)), edge, 1.2, true)
+		draw_string(f, Vector2(sb.position.x, sb.position.y + sb.size.y * 0.5 + fs * 0.36), text, HORIZONTAL_ALIGNMENT_CENTER, sw, fs, col)
+
+	static func _grid_steps(top: float) -> Array:
+		## Round multipliers for the grid lines: about four to six under the top.
+		var all := [1.0, 1.25, 1.5, 2.0, 3.0, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0]
+		var out: Array = []
+		for gm in all:
+			if float(gm) <= top:
+				out.append(gm)
+		while out.size() > 6:
+			out.remove_at(1)   # keep 1x and the bigger ones as it climbs
+		return out
+
 	func _draw() -> void:
 		if size.x < 40.0 or size.y < 40.0:
 			return   # not laid out yet (a first frame)
 		var desk := Kit.desktop
 		var top := maxf(2.0, now * 1.15)
 		var pad := Vector2(22, 60) if desk else Vector2(12, 52)   # the last crash points ride along the top
+		var bottom := 34.0 if desk else 16.0   # a computer: the seconds along the foot
 		var w := size.x - pad.x * 2.0
-		var h := size.y - pad.y - (26.0 if desk else 16.0)
+		var h := size.y - pad.y - bottom
 		var f: Font = UI.SEMI
 		var fs := 14 if desk else 13
-		draw_line(Vector2(pad.x, pad.y + h), Vector2(pad.x + w, pad.y + h), Color(UI.NEON_TEAL, 0.25), 1.0)   # the 1x floor
-		# Grid lines at round multipliers.
-		for gm in [1.0, 2.0, 5.0, 10.0, 25.0, 100.0, 250.0, 1000.0]:
-			if gm > top:
-				break
-			var gy: float = pad.y + h - h * (float(gm) - 1.0) / (top - 1.0)
+		var floor_y := pad.y + h
+		# The horizon: a warm glow along the 1x floor, where the sun rises from.
+		if desk:
+			draw_polygon(PackedVector2Array([Vector2(pad.x, floor_y - h * 0.22), Vector2(pad.x + w, floor_y - h * 0.22),
+				Vector2(pad.x + w, floor_y), Vector2(pad.x, floor_y)]),
+				PackedColorArray([Color(UI.LAMP_WARM, 0.0), Color(UI.LAMP_WARM, 0.0), Color(UI.LAMP_WARM, 0.07), Color(UI.LAMP_WARM, 0.07)]))
+		draw_line(Vector2(pad.x, floor_y), Vector2(pad.x + w, floor_y), Color(UI.NEON_TEAL, 0.3), 1.0)   # the 1x floor
+		# Grid lines at round multipliers, labelled at both ends on a computer.
+		for gm in _grid_steps(top):
+			var gy: float = floor_y - h * (float(gm) - 1.0) / (top - 1.0)
 			if gm > 1.0:
-				draw_line(Vector2(pad.x, gy), Vector2(pad.x + w, gy), Color(UI.NEON_TEAL, 0.09), 1.0)
-			draw_string(f, Vector2(pad.x + w - 60, gy - 6), "%s×" % CrashPage._fmt(gm), HORIZONTAL_ALIGNMENT_RIGHT, 60, fs, Color(UI.NEON_TEAL, 0.55))
+				draw_line(Vector2(pad.x, gy), Vector2(pad.x + w, gy), Color(UI.NEON_TEAL, 0.1), 1.0)
+			var gt := "%s×" % CrashPage._fmt(gm)
+			draw_string(f, Vector2(pad.x + w - 60, gy - 6), gt, HORIZONTAL_ALIGNMENT_RIGHT, 60, fs, Color(UI.NEON_TEAL, 0.55))
+			if desk:
+				draw_string(f, Vector2(pad.x + 4.0, gy - 6), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.NEON_TEAL, 0.35))
 		# The curve so far: a neon tube, teal while it climbs, red once it
 		# crashes, gold once you're paid.
 		var tt := CrashMath.time_to(now)
+		if desk and tt > 0.5:
+			# Seconds along the foot: the time it has climbed so far.
+			var every := 1.0 if tt <= 8.0 else (2.0 if tt <= 16.0 else (5.0 if tt <= 40.0 else 10.0))
+			var s := every
+			while s < tt - 0.01:
+				var sx := pad.x + w * (s / tt)
+				if sx > pad.x + w - 24.0:
+					break
+				draw_line(Vector2(sx, floor_y), Vector2(sx, floor_y + 5.0), Color(UI.NEON_TEAL, 0.35), 1.0)
+				draw_string(f, Vector2(sx - 20.0, floor_y + 22.0), "%ds" % int(s), HORIZONTAL_ALIGNMENT_CENTER, 40, 12, Color(UI.NEON_TEAL, 0.4))
+				s += every
 		var pts := PackedVector2Array()
 		var steps := 48
 		for i in steps + 1:
-			var s := tt * float(i) / float(steps)
-			var m := CrashMath.at(s)
-			pts.append(Vector2(pad.x + w * (float(i) / float(steps)), pad.y + h - h * (m - 1.0) / (top - 1.0)))
+			var m := CrashMath.at(tt * float(i) / float(steps))
+			pts.append(Vector2(pad.x + w * (float(i) / float(steps)), floor_y - h * (m - 1.0) / (top - 1.0)))
 		var col: Color = UI.NEON if crashed and cashed <= 0.0 else (UI.BRASS_HI if cashed > 0.0 else UI.NEON_TEAL)
 		var tube := 4.0 if desk else 3.0
 		if pts.size() > 1:
 			var fill := pts.duplicate()
-			fill.append(Vector2(pts[pts.size() - 1].x, pad.y + h))
-			fill.append(Vector2(pts[0].x, pad.y + h))
+			fill.append(Vector2(pts[pts.size() - 1].x, floor_y))
+			fill.append(Vector2(pts[0].x, floor_y))
 			draw_colored_polygon(fill, Color(col, 0.07))
-			CasinoDecor.neon_line(self, pts, col, tube, 0.55 if crashed else 1.0)
+			_tube(pts, col, tube, 0.55 if crashed else 1.0)
+		if pts.size() > 0:
 			# The sun rides the tip of the curve: red, with a halo while it climbs.
 			var tip := pts[pts.size() - 1]
 			var sr := 9.0 if desk else 7.0
@@ -454,39 +558,37 @@ class Graph extends Control:
 		# across, so your point and the crash point read apart.
 		var cash_p := Vector2.INF
 		if cashed > 0.0 and cashed <= top:
-			var cy: float = pad.y + h - h * (cashed - 1.0) / (top - 1.0)
+			var cy: float = floor_y - h * (cashed - 1.0) / (top - 1.0)
 			draw_line(Vector2(pad.x, cy), Vector2(pad.x + w, cy), Color(UI.BRASS_HI, 0.35), 1.0)
 			var ct := CrashMath.time_to(cashed) / maxf(tt, 0.0001)
 			cash_p = Vector2(pad.x + w * clampf(ct, 0.0, 1.0), cy)
 			draw_circle(cash_p, 10.0, Color(UI.BRASS_HI, 0.25))
 			draw_circle(cash_p, 6.0, UI.BRASS_HI)
-		# The big number, in neon: teal while it climbs, red when it crashes,
-		# gold once you've cashed out (then it is YOUR number: where it would
-		# have gone stays small, so there's no big number to chase).
-		var big := "%s×" % CrashPage._fmt(cashed if cashed > 0.0 else now)
-		var bc: Color = UI.BRASS_HI if cashed > 0.0 else (UI.NEON if crashed else UI.NEON_TEAL)
+		# The big number, in neon: teal while it climbs; your number in gold
+		# once you've cashed out (so there's no big number to chase); and once
+		# it crashes, the crash point in red with your cash-out as a small pill.
+		var big := "%s×" % CrashPage._fmt(now)
+		var bc: Color = UI.NEON_TEAL
+		if crashed:
+			bc = UI.NEON
+		elif cashed > 0.0:
+			big = "%s×" % CrashPage._fmt(cashed)
+			bc = UI.BRASS_HI
 		var bfs := int(clampf(h * 0.2, 72.0, 170.0)) if desk else 56
 		var by := pad.y + h * 0.42 + bfs * 0.3
-		var line := ""
-		var lc: Color = UI.SUB
-		if crashed and cashed > 0.0:
-			line = "Crashed at %s×" % CrashPage._fmt(now)
-		elif crashed:
-			line = "Crashed"
-			lc = UI.NEON_CORE
-		elif cashed > 0.0:
-			line = "Cashed out"
-			lc = UI.BRASS_HI
-		elif crash <= 0.0:
-			line = "Cash out in time"
 		var idle := crash <= 0.0
-		CasinoDecor.neon_text(self, UI.DISPLAY, Vector2(0, by), big, bfs, bc, 0.45 if idle else 1.0, size.x)
-		if line != "":
-			var lfs := 18 if desk else 15
-			var sw := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x + 28.0
-			var sb := Rect2(Vector2((size.x - sw) * 0.5, by + (18.0 if desk else 12.0)), Vector2(sw, lfs + 14.0))
-			draw_colored_polygon(UI.rounded_rect_poly(sb, sb.size.y * 0.5), Color(UI.VIGNETTE, 0.8))
-			draw_string(f, Vector2(sb.position.x, sb.position.y + sb.size.y * 0.5 + lfs * 0.36), line, HORIZONTAL_ALIGNMENT_CENTER, sw, lfs, lc)
+		_glow_text(Vector2(0, by), big, bfs, bc, 0.45 if idle else 1.0)
+		var lfs := 18 if desk else 15
+		var py := by + (18.0 if desk else 12.0)
+		var cx := size.x * 0.5
+		if crashed:
+			_pill(cx, py, "Crashed", lfs, UI.NEON_CORE, Color(UI.NEON, 0.5))
+			if cashed > 0.0:
+				_pill(cx, py + lfs + 22.0, "You cashed out at %s×" % CrashPage._fmt(cashed), lfs - 2, UI.BRASS_HI, Color(UI.BRASS_HI, 0.45))
+		elif cashed > 0.0:
+			_pill(cx, py, "Cashed out", lfs, UI.BRASS_HI, Color(UI.BRASS_HI, 0.45))
+		elif idle:
+			_pill(cx, py, "Cash out in time", lfs, UI.SUB, Color(0, 0, 0, 0))
 		# The cash-out flash: the glass lights gold and a ring leaves your point.
 		if flash > 0.0:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(UI.BRASS_HI, 0.22 * flash))

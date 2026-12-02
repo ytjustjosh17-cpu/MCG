@@ -5,6 +5,7 @@ extends CasinoGame
 ## path. Several balls can be in the air; the chips shown catch up as they land.
 
 const RISKS := ["low", "medium", "high"]
+const RISK_NAMES := ["Low", "Medium", "High"]
 const MAX_BALLS := 8
 const DESK_MAX := Vector2(1500, 1100)   # a computer: the cabinet fills the stage
 
@@ -31,11 +32,12 @@ func build_game() -> void:
 	_board.landed.connect(_on_landed)
 	area.add_child(_board)
 	pin_results(_board.pins, true)   # the last five stacked down the glass's right edge
-	area.add_child(trim_line())   # the slots' pays are before the jackpot's share
+	if not Kit.desktop:
+		area.add_child(trim_line())   # the slots' pays are before the jackpot's share (a computer: in the rail)
 	_bet = BetBar.new()
 	_bet.key = game_id()
 	dock.add_child(_bet)
-	_seg = Segmented.new(["Low risk", "Medium", "High risk"])
+	_seg = Segmented.new(RISK_NAMES)
 	_seg.index = clampi(int(Game.ui.get("plinko_risk", 1)), 0, 2)
 	_seg.select(_seg.index)
 	_seg.changed.connect(func(i: int):
@@ -61,6 +63,11 @@ func game_id() -> String:
 	return "plinko"
 
 
+func is_busy() -> bool:
+	## The rail waits while balls are still falling.
+	return _board != null and not _board.balls.is_empty()
+
+
 func desk_board_max() -> Vector2:
 	return DESK_MAX
 
@@ -82,7 +89,7 @@ func _pays() -> VBoxContainer:
 	box.add_theme_constant_override("separation", 8)
 	for i in RISKS.size():
 		var t: Array = PlinkoMath.TABLES[RISKS[i]]
-		box.add_child(pay_line(["Low risk", "Medium", "High risk"][i], "edge ×%s · middle ×%s" % [_num(float(t[0])), _num(float(t[6]))], i == _seg.index))
+		box.add_child(pay_line(RISK_NAMES[i], "edge ×%s · middle ×%s" % [_num(float(t[0])), _num(float(t[6]))], i == _seg.index))
 	return box
 
 
@@ -139,6 +146,8 @@ func _win_feedback(slot: int, paid: float, bet: float) -> void:
 	## the win counts up, big multipliers burst. Never blocks taps.
 	var m := paid / maxf(bet, 0.0001)
 	Kit.sound("ball_drop")
+	if is_real_win(paid, bet) and paid < bet * 10.0 and Game.jackpot_pending() <= 0.0:
+		Kit.sound("win_small")   # a big win gets win_fx's fanfare instead
 	_board.flash(slot, m >= 10.0)
 	# Balls land quickly one after another: only a real win gets a buzz.
 	status.set_win(paid, paid > bet * 1.001)
@@ -162,6 +171,7 @@ class Board extends Control:
 	var _hits := {}           # "row:k" -> time left: a peg glows briefly when the ball strikes it
 	var _tick_ms := 0
 	var _back: Back
+	var _fx: Fx        # the lit slots and their ripples, clipped to the back panel
 	var _glass: Glass
 	var pins: Control   # inside the case: where the last results ride
 
@@ -170,11 +180,14 @@ class Board extends Control:
 		_back = Back.new(self)
 		_back.show_behind_parent = true
 		add_child(_back)
+		_fx = Fx.new(self)
+		_fx.show_behind_parent = true   # under the balls
+		add_child(_fx)
 		_glass = Glass.new()
 		add_child(_glass)
 		pins = Control.new()
 		add_child(pins)
-		for c in [_back, _glass, pins]:
+		for c in [_back, _fx, _glass, pins]:
 			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 			(c as Control).set_anchors_preset(Control.PRESET_FULL_RECT)
 		resized.connect(func():
@@ -182,7 +195,12 @@ class Board extends Control:
 			pins.offset_left = k
 			pins.offset_top = k
 			pins.offset_right = -k
-			pins.offset_bottom = -k)
+			pins.offset_bottom = -k
+			var fk := inset()
+			_fx.offset_left = fk
+			_fx.offset_top = fk
+			_fx.offset_right = -fk
+			_fx.offset_bottom = -fk)
 
 	func set_risk(r: String) -> void:
 		risk = r
@@ -199,6 +217,7 @@ class Board extends Control:
 			_big[slot] = true
 		set_process(true)
 		queue_redraw()
+		_fx.queue_redraw()
 
 	func slot_center(slot: int) -> Vector2:
 		return global_position + slot_rect(slot, _geo()).get_center()
@@ -238,6 +257,7 @@ class Board extends Control:
 		if balls.is_empty() and _flash.is_empty() and _hits.is_empty():
 			set_process(false)
 		queue_redraw()
+		_fx.queue_redraw()
 
 	func inset() -> float:
 		## From the edge to the back panel: the walnut and brass case on a
@@ -271,10 +291,11 @@ class Board extends Control:
 	func slot_rect(k: int, g: Dictionary) -> Rect2:
 		var slots := PlinkoMath.ROWS + 1
 		var gap := float(g["gap"])
-		var x := float(g["cx"]) + (float(k) - float(slots - 1) * 0.5) * gap - gap * 0.5 + 1.0
+		var sp := 1.0 if Kit.desktop else 2.0   # a phone: a clear gap between the narrow slots
+		var x := float(g["cx"]) + (float(k) - float(slots - 1) * 0.5) * gap - gap * 0.5 + sp
 		var sy := float(g["top"]) + float(PlinkoMath.ROWS) * float(g["gy"]) + 8.0
 		var h := 36.0 if not Kit.desktop else clampf(float(g["gy"]) * 0.8, 40.0, 58.0)
-		return Rect2(Vector2(x, sy), Vector2(gap - 2.0, h))
+		return Rect2(Vector2(x, sy), Vector2(gap - sp * 2.0, h))
 
 	static func slot_cols(m: float) -> Array:
 		## [lamp colour, label colour] by what the slot pays: the big edges
@@ -303,7 +324,17 @@ class Board extends Control:
 		var x := x0 + dir * float(g["gap"]) * frac
 		var y := float(g["top"]) - float(g["gy"]) * 0.6 + float(g["gy"]) * (float(step) + frac)
 		y -= sin(frac * PI) * float(g["gy"]) * 0.35   # a small hop off each peg
-		return Vector2(x, y)
+		# It drops into the slot's mouth and no further: the number stays clear.
+		var mouth := float(g["top"]) + float(PlinkoMath.ROWS) * float(g["gy"]) + 8.0 - ball_r(g) * 0.6
+		return Vector2(x, minf(y, mouth))
+
+	func ball_r(g: Dictionary) -> float:
+		return minf(float(g["gap"]), float(g["gy"])) * 0.24
+
+	func ball_fade(b: Dictionary) -> float:
+		## 1 while it falls; fades out over the last half step, in the slot's mouth.
+		var t := float(b["t"]) / STEP_S
+		return clampf((float(PlinkoMath.ROWS + 1) - t) * 2.0, 0.0, 1.0)
 
 	func _draw() -> void:
 		## Only what moves (the case, pegs and slots are Back's).
@@ -320,6 +351,34 @@ class Board extends Control:
 			var h := float(_hits[key]) / 0.25
 			draw_circle(p, pr * (2.4 + h), Color(UI.BULB_ON, 0.2 * h))
 			draw_circle(p, pr, UI.BRASS.lerp(UI.BRASS_GLINT, h))
+		# Balls with a fading trail and a little squash as they strike each peg.
+		var br_r := ball_r(g)
+		for b in balls:
+			var fade := ball_fade(b)
+			if fade <= 0.0:
+				continue
+			for i in range(4, 0, -1):
+				var tb: Dictionary = b.duplicate()
+				tb["t"] = maxf(0.0, float(b["t"]) - float(i) * 0.03)
+				draw_circle(_ball_pos(tb, g), br_r * (1.0 - float(i) * 0.15), Color(UI.IVORY, 0.12 * fade * float(5 - i) / 4.0))
+			var bp := _ball_pos(b, g)
+			var frac := fmod(float(b["t"]) / STEP_S, 1.0)
+			var sq := maxf(0.0, 0.18 - frac) * 1.2   # squashed right after a strike, round again in a blink
+			draw_set_transform(bp, 0.0, Vector2(1.0 + sq, 1.0 - sq))
+			if bool(b.get("gold", false)):   # the jackpot ball: gold with a halo
+				draw_circle(Vector2.ZERO, br_r * 2.2, Color(UI.GOLD, 0.25 * fade))
+				draw_circle(Vector2.ZERO, br_r, Color(UI.GOLD, fade))
+				draw_circle(Vector2(-br_r * 0.3, -br_r * 0.3), br_r * 0.35, Color(UI.TEXT, 0.9 * fade))
+			elif fade >= 1.0:
+				CasinoGame.draw_ball(self, Vector2.ZERO, br_r, UI.IVORY)
+			else:
+				draw_circle(Vector2.ZERO, br_r, Color(UI.IVORY, fade))
+			draw_set_transform(Vector2.ZERO, 0.0)
+
+	func draw_flashes(ci: CanvasItem) -> void:
+		## The lit slots (drawn by Fx, clipped to the back panel).
+		var g := _geo()
+		var gap := float(g["gap"])
 		# Lit slots: the lamp flares, the label brightens, a ring rises.
 		var f: Font = UI.SEMI
 		for k in _flash.keys():
@@ -330,30 +389,13 @@ class Board extends Control:
 			var cols := slot_cols(m)
 			var br := slot_rect(int(k), g)
 			var lamp: Color = cols[0]
-			draw_colored_polygon(UI.rounded_rect_poly(br.grow(6.0 + 4.0 * pulse), 12.0), Color(lamp.lerp(UI.BULB_ON, 0.5), 0.3 * pulse))
-			draw_colored_polygon(UI.rounded_rect_poly(br, 6.0), Color(lamp.lerp(UI.BRASS_GLINT, 0.55), 0.75 * pulse))
-			draw_string(f, Vector2(br.position.x - 1.0, br.position.y + br.size.y * 0.5 + _lfs(gap) * 0.36), PlinkoPage._num(m), HORIZONTAL_ALIGNMENT_CENTER, gap, _lfs(gap), UI.INK)
+			ci.draw_colored_polygon(UI.rounded_rect_poly(br.grow(6.0 + 4.0 * pulse), 12.0), Color(lamp.lerp(UI.BULB_ON, 0.5), 0.3 * pulse))
+			ci.draw_colored_polygon(UI.rounded_rect_poly(br, 6.0), Color(lamp.lerp(UI.BRASS_GLINT, 0.55), 0.75 * pulse))
+			ci.draw_string(f, Vector2(br.get_center().x - gap * 0.5, br.position.y + br.size.y * 0.5 + _lfs(gap) * 0.36), PlinkoPage._num(m), HORIZONTAL_ALIGNMENT_CENTER, gap, _lfs(gap), UI.INK)
 			var life := 1.0 - fl / (0.9 if big else 0.6)
 			var rad := (gap * 0.55) + life * gap * (1.0 if big else 0.5)
-			draw_arc(br.get_center(), rad, 0.0, TAU, 40, Color(UI.BULB_ON if m >= 1.0 else UI.SUB, 0.45 * (1.0 - life)), 1.5, true)
-		# Balls with a fading trail and a little squash as they strike each peg.
-		var br_r := minf(gap, gy) * 0.24
-		for b in balls:
-			for i in range(4, 0, -1):
-				var tb: Dictionary = b.duplicate()
-				tb["t"] = maxf(0.0, float(b["t"]) - float(i) * 0.03)
-				draw_circle(_ball_pos(tb, g), br_r * (1.0 - float(i) * 0.15), Color(UI.IVORY, 0.12 * float(5 - i) / 4.0))
-			var bp := _ball_pos(b, g)
-			var frac := fmod(float(b["t"]) / STEP_S, 1.0)
-			var sq := maxf(0.0, 0.18 - frac) * 1.2   # squashed right after a strike, round again in a blink
-			draw_set_transform(bp, 0.0, Vector2(1.0 + sq, 1.0 - sq))
-			if bool(b.get("gold", false)):   # the jackpot ball: gold with a halo
-				draw_circle(Vector2.ZERO, br_r * 2.2, Color(UI.GOLD, 0.25))
-				draw_circle(Vector2.ZERO, br_r, UI.GOLD)
-				draw_circle(Vector2(-br_r * 0.3, -br_r * 0.3), br_r * 0.35, Color(UI.TEXT, 0.9))
-			else:
-				CasinoGame.draw_ball(self, Vector2.ZERO, br_r, UI.IVORY)
-			draw_set_transform(Vector2.ZERO, 0.0)
+			ci.draw_arc(br.get_center(), rad, 0.0, TAU, 40, Color(UI.BULB_ON if m >= 1.0 else UI.SUB, 0.45 * (1.0 - life)), 1.5, true)
+
 
 	static func _lfs(gap: float) -> int:
 		## The slot labels: never under 13; bigger on a computer's wide slots.
@@ -438,7 +480,24 @@ class Back extends Control:
 			if m >= 10.0:
 				draw_colored_polygon(UI.rounded_rect_poly(br.grow(3.0), 9.0), Color(UI.BULB_ON, 0.12))   # the big edges glow even at rest
 			var lfs := Board._lfs(gap)
-			draw_string(f, Vector2(br.position.x - 1.0, br.position.y + br.size.y * 0.5 + lfs * 0.36), PlinkoPage._num(m), HORIZONTAL_ALIGNMENT_CENTER, gap, lfs, cols[1])
+			draw_string(f, Vector2(br.get_center().x - gap * 0.5, br.position.y + br.size.y * 0.5 + lfs * 0.36), PlinkoPage._num(m), HORIZONTAL_ALIGNMENT_CENTER, gap, lfs, cols[1])
+
+
+class Fx extends Control:
+	## The lit slots and their rising rings, clipped to the back panel so a
+	## ripple never spills over the case.
+	var board: Board
+
+	func _init(b: Board) -> void:
+		board = b
+		clip_contents = true
+
+	func _draw() -> void:
+		if size.x < 40.0 or size.y < 40.0 or board._flash.is_empty():
+			return
+		draw_set_transform(-position)   # the board's coordinates
+		board.draw_flashes(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 class Glass extends Control:

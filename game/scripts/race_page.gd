@@ -84,11 +84,19 @@ func rail_info_content() -> Control:
 
 
 func go_word() -> String:
-	return "race"
+	return "race, skip"
+
+
+func is_busy() -> bool:
+	## The rail waits while the race runs (the result is drawn, not shown yet).
+	return _racing
 
 
 func desk_keys_text() -> String:
-	return "Space race  ·  Left/Right car  ·  Up/Down bet  ·  I rules  ·  Esc back"
+	var t: String = super()
+	if t.contains("Up/Down bet"):
+		return t.replace("Up/Down bet", "Left/Right car  ·  Up/Down bet")
+	return t + "  ·  Left/Right car"
 
 
 func desk_key(code: Key) -> bool:
@@ -120,7 +128,8 @@ func info_content() -> Control:
 func _paint_rows() -> void:
 	for r in _rows:
 		var rr := r as RunnerRow
-		rr.odds = float(_rm.odds[rr.index])
+		rr.odds = shown_odds(float(_rm.odds[rr.index]))
+		rr.win = Game.casino_net(_bet.value * float(_rm.odds[rr.index])) if _bet != null else 0.0
 		rr.picked = rr.index == _pick
 		rr.queue_redraw()
 	if _tote != null:
@@ -136,12 +145,15 @@ func refresh() -> void:
 	_bet.refresh()
 	status.set_chips(Game.chips() - _hidden_win)
 	var name: String = RaceMath.RUNNERS[_pick][0]
-	_go.text = "Racing" if _racing else "Back %s · %s" % [name, Game.money_short(_bet.value)]
-	set_go(_go, not _racing)
+	_go.text = "Skip" if _racing else "Back car %d · %s" % [_pick + 1, Game.money_short(_bet.value)]
+	set_go(_go, true)
+	_paint_rows()
+	_go.tooltip_text = ("Space: %s" % name) if Kit.desktop and not _racing else ("Space" if Kit.desktop else "")
 
 
 func _on_go() -> void:
 	if _racing:
+		_track.skip()   # straight to the finish (the result was drawn at the start)
 		return
 	_bet.refresh()
 	var bet := _bet.value
@@ -189,11 +201,27 @@ func _on_finished() -> void:
 		var place := order.find(_pick)
 		_result.text = "1st %s · Yours %s" % [winner, place_text(place)]
 		_result.add_theme_color_override("font_color", UI.TEXT)
-	win_fx(float(res[1]), _stake, 5.0)
+	var paid := float(res[1])
+	if paid > 0.0:
+		Kit.sound("chip_pay")
+	if is_real_win(paid, _stake) and paid < _stake * 5.0 and Game.jackpot_pending() <= 0.0:
+		Kit.sound("win_small")   # a big win gets win_fx's fanfare instead
+	win_fx(paid, _stake, 5.0)
 	_rm.new_form()   # new odds for the next race
 	_paint_rows()
 	Game.flush_changes()
 	refresh()
+
+
+static func shown_odds(odds: float) -> float:
+	## What a car really pays per £1 backed: the odds after the jackpot's
+	## share (Game.casino_net, as the win is paid).
+	return Game.casino_net(odds)
+
+
+static func odds_text(odds: float) -> String:
+	## "13.6×": one decimal, then the sign.
+	return "%.1f×" % odds
 
 
 static func place_text(place: int) -> String:
@@ -202,29 +230,54 @@ static func place_text(place: int) -> String:
 
 
 static func car_color(i: int, picked := false) -> Color:
-	## Tonal cars, told apart by their numbers; your pick is the red one.
+	## A phone: tonal cars, told apart by their numbers; your pick is the red
+	## one. A computer: each car its own livery (livery()).
+	if Kit.desktop:
+		return livery(i)[0]
 	if picked:
 		return UI.RED
 	var cols := [UI.TEXT, UI.GOLD, UI.SUB, UI.FELT_LINE, UI.UP, UI.DIM]
 	return cols[i % cols.size()]
 
 
-static func draw_car(ci: CanvasItem, p: Vector2, s: float, col: Color, n := 0) -> void:
+static func livery(i: int) -> Array:
+	## A computer: [body, stripe and number] for each car, so all six read
+	## apart at a glance (your pick is marked by its lane, not its colour).
+	var all := [
+		[UI.IVORY, UI.INK],
+		[UI.GOLD, UI.INK],
+		[UI.NEON_TEAL, UI.INK],
+		[UI.FELT_LAMP, UI.IVORY],
+		[UI.SUB, UI.BRASS_HI],
+		[UI.ROUL_BLACK, UI.GOLD],
+	]
+	return all[i % all.size()]
+
+
+static func draw_car(ci: CanvasItem, p: Vector2, s: float, col: Color, n := 0, stripe := Color(0, 0, 0, 0)) -> void:
 	## A low racing car seen from the side, nose to the right; p = middle of its
 	## base. Shadow, two-tone body with a lit top line, a spoiler, the driver's
-	## helmet in the cockpit, a number roundel and wheels with rims.
+	## helmet in the cockpit, a number roundel and wheels with rims. A livery
+	## stripe (a computer) runs nose to tail.
 	var w := 46.0 * s
 	var h := 12.0 * s
 	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-w * 0.52, h * 0.25), p + Vector2(w * 0.55, h * 0.25),
 		p + Vector2(w * 0.45, h * 0.45), p + Vector2(-w * 0.45, h * 0.45)]), Color(UI.INK, 0.45))   # shadow on the track
 	# Spoiler at the back.
-	ci.draw_rect(Rect2(p + Vector2(-w * 0.52, -h * 1.25), Vector2(w * 0.13, h * 0.22)), col.darkened(0.3))
+	var wing := stripe if stripe.a > 0.0 else col.darkened(0.3)
+	ci.draw_rect(Rect2(p + Vector2(-w * 0.52, -h * 1.25), Vector2(w * 0.13, h * 0.22)), wing)
 	ci.draw_line(p + Vector2(-w * 0.46, -h * 1.05), p + Vector2(-w * 0.44, -h * 0.7), col.darkened(0.3), maxf(1.0, s * 2.0))
 	var body := PackedVector2Array([
 		p + Vector2(-w * 0.5, 0), p + Vector2(-w * 0.5, -h * 0.7), p + Vector2(-w * 0.15, -h * 0.8),
 		p + Vector2(0, -h * 1.5), p + Vector2(w * 0.22, -h * 1.5), p + Vector2(w * 0.32, -h * 0.8),
 		p + Vector2(w * 0.5, -h * 0.5), p + Vector2(w * 0.5, 0)])
 	ci.draw_colored_polygon(body, col)
+	if stripe.a > 0.0:
+		# The livery: a band along the flank and a nose cone in the second colour.
+		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-w * 0.5, -h * 0.62), p + Vector2(w * 0.36, -h * 0.72),
+			p + Vector2(w * 0.5, -h * 0.5), p + Vector2(w * 0.5, -h * 0.36), p + Vector2(-w * 0.5, -h * 0.42)]), stripe)
+		ci.draw_colored_polygon(PackedVector2Array([p + Vector2(w * 0.42, -h * 0.55), p + Vector2(w * 0.5, -h * 0.5),
+			p + Vector2(w * 0.5, 0), p + Vector2(w * 0.42, 0)]), stripe)
 	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-w * 0.5, 0), p + Vector2(-w * 0.5, -h * 0.3),
 		p + Vector2(w * 0.5, -h * 0.25), p + Vector2(w * 0.5, 0)]), col.darkened(0.3))   # darker sill
 	ci.draw_polyline(PackedVector2Array([p + Vector2(-w * 0.48, -h * 0.7), p + Vector2(-w * 0.15, -h * 0.8),
@@ -235,8 +288,13 @@ static func draw_car(ci: CanvasItem, p: Vector2, s: float, col: Color, n := 0) -
 	ci.draw_circle(p + Vector2(w * 0.1, -h * 1.12), h * 0.24, UI.TEXT.lerp(col, 0.3))
 	# Number roundel on the side (only when the car is big enough to read it).
 	if n > 0 and h >= 10.0:
-		ci.draw_circle(p + Vector2(-w * 0.2, -h * 0.5), h * 0.36, UI.TEXT)
-		ci.draw_string(UI.SEMI, p + Vector2(-w * 0.2 - 8.0, -h * 0.5 + h * 0.18), str(n), HORIZONTAL_ALIGNMENT_CENTER, 16, int(clampf(h * 0.6, 7.0, 11.0)), UI.INK)
+		var rr := h * (0.36 if stripe.a <= 0.0 else 0.42)
+		var rc := p + Vector2(-w * 0.2, -h * 0.5)
+		ci.draw_circle(rc, rr, UI.TEXT if stripe.a <= 0.0 else UI.IVORY)
+		if stripe.a > 0.0:
+			ci.draw_arc(rc, rr, 0.0, TAU, 24, UI.INK, maxf(1.0, s * 0.8), true)
+		var nfs := int(clampf(h * 0.6, 7.0, 11.0 if stripe.a <= 0.0 else 26.0))
+		ci.draw_string(UI.SEMI if stripe.a <= 0.0 else UI.DISPLAY, rc + Vector2(-rr, nfs * 0.36), str(n), HORIZONTAL_ALIGNMENT_CENTER, rr * 2.0, nfs, UI.INK)
 	for wx in [-0.3, 0.3]:
 		var wc := p + Vector2(w * float(wx), 0)
 		ci.draw_circle(wc, h * 0.44, UI.INK)
@@ -247,7 +305,16 @@ static func draw_car(ci: CanvasItem, p: Vector2, s: float, col: Color, n := 0) -
 
 static func draw_num(ci: CanvasItem, c: Vector2, n: int, lit: bool) -> void:
 	## The car's number in a small disc with a rim (lane and list match).
+	## A computer: the disc wears the car's livery, a lit brass ring for your pick.
 	ci.draw_circle(c + Vector2(0, 1.5), 11.5, Color(UI.INK, 0.4))
+	if Kit.desktop:
+		var lv := livery(n - 1)
+		if lit:
+			ci.draw_circle(c, 15.0, Color(UI.BULB_ON, 0.2))
+			CasinoDecor.brass_ring(ci, c, 11.0, 13.5)
+		ci.draw_circle(c, 11.0, lv[0])
+		ci.draw_string(UI.SEMI, c + Vector2(-11, 5), str(n), HORIZONTAL_ALIGNMENT_CENTER, 22, 13, lv[1])
+		return
 	ci.draw_circle(c, 11.0, UI.RED if lit else UI.RAISED)
 	ci.draw_arc(c, 10.0, PI * 1.1, PI * 1.7, 8, Color(UI.TEXT, 0.3), 1.0, true)
 	ci.draw_string(UI.SEMI, c + Vector2(-11, 5), str(n), HORIZONTAL_ALIGNMENT_CENTER, 22, 13, UI.TEXT)
@@ -255,7 +322,8 @@ static func draw_num(ci: CanvasItem, c: Vector2, n: int, lit: bool) -> void:
 
 class RunnerRow extends Button:
 	var index := 0
-	var odds := 1.0
+	var odds := 1.0     # as paid (after the jackpot's share)
+	var win := 0.0      # what this car pays at the bet now
 	var picked := false
 
 	func _init(i := 0) -> void:
@@ -294,30 +362,45 @@ class RunnerRow extends Button:
 				nm = nm.substr(0, nm.length() - 1)
 			nm = nm.strip_edges() + "..."
 		draw_string(f, Vector2(tx, size.y * 0.45), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.TEXT)
-		var odds_t := ("×%.2f" if narrow else "pays ×%.2f") % odds   # narrow: the odds alone
+		var odds_t := RacePage.odds_text(odds) if narrow else "pays " + RacePage.odds_text(odds)   # narrow: the odds alone
 		draw_string(UI.REG, Vector2(tx, size.y * 0.8), odds_t, HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.GOLD if picked else UI.SUB)
 
 
 	func _draw_tote() -> void:
-		## A computer: one cell of the tote board. The car's plate, its name,
-		## and its odds in lit figures; your pick framed in brass.
+		## A computer: one cell of the tote board. The car's livery plate, its
+		## name, and its odds (as paid) in lit figures; your pick framed in
+		## brass, with what it pays at your bet.
 		var cell := Rect2(Vector2(4, 4), size - Vector2(8, 8))
 		draw_colored_polygon(UI.rounded_rect_poly(cell, 6.0), UI.VIGNETTE)
+		# A faint grid of unlit dots behind the figures, like a lamp board.
+		var dx := cell.end.x - 14.0
+		while dx > cell.position.x + cell.size.x * 0.55:
+			var dy := cell.position.y + 7.0
+			while dy < cell.end.y - 5.0:
+				draw_rect(Rect2(Vector2(dx, dy), Vector2(1.5, 1.5)), Color(UI.BULB_OFF, 0.5))
+				dy += 5.0
+			dx -= 5.0
 		if picked:
 			draw_colored_polygon(UI.rounded_rect_poly(cell, 6.0), Color(UI.BULB_ON, 0.08))
 			CasinoDecor.brass_rect(self, cell, 6.0, 2.0)
 		else:
 			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(cell, 6.0)), Color(UI.BRASS_LO, 0.6), 1.0, true)
-		RacePage.draw_num(self, Vector2(cell.position.x + 22.0, size.y * 0.5), index + 1, picked)
-		var odds_t := "×%.2f" % odds
+		# The livery plate: the car's colours down the left edge, its number big.
+		var lv := RacePage.livery(index)
+		var plate := Rect2(cell.position + Vector2(6, 6), Vector2(minf(46.0, cell.size.y - 12.0), cell.size.y - 12.0))
+		draw_colored_polygon(UI.rounded_rect_poly(plate, 5.0), lv[0])
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(plate.position + Vector2(0, plate.size.y * 0.72), Vector2(plate.size.x, plate.size.y * 0.28)), 4.0), lv[1])
+		var nfs := int(clampf(plate.size.y * 0.55, 16.0, 30.0))
+		draw_string(UI.DISPLAY, Vector2(plate.position.x, plate.position.y + plate.size.y * 0.42 + nfs * 0.36), str(index + 1), HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, nfs, lv[1])
+		var odds_t := RacePage.odds_text(odds)
 		var ofs := int(clampf(size.y * 0.5, 22.0, 34.0))
 		var ow := UI.DISPLAY.get_string_size(odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs).x
 		var ox := cell.end.x - 12.0 - ow
 		var oy := size.y * 0.5 + ofs * 0.36
 		# Lit figures: a soft amber bloom, then the digits.
-		draw_string_outline(UI.DISPLAY, Vector2(ox, oy), odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, 6, Color(UI.BULB_ON, 0.12))
+		draw_string_outline(UI.DISPLAY, Vector2(ox, oy), odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, 6, Color(UI.BULB_ON, 0.14 if picked else 0.08))
 		draw_string(UI.DISPLAY, Vector2(ox, oy), odds_t, HORIZONTAL_ALIGNMENT_LEFT, -1, ofs, UI.BULB_ON if picked else UI.BULB_ON.lerp(UI.SUB, 0.3))
-		var tx := cell.position.x + 44.0
+		var tx := plate.end.x + 12.0
 		var room := ox - tx - 8.0
 		var nm := String(RaceMath.RUNNERS[index][0])
 		var fs := 16
@@ -328,7 +411,11 @@ class RunnerRow extends Button:
 			while nm.length() > 1 and f.get_string_size(nm + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
 				nm = nm.substr(0, nm.length() - 1)
 			nm = nm.strip_edges() + "..."
-		draw_string(f, Vector2(tx, size.y * 0.5 + fs * 0.36), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.IVORY if picked else UI.TEXT)
+		var two := picked and win > 0.0 and size.y >= 52.0
+		var ny := size.y * (0.42 if two else 0.5) + fs * 0.36
+		draw_string(f, Vector2(tx, ny), nm, HORIZONTAL_ALIGNMENT_LEFT, room, fs, UI.IVORY if picked else UI.TEXT)
+		if two:
+			draw_string(UI.REG, Vector2(tx, ny + 18.0), "Wins " + Game.money_short(win), HORIZONTAL_ALIGNMENT_LEFT, room, 13, UI.BRASS_HI)
 
 
 class Tote extends PanelContainer:
@@ -353,13 +440,15 @@ class Tote extends PanelContainer:
 		CasinoDecor.wood_rail(self, r, 14.0, 6.0)
 		CasinoDecor.brass_rect(self, r.grow(-6.0), 9.0, 2.0)
 		draw_colored_polygon(UI.rounded_rect_poly(r.grow(-9.0), 7.0), UI.INK)
-		draw_string(UI.DISPLAY, Vector2(24, 27), "ODDS", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UI.BRASS_HI)
+		CasinoDecor.neon_text(self, UI.DISPLAY, Vector2(24, 27), "WIN ODDS", 16, UI.BULB_ON, 0.8)
+		draw_string(UI.SEMI, Vector2(0, 26), "Pays per £1", HORIZONTAL_ALIGNMENT_RIGHT, size.x - 26.0, 13, UI.SUB)
 
 
 class Track extends Control:
 	## Six lanes; each car's finishing time follows the drawn order. The
 	## scene (grass, lanes, rails, start and finish) is TrackBack, drawn
-	## once; this draws the cars, the result and the photo-finish flash.
+	## once; this draws the cars, the running order, the result and the
+	## photo-finish flash.
 	signal finished
 	const BASE_S := 5.0
 	var pick := 0:
@@ -406,6 +495,20 @@ class Track extends Control:
 			queue_redraw()
 			finished.emit.call_deferred()
 
+	func skip() -> void:
+		## Straight to the finish: every car on its place, the result now.
+		## Only while it runs, so `finished` fires once.
+		if not _running:
+			return
+		var last := 0.0
+		for v in _finish_t:
+			last = maxf(last, float(v))
+		_t = last + 0.4
+		_running = false
+		set_process(false)
+		queue_redraw()
+		finished.emit()
+
 	func _process(delta: float) -> void:
 		if not _running:
 			set_process(false)
@@ -436,18 +539,24 @@ class Track extends Control:
 	func geo() -> Dictionary:
 		## The scene's measures, shared with TrackBack: the face inside the
 		## case, the lanes' top and height, start x0 and finish x1. A
-		## computer adds a strip of grass above and below the lanes.
+		## computer adds a strip of grass above and below the lanes and a
+		## row of starting stalls.
 		var k := clampf(minf(size.x, size.y) * 0.03, 14.0, 26.0) if Kit.desktop else 5.0
 		var face := Rect2(Vector2.ZERO, size).grow(-k)
-		var verge := clampf(face.size.y * 0.06, 14.0, 44.0) if Kit.desktop else 0.0
+		var verge := clampf(face.size.y * 0.07, 14.0, 52.0) if Kit.desktop else 0.0
 		var top := face.position.y + 6.0 + verge
 		var lane_h := (face.size.y - 12.0 - verge * 2.0) / 6.0
-		var x0 := (face.position.x + 66.0 + 23.0 * car_scale(lane_h)) if Kit.desktop else 64.0   # a computer: the car's tail clears its plate
-		var x1 := (face.end.x - 34.0) if Kit.desktop else size.x - 30.0
-		return {"k": k, "face": face, "verge": verge, "top": top, "lane_h": lane_h, "x0": x0, "x1": x1}
+		var cs := car_scale(lane_h)
+		var stall := 0.0
+		if Kit.desktop:
+			stall = face.position.x + 56.0   # the stalls' back wall, past the lane plates
+		var x0 := (stall + 6.0 + 23.0 * cs) if Kit.desktop else 64.0   # a computer: the car sits in its stall
+		var x1 := (face.end.x - 40.0) if Kit.desktop else size.x - 30.0
+		return {"k": k, "face": face, "verge": verge, "top": top, "lane_h": lane_h, "x0": x0, "x1": x1, "stall": stall, "cs": cs}
 
 	func car_scale(lane_h: float) -> float:
-		return clampf(lane_h / 52.0, 0.7, 2.0) if Kit.desktop else 0.7
+		## A computer: big cars that nearly fill their lane (a phone: as always).
+		return clampf(lane_h / 52.0 * 1.6, 0.7, 3.4) if Kit.desktop else 0.7
 
 	func _progress(i: int) -> float:
 		if _finish_t.is_empty():
@@ -456,6 +565,11 @@ class Track extends Control:
 		var x := clampf(_t / T, 0.0, 1.0)
 		# Uneven pace (surges and fades) that still ends at the finish on time.
 		return clampf(x + sin(x * PI) * 0.06 * sin(_t * 1.7 + float(_phase[i])), 0.0, 1.0)
+
+	func _car_x(i: int, g: Dictionary) -> float:
+		var car_w := 46.0 * float(g["cs"])
+		var x1 := float(g["x1"])
+		return lerpf(float(g["x0"]), x1 - (car_w * 0.5 + 2.0 if Kit.desktop else 20.0), _progress(i))
 
 	func _draw() -> void:
 		if size.x < 40.0 or size.y < 40.0:
@@ -466,29 +580,49 @@ class Track extends Control:
 		var lane_h := float(g["lane_h"])
 		var x0 := float(g["x0"])
 		var x1 := float(g["x1"])
-		var cs := car_scale(lane_h)
+		var cs := float(g["cs"])
 		var car_w := 46.0 * cs
+		var desk := Kit.desktop
 		var done := not _running and not _order.is_empty()
+		if desk:
+			# Your lane lit warm from end to end.
+			var py := top + lane_h * float(pick)
+			draw_rect(Rect2(Vector2(face.position.x + 2, py + 1), Vector2(face.size.x - 4, lane_h - 2)), Color(UI.BULB_ON, 0.05))
 		for i in 6:
 			var y := top + lane_h * float(i)
 			if done and int(_order[0]) == i:
 				draw_rect(Rect2(Vector2(face.position.x + 2, y + 1), Vector2(face.size.x - 4, lane_h - 2)), Color(UI.GOLD, 0.14))
-			var px := lerpf(x0, x1 - (car_w * 0.5 + 2.0 if Kit.desktop else 20.0), _progress(i))
-			var cp := Vector2(px, y + lane_h * 0.78)
+			var px := _car_x(i, g)
+			var cp := Vector2(px, y + lane_h * (0.74 if desk else 0.78))
 			if _running and px > x0 + 4.0:   # speed streaks behind a moving car
 				for k in 3:
-					var sy := cp.y - lane_h * (0.15 + 0.15 * float(k))
+					var sy := cp.y - lane_h * (0.15 + 0.15 * float(k)) * (0.8 if desk else 1.0)
 					var u := cs / 0.7   # a phone: 26 and 18 px behind, as always
-					draw_line(Vector2(px - 26.0 * u - float(k) * 6.0 * u, sy), Vector2(px - 18.0 * u - float(k) * 3.0 * u, sy), Color(UI.TEXT, 0.18), 1.0)
-			RacePage.draw_car(self, cp, cs, RacePage.car_color(i, i == pick), i + 1)
+					if desk:
+						var xe := px - car_w * 0.55 - float(k) * 3.0 * u
+						draw_line(Vector2(xe - (8.0 + float(k) * 5.0) * u, sy), Vector2(xe, sy), Color(UI.TEXT, 0.16), 1.5)
+					else:
+						draw_line(Vector2(px - 26.0 * u - float(k) * 6.0 * u, sy), Vector2(px - 18.0 * u - float(k) * 3.0 * u, sy), Color(UI.TEXT, 0.18), 1.0)
+			if desk:
+				if i == pick:
+					# Your car: a warm pool of light under it.
+					draw_set_transform(cp + Vector2(0, -lane_h * 0.05), 0.0, Vector2(1.0, 0.32))
+					draw_circle(Vector2.ZERO, car_w * 0.62, Color(UI.BULB_ON, 0.12))
+					draw_set_transform(Vector2.ZERO, 0.0)
+				var lv := RacePage.livery(i)
+				RacePage.draw_car(self, cp, cs, lv[0], i + 1, lv[1])
+			else:
+				RacePage.draw_car(self, cp, cs, RacePage.car_color(i, i == pick), i + 1)
+		if desk and _running:
+			_running_order(g)
 		if done:
 			# The finishing order, big, in each lane just behind its car: 1st
 			# in gold, 2nd and 3rd in white, the rest quiet.
-			var fs := int(clampf(lane_h * 0.62, 13.0, 24.0 if not Kit.desktop else 34.0))
+			var fs := int(clampf(lane_h * 0.62, 13.0, 24.0 if not desk else 40.0))
 			for place in _order.size():
 				var i := int(_order[place])
 				var y := top + lane_h * float(i)
-				var cx := lerpf(x0, x1 - (car_w * 0.5 + 2.0 if Kit.desktop else 20.0), _progress(i))
+				var cx := _car_x(i, g)
 				var tx := RacePage.place_text(place)
 				var col: Color = UI.GOLD if place == 0 else (UI.TEXT if place < 3 else UI.SUB)
 				var tw := UI.DISPLAY.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -496,16 +630,49 @@ class Track extends Control:
 				var pill := Rect2(Vector2(bx - 8.0, y + lane_h * 0.5 - fs * 0.62), Vector2(tw + 16.0, fs * 1.24))
 				draw_colored_polygon(UI.rounded_rect_poly(pill, pill.size.y * 0.5), Color(UI.INK, 0.55))
 				draw_string(UI.DISPLAY, Vector2(bx, y + lane_h * 0.5 + fs * 0.36), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			if desk:
+				_running_order(g)
 		if flash > 0.0:
 			# The photo finish: the scene goes white for a blink, the line burns.
 			draw_rect(face, Color(UI.IVORY, 0.45 * flash))
 			draw_line(Vector2(x1 + 2.0, top), Vector2(x1 + 2.0, top + lane_h * 6.0), Color(UI.BRASS_GLINT, flash), 3.0)
 
+	func _running_order(g: Dictionary) -> void:
+		## A computer: the order as it stands (the result once it's over), as a
+		## row of livery discs on the grass above the track, leader first.
+		var verge := float(g["verge"])
+		if verge < 24.0:
+			return
+		var face: Rect2 = g["face"]
+		var ids: Array = []
+		if not _running and not _order.is_empty():
+			ids = _order.duplicate()
+		else:
+			for i in 6:
+				ids.append(i)
+			ids.sort_custom(func(a, b): return _progress(int(a)) > _progress(int(b)))
+		var r := clampf(verge * 0.3, 9.0, 14.0)
+		var y := face.position.y + 4.0 + verge * 0.5
+		var x := face.position.x + 20.0
+		draw_string(UI.SEMI, Vector2(x, y + 5.0), "Order" if _running else "Result", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.IVORY)
+		x += 70.0
+		for k in ids.size():
+			var i := int(ids[k])
+			var lv := RacePage.livery(i)
+			var c := Vector2(x + r, y)
+			draw_circle(c + Vector2(0, 1.5), r + 1.0, Color(UI.INK, 0.5))
+			if i == pick:
+				CasinoDecor.brass_ring(self, c, r, r + 2.5)
+			draw_circle(c, r, lv[0])
+			draw_string(UI.SEMI, c + Vector2(-r, r * 0.4), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * 1.1), lv[1])
+			x += r * 2.0 + 10.0
+
 
 class TrackBack extends Control:
 	## The still scene, drawn once (and on a resize): the case, grass, the
 	## lanes, white rails with posts, the start line, lane plates and the
-	## chequered finish with its post.
+	## chequered finish with its post. A computer adds starting stalls,
+	## lane numbers painted on the tarmac, distance boards and a finish gantry.
 	var track: Track
 
 	func _init(t: Track) -> void:
@@ -523,8 +690,9 @@ class TrackBack extends Control:
 		var lane_h := float(g["lane_h"])
 		var x0 := float(g["x0"])
 		var x1 := float(g["x1"])
+		var desk := Kit.desktop
 		var r := Rect2(Vector2.ZERO, size)
-		if Kit.desktop:
+		if desk:
 			draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 6), r.size), 18.0), Color(UI.INK, 0.6))
 			draw_colored_polygon(UI.rounded_rect_poly(r, 18.0), UI.WALNUT_DARK)
 			CasinoDecor.wood_rail(self, r, 18.0, k * 0.55)
@@ -549,45 +717,122 @@ class TrackBack extends Control:
 		for i in 6:
 			var y := top + lane_h * float(i)
 			draw_rect(Rect2(Vector2(face.position.x + 2, y), Vector2(face.size.x - 4, lane_h)), UI.SIDE.lerp(UI.PANEL, 0.75 if i % 2 == 0 else 0.35))
+		if desk:
+			# Lane numbers painted on the tarmac, big and worn, a third of the way down.
+			var pfs := int(clampf(lane_h * 0.7, 20.0, 90.0))
+			for i in 6:
+				var y := top + lane_h * float(i)
+				var px := lerpf(x0, x1, 0.36)
+				draw_string(UI.DISPLAY, Vector2(px - pfs, y + lane_h * 0.5 + pfs * 0.36), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, pfs * 2.0, pfs, Color(UI.IVORY, 0.07))
+				draw_string(UI.DISPLAY, Vector2(lerpf(x0, x1, 0.72) - pfs, y + lane_h * 0.5 + pfs * 0.36), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, pfs * 2.0, pfs, Color(UI.IVORY, 0.05))
 		for i in 5:
 			var y := top + lane_h * float(i + 1)
 			var dx := face.position.x + 35.0
 			while dx < x1 - 4.0:
 				draw_line(Vector2(dx, y), Vector2(dx + 8.0, y), Color(UI.TEXT, 0.2), 1.0)
 				dx += 16.0
-		if Kit.desktop:
+		if desk:
 			# Floodlit: a warm pool down the middle, the ends falling dark.
 			CasinoDecor.light_pool(self, face.get_center(), face.size.x * 0.45, 0.06)
 			CasinoDecor.vignette(self, face, 0.35)
 		# Rails top and bottom: a white bar on posts, its shadow on the ground.
-		var rail_w := 3.0 if Kit.desktop else 2.0
+		var rail_w := 3.0 if desk else 2.0
 		for ry in [top - 3.0, top + lane_h * 6.0 + 1.0]:
 			var y := float(ry)
 			draw_rect(Rect2(Vector2(face.position.x + 4, y + rail_w + 1.0), Vector2(face.size.x - 8, rail_w)), Color(UI.INK, 0.35))
-			draw_rect(Rect2(Vector2(face.position.x + 4, y), Vector2(face.size.x - 8, rail_w)), Color(UI.IVORY, 0.8 if Kit.desktop else 0.55))
+			draw_rect(Rect2(Vector2(face.position.x + 4, y), Vector2(face.size.x - 8, rail_w)), Color(UI.IVORY, 0.8 if desk else 0.55))
 			var px := face.position.x + 10.0
 			while px < face.end.x - 6.0:
 				draw_rect(Rect2(Vector2(px, y - 1.0), Vector2(2, rail_w + 4.0)), Color(UI.IVORY, 0.45))
-				px += 22.0 if not Kit.desktop else 30.0
-		# Start line and the finish: a chequer two squares wide and its post.
+				px += 22.0 if not desk else 30.0
+		if desk:
+			_distance_boards(g)
+		# Start line and the finish: a chequer and its post.
 		draw_line(Vector2(x0 - 6.0, top), Vector2(x0 - 6.0, top + lane_h * 6.0), Color(UI.TEXT, 0.25), 2.0)
-		var sq := 6.0 if not Kit.desktop else clampf(lane_h / 8.0, 6.0, 10.0)
+		var sq := 6.0 if not desk else clampf(lane_h / 8.0, 6.0, 12.0)
+		var cols := 2 if not desk else 3
 		var rows := int(lane_h * 6.0 / sq)
 		for q in rows:
-			for c2 in 2:
+			for c2 in cols:
 				var dark := (q + c2) % 2 == 1
 				draw_rect(Rect2(Vector2(x1 + 2.0 + float(c2) * sq, top + float(q) * sq), Vector2(sq, sq)), UI.SIDE if dark else UI.TEXT)
 		if verge > 0.0:
-			var post := Vector2(x1 + 2.0 + sq, face.position.y + 4.0)
-			draw_line(post, Vector2(post.x, top - 3.0), UI.BRASS, 3.0)
-			draw_circle(post + Vector2(0, verge * 0.35), verge * 0.32, UI.NEON)   # the finish disc, the one red
-			draw_circle(post + Vector2(-verge * 0.08, verge * 0.28), verge * 0.1, Color(UI.FLASH, 0.8))
+			_gantry(g, sq * float(cols))
+		if desk:
+			_stalls(g)
+			return
 		# Lane plates at the start: the car's number on a dark plate.
-		var plate_x := (face.position.x + 30.0) if Kit.desktop else 22.0
 		for i in 6:
 			var y := top + lane_h * float(i)
-			if Kit.desktop:
-				var pr := Rect2(Vector2(plate_x - 18.0, y + lane_h * 0.5 - 16.0), Vector2(36, 32))
-				draw_colored_polygon(UI.rounded_rect_poly(pr, 6.0), UI.INK)
-				CasinoDecor.brass_rect(self, pr, 6.0, 1.5)
-			RacePage.draw_num(self, Vector2(plate_x, y + lane_h * 0.5), i + 1, i == track.pick)
+			RacePage.draw_num(self, Vector2(22.0, y + lane_h * 0.5), i + 1, i == track.pick)
+
+	func _stalls(g: Dictionary) -> void:
+		## A computer: the starting stalls, one per lane, with the lane's
+		## plate in the car's livery on the back wall (your pick lit).
+		var face: Rect2 = g["face"]
+		var top := float(g["top"])
+		var lane_h := float(g["lane_h"])
+		var stall := float(g["stall"])
+		var gate := float(g["x0"]) + 23.0 * float(g["cs"]) + 8.0   # the open front of the stalls
+		# The back wall: dark, a brass edge.
+		var wall := Rect2(Vector2(face.position.x + 2.0, top - 6.0), Vector2(stall - face.position.x + 2.0, lane_h * 6.0 + 12.0))
+		draw_rect(wall, UI.WALNUT_DARK)
+		draw_line(Vector2(wall.end.x, wall.position.y), Vector2(wall.end.x, wall.end.y), UI.BRASS, 3.0)
+		for i in 7:
+			# Partitions between the stalls: a brass bar with a padded end.
+			var y := top + lane_h * float(i)
+			draw_line(Vector2(stall, y + 1.5), Vector2(gate, y + 1.5), Color(UI.INK, 0.5), 4.0)
+			draw_line(Vector2(stall, y), Vector2(gate, y), UI.BRASS_LO.lerp(UI.BRASS, 0.6), 3.0)
+			draw_circle(Vector2(gate, y), 4.0, UI.BRASS_HI)
+		for i in 6:
+			var y := top + lane_h * float(i)
+			var lit := i == track.pick
+			var lv := RacePage.livery(i)
+			var ph := clampf(lane_h * 0.62, 26.0, 60.0)
+			var pr := Rect2(Vector2(face.position.x + 8.0, y + (lane_h - ph) * 0.5), Vector2(stall - face.position.x - 14.0, ph))
+			if lit:
+				draw_colored_polygon(UI.rounded_rect_poly(pr.grow(4.0), 8.0), Color(UI.BULB_ON, 0.25))
+			draw_colored_polygon(UI.rounded_rect_poly(pr, 6.0), lv[0])
+			CasinoDecor.brass_rect(self, pr, 6.0, 2.0 if lit else 1.2)
+			var nfs := int(clampf(ph * 0.62, 16.0, 40.0))
+			draw_string(UI.DISPLAY, Vector2(pr.position.x, pr.get_center().y + nfs * 0.36), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, nfs, lv[1])
+
+	func _distance_boards(g: Dictionary) -> void:
+		## A computer: small boards on the far rail, the metres left to the finish.
+		var top := float(g["top"])
+		var x0 := float(g["x0"])
+		var x1 := float(g["x1"])
+		var verge := float(g["verge"])
+		if verge < 24.0:
+			return
+		for q in [[0.25, "300"], [0.5, "200"], [0.75, "100"]]:
+			var x := lerpf(x0, x1, float(q[0]))
+			var b := Rect2(Vector2(x - 20.0, top - verge * 0.78), Vector2(40.0, verge * 0.5))
+			draw_line(Vector2(x, b.end.y), Vector2(x, top - 2.0), UI.IVORY, 2.0)
+			draw_colored_polygon(UI.rounded_rect_poly(b, 4.0), UI.IVORY)
+			var fs := int(clampf(b.size.y * 0.8, 12.0, 22.0))
+			draw_string(UI.SEMI, Vector2(b.position.x, b.get_center().y + fs * 0.36), String(q[1]), HORIZONTAL_ALIGNMENT_CENTER, b.size.x, fs, UI.INK)
+
+	func _gantry(g: Dictionary, cw: float) -> void:
+		## The finish: a post on each rail, a brass beam over the grass with
+		## the word on it, and the red disc of the photo-finish camera.
+		var face: Rect2 = g["face"]
+		var top := float(g["top"])
+		var lane_h := float(g["lane_h"])
+		var verge := float(g["verge"])
+		var x1 := float(g["x1"])
+		var post := x1 + 2.0 + cw * 0.5
+		var low := top + lane_h * 6.0
+		draw_line(Vector2(post, face.position.y + 4.0), Vector2(post, top - 3.0), UI.BRASS, 3.0)
+		draw_line(Vector2(post, low + 3.0), Vector2(post, face.end.y - 4.0), UI.BRASS, 3.0)
+		if Kit.desktop and verge >= 30.0:
+			var bw := 110.0
+			var beam := Rect2(Vector2(post - bw - 14.0, face.position.y + verge * 0.18), Vector2(bw, verge * 0.56))
+			draw_colored_polygon(UI.rounded_rect_poly(beam, 5.0), UI.INK)
+			CasinoDecor.brass_rect(self, beam, 5.0, 1.5)
+			var fs := int(clampf(beam.size.y * 0.62, 12.0, 22.0))
+			draw_string(UI.DISPLAY, Vector2(beam.position.x, beam.get_center().y + fs * 0.36), "FINISH", HORIZONTAL_ALIGNMENT_CENTER, beam.size.x, fs, UI.BRASS_HI)
+			draw_line(Vector2(beam.end.x, beam.get_center().y), Vector2(post, beam.get_center().y), UI.BRASS, 2.0)
+		var disc := Vector2(post, face.position.y + 4.0 + verge * 0.35)
+		draw_circle(disc, verge * 0.3, UI.NEON)   # the finish disc, the one red
+		draw_circle(disc + Vector2(-verge * 0.08, -verge * 0.07), verge * 0.09, Color(UI.FLASH, 0.8))

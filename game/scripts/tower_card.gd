@@ -593,7 +593,7 @@ func _show_combo() -> void:
 	_combo_l.visible = _combo >= 10
 	_combo_l.modulate.a = 1.0
 	var cm := Game.combo_mult(_combo)
-	_combo_l.text = ("%d combo  x%.1f" % [_combo, cm]) if cm > 1.0 else "%d combo" % _combo
+	_combo_l.text = ("%d combo  ×%.1f" % [_combo, cm]) if cm > 1.0 else "%d combo" % _combo
 	if _combo_mark:
 		_combo_mark = false
 		# Stays TEXT: red would vanish against the sun behind it.
