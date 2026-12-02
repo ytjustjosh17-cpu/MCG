@@ -858,8 +858,9 @@ class CasinoArt extends Control:
 				draw_colored_polygon(piece, bg)
 
 	func _card(at: Vector2, h: float, rot: float, rank: String, red: bool) -> void:
-		## A playing card drawn small enough to read: a white face, a big rank
-		## and a pip, in the suit's colour.
+		## A playing card drawn small enough to read: a white face, the rank
+		## as a corner index top left with its pip under it (so a card fanned
+		## over it never hides the rank), in the suit's colour.
 		var w := h * 0.72
 		draw_set_transform(at, rot)
 		var r := Rect2(Vector2.ZERO, Vector2(w, h))
@@ -867,10 +868,18 @@ class CasinoArt extends Control:
 		draw_colored_polygon(UI.rounded_rect_poly(r, w * 0.12), UI.TEXT)
 		var col: Color = UI.ROUL_RED if red else UI.ROUL_BLACK
 		var f: Font = UI.SEMI
-		var fs := int(maxf(8.0, h * 0.46))
-		draw_string(f, Vector2(0, h * 0.5), rank, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
-		var pc := Vector2(w * 0.5, h * 0.74)
-		var pr := w * 0.13
+		var fs := int(maxf(8.0, h * 0.4))
+		var rw := f.get_string_size(rank, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var ix := w * 0.08
+		draw_string(f, Vector2(ix, h * 0.06 + f.get_ascent(fs) * 0.92), rank, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		var pc := Vector2(ix + rw * 0.5, h * 0.06 + f.get_ascent(fs) + w * 0.2)
+		var pr := w * 0.12
+		_pip(pc, pr, red, col)
+		if h >= 26.0:
+			_pip(Vector2(w * 0.62, h * 0.66), w * 0.2, red, col)   # the face's big pip
+		draw_set_transform(Vector2.ZERO, 0.0)
+
+	func _pip(pc: Vector2, pr: float, red: bool, col: Color) -> void:
 		if red:
 			# A heart: two circles over a point.
 			draw_circle(pc + Vector2(-pr * 0.55, -pr * 0.2), pr * 0.62, col)
@@ -882,7 +891,16 @@ class CasinoArt extends Control:
 			draw_circle(pc + Vector2(-pr * 0.55, pr * 0.2), pr * 0.62, col)
 			draw_circle(pc + Vector2(pr * 0.55, pr * 0.2), pr * 0.62, col)
 			draw_colored_polygon(PackedVector2Array([pc + Vector2(0, pr * 0.2), pc + Vector2(pr * 0.4, pr * 1.2), pc + Vector2(-pr * 0.4, pr * 1.2)]), col)
-		draw_set_transform(Vector2.ZERO, 0.0)
+
+	static func body_col(gid: String) -> Color:
+		## A slot cabinet's lacquer: walnut for the classic machines, deep
+		## teal for Neon Reef, gunmetal for Iron Vault.
+		match gid:
+			"neon":
+				return UI.FELT_EDGE.lerp(UI.NEON_TEAL, 0.14)
+			"vault":
+				return UI.TRACK.lerp(UI.INK, 0.45)
+		return UI.WALNUT_DARK.darkened(0.3)
 
 	func _tile(tr: Rect2) -> void:
 		## The small tile under a thumbnail: felt in a walnut rim for the
@@ -920,7 +938,7 @@ class CasinoArt extends Control:
 				var u := minf(s.x, s.y)
 				var r := Rect2(Vector2(s.x * 0.16, s.y * 0.08), Vector2(s.x * 0.62, s.y * 0.86))
 				draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(1.5, 2), r.size), u * 0.1), Color(UI.INK, 0.5))
-				draw_colored_polygon(UI.rounded_rect_poly(r, u * 0.1), UI.WALNUT_DARK.darkened(0.3))
+				draw_colored_polygon(UI.rounded_rect_poly(r, u * 0.1), CasinoArt.body_col(kd))
 				draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(r, u * 0.1)), UI.BRASS, maxf(1.0, u * 0.03), true)
 				draw_line(r.position + Vector2(u * 0.08, 1.0), Vector2(r.end.x - u * 0.08, r.position.y + 1.0), Color(UI.BRASS_GLINT, 0.5), 1.0, true)
 				# The topper's neon strip.
