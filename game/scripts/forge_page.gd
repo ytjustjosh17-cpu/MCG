@@ -11,6 +11,7 @@ const MEGA_X := 30.0
 const EPIC_X := 60.0
 const AUTO_STOP_X := 15.0
 const SKIP_HOLD_MS := 250   # after a spin starts, taps this soon are the same tap (not a skip)
+const HEAD_IDLE := "PAYS ANYWHERE · 8+"
 
 var math: ForgeMath
 var _grid: ForgeGrid
@@ -60,6 +61,12 @@ func build_game() -> void:
 	_grid = ForgeGrid.new()
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(_grid)
+	if Kit.desktop:
+		# A computer: the header's numbers move onto the cabinet's meter.
+		hh.visible = false
+		_grid.head_l = _head
+		_grid.fs_l = _fs_l
+		_grid.tm_l = _tm_l
 	# Dock: the bet, then Buy free spins / Ante / Auto, then SPIN.
 	_bet = BetBar.new()
 	_bet.external = true
@@ -93,16 +100,13 @@ func show_info() -> void:
 
 
 func info_content() -> Control:
-	## A computer's rail: the sheet's three lines (the pays stay in the sheet).
-	if not Kit.desktop:
-		return super()
-	return how_to(["Wins burst, new gems drop in.", "4 sigils: %d free spins. 3 sigils in free spins: %d more." % [ForgeMath.FREE_SPINS, ForgeMath.RETRIGGER], "In free spins, orbs add up and multiply your wins."])
+	## Nothing in a computer's rail: the rules and pays are in the Rules sheet.
+	return super()
 
 
 func desk_board_max() -> Vector2:
-	## A computer: six columns by five rows, as tall as the other slots'
-	## frames (930) and wider than square, so the gems fill the height.
-	return Vector2(1120, board_max().y * DESK_BOARD_K)
+	## A computer: the cabinet stands in its own room across the whole stage.
+	return Vector2(8192, 8192)
 
 
 func auto_spin() -> bool:
@@ -201,7 +205,8 @@ func set_ante(on: bool) -> void:
 
 
 func _refresh_bet() -> void:
-	_bet.show_text(Game.money_short(stake()), "with ante ×1.25" if ante else "")
+	_bet.show_text(Game.money_short(stake()), ("with ante ×%s" % str(ForgeMath.ANTE_X)) if ante else "")
+	_grid.bet_text = Game.money_short(stake())
 	_buy_b.text = "Buy · " + Game.money_short(math.buy_cost(bet()))
 	# Ante is a switch: gold and filled when on, a plain pill when off.
 	_ante_b.text = "Ante on" if ante else "Ante off"
@@ -224,7 +229,7 @@ func refresh() -> void:
 		_shown_chips = Game.chips()
 		status.set_chips(_shown_chips)
 		if not _grid.in_feature():
-			_head.text = "PAYS ANYWHERE · 8 OR MORE"
+			_head.text = HEAD_IDLE
 	_refresh_bet()
 
 
@@ -307,6 +312,7 @@ func buy_now() -> bool:
 
 func _play_round(res: Dictionary) -> void:
 	_last = res
+	_grid.last_win = ""
 	var b := float(res["bet"])
 	_real_win = CasinoGame.is_real_win(float(res.get("paid", 0.0)), math.buy_cost(b) if bool(res.get("bought", false)) else float(res.get("stake", b)))
 	_busy = true
@@ -384,21 +390,23 @@ func _play_spin(g: Dictionary, b: float, tm_before: int, free: bool, added := 0)
 	var steps: Array = g["steps"]
 	var tumble := 0.0
 	if not free:
-		_head.text = "PAYS ANYWHERE · 8 OR MORE"   # "TUMBLE WIN" only once something wins
+		_head.text = HEAD_IDLE   # "TUMBLE WIN" only once something wins
 	for si in range(steps.size()):
 		var stp: Dictionary = steps[si]
 		if si == 0:
+			Kit.sound("reel_spin")
 			await _grid.drop_in(stp, _fast)
 		else:
 			await _grid.tumble_to(steps[si - 1], stp, _fast)
 		if not is_inside_tree():
 			return 0.0
+		Kit.sound("reel_stop")   # the gems land
 		var wins: Array = stp["wins"]
 		if wins.is_empty():
 			break
 		var sx := float(stp["x"]) * b
 		tumble += sx
-		Kit.sound("buy")
+		Kit.sound("coin")
 		Kit.haptic("selection")
 		_head.text = "TUMBLE WIN " + Game.money_short(tumble)
 		await _grid.show_wins(wins, b, _fast)
@@ -423,7 +431,7 @@ func _play_spin(g: Dictionary, b: float, tm_before: int, free: bool, added := 0)
 			_tm_l.text = _tm_text(mult)
 		await _wait(0.7)
 	elif tumble <= 0.0 and not free:
-		_head.text = "PAYS ANYWHERE · 8 OR MORE"
+		_head.text = HEAD_IDLE
 	return money
 
 
@@ -438,10 +446,16 @@ func _finish(res: Dictionary) -> void:
 	var st := math.buy_cost(b) if bool(res.get("bought", false)) else float(res.get("stake", b))
 	win_fx(paid, st, INF)   # the forge has its own big-win banner below
 	if paid > 0.0:
-		if CasinoGame.big_tier(paid, st, b, BIG_X):   # a bought round must beat its cost
+		var big := CasinoGame.big_tier(paid, st, b, BIG_X)   # a bought round must beat its cost
+		if CasinoGame.is_real_win(paid, st):
+			_grid.celebrate(big)
+			if not big:
+				Kit.sound("win_small")
+		if big:
 			var tier := "EPIC WIN" if x >= EPIC_X else ("MEGA WIN" if x >= MEGA_X else "BIG WIN")
 			_grid.big_win(tier, paid, _fast)
-			Kit.sound("fanfare")
+			Kit.sound("win_big")
+			Kit.sound("coin")
 			if not Motion.reduced():
 				var c := Confetti.new(Vector2(Kit.screen().x * 0.5, _grid.global_position.y + 140.0), 80)
 				get_tree().root.get_node("Kit").add_child(c)
@@ -452,8 +466,9 @@ func _finish(res: Dictionary) -> void:
 	var to := Game.chips()
 	status.tween_chips(_shown_chips, to)
 	_shown_chips = to
+	_grid.last_win = Game.money_short(paid) if paid > 0.0 else ""
 	if not bool(res.get("bought", false)) and (res.get("feature", {}) as Dictionary).is_empty() and paid <= 0.0:
-		_head.text = "PAYS ANYWHERE · 8 OR MORE"
+		_head.text = HEAD_IDLE
 	await _wait(0.5 if paid > 0.0 else 0.05)
 	if not is_inside_tree():
 		return
@@ -500,7 +515,7 @@ func _on_auto() -> void:
 		var nn: int = n
 		acts.append({"text": "%d spins" % nn, "style": "secondary", "call": func(): _start_auto(nn)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Autoplay", "Spins at %s each. Stops on free spins, a win of %d× or more, when chips run out, or when you leave." % [Game.money_short(stake()), int(AUTO_STOP_X)], acts)
+	Kit.sheet("Autoplay", "%s a spin. Stops on free spins, a %d× win or when chips run out." % [Game.money_short(stake()), int(AUTO_STOP_X)], acts)
 
 
 func _on_buy() -> void:
@@ -513,12 +528,12 @@ func _on_buy() -> void:
 		Motion.shake(_buy_b)
 		return
 	var cost := math.buy_cost(bet())
-	var body := "%d free spins with a total multiplier, starting now. Costs %s (100× your %s bet)." % [ForgeMath.FREE_SPINS, Game.money_short(cost), Game.money_short(bet())]
+	var body := "%d free spins, orbs multiply.\nCost %s (%d× your bet)." % [ForgeMath.FREE_SPINS, Game.money_short(cost), int(ForgeMath.BUY_X)]
 	var acts: Array = []
 	if Game.chips() >= cost:
 		acts.append({"text": "Buy · " + Game.money_short(cost), "style": "primary", "call": func(): buy_now()})
 	else:
-		body += "\n\nYou have %s in chips." % Game.money_short(Game.chips())
+		body += "\nYou have %s." % Game.money_short(Game.chips())
 		acts.append({"text": "Buy chips", "style": "primary", "call": func(): TradeSheet.open("chips", "", "chips_in")})
 	acts.append({"text": "Not now", "style": "plain"})
 	Kit.sheet("Buy free spins", body, acts)
@@ -607,13 +622,64 @@ class ForgeGrid extends Control:
 	var _feature := false
 	var _glow := 0.0
 	var _was_active := true
+	# A computer: a whole cabinet (SlotsPage.Cab), the window in a clipped
+	# layer, win pills, orbs and banners in a layer over it.
+	var _desk := false
+	var _L := {}
+	var _st := {}
+	var _bg: Control
+	var _win_layer: Control
+	var _fx_layer: Control
+	var _lights: CasinoDecor.Lights
+	var head_l: Label        # the page's labels the meter reads
+	var fs_l: Label
+	var tm_l: Label
+	var bet_text := ""
+	var last_win := ""       # the meter's win once a round is over
+	var _meter_key := ""
+	var _lit := 0.0
+	const ASPECT := 1.2      # six cells by five
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, MIN_CELL * 5.0 + PAD * 2.0 + 4.0)
+		_desk = Kit.desktop
+		if _desk:
+			_st = SlotsPage.Cab.style("forge")
+			_bg = _layer(true)   # the room ends at the stage's edge
+			_bg.draw.connect(func():
+				if _L.is_empty() or size.x < 160.0 or size.y < 160.0:
+					return
+				SlotsPage.Cab.room(_bg, size, _L, _st)
+				SlotsPage.Cab.cabinet(_bg, _L, _st, "SUN FORGE"))
+			_win_layer = _layer(true)
+			_win_layer.draw.connect(func():
+				_win_layer.draw_set_transform(-_win_layer.position)
+				_paint_window(_win_layer))
+			_lights = CasinoDecor.Lights.new(20.0, 8.0, _st["bulb"])
+			add_child(_lights)
+			_fx_layer = _layer(true)   # rays stay on the stage
+			_fx_layer.draw.connect(func():
+				_paint_meter(_fx_layer)
+				_paint_fx(_fx_layer))
 		resized.connect(func():
-			# Cells shrink on a shorter screen so the buttons never sit under the nav.
-			cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), MIN_CELL, CELL if not Kit.desktop else 200.0)   # a computer: the grid fills the frame's height
-			queue_redraw())
+			if _desk:
+				_L = SlotsPage.Cab.layout(size, ASPECT, false)
+				var w: Rect2 = _L["win"]
+				cell = w.size.x / 6.0
+				_bg.size = size
+				_win_layer.position = w.position
+				_win_layer.size = w.size
+				_fx_layer.size = size
+				var top: Rect2 = _L["top"]
+				_lights.position = top.position
+				_lights.size = top.size
+				_lights.inset = SlotsPage.Cab.bulb_inset(_L)
+				_lights.spacing = clampf(top.size.y * 0.16, 14.0, 26.0)
+				_bg.queue_redraw()
+			else:
+				# Cells shrink on a shorter screen so the buttons never sit under the nav.
+				cell = clampf(minf((size.x - PAD * 2.0) / 6.0, (size.y - PAD * 2.0 - 4.0) / 5.0), MIN_CELL, CELL)
+			_rd())
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		syms.resize(30)
 		vals.resize(30)
@@ -625,12 +691,57 @@ class ForgeGrid extends Control:
 		for i in 30:
 			scl[i] = 1.0
 
+	func _layer(clip: bool) -> Control:
+		var c := Control.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.clip_contents = clip
+		add_child(c)
+		return c
+
+	func _rd() -> void:
+		## Redraw (a computer: the window and the effects layers, not the cabinet).
+		queue_redraw()
+		if _desk:
+			_win_layer.queue_redraw()
+			_fx_layer.queue_redraw()
+
+	func celebrate(big: bool) -> void:
+		## A win: the meter glows and the topper's bulbs flash. Never takes a click.
+		_lit = 1.0
+		if _lights != null:
+			_lights.flash(3.0 if big else 1.2)
+
+	func _paint_meter(ci: CanvasItem) -> void:
+		## A computer: the meter reads the page's own labels (bet, the tumble
+		## or feature line, free spins and the total multiplier).
+		if _L.is_empty() or head_l == null:
+			return
+		var mid := head_l.text
+		var left := ["BET", bet_text]
+		var right := ["PAYS", "8+"]
+		if _feature and fs_l != null and tm_l != null:
+			left = ["TOTAL", tm_l.text.replace("TOTAL ", "")]
+			right = ["SPINS", fs_l.text.replace(" SPINS", "")]
+		var cap := "WIN"
+		for k in ["TUMBLE WIN ", "FEATURE WIN "]:
+			if mid.begins_with(k):
+				cap = k.strip_edges()
+				mid = mid.substr(k.length())
+		if mid == ForgePage.HEAD_IDLE:
+			cap = "WIN"
+			mid = last_win if last_win != "" else "0"
+		SlotsPage.Cab.meter_values(ci, _L, _st, left, [cap, mid], right, _lit)
+		# The belly: what the machine does, in three words.
+		var be: Rect2 = _L["belly"]
+		var vs := int(clampf(be.size.y * 0.3, 11.0, 24.0))
+		ci.draw_string(UI.DISPLAY, Vector2(be.position.x, be.get_center().y + float(vs) * 0.36), "FREE SPINS · ORBS ADD UP" if _feature else "TUMBLING GEMS", HORIZONTAL_ALIGNMENT_CENTER, be.size.x, vs, Color(UI.GOLD if _feature else _st["trim_hi"], 0.6))
+
 	func in_feature() -> bool:
 		return _feature
 
 	func set_feature(on: bool) -> void:
 		_feature = on
-		queue_redraw()
+		_rd()
 
 	func show_idle(m: ForgeMath) -> void:
 		var g := m.grid_spin("base", true)
@@ -643,12 +754,14 @@ class ForgeGrid extends Control:
 			off[i] = 0.0
 			scl[i] = 1.0
 			hl[i] = 0
-		queue_redraw()
+		_rd()
 
 	func hurry() -> void:
 		_hurry = true
 
 	func _origin() -> Vector2:
+		if _desk and not _L.is_empty():
+			return (_L["win"] as Rect2).position
 		# Centred in whatever height the page gives the grid.
 		return Vector2((size.x - cell * 6.0) * 0.5, maxf(PAD + 2.0, (size.y - cell * 5.0) * 0.5))
 
@@ -689,8 +802,15 @@ class ForgeGrid extends Control:
 			_big_shown = lerpf(_big_shown, _big_amt, minf(1.0, delta * 4.0))
 		# Redraw only while something moves or glows; a grid at rest stays still (battery).
 		var active := _phase != "" or not _labels.is_empty() or _banner_life > 0.0 or _big_life > 0.0 or _feature or hl.has(1)
+		if _desk:
+			# The meter follows the page's labels; it glows for a moment after a win.
+			var key := "%s|%s|%s|%s|%s|%s" % [head_l.text if head_l else "", fs_l.text if fs_l else "", tm_l.text if tm_l else "", bet_text, last_win, _feature]
+			if key != _meter_key or _lit > 0.0:
+				_meter_key = key
+				_lit = maxf(0.0, _lit - delta * 0.5)
+				_fx_layer.queue_redraw()
 		if active or _was_active:
-			queue_redraw()
+			_rd()
 		_was_active = active
 
 	static func _ease_out_bounce(x: float) -> float:
@@ -744,7 +864,7 @@ class ForgeGrid extends Control:
 				mid += cell_center(int(c))
 			mid /= float(maxi(1, cells.size()))
 			_labels.append([mid, Game.money_short(float(w["x"]) * bet), 1.4])
-		queue_redraw()
+		_rd()
 		await get_tree().create_timer(0.02 if (fast or Motion.reduced()) else Motion.d(0.75 / speed)).timeout
 		await _run("burst", Motion.d(0.28), fast)
 
@@ -806,63 +926,72 @@ class ForgeGrid extends Control:
 		ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
 			PackedColorArray([top, top, bot, bot]))
 
-	func _bolt(p: Vector2) -> void:
-		draw_circle(p, 3.0, UI.INK)
-		draw_circle(p, 2.3, UI.DIM)
-		draw_circle(p + Vector2(-0.7, -0.7), 0.9, Color(UI.TEXT, 0.55))
+	func _bolt(ci: CanvasItem, p: Vector2) -> void:
+		ci.draw_circle(p, 3.0, UI.INK)
+		ci.draw_circle(p, 2.3, UI.DIM)
+		ci.draw_circle(p + Vector2(-0.7, -0.7), 0.9, Color(UI.TEXT, 0.55))
 
-	func _bracket(cx: float, cy: float, dx: float, dy: float) -> void:
+	func _bracket(ci: CanvasItem, cx: float, cy: float, dx: float, dy: float) -> void:
 		## A cast gold corner: a dark keyline under a lit edge.
-		draw_line(Vector2(cx, cy), Vector2(cx + dx, cy), UI.INK, 5.0)
-		draw_line(Vector2(cx, cy), Vector2(cx, cy + dy), UI.INK, 5.0)
-		draw_line(Vector2(cx, cy), Vector2(cx + dx, cy), UI.GOLD, 3.0)
-		draw_line(Vector2(cx, cy), Vector2(cx, cy + dy), UI.GOLD, 3.0)
-		draw_line(Vector2(cx, cy - 1.0), Vector2(cx + dx * 0.7, cy - 1.0), Color(UI.FLASH, 0.6), 1.0)
+		ci.draw_line(Vector2(cx, cy), Vector2(cx + dx, cy), UI.INK, 5.0)
+		ci.draw_line(Vector2(cx, cy), Vector2(cx, cy + dy), UI.INK, 5.0)
+		ci.draw_line(Vector2(cx, cy), Vector2(cx + dx, cy), UI.GOLD, 3.0)
+		ci.draw_line(Vector2(cx, cy), Vector2(cx, cy + dy), UI.GOLD, 3.0)
+		ci.draw_line(Vector2(cx, cy - 1.0), Vector2(cx + dx * 0.7, cy - 1.0), Color(UI.FLASH, 0.6), 1.0)
 
-	func _frame_top(frame: Rect2, seam: Color) -> void:
+	func _frame_top(ci: CanvasItem, frame: Rect2, seam: Color) -> void:
 		## The top rail, drawn again over symbols still dropping in.
-		_vg(self, Rect2(frame.position, Vector2(frame.size.x, PAD)), UI.RAISED.lerp(UI.SIDE, 0.35), UI.SIDE)
+		_vg(ci, Rect2(frame.position, Vector2(frame.size.x, PAD)), UI.RAISED.lerp(UI.SIDE, 0.35), UI.SIDE)
 		# The molten seam glows in layers.
-		draw_rect(Rect2(frame.position + Vector2(0, -4), Vector2(frame.size.x, 8)), Color(seam, seam.a * 0.25))
-		draw_rect(Rect2(frame.position + Vector2(0, -2), Vector2(frame.size.x, 4)), seam)
-		draw_rect(Rect2(frame.position + Vector2(0, -0.5), Vector2(frame.size.x, 1)), Color(UI.FLASH, seam.a * 0.8))
+		ci.draw_rect(Rect2(frame.position + Vector2(0, -4), Vector2(frame.size.x, 8)), Color(seam, seam.a * 0.25))
+		ci.draw_rect(Rect2(frame.position + Vector2(0, -2), Vector2(frame.size.x, 4)), seam)
+		ci.draw_rect(Rect2(frame.position + Vector2(0, -0.5), Vector2(frame.size.x, 1)), Color(UI.FLASH, seam.a * 0.8))
 		for k in 8:
-			_bolt(Vector2(frame.position.x + 8.0 + (frame.size.x - 16.0) * float(k) / 7.0, frame.position.y + 6.0))
+			_bolt(ci, Vector2(frame.position.x + 8.0 + (frame.size.x - 16.0) * float(k) / 7.0, frame.position.y + 6.0))
 		var L := 20.0
-		_bracket(frame.position.x, frame.position.y, L, L)
-		_bracket(frame.end.x, frame.position.y, -L, L)
+		_bracket(ci, frame.position.x, frame.position.y, L, L)
+		_bracket(ci, frame.end.x, frame.position.y, -L, L)
 
 	func _draw() -> void:
+		if _desk:
+			return   # a computer: the cabinet, the window and the effects draw in their own layers
+		_paint_window(self)
+		_paint_fx(self)
+
+	func _paint_window(ci: CanvasItem) -> void:
+		## The window and its symbols (a computer: in the clipped layer, no iron frame).
 		var o := _origin()
 		var win := Rect2(o, Vector2(cell * 6.0, cell * 5.0))
 		var frame := win.grow(PAD)
 		var seam := Color(UI.RED, 0.55 + 0.35 * _glow) if _feature else Color(UI.GOLD, 0.55)   # molten red only in the feature
-		# Shadow, then dark forged iron lit from above, with a bevel.
-		draw_rect(frame.grow(2.0).grow_side(SIDE_BOTTOM, 3.0), Color(UI.INK, 0.6))
-		_vg(self, frame, UI.RAISED.lerp(UI.SIDE, 0.35), UI.SIDE.lerp(UI.INK, 0.4))
-		draw_rect(frame, Color(UI.INK, 0.7), false, 2.0)
-		draw_line(frame.position + Vector2(2, 2), Vector2(frame.end.x - 2, frame.position.y + 2), Color(UI.TEXT, 0.12), 1.0)
-		draw_rect(Rect2(Vector2(frame.position.x, frame.end.y - 3), Vector2(frame.size.x, 3)), Color(UI.GOLD, 0.45))
-		for k in 8:
-			_bolt(Vector2(frame.position.x + 8.0 + (frame.size.x - 16.0) * float(k) / 7.0, frame.end.y - 6.0))
+		if not _desk:
+			# Shadow, then dark forged iron lit from above, with a bevel.
+			ci.draw_rect(frame.grow(2.0).grow_side(SIDE_BOTTOM, 3.0), Color(UI.INK, 0.6))
+			_vg(ci, frame, UI.RAISED.lerp(UI.SIDE, 0.35), UI.SIDE.lerp(UI.INK, 0.4))
+			ci.draw_rect(frame, Color(UI.INK, 0.7), false, 2.0)
+			ci.draw_line(frame.position + Vector2(2, 2), Vector2(frame.end.x - 2, frame.position.y + 2), Color(UI.TEXT, 0.12), 1.0)
+			ci.draw_rect(Rect2(Vector2(frame.position.x, frame.end.y - 3), Vector2(frame.size.x, 3)), Color(UI.GOLD, 0.45))
+			for k in 8:
+				_bolt(ci, Vector2(frame.position.x + 8.0 + (frame.size.x - 16.0) * float(k) / 7.0, frame.end.y - 6.0))
 		# The window: a deep recess with an inner shadow along the top.
-		draw_rect(win.grow(2.0), UI.INK)
-		_vg(self, win, UI.INK, UI.INK.lerp(UI.WINDOW, 0.6))
+		ci.draw_rect(win.grow(2.0), UI.INK)
+		_vg(ci, win, UI.INK, UI.INK.lerp(UI.WINDOW, 0.6))
 		# Every cell is a recessed plate: dark top edge, lit lower lip, a faint checker.
 		for i in 30:
 			var pr := Rect2(cell_center(i) - Vector2(cell, cell) * 0.5, Vector2(cell, cell)).grow(-2.5)
 			var even := ((i / 5) + (i % 5)) % 2 == 0
-			draw_rect(pr, Color(UI.WINDOW, 0.9 if even else 0.7))
-			draw_line(pr.position, Vector2(pr.end.x, pr.position.y), Color(UI.INK, 0.8), 1.5)
-			draw_line(Vector2(pr.position.x, pr.end.y), pr.end, Color(UI.TEXT, 0.05), 1.0)
+			ci.draw_rect(pr, Color(UI.WINDOW, 0.9 if even else 0.7))
+			ci.draw_line(pr.position, Vector2(pr.end.x, pr.position.y), Color(UI.INK, 0.8), 1.5)
+			ci.draw_line(Vector2(pr.position.x, pr.end.y), pr.end, Color(UI.TEXT, 0.05), 1.0)
 		# Heat from the furnace below, stronger in the feature.
 		var heat := 0.10 if not _feature else 0.18
-		_vg(self, Rect2(Vector2(win.position.x, win.end.y - cell * 1.4), Vector2(win.size.x, cell * 1.4)), Color(UI.RED, 0.0), Color(UI.RED, heat))
+		_vg(ci, Rect2(Vector2(win.position.x, win.end.y - cell * 1.4), Vector2(win.size.x, cell * 1.4)), Color(UI.RED, 0.0), Color(UI.RED, heat))
 		# Symbols (clipped to the window by the top rail drawn again below).
 		for i in 30:
 			var p := cell_center(i) + Vector2(0, off[i])
-			# Falling symbols appear from under the top rail, never above the frame.
-			if p.y - cell * 0.4 < frame.position.y:
+			# Falling symbols appear from under the top rail, never above the frame
+			# (a computer's window layer clips them instead).
+			if (p.y - cell * 0.4 < frame.position.y and not _desk) or p.y + cell * 0.5 < win.position.y:
 				continue
 			var a := clampf((p.y - (o.y - cell * 0.5)) / (cell * 0.5), 0.0, 1.0)
 			if scl[i] <= 0.01:
@@ -870,9 +999,9 @@ class ForgeGrid extends Control:
 			if hl[i] == 1:
 				var r := Rect2(cell_center(i) - Vector2(cell, cell) * 0.5, Vector2(cell, cell)).grow(-2.0)
 				for g in 3:
-					draw_rect(r.grow(-float(g) * 3.0), Color(UI.GOLD, (0.10 + 0.08 * _glow) * (1.0 - float(g) * 0.3)))
-				draw_rect(r, Color(UI.GOLD, 0.75 + 0.25 * _glow), false, 2.0)
-			draw_symbol(self, syms[i], vals[i], p, cell, a, scl[i])
+					ci.draw_rect(r.grow(-float(g) * 3.0), Color(UI.GOLD, (0.10 + 0.08 * _glow) * (1.0 - float(g) * 0.3)))
+				ci.draw_rect(r, Color(UI.GOLD, 0.75 + 0.25 * _glow), false, 2.0)
+			draw_symbol(ci, syms[i], vals[i], p, cell, a, scl[i])
 		# Bursting clusters throw sparks and shards outwards.
 		if _phase == "burst" and not Motion.reduced():
 			var k := clampf(_phase_t / maxf(_dur, 0.001), 0.0, 1.0)
@@ -885,11 +1014,20 @@ class ForgeGrid extends Control:
 					var d := Vector2(cos(ang), sin(ang))
 					var p0 := cc + d * cell * (0.15 + 0.55 * k)
 					var p1 := cc + d * cell * (0.28 + 0.75 * k)
-					draw_line(p0, p1, Color(UI.GOLD if sp % 2 == 0 else UI.FLASH, 1.0 - k), 2.0, true)
-				draw_circle(cc, cell * 0.45 * k, Color(UI.FLASH, 0.35 * (1.0 - k)))
-		_frame_top(frame, seam)
-		_bracket(frame.position.x, frame.end.y, 20.0, -20.0)
-		_bracket(frame.end.x, frame.end.y, -20.0, -20.0)
+					ci.draw_line(p0, p1, Color(UI.GOLD if sp % 2 == 0 else UI.FLASH, 1.0 - k), 2.0, true)
+				ci.draw_circle(cc, cell * 0.45 * k, Color(UI.FLASH, 0.35 * (1.0 - k)))
+		if _desk:
+			# The seam along the top of the window: gold, molten red in the feature.
+			ci.draw_rect(Rect2(win.position, Vector2(win.size.x, 3.0)), seam)
+			return
+		_frame_top(ci, frame, seam)
+		_bracket(ci, frame.position.x, frame.end.y, 20.0, -20.0)
+		_bracket(ci, frame.end.x, frame.end.y, -20.0, -20.0)
+
+	func _paint_fx(ci: CanvasItem) -> void:
+		## Win pills, flying orbs and banners, over the window.
+		var o := _origin()
+		var win := Rect2(o, Vector2(cell * 6.0, cell * 5.0))
 		# Win amounts over their clusters, on small gold-ruled pills.
 		var f: Font = UI.DISPLAY
 		for lb in _labels:
@@ -898,32 +1036,32 @@ class ForgeGrid extends Control:
 			var al := clampf(float(lb[2]) / 0.4, 0.0, 1.0)
 			var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 			var pr2 := Rect2(pos - Vector2(w * 0.5 + 10.0, 17.0), Vector2(w + 20.0, 32.0))
-			draw_colored_polygon(UI.rounded_rect_poly(pr2, 14.0), Color(UI.INK, 0.85 * al))
-			draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(pr2, 14.0)), Color(UI.GOLD, 0.8 * al), 1.5, true)
-			draw_string(f, pos + Vector2(-w * 0.5 + 1.0, 9.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(UI.INK, al))
-			draw_string(f, pos + Vector2(-w * 0.5, 8.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(UI.GOLD, al))
+			ci.draw_colored_polygon(UI.rounded_rect_poly(pr2, 14.0), Color(UI.INK, 0.85 * al))
+			ci.draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(pr2, 14.0)), Color(UI.GOLD, 0.8 * al), 1.5, true)
+			ci.draw_string(f, pos + Vector2(-w * 0.5 + 1.0, 9.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(UI.INK, al))
+			ci.draw_string(f, pos + Vector2(-w * 0.5, 8.0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(UI.GOLD, al))
 		# Orbs flying up to the multiplier, with a short trail.
 		for of in _orb_fly:
 			var from: Vector2 = of[0]
-			var to := Vector2(size.x * 0.5, -26.0)
+			var to := Vector2(size.x * 0.5, -26.0) if not _desk else (SlotsPage.Cab.meter_cells(_L)[2] as Rect2).get_center()
 			var k := _orb_k
 			for tr in 3:
 				var kk := maxf(0.0, k - 0.06 * float(tr + 1))
 				var tp := from.lerp(to, kk * kk) + Vector2(0, -sin(kk * PI) * 30.0)
-				draw_circle(tp, cell * 0.2 * (1.0 - 0.4 * kk) * (1.0 - 0.25 * tr), Color(UI.RED, 0.25 - 0.07 * tr))
+				ci.draw_circle(tp, cell * 0.2 * (1.0 - 0.4 * kk) * (1.0 - 0.25 * tr), Color(UI.RED, 0.25 - 0.07 * tr))
 			var pp := from.lerp(to, k * k) + Vector2(0, -sin(k * PI) * 30.0)
-			draw_symbol(self, ForgeMath.ORB, int(of[1]), pp, cell * (1.0 - 0.4 * k), 1.0, 1.0)
+			draw_symbol(ci, ForgeMath.ORB, int(of[1]), pp, cell * (1.0 - 0.4 * k), 1.0, 1.0)
 		# Banners (never block taps: drawn, not a control).
 		if _banner_life > 0.0:
 			var ba := clampf(_banner_life / 0.3, 0.0, 1.0)
 			var br := Rect2(Vector2(win.position.x + 8.0, win.get_center().y - 46.0), Vector2(win.size.x - 16.0, 92.0))
-			draw_colored_polygon(UI.rounded_rect_poly(br, 14.0), Color(UI.INK, 0.9 * ba))
-			_vg(self, Rect2(br.position + Vector2(0, 4), Vector2(br.size.x, br.size.y * 0.45)), Color(UI.GOLD, 0.1 * ba), Color(UI.GOLD, 0.0))
-			draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(br, 14.0)), Color(UI.GOLD, ba), 2.0, true)
-			draw_string(f, Vector2(br.position.x + 2.0, br.position.y + 48.0), _banner, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 30, Color(UI.INK, ba))
-			draw_string(f, Vector2(br.position.x, br.position.y + 46.0), _banner, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 30, Color(UI.GOLD, ba))
+			ci.draw_colored_polygon(UI.rounded_rect_poly(br, 14.0), Color(UI.INK, 0.9 * ba))
+			_vg(ci, Rect2(br.position + Vector2(0, 4), Vector2(br.size.x, br.size.y * 0.45)), Color(UI.GOLD, 0.1 * ba), Color(UI.GOLD, 0.0))
+			ci.draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(br, 14.0)), Color(UI.GOLD, ba), 2.0, true)
+			ci.draw_string(f, Vector2(br.position.x + 2.0, br.position.y + 48.0), _banner, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 30, Color(UI.INK, ba))
+			ci.draw_string(f, Vector2(br.position.x, br.position.y + 46.0), _banner, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 30, Color(UI.GOLD, ba))
 			if _banner_sub != "":
-				draw_string(UI.SEMI, Vector2(br.position.x, br.position.y + 74.0), _banner_sub, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 15, Color(UI.TEXT, ba))
+				ci.draw_string(UI.SEMI, Vector2(br.position.x, br.position.y + 74.0), _banner_sub, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, 15, Color(UI.TEXT, ba))
 		if _big_life > 0.0:
 			var ga := clampf(_big_life / 0.4, 0.0, 1.0)
 			var gr2 := Rect2(Vector2(win.position.x - 4.0, win.get_center().y - 72.0), Vector2(win.size.x + 8.0, 144.0))
@@ -931,14 +1069,18 @@ class ForgeGrid extends Control:
 			if not Motion.reduced():
 				for i in 14:
 					var ang := _t * 0.7 + TAU * float(i) / 14.0
-					draw_colored_polygon(PackedVector2Array([gc, gc + Vector2(cos(ang), sin(ang)) * size.x * 0.75, gc + Vector2(cos(ang + 0.11), sin(ang + 0.11)) * size.x * 0.75]), Color(UI.GOLD, 0.07 * ga))
-			draw_colored_polygon(UI.rounded_rect_poly(gr2, 16.0), Color(UI.INK, 0.93 * ga))
-			_vg(self, Rect2(gr2.position + Vector2(0, 6), Vector2(gr2.size.x, gr2.size.y * 0.4)), Color(UI.GOLD, 0.12 * ga), Color(UI.GOLD, 0.0))
-			draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(gr2, 16.0)), Color(UI.GOLD, ga), 3.0, true)
-			draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(gr2.grow(-8.0), 11.0)), Color(UI.GOLD, 0.45 * ga), 1.2, true)
-			draw_string(f, Vector2(gr2.position.x + 2.0, gr2.position.y + 60.0), _big, HORIZONTAL_ALIGNMENT_CENTER, gr2.size.x, 40, Color(UI.INK, ga))
-			draw_string(f, Vector2(gr2.position.x, gr2.position.y + 58.0), _big, HORIZONTAL_ALIGNMENT_CENTER, gr2.size.x, 40, Color(UI.GOLD, ga))
-			draw_string(f, Vector2(gr2.position.x, gr2.position.y + 110.0), Game.money_short(_big_shown), HORIZONTAL_ALIGNMENT_CENTER, gr2.size.x, 38, Color(UI.TEXT, ga))
+					ci.draw_colored_polygon(PackedVector2Array([gc, gc + Vector2(cos(ang), sin(ang)) * size.x * 0.75, gc + Vector2(cos(ang + 0.11), sin(ang + 0.11)) * size.x * 0.75]), Color(UI.GOLD, 0.07 * ga))
+			ci.draw_colored_polygon(UI.rounded_rect_poly(gr2, 16.0), Color(UI.INK, 0.93 * ga))
+			_vg(ci, Rect2(gr2.position + Vector2(0, 6), Vector2(gr2.size.x, gr2.size.y * 0.4)), Color(UI.GOLD, 0.12 * ga), Color(UI.GOLD, 0.0))
+			ci.draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(gr2, 16.0)), Color(UI.GOLD, ga), 3.0, true)
+			ci.draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(gr2.grow(-8.0), 11.0)), Color(UI.GOLD, 0.45 * ga), 1.2, true)
+			if _desk:
+				CasinoDecor.neon_text(ci, f, Vector2(gr2.position.x, gr2.position.y + 58.0), _big, 40, UI.NEON, ga, gr2.size.x)   # a computer: the win in neon
+			else:
+				ci.draw_string(f, Vector2(gr2.position.x + 2.0, gr2.position.y + 60.0), _big, HORIZONTAL_ALIGNMENT_CENTER, gr2.size.x, 40, Color(UI.INK, ga))
+				ci.draw_string(f, Vector2(gr2.position.x, gr2.position.y + 58.0), _big, HORIZONTAL_ALIGNMENT_CENTER, gr2.size.x, 40, Color(UI.GOLD, ga))
+			ci.draw_string(f, Vector2(gr2.position.x, gr2.position.y + 110.0), Game.money_short(_big_shown), HORIZONTAL_ALIGNMENT_CENTER, gr2.size.x, 38, Color(UI.TEXT, ga))
+
 
 	static func draw_symbol(ci: CanvasItem, sym: int, val: int, c: Vector2, s: float, alpha: float, k: float) -> void:
 		## Every symbol drawn in code, centred on c, in a box of side s.

@@ -31,6 +31,7 @@ var _free_won := 0.0
 var _free_line := 0.0
 var _free_cost := 0.0   # what a bought feature cost (0 when spins were won): its spins must beat it to be a "win"
 var _last: Dictionary = {}      # last result, for tests
+var _stop_frame := -1           # the frame a reel last clunked to a stop
 
 
 func _init(t := "classic") -> void:
@@ -44,7 +45,11 @@ func build_game() -> void:
 	_machine.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_machine.reels_stopped.connect(_on_stopped)
 	_machine.reel_landed.connect(func(_i: int):
-		Kit.sound("tap")
+		# One clunk a frame: a slam lands all five reels at once.
+		var fr := Engine.get_process_frames()
+		if fr != _stop_frame:
+			_stop_frame = fr
+			Kit.sound("reel_stop")
 		Kit.haptic("selection"))
 	area.add_child(_machine)
 	# Dock: the bet (total, with the line bet under it), Auto and Bonus, SPIN.
@@ -85,10 +90,13 @@ func show_info() -> void:
 
 
 func info_content() -> Control:
-	## A computer's rail: the pay table's three lines (the pays stay in it).
-	if not Kit.desktop:
-		return super()
-	return how_to(["20 lines, left to right.", "Wild = any symbol except the scatter.", "3 scatters: %d free spins, wins ×%d." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT)]])
+	## Nothing in a computer's rail: the rules and pays are in the Rules sheet.
+	return super()
+
+
+func desk_board_max() -> Vector2:
+	## A computer: the cabinet stands in its own room across the whole stage.
+	return Vector2(8192, 8192)
 
 
 func auto_spin() -> bool:
@@ -165,6 +173,7 @@ func _step_bet(d: int) -> void:
 func _refresh_bet() -> void:
 	var lb := line_bet() if _free_left <= 0 else _free_line
 	_bet.show_text(Game.money_short(math.total_bet(lb)), "%s a line" % Game.money_short(lb))
+	_machine.set_bet(Game.money_short(math.total_bet(lb)))
 
 
 func refresh() -> void:
@@ -279,7 +288,22 @@ func _on_stopped() -> void:
 	if bool(res.get("free", false)) and _free_cost > 0.0:
 		st_eff = _free_cost / float(SlotMath.FREE_SPINS)
 	var x := paid / maxf(tb, 0.0001)
-	win_fx(paid, st_eff, BIG_WIN_X, _machine.get_global_rect().get_center())
+	# The page's own win sounds (win_fx keeps the jackpot's): a big win rings
+	# out with coins and confetti, a real win chimes, a part refund clinks.
+	win_fx(paid, st_eff, INF, _machine.get_global_rect().get_center())
+	var real := CasinoGame.is_real_win(paid, st_eff)
+	var huge := real and paid >= st_eff * BIG_WIN_X
+	if huge:
+		Kit.sound("win_big")
+		Kit.sound("coin")
+		if not Motion.reduced():
+			get_tree().root.get_node("Kit").add_child(Confetti.new(_machine.get_global_rect().get_center(), 60))
+	elif real:
+		Kit.sound("win_small")
+	elif paid > 0.0:
+		Kit.sound("coin")
+	if paid > 0.0:
+		_machine.celebrate(paid, huge)
 	if CasinoGame.big_tier(paid, st_eff, tb, BIG_WIN_X):
 		_machine.banner("MEGA WIN" if x >= AUTO_STOP_X else "BIG WIN", Game.money_short(paid), 2.2)
 	var to := Game.chips()
@@ -392,7 +416,7 @@ func _on_auto() -> void:
 		acts.append({"text": "%d spins" % nn, "style": "secondary", "call": func(): _start_auto(nn)})
 	acts.append({"text": "Until free spins", "style": "secondary", "call": func(): _start_auto(-1)})
 	acts.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Autospin", "Spins at %s each. Stops on a win over %d× the bet, when chips run out, or when you leave." % [Game.money_short(total_bet()), int(AUTO_STOP_X)], acts)
+	Kit.sheet("Autospin", "%s a spin. Stops on a %d× win or when chips run out." % [Game.money_short(total_bet()), int(AUTO_STOP_X)], acts)
 
 
 func _on_bonus() -> void:
@@ -401,12 +425,12 @@ func _on_bonus() -> void:
 		return
 	Kit.tick()
 	var cost := math.bonus_buy_cost(line_bet())
-	var body := "Buy %d free spins at %s a line (wins pay ×2). Costs %s, %s× your bet." % [SlotMath.FREE_SPINS, Game.money_short(line_bet()), Game.money_short(cost), str(math.bonus_buy_cost_mult())]
+	var body := "%d free spins, wins ×%d.\nCost %s (%s× your bet)." % [SlotMath.FREE_SPINS, int(SlotMath.FREE_MULT), Game.money_short(cost), str(math.bonus_buy_cost_mult())]
 	var acts: Array = []
 	if Game.chips() >= cost:
 		acts.append({"text": "Buy · " + Game.money_short(cost), "style": "primary", "call": func(): buy_bonus()})
 	else:
-		body += "\n\nYou have %s in chips." % Game.money_short(Game.chips())
+		body += "\nYou have %s." % Game.money_short(Game.chips())
 		acts.append({"text": "Buy chips", "style": "primary", "call": func(): TradeSheet.open("chips", "", "chips_in")})
 	acts.append({"text": "Not now", "style": "plain"})
 	Kit.sheet("Bonus buy", body, acts)
@@ -559,23 +583,55 @@ class SlotMachine extends Control:
 	var _rng := RandomNumberGenerator.new()
 	var _reels: Control             # clipped layer for the reels
 	var _over: Control              # lines and banners on top
+	# A computer: a whole cabinet in its own room (SlotsPage.Cab).
+	var _desk := false
+	var _L := {}                    # the cabinet's layout for this size
+	var _st := {}                   # its style
+	var _bg: Control                # the room and the cabinet, drawn once per size
+	var _lights: CasinoDecor.Lights # chase bulbs round the topper
+	var bet_text := ""              # the meter's bet window
+	var _meter_to := 0.0            # the meter's win: where it is going
+	var _meter_at := 0.0            # and what it shows now (counts up)
+	var _lit := 0.0                 # the meter glows after a win
+	var _spin_left := 0.0           # seconds of reel spin left (sound)
+	var _spin_snd := 0.0            # since the reel sound last started
+	const ASPECT := 1.8             # a computer's reel window, width over height
 
 	func _init(t := "classic") -> void:
 		theme_id = t
 		custom_minimum_size = Vector2(0, 250)   # grows to fill the page; shorter screens get shorter reels
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_rng.randomize()
+		_desk = Kit.desktop
+		if _desk:
+			_st = SlotsPage.Cab.style(t)
+			_bg = Control.new()
+			_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_bg.clip_contents = true   # the room ends at the stage's edge
+			add_child(_bg)
+			_bg.draw.connect(_draw_cabinet)
 		_reels = Control.new()
 		_reels.clip_contents = true
 		_reels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_reels)
 		_reels.draw.connect(_draw_reels)
+		if _desk:
+			_lights = CasinoDecor.Lights.new(20.0, 8.0, _st["bulb"])
+			add_child(_lights)
 		_over = Control.new()
 		_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_over.clip_contents = true   # banner rays stay inside the cabinet
 		add_child(_over)
 		_over.draw.connect(_draw_over)
 		resized.connect(func():
+			if _desk:
+				_L = SlotsPage.Cab.layout(size, ASPECT)
+				_bg.size = size
+				_lights.position = (_L["top"] as Rect2).position
+				_lights.size = (_L["top"] as Rect2).size
+				_lights.inset = SlotsPage.Cab.bulb_inset(_L)
+				_lights.spacing = clampf((_L["top"] as Rect2).size.y * 0.16, 14.0, 26.0)
+				_bg.queue_redraw()
 			var w := _window()
 			_reels.position = w.position
 			_reels.size = w.size
@@ -609,6 +665,8 @@ class SlotMachine extends Control:
 
 	# ---- geometry
 	func _window() -> Rect2:
+		if _desk and not _L.is_empty():
+			return _L["win"]
 		return Rect2(Vector2(PAD, 52.0), Vector2(size.x - PAD * 2.0, size.y - 52.0 - 46.0))
 
 	func _cell(r: int, row: int) -> Rect2:
@@ -625,6 +683,10 @@ class SlotMachine extends Control:
 		var scat_seen := 0
 		var base := 0.55 / speed
 		var extra := 0.0
+		_meter_to = 0.0
+		_meter_at = 0.0
+		_lit = 0.0
+		_spin_left = 0.0
 		for r in REELS:
 			var dur := base + 0.17 / speed * r + extra
 			# Anticipation: two scatters already down, so the next reels slow and glow.
@@ -658,6 +720,10 @@ class SlotMachine extends Control:
 			t.tween_method(_set_pos.bind(r), 0.0, float(_len[r]), dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			t.tween_callback(_land.bind(r))
 			_tweens[r] = t
+			_spin_left = maxf(_spin_left, dur)
+		# The reels' whirr (a one-shot: it plays again while they run).
+		Kit.sound("reel_spin")
+		_spin_snd = 0.0
 		if Motion.reduced():
 			for r in REELS:
 				_land(r)
@@ -702,6 +768,23 @@ class SlotMachine extends Control:
 		_banner_t = secs
 		set_process(true)
 
+	func celebrate(amount: float, big: bool) -> void:
+		## A win: the meter counts up to it and the topper's bulbs flash.
+		## Draws only: it never takes a click.
+		_meter_to = amount
+		_lit = 1.0
+		if Motion.reduced():
+			_meter_at = amount
+		if _lights != null:
+			_lights.flash(3.0 if big else 1.2)
+		set_process(true)
+
+	func set_bet(t: String) -> void:
+		## The meter's bet window (a computer).
+		bet_text = t
+		if _over != null:
+			_over.queue_redraw()
+
 	func set_free(left: int, won: float) -> void:
 		_free_left = left
 		_free_won = won
@@ -710,6 +793,17 @@ class SlotMachine extends Control:
 	func _process(delta: float) -> void:
 		_t += delta
 		_pulse += delta
+		if _spin_left > 0.0:
+			_spin_left -= delta
+			_spin_snd += delta
+			# Again every 0.85 s while the reels have long enough left to need it.
+			if _spin_snd >= 0.85 and _spin_left > 0.4 and _spinning.has(true):
+				Kit.sound("reel_spin")
+				_spin_snd = 0.0
+		if _desk and (_meter_at != _meter_to or _lit > 0.0):
+			_meter_at = minf(_meter_to, _meter_at + maxf(_meter_to * delta * 1.4, 0.01)) if not Motion.reduced() else _meter_to
+			_lit = maxf(0.0, _lit - delta * 0.5)
+			_over.queue_redraw()
 		if _banner_t > 0.0:
 			_banner_t -= delta
 		if _show_line == -2 or _show_line >= 0:
@@ -736,9 +830,9 @@ class SlotMachine extends Control:
 				_acc = 0.0
 				_redraw()
 			return
-		if not Game.reduce_motion and (_acc >= 1.0 / 15.0 or SlotsPage._DESK):
+		if not Game.reduce_motion and not _desk and (_acc >= 1.0 / 15.0 or SlotsPage._DESK):
 			_acc = 0.0
-			queue_redraw()
+			queue_redraw()   # (a computer's bulbs run in their own node)
 
 	# ---- drawing (1.2 craft pass: lit cabinet, drum-shaded reels, detailed symbols)
 	func _theme_cols() -> Dictionary:
@@ -770,9 +864,16 @@ class SlotMachine extends Control:
 		o.append(poly[0])
 		return o
 
+	func _draw_cabinet() -> void:
+		## A computer: the room and the cabinet, once per size.
+		if _L.is_empty() or size.x < 160.0 or size.y < 160.0:
+			return
+		SlotsPage.Cab.room(_bg, size, _L, _st)
+		SlotsPage.Cab.cabinet(_bg, _L, _st, String(SlotMath.THEMES[theme_id]["name"]).to_upper())
+
 	func _draw() -> void:
-		if size.x < 40.0 or size.y < 40.0:
-			return   # not laid out yet (a first frame)
+		if size.x < 40.0 or size.y < 40.0 or _desk:
+			return   # not laid out yet (a first frame); a computer draws its cabinet in _bg
 		var s := size
 		var tc := _theme_cols()
 		var body := Rect2(Vector2.ZERO, s)
@@ -849,12 +950,26 @@ class SlotMachine extends Control:
 		# Each machine's drums catch a little of its own colour.
 		var tint: Color = {"neon": UI.SLOT_COL["wild"], "vault": UI.SUB}.get(theme_id, UI.GOLD)
 		var lit := UI.WINDOW.lerp(UI.TEXT, 0.06).lerp(tint, 0.07)
+		var edge_t := UI.INK.lerp(UI.WINDOW, 0.3)
+		var edge_b := UI.INK.lerp(UI.WINDOW, 0.25)
+		if _desk:
+			# A computer: each machine's own drums. Classic runs ivory strips,
+			# the Vault brushed steel, the Reef deep sea glass.
+			match String(_st["drum"]):
+				"ivory":
+					lit = UI.IVORY.darkened(0.16)
+					edge_t = UI.WALNUT_DARK.lerp(UI.IVORY, 0.12)
+					edge_b = UI.WALNUT_DARK.lerp(UI.IVORY, 0.08)
+				"steel":
+					lit = UI.SUB.darkened(0.5)
+					edge_t = UI.INK.lerp(UI.SUB, 0.12)
+					edge_b = UI.INK.lerp(UI.SUB, 0.08)
 		for r in REELS:
 			var col_r := Rect2(w.position + Vector2(r * cw + 1.5, 0), Vector2(cw - 3.0, w.size.y))
 			# A curved drum: dark at the top and bottom, lit across the middle, dark at the sides.
 			var mid := col_r.position.y + col_r.size.y * 0.42
-			vgrad(ci, Rect2(col_r.position, Vector2(col_r.size.x, mid - col_r.position.y)), UI.INK.lerp(UI.WINDOW, 0.3), lit)
-			vgrad(ci, Rect2(Vector2(col_r.position.x, mid), Vector2(col_r.size.x, col_r.end.y - mid)), lit, UI.INK.lerp(UI.WINDOW, 0.25))
+			vgrad(ci, Rect2(col_r.position, Vector2(col_r.size.x, mid - col_r.position.y)), edge_t, lit)
+			vgrad(ci, Rect2(Vector2(col_r.position.x, mid), Vector2(col_r.size.x, col_r.end.y - mid)), lit, edge_b)
 			hgrad(ci, Rect2(col_r.position, Vector2(col_r.size.x * 0.18, col_r.size.y)), Color(UI.INK, 0.45), Color(UI.INK, 0.0))
 			hgrad(ci, Rect2(Vector2(col_r.end.x - col_r.size.x * 0.18, col_r.position.y), Vector2(col_r.size.x * 0.18, col_r.size.y)), Color(UI.INK, 0.0), Color(UI.INK, 0.45))
 			if _hot[r] and _spinning[r]:
@@ -883,13 +998,15 @@ class SlotMachine extends Control:
 								ci.draw_line(Vector2(cx, cy), Vector2(cx + dx, cy), UI.TEXT, 2.0)
 								ci.draw_line(Vector2(cx, cy), Vector2(cx, cy + dy), UI.TEXT, 2.0)
 					var dim := 1.0
-					if _show_line != -1 and not hl:
+					if _show_line != -1 and not hl and not _desk:
 						dim = 0.4
 					var grow := 1.0
 					if hl and not Game.reduce_motion:
 						grow = 1.0 + 0.06 * (0.5 + 0.5 * sin(_pulse * 8.0))
 					var sr := Rect2(cr.get_center() - cr.size * 0.5 * grow, cr.size * grow)
 					SlotMachine.draw_symbol(ci, sym, sr, dim)
+					if _show_line != -1 and not hl and _desk:
+						ci.draw_rect(cell, Color(UI.VIGNETTE, 0.55))   # a computer: the losers go into shadow
 			# The seam between drums: a dark groove with a lit edge.
 			if r > 0:
 				var x := w.position.x + r * cw
@@ -902,12 +1019,17 @@ class SlotMachine extends Control:
 		var gl := PackedVector2Array([w.position + Vector2(w.size.x * 0.08, 0), w.position + Vector2(w.size.x * 0.30, 0),
 			w.position + Vector2(w.size.x * 0.12, w.size.y), w.position + Vector2(-w.size.x * 0.10, w.size.y)])
 		ci.draw_colored_polygon(gl, Color(UI.TEXT, 0.025))
+		if _desk:
+			SlotsPage.Cab.glass(ci, w, _st)
 
 	func _draw_over() -> void:
 		## Win lines and banners, above the reels. Never takes a tap.
 		var ci: Control = _over
 		var s := size
 		var w := _window()
+		if _desk and not _L.is_empty():
+			_draw_desk_over(ci, w)
+			return
 		_draw_lines(ci, w)
 		if _banner_t > 0.0:
 			var a := clampf(_banner_t * 3.0, 0.0, 1.0)
@@ -928,6 +1050,78 @@ class SlotMachine extends Control:
 			ci.draw_string(UI.DISPLAY, Vector2(0, br.position.y + 50.0), _banner, HORIZONTAL_ALIGNMENT_CENTER, s.x, 36, Color(UI.GOLD, a))
 			ci.draw_string(UI.SEMI, Vector2(0, br.position.y + 80.0), _banner_sub, HORIZONTAL_ALIGNMENT_CENTER, s.x, 17, Color(UI.TEXT, a))
 
+	func _shown_lines() -> Array:
+		## The win lines lit right now (all of them, or the one being shown).
+		if _show_line == -1 or _res.is_empty():
+			return []
+		var wins: Array = _res.get("wins", [])
+		if _show_line == -2:
+			return wins
+		return [wins[_show_line]] if _show_line < wins.size() else []
+
+	func _draw_desk_over(ci: Control, w: Rect2) -> void:
+		## A computer: the payline lamps, the lines, the meter, the belly's
+		## line and any banner, all over the cabinet.
+		var list := _shown_lines()
+		var on := {}
+		for wn in list:
+			on[int(wn["line"])] = true
+		var blink := 1.0 if Motion.reduced() else 0.7 + 0.3 * sin(_pulse * 9.0)
+		if float(_L["lamp"]) > 0.0:
+			for i in 20:
+				if on.has(i):
+					SlotsPage.Cab.lamp(ci, SlotsPage.Cab.lamp_rect(_L, i), i + 1, blink, _st)
+		for wn in list:
+			var line := int(wn["line"])
+			var rows: Array = SlotMath.PAYLINES[line]
+			var pts := PackedVector2Array()
+			var lr := SlotsPage.Cab.lamp_rect(_L, line) if float(_L["lamp"]) > 0.0 else Rect2()
+			pts.append(Vector2(lr.end.x, lr.get_center().y) if line < 10 and lr.size.x > 0.0 else Vector2(w.position.x, _cell(0, int(rows[0])).get_center().y))
+			for r in REELS:
+				pts.append(_cell(r, int(rows[r])).get_center())
+			pts.append(Vector2(lr.position.x, lr.get_center().y) if line >= 10 and lr.size.x > 0.0 else Vector2(w.end.x, _cell(4, int(rows[4])).get_center().y))
+			ci.draw_polyline(pts, Color(UI.VIGNETTE, 0.55), 10.0, true)
+			ci.draw_polyline(pts, Color(UI.GOLD, 0.14), 18.0, true)
+			ci.draw_polyline(pts, Color(UI.GOLD, 0.32), 8.0, true)
+			ci.draw_polyline(pts, UI.GOLD, 4.0, true)
+			ci.draw_polyline(pts, Color(UI.BRASS_GLINT, 0.85), 1.4, true)
+		# The meter: bet, the win (Tanker, counting up), lines or free spins.
+		var win_t := Game.money_short(_meter_at) if _meter_to > 0.0 else "0"
+		var right := ["FREE", str(_free_left)] if _free_left > 0 else ["LINES", str(SlotMath.LINES)]
+		SlotsPage.Cab.meter_values(ci, _L, _st, ["BET", bet_text], ["WIN", win_t], right, _lit)
+		# The belly: what just happened, in one short line.
+		var be: Rect2 = _L["belly"]
+		var info := _info_text()
+		if info == "":
+			# At rest the belly carries the machine's swing, printed in its trim.
+			var vs := int(clampf(be.size.y * 0.3, 11.0, 24.0))
+			ci.draw_string(UI.DISPLAY, Vector2(be.position.x, be.get_center().y + float(vs) * 0.36), "%s SWINGS" % String(SlotMath.THEMES[theme_id]["volatility"]).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, be.size.x, vs, Color(_st["trim_hi"], 0.55))
+		else:
+			var fs := int(clampf(be.size.y * 0.34, 12.0, 26.0))
+			var hot := info.begins_with("Line") or info.begins_with("Scatter")
+			ci.draw_string(UI.SEMI, Vector2(be.position.x, be.get_center().y + float(fs) * 0.36), info, HORIZONTAL_ALIGNMENT_CENTER, be.size.x, fs, UI.GOLD if hot else Color(UI.TEXT, 0.8))
+		if _banner_t > 0.0:
+			var a := clampf(_banner_t * 3.0, 0.0, 1.0)
+			var bh := clampf(w.size.y * 0.42, 90.0, 260.0)
+			var br := Rect2(Vector2(w.position.x + w.size.x * 0.06, w.get_center().y - bh * 0.5), Vector2(w.size.x * 0.88, bh))
+			var c := br.get_center()
+			if not Motion.reduced():
+				for i in 14:
+					var ang := _t * 0.6 + TAU * float(i) / 14.0
+					var d1 := Vector2(cos(ang), sin(ang))
+					var d2 := Vector2(cos(ang + 0.11), sin(ang + 0.11))
+					ci.draw_colored_polygon(PackedVector2Array([c, c + d1 * w.size.y * 0.62, c + d2 * w.size.y * 0.62]), Color(UI.GOLD, 0.08 * a))
+			ci.draw_colored_polygon(UI.rounded_rect_poly(br, 16.0), Color(UI.VIGNETTE, 0.9 * a))
+			ci.draw_polyline(closed(UI.rounded_rect_poly(br.grow(-6.0), 12.0)), Color(UI.GOLD, 0.35 * a), 1.0, true)
+			ci.draw_polyline(closed(UI.rounded_rect_poly(br, 16.0)), Color(UI.GOLD, a), 2.0, true)
+			var ts := int(bh * 0.3)
+			CasinoDecor.neon_text(ci, UI.DISPLAY, Vector2(br.position.x, br.position.y + bh * 0.42), _banner, ts, _st["neon"], a, br.size.x)
+			var ss := int(bh * 0.24)
+			var sub_w := UI.DISPLAY.get_string_size(_banner_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, ss).x
+			if sub_w > br.size.x * 0.9:
+				ss = int(float(ss) * br.size.x * 0.9 / sub_w)
+			ci.draw_string(UI.DISPLAY, Vector2(br.position.x, br.position.y + bh * 0.82), _banner_sub, HORIZONTAL_ALIGNMENT_CENTER, br.size.x, ss, Color(UI.GOLD, a))
+
 	func _info_text() -> String:
 		if _spinning.has(true):
 			return "Good luck"
@@ -940,10 +1134,10 @@ class SlotMachine extends Control:
 		if _show_line == -2:
 			return "%d winning line%s" % [wins.size(), "" if wins.size() == 1 else "s"]
 		if _free_left > 0 and _free_won > 0.0:
-			return "Free spins so far · " + Game.money_short(_free_won)
+			return "Free spins · " + Game.money_short(_free_won)
 		if not _res.is_empty() and float(_res.get("total", 0.0)) <= 0.0:
-			return "No win this time"
-		return "Pick a bet, then spin"
+			return "No win"
+		return "" if _desk else "%d lines" % SlotMath.LINES
 
 	func _is_hl(r: int, row: int) -> bool:
 		if _show_line == -1 or _res.is_empty():
@@ -1192,3 +1386,440 @@ class SlotMachine extends Control:
 				var pill := Rect2(c - Vector2(u * 0.2, u * 0.085), Vector2(u * 0.4, u * 0.17))
 				ci.draw_colored_polygon(UI.rounded_rect_poly(pill, u * 0.08), Color(UI.INK, 0.85 * alpha))
 				ci.draw_string(UI.SEMI, Vector2(pill.position.x, pill.position.y + pill.size.y * 0.8), "FREE", HORIZONTAL_ALIGNMENT_CENTER, pill.size.x, int(maxf(8.0, u * 0.13)), Color(UI.GOLD, alpha))
+
+
+# ===================================================================================
+
+class Cab:
+	## A computer's slot cabinet (Kit.desktop), shared by the three machines
+	## and Sun Forge: the room round it, the body with its trim, the lit
+	## topper, the win meter, the reel window's bezel, payline lamps, the belly
+	## glass and the deck. All static: drawn once per size into a layer behind
+	## the reels. Each machine has its own character (style()).
+
+	static func style(id: String) -> Dictionary:
+		## The cabinet's colours, all from UI tokens. Classic: oxblood and
+		## brass. Reef: sea glass with teal neon and chrome. Vault: brushed
+		## steel. Forge: dark iron, molten seams and brass.
+		var d := _style(id)
+		d["id"] = id
+		return d
+
+	static func _style(id: String) -> Dictionary:
+		match id:
+			"neon":
+				return {"hi": UI.HAZE.lerp(UI.SKY, 0.2), "lo": UI.SIDE, "trim_lo": UI.DIM.darkened(0.2), "trim_hi": UI.TEXT, "glint": UI.TEXT,
+					"neon": UI.NEON_TEAL, "bulb": UI.NEON_TEAL.lerp(UI.TEXT, 0.3), "led": UI.NEON_TEAL, "art": "waves", "drum": "dark"}
+			"vault":
+				return {"hi": UI.SUB.darkened(0.42), "lo": UI.TRACK.darkened(0.62), "trim_lo": UI.DIM.darkened(0.3), "trim_hi": UI.TEXT, "glint": UI.TEXT,
+					"neon": UI.BULB_ON, "bulb": UI.BULB_ON, "led": UI.BULB_ON, "art": "dial", "drum": "steel"}
+			"forge":
+				return {"hi": UI.RAISED.lerp(UI.SIDE, 0.45), "lo": UI.INK, "trim_lo": UI.BRASS_LO, "trim_hi": UI.BRASS_HI, "glint": UI.BRASS_GLINT,
+					"neon": UI.NEON, "bulb": UI.BULB_ON, "led": UI.GOLD, "art": "forge", "drum": "dark"}
+		return {"hi": UI.RED.lerp(UI.WALNUT_DARK, 0.74), "lo": UI.WALNUT_DARK.darkened(0.35), "trim_lo": UI.BRASS_LO, "trim_hi": UI.BRASS_HI, "glint": UI.BRASS_GLINT,
+			"neon": UI.NEON, "bulb": UI.BULB_ON, "led": UI.NEON, "art": "sun", "drum": "ivory"}
+
+	static func layout(s: Vector2, aspect: float, lamps := true) -> Dictionary:
+		## Where every part goes in a stage of size s. aspect is the reel
+		## window's width over its height. The cabinet takes the stage's
+		## height and is never wider than most of its width.
+		var m := clampf(s.y * 0.022, 6.0, 26.0)
+		var h := s.y - m * 2.0
+		const K_TOP := 0.16
+		const K_GAP := 0.018
+		const K_METER := 0.085
+		const K_BELLY := 0.075
+		const K_DECK := 0.05
+		var k_win := 1.0 - K_TOP - K_GAP * 4.0 - K_METER - K_BELLY - K_DECK
+		var hw := h * k_win
+		var ft := clampf(h * 0.02, 7.0, 20.0)                  # the body's edge
+		var lamp := clampf(hw * 0.085, 20.0, 44.0) if lamps else 0.0
+		var side := ft * 1.6 + lamp + ft * 0.9                  # body edge to the reels, each side
+		var ww := hw * aspect
+		var maxw := s.x * 0.9
+		if ww + side * 2.0 > maxw:
+			ww = maxw - side * 2.0
+			hw = ww / aspect
+			h = hw / k_win
+		var cw := ww + side * 2.0
+		var x0 := floorf((s.x - cw) * 0.5)
+		var y := floorf((s.y - h) * 0.5)
+		var L := {"h": h, "ft": ft, "lamp": lamp, "side": side}
+		L["top"] = Rect2(x0 + cw * 0.015, y, cw * 0.97, h * K_TOP)
+		y += h * K_TOP
+		var body_top := y - ft
+		y += h * K_GAP
+		L["meter"] = Rect2(x0 + side, y, ww, h * K_METER)
+		y += h * K_METER + h * K_GAP
+		L["win"] = Rect2(x0 + side, y, ww, hw)
+		y += hw + h * K_GAP
+		L["belly"] = Rect2(x0 + side, y, ww, h * K_BELLY)
+		y += h * K_BELLY + h * K_GAP
+		L["body"] = Rect2(x0, body_top, cw, y - body_top)
+		L["deck"] = Rect2(x0 - cw * 0.025, y, cw * 1.05, h * K_DECK)
+		L["floor"] = y + h * K_DECK
+		return L
+
+	static func lamp_rect(L: Dictionary, line: int) -> Rect2:
+		## Payline lamp `line` (0..19): 1 to 10 down the left, 11 to 20 down the right.
+		var w: Rect2 = L["win"]
+		var lamp: float = L["lamp"]
+		var ft: float = L["ft"]
+		var j := line % 10
+		var step := w.size.y / 10.0
+		var hh := minf(lamp * 0.62, step - 3.0)
+		var x := w.position.x - ft * 0.9 - lamp if line < 10 else w.end.x + ft * 0.9
+		return Rect2(Vector2(x, w.position.y + step * (float(j) + 0.5) - hh * 0.5), Vector2(lamp, hh))
+
+	static func bulb_rect(L: Dictionary) -> Rect2:
+		## Where the topper's chase bulbs run (a Lights node covers it).
+		var t: Rect2 = L["top"]
+		return t
+
+	static func bulb_inset(L: Dictionary) -> float:
+		var t: Rect2 = L["top"]
+		return maxf(float(L["ft"]) * 0.75, minf(t.size.y * 0.32, 40.0) * 0.34)
+
+	static func trim(ci: CanvasItem, rect: Rect2, radius: float, width: float, lo: Color, hi: Color, glint: Color) -> void:
+		## A bevelled metal frame `width` wide just inside rect, each side lit
+		## by how much it faces the top-left light (brass, chrome or steel).
+		radius = maxf(radius, width + 1.0)
+		if rect.size.x <= radius * 2.0 + 2.0 or rect.size.y <= radius * 2.0 + 2.0:
+			return
+		var seg := 6
+		var outer := UI.rounded_rect_poly(rect, radius, seg)
+		var inner := UI.rounded_rect_poly(rect.grow(-width), maxf(0.0, radius - width), seg)
+		var angles := PackedFloat32Array()
+		for k in 4:
+			var base := [-PI / 2.0, 0.0, PI / 2.0, PI][k] as float
+			for i in seg + 1:
+				angles.append(base + (PI / 2.0) * float(i) / float(seg))
+		var n := outer.size()
+		for i in n:
+			var j := (i + 1) % n
+			var ca := lo.lerp(hi, 0.5 + 0.5 * cos(angles[i] - CasinoDecor.LIGHT_ANGLE))
+			var cb := lo.lerp(hi, 0.5 + 0.5 * cos(angles[j] - CasinoDecor.LIGHT_ANGLE))
+			ci.draw_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), PackedColorArray([ca, cb, cb, ca]))
+		var y := rect.position.y + width * 0.35
+		ci.draw_line(Vector2(rect.position.x + radius, y), Vector2(rect.end.x - radius, y), Color(glint, 0.4), maxf(1.0, width * 0.25), true)
+
+	static func room(ci: CanvasItem, s: Vector2, L: Dictionary, st: Dictionary) -> void:
+		## The dark room: a panelled wall, the cabinets either side in the
+		## gloom, a carpet floor, a warm downlight and the vignette.
+		var full := Rect2(Vector2.ZERO, s)
+		var fl: float = L["floor"]
+		var floor_y := minf(fl - float(L["h"]) * 0.06, s.y)
+		SlotsPage.SlotMachine.vgrad(ci, Rect2(Vector2.ZERO, Vector2(s.x, floor_y)), UI.VIGNETTE, UI.SIDE.lerp(UI.WALNUT_DARK, 0.25))
+		# Wall panels with a thin brass rail at hand height.
+		var pw := clampf(s.x / 9.0, 90.0, 220.0)
+		var x := fmod(s.x * 0.5, pw) - pw
+		while x < s.x:
+			ci.draw_line(Vector2(x, 0), Vector2(x, floor_y), Color(UI.VIGNETTE, 0.55), 2.0)
+			ci.draw_line(Vector2(x + 2.0, 0), Vector2(x + 2.0, floor_y), Color(UI.WALNUT_GRAIN, 0.05), 1.0)
+			x += pw
+		var rail_y := floor_y - float(L["h"]) * 0.33
+		ci.draw_line(Vector2(0, rail_y), Vector2(s.x, rail_y), Color(UI.BRASS_LO, 0.35), 2.0)
+		ci.draw_line(Vector2(0, rail_y - 1.0), Vector2(s.x, rail_y - 1.0), Color(UI.BRASS, 0.12), 1.0)
+		if floor_y < s.y:
+			CasinoDecor.carpet(ci, Rect2(Vector2(0, floor_y), Vector2(s.x, s.y - floor_y)))
+			ci.draw_line(Vector2(0, floor_y), Vector2(s.x, floor_y), Color(UI.VIGNETTE, 0.8), 3.0)
+		var body: Rect2 = L["body"]
+		var top: Rect2 = L["top"]
+		# The neighbours in the bank: whole cabinets a step back, in the gloom.
+		var others := ["neon", "vault", "classic", "forge"]
+		others.erase(String(st.get("id", "")))
+		var k := 0.74
+		for sd in [-1, 1]:
+			var oid := String(others[0 if sd < 0 else 1])
+			var st2 := style(oid)
+			var L2 := layout(s, 1.2 if oid == "forge" else 1.8, oid != "forge")
+			var b2: Rect2 = L2["body"]
+			var gap := body.size.x * 0.05
+			# Scaled by k about the origin, then moved beside this cabinet, feet on the floor.
+			var nx := body.position.x - gap - b2.end.x * k if sd < 0 else body.end.x + gap - b2.position.x * k
+			var y := fl - float(L2["floor"]) * k - float(L["h"]) * 0.015
+			if (sd < 0 and nx + b2.end.x * k < 16.0) or (sd > 0 and nx + b2.position.x * k > s.x - 16.0):
+				continue
+			ci.draw_set_transform(Vector2(nx, y), 0.0, Vector2(k, k))
+			var t2: Rect2 = L2["top"]
+			ci.draw_texture_rect(CasinoDecor.radial_texture(1.4), t2.grow(t2.size.x * 0.15), false, Color(st2["neon"], 0.1))
+			cabinet(ci, L2, st2, "SUN FORGE" if oid == "forge" else String(SlotMath.THEMES[oid]["name"]).to_upper())
+			var w2: Rect2 = L2["win"]
+			SlotsPage.SlotMachine.vgrad(ci, Rect2(w2.position, Vector2(w2.size.x, w2.size.y * 0.5)), Color(UI.VIGNETTE, 0.9), Color(st2["hi"].lightened(0.15), 0.6))
+			SlotsPage.SlotMachine.vgrad(ci, Rect2(Vector2(w2.position.x, w2.get_center().y), Vector2(w2.size.x, w2.size.y * 0.5)), Color(st2["hi"].lightened(0.15), 0.6), Color(UI.VIGNETTE, 0.9))
+			# Into the gloom: the whole machine dimmed.
+			var dim := Color(UI.VIGNETTE, 0.55)
+			ci.draw_colored_polygon(UI.rounded_rect_poly(b2.grow(2.0), float(L2["ft"]) * 1.4), dim)
+			ci.draw_colored_polygon(UI.rounded_rect_poly(t2.grow(2.0), minf(t2.size.y * 0.32, 40.0)), Color(UI.VIGNETTE, 0.2))   # their signs still glow
+			var d2: Rect2 = L2["deck"]
+			ci.draw_rect(d2, dim)
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# The machine's own glow on the floor, and the downlight over it.
+		var c := body.get_center()
+		ci.draw_texture_rect(CasinoDecor.radial_texture(1.6), Rect2(Vector2(c.x - body.size.x * 0.75, fl - float(L["h"]) * 0.08), Vector2(body.size.x * 1.5, float(L["h"]) * 0.16)), false, Color(st["neon"], 0.16))
+		CasinoDecor.light_pool(ci, Vector2(c.x, top.position.y + float(L["h"]) * 0.25), body.size.x * 0.85, 0.07)
+		CasinoDecor.vignette(ci, full, 0.55)
+		# The cabinet stands on the floor: a soft contact shadow.
+		var d: Rect2 = L["deck"]
+		ci.draw_texture_rect(CasinoDecor.radial_texture(1.2), Rect2(Vector2(d.position.x - d.size.x * 0.05, fl - d.size.y * 0.35), Vector2(d.size.x * 1.1, d.size.y * 0.9)), false, Color(UI.VIGNETTE, 0.9))
+		_corners(ci, full, float(Kit.radius()))
+
+	static func _corners(ci: CanvasItem, r: Rect2, rad: float) -> void:
+		## Round the room's corners into the page, like every other panel.
+		if rad <= 0.5:
+			return
+		for k in 4:
+			var corner: Vector2 = [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)][k]
+			var c := corner + Vector2(rad if k in [0, 3] else -rad, rad if k in [0, 1] else -rad)
+			var a0 := [PI, PI * 1.5, 0.0, PI * 0.5][k] as float
+			var pts := PackedVector2Array([corner])
+			for i in 7:
+				var a := a0 + PI * 0.5 * float(i) / 6.0
+				pts.append(c + Vector2(cos(a), sin(a)) * rad)
+			ci.draw_colored_polygon(pts, UI.BG)
+
+	static func cabinet(ci: CanvasItem, L: Dictionary, st: Dictionary, title: String) -> void:
+		## The machine itself, everything that never moves.
+		var ft: float = L["ft"]
+		var body: Rect2 = L["body"]
+		var top: Rect2 = L["top"]
+		var lo: Color = st["trim_lo"]
+		var hi: Color = st["trim_hi"]
+		var gl: Color = st["glint"]
+		# The deck: a sloped ledge with a lit brass nose.
+		var d: Rect2 = L["deck"]
+		var deck := PackedVector2Array([Vector2(body.position.x, d.position.y), Vector2(body.end.x, d.position.y), d.end, Vector2(d.position.x, d.end.y)])
+		SlotsPage.SlotMachine.rgrad(ci, deck, d.position.y, d.end.y, st["lo"].lerp(UI.INK, 0.3), UI.VIGNETTE)
+		ci.draw_line(Vector2(d.position.x, d.end.y - 1.0), Vector2(d.end.x, d.end.y - 1.0), Color(lo, 0.9), 2.0)
+		ci.draw_line(Vector2(body.position.x, d.position.y + 1.0), Vector2(body.end.x, d.position.y + 1.0), Color(hi, 0.55), 2.0)
+		# A coin slot on the deck: a small metal plate with a lit slit.
+		var ph := d.size.y * 0.5
+		var plate := Rect2(Vector2(body.end.x - body.size.x * 0.17, d.position.y + d.size.y * 0.22), Vector2(ph * 0.8, ph))
+		ci.draw_colored_polygon(UI.rounded_rect_poly(plate, 3.0), lo)
+		ci.draw_rect(Rect2(plate.position + Vector2(1, 1), Vector2(plate.size.x - 2.0, plate.size.y * 0.35)), Color(hi, 0.35))
+		ci.draw_rect(Rect2(Vector2(plate.get_center().x - 1.5, plate.position.y + ph * 0.2), Vector2(3.0, ph * 0.6)), Color(st["bulb"], 0.8))
+		# The body: lit from above, rounded towards the sides.
+		var rad := ft * 1.4
+		var bp := UI.rounded_rect_poly(body, rad)
+		SlotsPage.SlotMachine.rgrad(ci, bp, body.position.y, body.end.y, st["hi"], st["lo"])
+		var sw := body.size.x * 0.1
+		SlotsPage.SlotMachine.hgrad(ci, Rect2(body.position + Vector2(ft, ft), Vector2(sw, body.size.y - ft * 2.0)), Color(UI.VIGNETTE, 0.35), Color(UI.VIGNETTE, 0.0))
+		SlotsPage.SlotMachine.hgrad(ci, Rect2(Vector2(body.end.x - ft - sw, body.position.y + ft), Vector2(sw, body.size.y - ft * 2.0)), Color(UI.VIGNETTE, 0.0), Color(UI.VIGNETTE, 0.35))
+		if String(st["art"]) == "dial":
+			# Brushed steel: fine level strokes.
+			var yy := body.position.y + ft
+			var k := 0
+			while yy < body.end.y - ft:
+				ci.draw_line(Vector2(body.position.x + ft, yy), Vector2(body.end.x - ft, yy), Color(UI.TEXT, 0.018 + 0.014 * float((k * 7) % 3)), 1.0)
+				yy += 3.0
+				k += 1
+		trim(ci, body, rad, ft * 0.55, lo, hi, gl)
+		if String(st["art"]) == "waves":
+			# A teal tube just inside the chrome.
+			CasinoDecor.neon_line(ci, CasinoDecor.closed(UI.rounded_rect_poly(body.grow(-ft * 0.85), rad * 0.7)), st["neon"], 1.6, 0.55)
+		if String(st["art"]) in ["dial", "forge"]:
+			# Rivets down both sides.
+			var n := int(body.size.y / 46.0)
+			for i in n:
+				var ry := body.position.y + ft * 2.0 + (body.size.y - ft * 4.0) * float(i) / float(maxi(1, n - 1))
+				for rx in [body.position.x + ft * 1.05, body.end.x - ft * 1.05]:
+					_rivet(ci, Vector2(rx, ry), maxf(2.0, ft * 0.2))
+		_topper(ci, L, st, title)
+		_meter_box(ci, L, st)
+		# The reel window: a deep bezel, metal trim, payline lamps either side.
+		var w: Rect2 = L["win"]
+		var bz := w.grow(ft * 0.75)
+		ci.draw_colored_polygon(UI.rounded_rect_poly(bz.grow(2.0), ft * 0.9), Color(UI.VIGNETTE, 0.9))
+		trim(ci, bz, ft * 0.8, ft * 0.5, lo, hi, gl)
+		if float(L["lamp"]) > 0.0:
+			for i in 20:
+				lamp(ci, lamp_rect(L, i), i + 1, 0.0, st)
+		# The belly glass under the reels: its own art, quiet.
+		var be: Rect2 = L["belly"]
+		ci.draw_colored_polygon(UI.rounded_rect_poly(be, ft * 0.6), Color(UI.VIGNETTE, 0.85))
+		_art(ci, be.grow(-ft * 0.4), st, 0.16, true)
+		SlotsPage.SlotMachine.vgrad(ci, Rect2(be.position, Vector2(be.size.x, be.size.y * 0.45)), Color(UI.TEXT, 0.05), Color(UI.TEXT, 0.0))
+		trim(ci, be, ft * 0.6, maxf(2.0, ft * 0.28), lo, hi, gl)
+
+	static func _rivet(ci: CanvasItem, p: Vector2, r: float) -> void:
+		ci.draw_circle(p + Vector2(0.6, 0.9), r, Color(UI.VIGNETTE, 0.7))
+		ci.draw_circle(p, r, UI.DIM)
+		ci.draw_circle(p + Vector2(-r * 0.3, -r * 0.3), r * 0.45, Color(UI.TEXT, 0.55))
+
+	static func _topper(ci: CanvasItem, L: Dictionary, st: Dictionary, title: String) -> void:
+		var top: Rect2 = L["top"]
+		var ft: float = L["ft"]
+		var rad := minf(top.size.y * 0.32, 40.0)
+		ci.draw_colored_polygon(UI.rounded_rect_poly(top.grow(2.0).grow_side(SIDE_BOTTOM, 2.0), rad + 2.0), Color(UI.VIGNETTE, 0.9))
+		SlotsPage.SlotMachine.rgrad(ci, UI.rounded_rect_poly(top, rad), top.position.y, top.end.y, st["hi"].lightened(0.06), st["lo"])
+		trim(ci, top, rad, ft * 0.55, st["trim_lo"], st["trim_hi"], st["glint"])
+		# The sign: dark glass inside the bulbs, the art, then the name in neon.
+		var ins := bulb_inset(L) + ft * 0.95
+		var pane := top.grow(-ins)
+		if pane.size.x < 20.0 or pane.size.y < 12.0:
+			return
+		ci.draw_colored_polygon(UI.rounded_rect_poly(pane, minf(8.0, pane.size.y * 0.2)), UI.VIGNETTE)
+		SlotsPage.SlotMachine.vgrad(ci, Rect2(Vector2(pane.position.x, pane.get_center().y), Vector2(pane.size.x, pane.size.y * 0.5)), Color(st["neon"], 0.0), Color(st["neon"], 0.12))
+		_art(ci, pane, st, 1.0, false)
+		var f: Font = UI.DISPLAY
+		var fs := int(clampf(pane.size.y * 0.56, 14.0, 110.0))
+		var room := pane.size.x * 0.8
+		var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if tw > room:
+			fs = maxi(12, int(float(fs) * room / tw))
+		var base := pane.get_center().y + float(fs) * 0.36
+		CasinoDecor.neon_text(ci, f, Vector2(pane.position.x, base), title, fs, st["neon"], 1.0, pane.size.x)
+		# Glass over the sign: one soft sheen across the top.
+		SlotsPage.SlotMachine.vgrad(ci, Rect2(pane.position, Vector2(pane.size.x, pane.size.y * 0.3)), Color(UI.TEXT, 0.06), Color(UI.TEXT, 0.0))
+
+	static func _art(ci: CanvasItem, r: Rect2, st: Dictionary, a: float, belly: bool) -> void:
+		## Each machine's emblem: Classic a rising red sun, Reef neon waves,
+		## Vault two safe dials, Forge a molten glow with sparks.
+		var col: Color = st["neon"]
+		match String(st["art"]):
+			"sun":
+				var c := Vector2(r.get_center().x, r.end.y + r.size.y * (0.1 if not belly else 0.25))
+				var rr := r.size.y * (0.78 if not belly else 0.7)
+				var n := 18 if not belly else 12
+				for i in n:
+					var ang := PI + PI * (float(i) + 0.5) / float(n)
+					ci.draw_line(c + Vector2(cos(ang), sin(ang)) * rr * 1.12, c + Vector2(cos(ang), sin(ang)) * rr * (1.55 if i % 2 == 0 else 1.35), Color(UI.RED, 0.28 * a), maxf(1.5, rr * 0.05), true)
+				var pts := PackedVector2Array()
+				for i in 25:
+					var ang := PI + PI * float(i) / 24.0
+					pts.append(c + Vector2(cos(ang), sin(ang)) * rr)
+				var cut := PackedVector2Array()
+				for p in pts:
+					cut.append(Vector2(p.x, minf(p.y, r.end.y)))
+				ci.draw_colored_polygon(cut, Color(UI.RED, 0.32 * a))
+				if belly:
+					for k in [-1, 1]:
+						var sc := Vector2(r.get_center().x + float(k) * r.size.x * 0.36, r.get_center().y)
+						ci.draw_circle(sc, r.size.y * 0.16, Color(UI.RED, 0.45 * a))
+			"waves":
+				for k in 3:
+					var pts := PackedVector2Array()
+					var yb := r.end.y - r.size.y * (0.14 + 0.13 * float(k))
+					var amp := r.size.y * 0.05
+					for i in 41:
+						var x := r.position.x + r.size.x * float(i) / 40.0
+						pts.append(Vector2(x, yb + sin(float(i) * 0.55 + float(k) * 1.3) * amp))
+					CasinoDecor.neon_line(ci, pts, col, 1.4, (0.55 - 0.15 * float(k)) * a)
+			"dial":
+				for k in [-1, 1]:
+					var dc := Vector2(r.get_center().x + float(k) * r.size.x * 0.42, r.get_center().y)
+					var dr := r.size.y * 0.36
+					if belly:
+						dc.x = r.get_center().x + float(k) * r.size.x * 0.4
+					CasinoDecor.brass_ring(ci, dc, dr * 0.72, dr)
+					ci.draw_circle(dc, dr * 0.72, Color(UI.VIGNETTE, 0.9))
+					for t in 12:
+						var ang := TAU * float(t) / 12.0
+						ci.draw_line(dc + Vector2(cos(ang), sin(ang)) * dr * 0.5, dc + Vector2(cos(ang), sin(ang)) * dr * 0.66, Color(UI.BRASS_HI, 0.7 * a), 1.0, true)
+					ci.draw_circle(dc, dr * 0.22, Color(UI.BRASS, a))
+					ci.draw_line(dc, dc + Vector2(0, -dr * 0.45), Color(UI.BRASS_GLINT, a), maxf(1.0, dr * 0.08), true)
+				if belly:
+					# A diamond plate between the dials.
+					var step := maxf(8.0, r.size.y * 0.22)
+					var yy := r.position.y + step * 0.5
+					while yy < r.end.y:
+						var xx := r.position.x + r.size.x * 0.2
+						while xx < r.end.x - r.size.x * 0.2:
+							ci.draw_line(Vector2(xx - step * 0.2, yy + step * 0.12), Vector2(xx + step * 0.2, yy - step * 0.12), Color(UI.TEXT, 0.06), 2.0, true)
+							xx += step
+						yy += step
+			"forge":
+				SlotsPage.SlotMachine.vgrad(ci, Rect2(Vector2(r.position.x, r.position.y + r.size.y * 0.45), Vector2(r.size.x, r.size.y * 0.55)), Color(UI.RED, 0.0), Color(UI.RED, 0.3 * a))
+				var h := 7
+				for i in 26:
+					h = (h * 1103515245 + 12345) & 0x7fffffff
+					var px := r.position.x + float(h % 1000) / 1000.0 * r.size.x
+					var py := r.end.y - float((h >> 10) % 1000) / 1000.0 * r.size.y * 0.8
+					ci.draw_circle(Vector2(px, py), maxf(1.0, r.size.y * 0.018), Color(UI.GOLD if i % 3 else UI.FLASH, 0.55 * a))
+
+	static func _meter_box(ci: CanvasItem, L: Dictionary, st: Dictionary) -> void:
+		## The meter's housing: three dark windows (bet, win, lines or spins).
+		var m: Rect2 = L["meter"]
+		var ft: float = L["ft"]
+		ci.draw_colored_polygon(UI.rounded_rect_poly(m, ft * 0.6), Color(UI.VIGNETTE, 0.92))
+		trim(ci, m, ft * 0.6, maxf(2.0, ft * 0.28), st["trim_lo"], st["trim_hi"], st["glint"])
+		for r in meter_cells(L):
+			ci.draw_colored_polygon(UI.rounded_rect_poly(r, 4.0), UI.VIGNETTE)
+			SlotsPage.SlotMachine.vgrad(ci, Rect2(r.position, Vector2(r.size.x, r.size.y * 0.4)), Color(st["led"], 0.07), Color(st["led"], 0.0))
+			ci.draw_rect(r, Color(st["trim_lo"], 0.6), false, 1.0)
+
+	static func meter_cells(L: Dictionary) -> Array:
+		## The meter's three windows: left, centre (wide), right.
+		var m: Rect2 = L["meter"]
+		var p := maxf(4.0, m.size.y * 0.14)
+		var inner := m.grow(-p)
+		var sidew := inner.size.x * 0.24
+		var g := p
+		return [Rect2(inner.position, Vector2(sidew, inner.size.y)),
+			Rect2(inner.position + Vector2(sidew + g, 0), Vector2(inner.size.x - (sidew + g) * 2.0, inner.size.y)),
+			Rect2(Vector2(inner.end.x - sidew, inner.position.y), Vector2(sidew, inner.size.y))]
+
+	static func meter_values(ci: CanvasItem, L: Dictionary, st: Dictionary, left: Array, mid: Array, right: Array, mid_lit := 0.0) -> void:
+		## The meter's live numbers: [caption, value] in each window, values
+		## in Tanker, the centre one big. mid_lit 0..1 brightens the centre.
+		var cells := meter_cells(L)
+		var led: Color = st["led"]
+		var f: Font = UI.DISPLAY
+		var parts := [left, mid, right]
+		for i in 3:
+			var r: Rect2 = cells[i]
+			var pr: Array = parts[i]
+			if pr.size() < 2:
+				continue
+			var cap := String(pr[0])
+			var val := String(pr[1])
+			var cs := int(clampf(r.size.y * 0.21, 10.0, 18.0))
+			var vs := int(clampf(r.size.y * (0.62 if i == 1 else 0.46), 12.0, 80.0))
+			var room := r.size.x - 12.0 - (f.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x + 10.0 if i == 1 else 0.0)
+			var tw := f.get_string_size(val, HORIZONTAL_ALIGNMENT_LEFT, -1, vs).x
+			if tw > room and room > 0.0:
+				vs = maxi(10, int(float(vs) * room / tw))
+			if i == 1:
+				# The win: caption on the left, the number centred and glowing.
+				ci.draw_string(UI.SEMI, Vector2(r.position.x + 8.0, r.position.y + float(cs) + 5.0), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, cs, Color(led, 0.6))
+				var base := r.get_center().y + float(vs) * 0.37
+				var on := 0.55 + 0.45 * mid_lit
+				ci.draw_string_outline(f, Vector2(r.position.x, base), val, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, vs, int(maxf(4.0, float(vs) * 0.22)), Color(led, 0.14 * on))
+				ci.draw_string(f, Vector2(r.position.x, base), val, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, vs, Color(led.lerp(UI.FLASH if led == UI.NEON else UI.TEXT, 0.25 + 0.35 * mid_lit), 0.8 + 0.2 * on))
+			elif r.size.y < 38.0:
+				# A small window: caption and value on one line.
+				vs = int(clampf(r.size.y * 0.55, 10.0, 20.0))
+				var line := cap + "  " + val
+				var lw := f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, vs).x
+				if lw > r.size.x - 8.0:
+					line = val
+				ci.draw_string(f, Vector2(r.position.x, r.get_center().y + float(vs) * 0.36), line, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, vs, Color(UI.TEXT, 0.92))
+			else:
+				ci.draw_string(UI.SEMI, Vector2(r.position.x, r.position.y + float(cs) + 4.0), cap, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, cs, Color(led, 0.55))
+				ci.draw_string(f, Vector2(r.position.x, r.end.y - r.size.y * 0.14), val, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, vs, Color(UI.TEXT, 0.92))
+
+	static func lamp(ci: CanvasItem, r: Rect2, n: int, lit: float, st: Dictionary) -> void:
+		## A payline lamp with its number: dark, or lit 0..1.
+		var rr := minf(r.size.y * 0.5, 8.0)
+		if lit <= 0.0:
+			ci.draw_colored_polygon(UI.rounded_rect_poly(r, rr), Color(UI.VIGNETTE, 0.85))
+			ci.draw_polyline(SlotsPage.SlotMachine.closed(UI.rounded_rect_poly(r, rr)), Color(st["trim_lo"], 0.7), 1.0, true)
+			ci.draw_string(UI.SEMI, Vector2(r.position.x, r.get_center().y + r.size.y * 0.22), str(n), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(clampf(r.size.y * 0.58, 8.0, 15.0)), Color(UI.TEXT, 0.35))
+			return
+		var g: Color = UI.GOLD
+		ci.draw_texture_rect(CasinoDecor.radial_texture(1.3), r.grow(r.size.y * 0.9), false, Color(g, 0.35 * lit))
+		ci.draw_colored_polygon(UI.rounded_rect_poly(r, rr), Color(g, lit))
+		ci.draw_rect(Rect2(r.position + Vector2(3, 2), Vector2(r.size.x - 6, r.size.y * 0.3)), Color(UI.BRASS_GLINT, 0.4 * lit))
+		ci.draw_string(UI.SEMI, Vector2(r.position.x, r.get_center().y + r.size.y * 0.22), str(n), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(clampf(r.size.y * 0.58, 8.0, 15.0)), UI.INK)
+
+	static func glass(ci: CanvasItem, w: Rect2, st: Dictionary) -> void:
+		## Curved glass over the reels: a gloss along the top, one diagonal
+		## sheen, the sign's colour caught faintly at the top edge.
+		SlotsPage.SlotMachine.vgrad(ci, Rect2(w.position, Vector2(w.size.x, w.size.y * 0.16)), Color(UI.TEXT, 0.09), Color(UI.TEXT, 0.0))
+		SlotsPage.SlotMachine.vgrad(ci, Rect2(w.position, Vector2(w.size.x, w.size.y * 0.05)), Color(st["neon"], 0.08), Color(st["neon"], 0.0))
+		var a := w.position + Vector2(w.size.x * 0.58, 0)
+		var sheen := PackedVector2Array([a, a + Vector2(w.size.x * 0.16, 0), a + Vector2(-w.size.x * 0.06, w.size.y), a + Vector2(-w.size.x * 0.24, w.size.y)])
+		ci.draw_colored_polygon(sheen, Color(UI.TEXT, 0.035))
+		var b := w.position + Vector2(w.size.x * 0.78, 0)
+		ci.draw_colored_polygon(PackedVector2Array([b, b + Vector2(w.size.x * 0.035, 0), b + Vector2(-w.size.x * 0.17, w.size.y), b + Vector2(-w.size.x * 0.205, w.size.y)]), Color(UI.TEXT, 0.025))
+		ci.draw_line(w.position + Vector2(4, 1.5), Vector2(w.end.x - 4, w.position.y + 1.5), Color(UI.TEXT, 0.16), 1.0)
