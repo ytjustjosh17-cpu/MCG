@@ -73,7 +73,7 @@ func _ready() -> void:
 	cbox.add_child(cash)
 	# Auto deposit: a small bank icon after "Cash" while earnings go to the
 	# bank, so a figure that stays still reads as meant.
-	cash_bank = Icon.new("bank", UI.sub(), 14.0)
+	cash_bank = Icon.new("bank", UI.BRASS_HI, 14.0)   # gold: the money is going to the bank
 	cash_bank.name = "CashBank"
 	cash_bank.mouse_filter = Control.MOUSE_FILTER_PASS
 	cash_bank.tooltip_text = BANK_TIP
@@ -332,6 +332,10 @@ func refresh() -> void:
 		_cash_shown = Game.cash
 		cash.set_value(bar_cash(Game.cash))
 	var bk := Game.banking()
+	# "Cash · £512K in bank": where the money goes, beside the figure that stays still.
+	var cap_t := ("Cash · %s in bank" % Game.money_short(Game.savings())) if bk else "Cash"
+	if cash.cap.text != cap_t:
+		cash.cap.text = cap_t
 	if cash_bank.visible != bk:
 		cash_bank.visible = bk
 		cash.tooltip_text = ("What you can spend now. " + BANK_TIP) if bk else "What you can spend now"

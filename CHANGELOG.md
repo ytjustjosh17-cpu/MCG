@@ -4,6 +4,7 @@
 
 - Smart spend switches now flip when you tap the switch itself (they flipped twice and looked stuck).
 - With Auto deposit on, Smart spend now uses your savings too, so it no longer sits at £0 after spending all your cash.
+- With Auto deposit on, a gold bank icon and "£X in bank" now sit right under your cash (tap it to open the Bank); on a computer the top bar says "Cash · £X in bank".
 
 ## Smart spend, your way
 

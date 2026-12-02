@@ -210,7 +210,7 @@ func _ready() -> void:
 	cash_pill.add_child(_cash_l)
 	# Auto deposit: a small bank icon while earnings go to the bank, so a
 	# cash figure that stays still reads as meant.
-	_cash_bank = Icon.new("bank", UI.SUB, 16.0)
+	_cash_bank = Icon.new("bank", UI.BRASS_HI, 16.0)   # gold: the money is going to the bank
 	_cash_bank.name = "CashBank"
 	_cash_bank.position = Vector2(14.0, 10.0)
 	_cash_bank.visible = false

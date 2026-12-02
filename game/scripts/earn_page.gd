@@ -115,10 +115,18 @@ func _ready() -> void:
 		_worth.source = func() -> float: return Game.cash
 	add_child(_worth)
 	_rate = UI.label("", 15, UI.SUB)
+	_rate.name = "RateLine"
+	_rate.tooltip_text = "Open the Bank"
+	# While earnings go to the bank, a tap on this line opens the Bank.
+	_rate.gui_input.connect(func(e: InputEvent):
+		var mb := e as InputEventMouseButton
+		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking() and not Kit.dragged:
+			Kit.tick()
+			push_page.emit(BankPage.new()))
 	add_child(_rate)
 	# Auto deposit: a small bank icon starts the line while earnings go to
 	# the bank, so the cash above staying still reads as meant.
-	_bank_ic = Icon.new("bank", UI.SUB, 16.0)
+	_bank_ic = Icon.new("bank", UI.BRASS_HI, 18.0)   # gold: your money is going to the bank
 	_bank_ic.name = "CashBank"
 	_bank_ic.visible = false
 	add_child(_bank_ic)
@@ -548,7 +556,13 @@ func _refresh() -> void:
 	if Game.income_per_hour > 0.0:
 		parts.append("+%s /h" % Game.money_short(Game.income_per_hour))
 	parts.append("Net worth %s" % Game.money_short(Game.net_worth()))
+	if Game.banking():
+		# Auto deposit: say where the money is going, first (a tap opens the Bank).
+		parts = ["%s in bank" % Game.money_short(Game.savings())] + parts.slice(0, 1)
 	_rate.text = "  ·  ".join(parts)
+	_rate.add_theme_color_override("font_color", UI.TEXT if Game.banking() else UI.SUB)
+	_rate.mouse_filter = Control.MOUSE_FILTER_STOP if Game.banking() else Control.MOUSE_FILTER_IGNORE
+	_rate.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if Game.banking() else Control.CURSOR_ARROW
 	if _bank_ic.visible != Game.banking():
 		_bank_ic.visible = Game.banking()
 		_place_bank_ic()
