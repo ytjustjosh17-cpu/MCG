@@ -498,7 +498,7 @@ func _on_twist() -> void:
 		opts.append([String(t[0]), String(t[1])])
 		lines.append("%s: %s." % [String(t[1]), String(t[2])])
 	var lock := Game.twist_lock_left(id)
-	var head := (("Change once every %s.\n" % (UI.dur(Data.TWIST_LOCK_S) if Kit.desktop else "12 h")) if lock <= 0.0 else "Locked for %s.\n" % BusinessPage.clk(lock))
+	var head := (("Change once every %s.\n" % (UI.dur(Data.TWIST_LOCK_S) if Kit.desktop else "%d h" % int(Data.TWIST_LOCK_S / 3600.0))) if lock <= 0.0 else "Change again in %s.\n" % BusinessPage.clk(lock))
 	Kit.pick(String(EXTRA_TITLE[id]), opts, Game.twist_mode(id), func(v):
 		var key := String(v)
 		if key == Game.twist_mode(id):
@@ -692,7 +692,7 @@ func _refresh_condition() -> void:
 	_cond_cap.text = ("condition · +%d%% pay" % bonus) if bonus > 0 else "condition"
 	var line1 := "Wears %d%% a day" % int(round(Game.wear_per_day(id) * 100.0))
 	if bonus <= 0:
-		line1 += " · up to +%d%% pay" % int(round(Data.WELL_KEPT * 100.0))
+		line1 += " · service for +%d%%" % int(round(Data.WELL_KEPT * 100.0))
 	_cond_note.text = line1
 	var cost := Game.service_cost(id)
 	_service_btn.visible = c < 0.995
@@ -780,7 +780,7 @@ func _refresh_manager(stage: int) -> void:
 
 func _lock_text() -> String:
 	var l := Game.twist_lock_left(id)
-	return (" Locked for %s." % BusinessPage.clk(l)) if l > 0.0 else ""
+	return (" Change again in %s." % BusinessPage.clk(l)) if l > 0.0 else ""
 
 
 static func _num(v: float) -> String:

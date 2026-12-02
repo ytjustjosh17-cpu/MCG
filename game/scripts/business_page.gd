@@ -1082,7 +1082,7 @@ func _d_build_extras() -> void:
 	var tiers: Array = []
 	for i in CompanyBadge.STAGES.size():
 		tiers.append(str(int(CompanyBadge.STAGES[i])))
-	kv.add_child(_d_key_line(medals, "", "Medals at stage " + ", ".join(tiers.slice(0, tiers.size() - 1)) + " and " + String(tiers[-1])))
+	kv.add_child(_d_key_line(medals, "", "Medals at stage " + (", ".join(tiers.slice(0, tiers.size() - 1)) + " and " if tiers.size() > 1 else "") + String(tiers[-1])))
 	for p in [_d_split_panel, _d_key_panel]:
 		(p as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(p as Control).size_flags_vertical = Control.SIZE_FILL

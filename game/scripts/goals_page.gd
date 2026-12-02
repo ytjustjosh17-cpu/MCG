@@ -295,7 +295,7 @@ func refresh() -> void:
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_title.text = "Season"
 	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
-	_season_hint.text = "%d / %d pts · goals, suns, first tap" % [int(Game.season_pts()), top_pts]
+	_season_hint.text = "%d/%d points · goals, suns, first tap" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
@@ -470,7 +470,7 @@ func _build_desk_season() -> void:
 	_dk_season.body.add_child(pr)
 	_dk_season_pts = UI.label("", Kit.fs_figure(), UI.TEXT, true)
 	pr.add_child(_dk_season_pts)
-	var pc := DeskUI.caption("pts")
+	var pc := DeskUI.caption("points")
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pr.add_child(pc)
 	_season_bar = SeasonBar.new()
@@ -683,7 +683,7 @@ func _refresh_desk() -> void:
 	if not Data.SEASON.is_empty():
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
-	_dk_season_pts.text = "%d / %d" % [int(Game.season_pts()), top_pts]
+	_dk_season_pts.text = "%d/%d" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	if _cal_claim.visible:

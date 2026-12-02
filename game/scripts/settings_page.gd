@@ -495,7 +495,7 @@ func _build_desk() -> void:
 	var about := DeskPanel.new("About")
 	cols.right.add_child(about)
 	_about_l = {}
-	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "In the Sol folder. Backup moves it."], ["Space used", ""]])
+	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "In the Sol folder. Backup gives a code for another device."], ["Space used", ""]])
 	about.body.add_child(ag)
 	_about_l["ver"] = ag.get_child(1)
 	_about_l["room"] = ag.get_child(5)
@@ -683,7 +683,7 @@ func _on_fps() -> void:
 	Kit.pick("Frame rate limit", opts, cur, func(v):
 		if Kit.window != null:
 			Kit.window.set_fps(int(v))
-		refresh(), "Screen matches your monitor. Drops when away.")
+		refresh(), "Screen matches your monitor. Lower when Sol is in the background.")
 
 
 func _on_mode() -> void:

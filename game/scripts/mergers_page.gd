@@ -163,7 +163,7 @@ static func _short_reason(m: Dictionary) -> String:
 	## missing (a tooltip or toast spells it out), else the cash still needed.
 	for n in m["needs"]:
 		if not Game.need_status(n)[0]:
-			return "Tick all first"
+			return "Meet every need first"
 	return BusinessPage._need_text(float(m["cost"]))
 
 

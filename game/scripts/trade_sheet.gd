@@ -375,7 +375,7 @@ func _update() -> void:
 		_have.text = "Up to %s" % Game.money_short(Game.loan_limit())
 		_big.text = Game.money_short(amount)
 		_sub.text = "Pay back %d × %s, every %s" % [int(q["count"]), Game.money_short(float(q["payment"])), Plain.hours(float(q["every_h"]))]
-		_after.text = "Total %s (%d%% fee). Miss one: cash goes below zero." % [Game.money_short(float(q["total"])), int(round(Data.LOAN_FEE * 100.0))]
+		_after.text = "Total %s (%d%% fee). Paid even into the minus." % [Game.money_short(float(q["total"])), int(round(Data.LOAN_FEE * 100.0))]
 		if Game.savings() >= 0.01:
 			_after.text += " Savings earn nothing while you owe."
 		_go.text = "Borrow · " + Game.money_short(amount)
@@ -418,7 +418,7 @@ func _update() -> void:
 			if over:
 				warns.append(("Only %s of this %s earns (lock cap)." % [Plain.per_h(room), Plain.per_h(adds)]) if room > 0.0 else "Lock cap reached: this adds nothing.")
 			if Game.staked(sym) > 0.0:
-				warns.append("The %d hour lock starts again." % int(Data.STAKE_LOCK_H))
+				warns.append("The %d-hour lock starts again." % int(Data.STAKE_LOCK_H))
 			_warn.visible = not warns.is_empty()
 			_warn_l.text = "\n".join(warns)
 			_after.text = "After: %s %s free · %s locked" % [InvestPage.qty_short(maxf(0.0, free - units)), sym, AssetDetail.qty_pair(Game.staked(sym), units)]

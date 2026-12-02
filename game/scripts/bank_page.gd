@@ -178,12 +178,12 @@ func refresh() -> void:
 		for i in _dots.get_child_count():
 			(_dots.get_child(i) as ColorRect).visible = i < count   # a loan from before 1.4 keeps its own count
 			(_dots.get_child(i) as ColorRect).color = UI.TEXT if i < paid else UI.TRACK
-		_paid_l.text = "%d of %d paid · %d%% fee in" % [paid, count, fee]
+		_paid_l.text = "%d of %d paid · %d%% fee included" % [paid, count, fee]
 		_loan_btn.text = "Pay off · " + Game.money_short(Game.loan_owed())
 		Plain.desk_enabled(_loan_btn, Game.cash >= Game.loan_owed())
 	else:
 		_loan_title.text = "Loan"
-		_loan_line.text = "Up to %s · %d parts, every %s · %d%% fee\n%s" % [Game.money_short(Game.loan_limit()), count, Plain.dur(Game.loan_every_h() * 3600.0), fee, loan_hint()]
+		_loan_line.text = "Up to %s, %d payments every %s\n%d%% fee. %s" % [Game.money_short(Game.loan_limit()), count, Plain.hours(Game.loan_every_h()), fee, loan_hint()]
 		var why := Game.loan_block_reason()
 		var bt := "Borrow" if why == "" or Kit.desktop else why
 		if _loan_btn.text != bt:
@@ -203,7 +203,7 @@ func refresh() -> void:
 
 
 const OWE_DEPOSIT := "No interest while you owe. Pay the loan first."
-const AUTO_LINE := "Saves spare cash, keeps your next buy"
+const AUTO_LINE := "Saves spare cash, keeps enough for your next buy"
 
 
 func _make_auto_switch() -> Switch:
@@ -307,7 +307,7 @@ static func loan_hint() -> String:
 	var t := "Worth it on buys that pay back in %s" % Plain.dur(within * 3600.0)
 	if best == INF:
 		return t
-	return t + " (best now %s: %s)" % [Plain.dur(best * 3600.0), "worth it" if Game.loan_worth_it(Game.loan_limit()) else "too slow"]
+	return t + ". Your best buy: %s (%s)" % [Plain.dur(best * 3600.0), "worth it" if Game.loan_worth_it(Game.loan_limit()) else "too slow"]
 
 
 static func saved_earns(saved: float) -> float:
@@ -414,7 +414,7 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	var cur := [most]
 	var show := func():
 		amt.text = Game.money_short(cur[0])
-		back.text = "%s back %s · %s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0), per_day(rate, days)]
+		back.text = "%s back on %s · %s" % [Game.money_short(cur[0] * (1.0 + rate)), when_text(Game.now() + float(days) * 86400.0), per_day(rate, days)]
 		go.text = "Lock %s" % Game.money_short(cur[0])
 	for f in [0.25, 0.5, 0.75, 1.0]:
 		var c: Button
@@ -613,7 +613,7 @@ func _build_desk() -> void:
 	_dk_loanline = DeskBank.LoanLine.new()
 	_dk_loanline.name = "LoanLine"
 	lp.body.add_child(_dk_loanline)
-	_dk_loan_figs = Plain.desk_stats(lp.body, [["You get", "Cash now"], ["You pay back", "All payments, fee in"], ["Last payment", "When the loan ends"]])
+	_dk_loan_figs = Plain.desk_stats(lp.body, [["You get", "Cash now"], ["You pay back", "All payments, fee included"], ["Last payment", "When the loan ends"]])
 	# The phone's payment dots stay (refresh() paints them) but the line shows instead.
 	_dots = HBoxContainer.new()
 	for i in Data.LOAN_PAYMENTS:
@@ -666,7 +666,7 @@ func _build_desk() -> void:
 	var specs := [["Savings", "Paid hourly"], ["Loan", "One at a time, equal parts"],
 		["Fixed terms", "All running terms together"], ["Loan fee", "In the payments"],
 		["Break early", "Back now, no interest"], ["Payment due", "Paid even if cash runs out"],
-		["Borrow or save", "Owing: no interest, no terms. A term running: no loan."], ["Loan worth it", "A company buy that pays back in time"]]
+		["Borrow or save", "While you owe: no interest, no terms. While a term runs: no loan."], ["Loan worth it", "A company buy that pays back in time"]]
 	for spec in specs:
 		var ln: Array = Plain.desk_line(String(spec[0]), "", String(spec[1]))
 		(ln[0] as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -851,7 +851,7 @@ func _dk_refresh_more() -> void:
 	var dl: String = (", ".join(days.slice(0, days.size() - 1)) + " or " + String(days.back())) if days.size() > 1 else "".join(days)
 	var vals := [
 		"%s%%/h, full rate up to %s" % [_pct(Data.BANK_RATE_H), Plain.money(full)],
-		"Up to %s, %d × every %s" % [Plain.money(Game.loan_limit()), Game.loan_payments() if not l.is_empty() else Data.LOAN_PAYMENTS, UI.dur(Game.loan_every_h() * 3600.0)],
+		"Up to %s, %d payments every %s" % [Plain.money(Game.loan_limit()), Game.loan_payments() if not l.is_empty() else Data.LOAN_PAYMENTS, UI.dur(Game.loan_every_h() * 3600.0)],
 		"%s days, up to %s" % [dl, Plain.money(Game.term_cap())],
 		"%d%%" % int(round(Data.LOAN_FEE * 100.0)),
 		"%s%% back, no interest" % back_pct(),

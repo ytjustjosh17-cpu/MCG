@@ -166,7 +166,7 @@ func refresh() -> void:
 	var pend := Game.rebirth_pending()
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
-	_sub.text = "%d / %d nodes" % [owned, total]
+	_sub.text = "%d/%d nodes · RBP" % [owned, total]
 	if tree_complete():
 		# Nothing left to buy: a rebirth would wipe everything for nothing.
 		_go.text = "Tree complete"
@@ -590,7 +590,7 @@ func _refresh_desk() -> void:
 	var owned := Game.tree_owned_count()
 	var total := RebirthTree.nodes().size() - 1
 	_d_pts.text = "%s RBP" % Game.group(free)
-	_d_nodes.text = "%d / %d nodes" % [owned, total]
+	_d_nodes.text = "%d/%d nodes" % [owned, total]
 	var pend := Game.rebirth_pending()
 	if tree_complete():
 		_go.text = "Complete" if size.x < 560.0 else "Tree complete"   # narrow: the title keeps its room

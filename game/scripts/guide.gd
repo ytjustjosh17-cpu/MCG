@@ -97,11 +97,11 @@ func _step_text() -> String:
 				return Game.tap_words()   # "Click the tower or press Space"
 		"level":
 			if Game.level < 2 and Game.cash < Game.level_cost():
-				return "%s until %s, then Level up" % [tap, Game.money_short(Game.level_cost())]
+				return "%s to %s, then Level up" % [tap, Game.money_short(Game.level_cost())]
 		"company":
 			var first := _first_company_cost()
 			if Game.biz.is_empty() and first > 0.0 and Game.cash < first:
-				return "%s until %s" % [tap, Game.money_short(first)]
+				return "%s to %s" % [tap, Game.money_short(first)]
 	return String(STEPS[_step][1])
 
 

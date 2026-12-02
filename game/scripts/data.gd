@@ -268,7 +268,7 @@ const UPGRADES := [
 	["sun", "Lucky skies", "+1 golden sun a day", 2.0e7],
 	["lock", "Better vault", "Locked coins earn 25% more", 1.0e8],
 	["mine", "Cooler miners", "Miners earn 25% more", 1.0e9],
-	["fast2", "Express permits", "Expansions 15% quicker", 2.0e11],
+	["fast2", "Express permits", "Expansions 15% quicker again", 2.0e11],
 	["mgr", "Better managers", "Managers take 6%, not 10%", 2.0e12],
 ]
 # Away time (1.3.x, Head office): each step lets companies earn one more hour
@@ -621,7 +621,7 @@ const TWIST_LOCK_S := 43200.0   # a focus, trading spot or night shift can chang
 # [key, label, short note]
 const TWISTS := {
 	"shop": [["auto", "Normal", "Normal pay"], ["snacks", "Snacks", "+20% always"],
-		["gadgets", "Gadgets", "+50% a day after restock"], ["seasonal", "Seasonal", "+60% weekends, -5% weekdays"]],
+		["gadgets", "Gadgets", "+50% for a day after restock"], ["seasonal", "Seasonal", "+60% weekends, -5% weekdays"]],
 	"food": [["auto", "Normal", "Normal pay"], ["offices", "Offices", "+60% weekday lunch, else -5%"],
 		["market", "Market", "+20% always"], ["festival", "Festival", "+80% Fri to Sun, else -10%"]],
 	"factory": [["auto", "Normal", "Normal pay"], ["parts", "Parts", "+20% always"],
@@ -700,11 +700,11 @@ static func business(id: String) -> Dictionary:
 # ---- what's new (shown from Profile) -------------------------------------
 const RELEASE := "1.4"
 const WHATS_NEW := [   # one change a line, in plain sentences
-	"Savings pay 4× the interest. Loans are bigger.",
-	"Fixed terms pay 30%, 95% or 240%.",
+	"Savings pay 4× the interest. Loans can pay for themselves.",
+	"Fixed terms pay far more.",
 	"Shares pay more the longer you hold, and per sector.",
 	"Rent and value grow each day you own a property.",
-	"Locked coins earn 50% more.",
+	"Locked coins earn more.",
 	"Companies earn more.",
 	"A much bigger Rebirth tree.",
 	"New art for every collection item.",

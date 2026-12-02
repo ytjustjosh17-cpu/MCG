@@ -22,7 +22,7 @@ const HOW_SHORT := {
 	"dividends": "Own dividend shares",
 	"stake_earned": "Lock coins to earn",
 	"collections": "Finish an Items set",
-	"mergers": "Merge on Business tab",
+	"mergers": "Merge on the Business tab",
 	"synergies": "Buy a synergy",
 	"managers": "Hire a manager",
 	"upgrades": "Buy in Head office",

@@ -359,7 +359,10 @@ func _summary_card(parent: Control) -> void:
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_reinvest_box.add_child(rv)
-	rv.add_child(UI.label("Reinvest dividends", 15, UI.TEXT))   # the toast says what it does
+	rv.add_child(UI.label("Reinvest dividends", 15, UI.TEXT))
+	var rsub := UI.label("Buys more shares with each payout", 13, UI.SUB)
+	rsub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rv.add_child(rsub)
 	_reinvest_sw = Switch.new(Game.div_reinvest)
 	_reinvest_sw.name = "ReinvestSwitch"
 	_reinvest_sw.toggled_on.connect(func(on: bool):
@@ -545,7 +548,7 @@ func refresh() -> void:
 			_sum_lines(v, _today(Game.shares, false), v - Game.book_cost(Game.shares))
 			_sum_right_sub.text = "Dividends"
 			_sum_right.text = Game.money_short(dph) + " /h"
-			_sum_right_note.text = "capped" if div_capped() else "in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
+			_sum_right_note.text = "capped by income" if div_capped() else "next in %d min" % int(ceil(Game.next_dividend_in() / 60.0))
 			_sum_right_note.visible = dph > 0.0
 			_reinvest_box.visible = dph > 0.0
 			# Profit counts prices only; what the shares have paid out so far sits under it.
@@ -928,7 +931,7 @@ func _refresh_miner_ups() -> void:
 		if kind == "speed":
 			sub = "Mining +%d%% · Lv %d of %d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% a level · Lv 0 of %d" % [int(round(float(u["step"]) * 100.0)), mx]
 		else:
-			sub = "Cap %d%% of income · Lv %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
+			sub = "Cap %d%% of company income · Lv %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
 		if lvl >= mx:
 			r.set_texts(String(u["name"]), sub)
 			BusinessPage.plain_value(r, "Max", UI.SUB)
@@ -1899,7 +1902,7 @@ func _dk_refresh_ups() -> void:
 				if after > now * 1.001:
 					tip += "\nNext level: mining " + BusinessPage.change_text(now, after)
 				elif kind == "speed" and Game.mining_capped():
-					tip += "\nAt the limit: cooling first"
+					tip += "\nCapped: cooling first"
 			tip += "\nClick to buy the next level"
 		rows.append({"id": kind, "tip": tip, "cells": {"name": String(u["name"]), "lvl": "%d / %d" % [lvl, mx], "cost": cost}, "colors": {"cost": col}})
 	_dk_ups.set_rows(rows)

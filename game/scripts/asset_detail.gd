@@ -344,7 +344,7 @@ static func qty_pair(base: float, add: float) -> String:
 static func lock_limit_text() -> String:
 	## Why a lock can pay less than the coin's own rate, in plain words.
 	## 1.4: measured against company income and rent (Game.cap_income()).
-	return "All locks pay at most %d%% of your income (%s now)." % [int(round(Data.STAKE_CAP * 100.0)), Plain.per_h(maxf(Game.cap_income(), 200.0) * Data.STAKE_CAP)]
+	return "All locks pay at most %d%% of company and rent income (%s now)." % [int(round(Data.STAKE_CAP * 100.0)), Plain.per_h(maxf(Game.cap_income(), 200.0) * Data.STAKE_CAP)]
 
 
 static func change_text(pct: float) -> String:
@@ -428,7 +428,7 @@ func refresh() -> void:
 		elif left > 0.0:
 			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), ("Free %s · " % InvestPage.qty_short(free) if free > 0.0 else "") + rate.get_slice(" · earns back", 0), Plain.dur(left))   # the timer sits beside it: no second time
 		else:
-			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Ready", "Unlock")
+			_lock_row.set_texts("Locked " + InvestPage.qty_short(locked), "Earning · can unlock", "Unlock")
 		_convert.modulate.a = 1.0 if free > 0.0 else 0.55
 	Page.set_enabled(_sell, free > 0.0, false)
 	# Why Sell can't be used goes on the button itself, so it can't be missed.

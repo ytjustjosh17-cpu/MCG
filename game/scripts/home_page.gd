@@ -55,7 +55,7 @@ func refresh() -> void:
 	if _room == null:
 		return
 	var h: Array = Data.HOMES[Game.home]
-	_sub.text = "%s · %d / %d" % [h[1], Game.home + 1, Data.HOMES.size()]
+	_sub.text = "%s · home %d/%d" % [h[1], Game.home + 1, Data.HOMES.size()]
 	if Game.home > 0:
 		_sub.text = "%s · +%d%% income" % [h[1], int(round(Data.HOME_BONUS * 100.0 * float(Game.home)))]
 	var parts: Array = []
@@ -897,7 +897,7 @@ func _d_room_h() -> void:
 func _d_refresh() -> void:
 	var h: Array = Data.HOMES[Game.home]
 	_d_where.set_value(String(h[1]))
-	_d_home.set_value("%d / %d" % [Game.home + 1, Data.HOMES.size()])
+	_d_home.set_value("%d/%d" % [Game.home + 1, Data.HOMES.size()])
 	var pct := int(round(Data.HOME_BONUS * 100.0 * float(Game.home)))
 	_d_bonus.set_value(("+%d%%" % pct) if pct > 0 else "None", UI.TEXT if pct > 0 else BusinessPage.dsub())
 	_d_room_h()

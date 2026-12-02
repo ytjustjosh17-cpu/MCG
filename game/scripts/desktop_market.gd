@@ -917,7 +917,7 @@ func _refresh_stakes() -> void:
 	_stake_p.set_title("Locked to earn · %s" % Plain.per_h(sph) if sph > 0.0 else "Locked to earn")
 	var room := Game.stake_room_left()
 	# Room left sits in the summary; here only the cap, or nothing left.
-	var note := "Locks pay at most %d%% of income" % int(round(Data.STAKE_CAP * 100.0)) if room > 0.0 else "Cap reached: more locks add nothing"
+	var note := "Locks pay at most %d%% of company and rent income" % int(round(Data.STAKE_CAP * 100.0)) if room > 0.0 else "Cap reached: more locks add nothing"
 	if rows.is_empty() and not any_free:
 		note = "Buy a coin, then Lock it."
 	_stake_note.text = note
