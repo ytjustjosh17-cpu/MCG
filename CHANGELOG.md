@@ -56,6 +56,13 @@
 - Company page: one short fact per block ("Adds +£5K /h"); tap a block for the details. The ×1 button now says "Buy ×1".
 - Casino is now the first row on Items, and Rebirth and Bank sit near the top of Profile.
 - Crypto: Buy miner is off while a new miner would add nothing (a tap says why), so it can't take your money for nothing.
+- Plainer words: "Hour, Day, Week" on price charts, "Paid each", "Kept 3 days +3%", "Rent +4%, rises 23 more days", "Level 6"; Rivals says what Qa and Qi mean.
+- Company pages and Business say "units" everywhere; the phone says "Auto taps" on the button, its card and its toast.
+- A greyed +1 says when you can afford it, and a tap that buys nothing says why (with one buzz, not two).
+- Away card: bigger main line, and "Paid for 8h, the away limit. Head office can raise it to 9h (£100K)."
+- Boost says "Ready"; the Profile money bar runs biggest first, like its list; long home names wrap without cutting the place line.
+- One drop-down look on Invest and Achievements; Achievements puts the medal bonus beside its filter.
+- Records no longer says your best day twice; Goals: tap the season card to see each prize and how points come.
 - First-time guide: stays on the company page and points at +1, points at "+ New", and ends with Items and Goals. While it runs, it is the only prompt on Earn.
 
 ## Smart spend fixes

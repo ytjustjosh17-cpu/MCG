@@ -385,7 +385,7 @@ func _build_units(b: Dictionary) -> void:
 	_units_card = uc
 	var uh := HBoxContainer.new()
 	uh.add_theme_constant_override("separation", 6)
-	_units_title = UI.label(String(b["units"]).capitalize(), 17, UI.TEXT, true)
+	_units_title = UI.label("Units", 17, UI.TEXT, true)   # one word everywhere, as goals and buttons say (a3 M14)
 	_units_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	uh.add_child(_units_title)
 	_units_value = UI.label("", 17)
@@ -821,6 +821,11 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 		# Phone: one fact, what this buy adds; the sheet behind the title has the rest.
 		var gain := BusinessPage.unit_gain(id, shown) - inc_before
 		_unit_note.text = "Adds +%s /h" % Game.money_short(gain)
+		var bc := Game.bulk_cost(id, shown)
+		if Game.cash < bc:
+			# A greyed +1 says why (a3 M16): when you can afford it.
+			var wt := BusinessPage.eta(bc)
+			_unit_note.text += (" · afford in %s" % wt) if wt != "" else " · need %s more" % Game.money_short(bc - Game.cash)
 	elif inc_before > 0.0:
 		_unit_note.text = BusinessPage.change_text(inc_before, BusinessPage.unit_gain(id, shown)) + ("" if mile_txt == "" else " · " + mile_txt)
 	else:
@@ -1083,7 +1088,6 @@ func _on_upgrade() -> void:
 		Game.flush_changes()
 		refresh()   # the next step and its price show at once
 	else:
-		Kit.haptic("error")
 		Motion.shake(_up_btn)
 		Kit.toast("Need %s more" % Game.money_short(float(nx["cost"]) - Game.cash))
 
@@ -1243,8 +1247,21 @@ func _on_buy() -> void:
 			Kit.toast("Bought %d" % got, true)
 		Game.flush_changes()
 	else:
-		Kit.haptic("error")
+		# Never just a shake: with Less motion, sound and Buzz off it said nothing (a3 M16).
 		Motion.shake(_buy)
+		Kit.toast(buy_why_not(id, want))
+
+
+static func buy_why_not(bid: String, want: int) -> String:
+	## Why +N bought nothing, in a few words.
+	var s: Dictionary = Game.biz[bid]
+	if int(s["units"]) >= Game.capacity(bid):
+		return "Full: expand for more room"
+	var n := maxi(1, mini(want if want > 0 else 1, Game.capacity(bid) - int(s["units"])))
+	var cost := Game.bulk_cost(bid, n)
+	if Game.cash < cost:
+		return "Need %s more" % Game.money_short(cost - Game.cash)
+	return "Can't buy right now"
 
 
 func _on_expand() -> void:
@@ -1253,6 +1270,10 @@ func _on_expand() -> void:
 		Motion.pop(_exp_title, 1.06)
 		Game.flush_changes()
 		refresh()   # the button goes at once, so a second tap finds nothing
+	elif not Game.expanding(id) and int(Game.biz[id]["stage"]) < Data.MAX_STAGE:
+		Motion.shake(_exp_btn)
+		var cost := Game.expansion_cost(id)
+		Kit.toast(("Need %s more" % Game.money_short(cost - Game.cash)) if Game.cash < cost else "Can't expand right now")
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
@@ -1568,7 +1589,6 @@ func _d_on_main() -> void:
 		Kit.toast(String(nx["text"]) if what == "building" else "Nothing left to build here")
 		return
 	if Game.cash < cost:
-		Kit.haptic("error")
 		Motion.shake(_d_main)
 		Kit.toast(BusinessPage._need_text(cost))
 		return
@@ -1601,7 +1621,7 @@ func _on_service() -> void:
 
 
 func _d_build_units(b: Dictionary) -> void:
-	var up := DeskPanel.new(String(b["units"]).capitalize())
+	var up := DeskPanel.new("Units")
 	_d_into.add_child(up)
 	_units_card = up.body
 	_units_title = up.title_l

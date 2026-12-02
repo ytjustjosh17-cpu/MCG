@@ -3,6 +3,8 @@ extends Page
 ## One company share or one coin: chart, what you own, buy, sell, staking and news.
 
 const RANGES := ["1H", "1D", "1W"]
+const RANGE_WORDS := ["Hour", "Day", "Week"]          # phone: words, not "1H" (a3 M13)
+const RANGE_PAST := ["past hour", "past day", "past week"]
 const RANGE_MIN := [60, 1440, 10080]
 
 var kind := "share"   # "share" or "coin"
@@ -96,7 +98,7 @@ func build() -> void:
 	_chart.custom_minimum_size = Vector2(0, 180)
 	_chart.scrub.connect(_on_scrub)
 	lcol.add_child(_chart)
-	_seg = Segmented.new(RANGES, "bare")
+	_seg = Segmented.new(RANGE_WORDS, "bare")
 	var r := clampi(int(Game.ui.get("range", 1)), 0, 2)  # default 1D, the lists' window
 	_seg.select(r)
 	_chart.set_range(RANGES[r])
@@ -150,7 +152,7 @@ func build() -> void:
 	_own_earn = cols[2]
 	separator(c)
 	var third := "Dividend" if kind == "share" else "Mines"
-	var pc := _cols(c, ["Profit", "Avg buy", third])
+	var pc := _cols(c, ["Profit", "Paid each", third])
 	_profit = pc[0]
 	_profit_cap = _profit.get_parent().get_child(0)
 	_avg = pc[1]
@@ -372,7 +374,7 @@ func refresh() -> void:
 	if not _scrubbing:
 		_price.text = price_text(Game.price(sym))
 		var move := Game.change_pct(sym, RANGE_MIN[_seg.index])
-		_change.text = "%s · %s" % [change_text(move), RANGES[_seg.index]]
+		_change.text = "%s · %s" % [change_text(move), RANGE_PAST[_seg.index]]
 		_change.add_theme_color_override("font_color", UI.change_color(move))
 		_chart.queue_redraw()
 	var book := _book()
@@ -443,9 +445,10 @@ func refresh() -> void:
 	elif kind == "share":
 		# 1.4: dividends grow the longer you keep a holding (the pay shown includes it).
 		var hd := int(Game.share_held_days(sym))
-		why = "Hold bonus %s" % bonus_text(Game.hold_bonus(sym))
+		# Plain words (a3 M13): "Kept 3 days +3%", "More sectors +8%".
+		why = "Kept %d day%s %s" % [hd, "" if hd == 1 else "s", bonus_text(Game.hold_bonus(sym))]
 		if Game.portfolio_bonus() > 0.0:
-			why += " · Sectors %s" % bonus_text(Game.portfolio_bonus())
+			why += " · More sectors %s" % bonus_text(Game.portfolio_bonus())
 	_why.text = why
 	_why.visible = why != ""
 	var news_n := int(Game.counters.get("news_total", 0))

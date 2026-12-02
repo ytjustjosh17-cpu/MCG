@@ -898,7 +898,7 @@ func _d_row(id: String) -> Dictionary:
 	var inc := Game.biz_income(id)
 	var cond := Game.condition(id)
 	var bonus := int(round(Data.WELL_KEPT * Game.well_kept(id) * 100.0))
-	var unit_word := String(b.get("units", "units"))
+	var unit_word := "units"   # one word everywhere (a3 M14)
 	var nb := next_buy(id)
 	var md := _d_medal(id)
 	(md.get_node("Badge") as CompanyBadge).set_stage(stage)
@@ -1517,7 +1517,7 @@ class BizCard extends Button:
 		var cap := Game.capacity(id)
 		var units := int(s["units"])
 		var frac := float(units) / float(maxi(1, cap))
-		var unit_word: String = Data.business(id).get("units", "units")
+		var unit_word := "units"   # one word everywhere (a3 M14)
 		if Game.expanding(id):
 			_status.text = "Expanding · %s" % BusinessPage.clk(Game.expansion_left(id))
 			frac = 1.0 - Game.expansion_left(id) / maxf(1.0, Game.expansion_seconds(id))

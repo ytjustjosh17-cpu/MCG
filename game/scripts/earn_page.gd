@@ -234,7 +234,7 @@ func _ready() -> void:
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_away_top.add_child(tv)
 	_away_title = _away_line(tv, 15, UI.TEXT, true)
-	_away_body = _away_line(tv, 13, UI.SUB)
+	_away_body = _away_line(tv, 13 if Kit.desktop else 15, UI.SUB if Kit.desktop else UI.TEXT)   # phone: the main news reads first (a3 M15)
 	_away_notes = _away_line(tv, 13, UI.SUB)
 	_away_tip = _away_line(tv, 13, UI.SUB)
 	_away_sep = ColorRect.new()
@@ -745,6 +745,16 @@ func _away_notes_lines(a: Dictionary) -> String:
 	return "\n".join(lines)
 
 
+static func cap_line(cap_h: float) -> String:
+	## "Paid for 8h, the away limit." and, when Head office can raise it,
+	## "Head office can raise it to 9h (£100K)." Numbers from the game.
+	var t := "Paid for %s, the away limit." % UI.dur(roundf(cap_h) * 3600.0)
+	var st: Dictionary = Game.away_steps()
+	if float(st.get("next_price", 0.0)) > 0.0:
+		t += "\nHead office can raise it to %s (%s)." % [UI.dur(float(st["next_hours"]) * 3600.0), Game.money_short(float(st["next_price"]))]
+	return t
+
+
 func _refresh_away() -> void:
 	var show := Game.away_unseen
 	if show:
@@ -752,13 +762,15 @@ func _refresh_away() -> void:
 		var p: Dictionary = a.get("parts", {})
 		var capped := float(a.get("capped_h", 0.0)) > 0.01
 		var title := "Away %s" % BusinessPage.clk(float(a.get("seconds", 0.0)))
-		if capped:
-			var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
+		var cap_h := float(p.get("cap_h", Game.offline_cap_h()))
+		if capped and Kit.desktop:
 			title += "  ·  paid for %s" % UI.dur(roundf(cap_h) * 3600.0)   # "8h", like "Away 1d 2h" beside it
 		var earned := float(a.get("earned", 0.0))
 		var body := away_body(earned, float(p.get("banked", 0.0)))
 		var notes := _away_notes_lines(a)
 		var tip := String(a.get("cap_tip", "")) if capped else ""
+		if capped and not Kit.desktop:
+			tip = cap_line(cap_h)   # phone: why only 8h paid, and Head office as an offer (a3 M15)
 		var cb: Dictionary = a.get("claim", {})
 		var count := int(cb.get("count", a.get("count", 0)))
 		var total := float(cb.get("total", a.get("rewards", 0.0)))
@@ -985,7 +997,7 @@ func _tick() -> void:
 	if Game.boost_active():
 		(_boost_btn as IconButton).set_state(UI.TEXT, Game.boost_left() / Game.BOOST_LEN_S, false, BusinessPage.clk(Game.boost_left()))
 	elif Game.boost_ready():
-		(_boost_btn as IconButton).set_state(UI.TEXT, 1.0, false, "Ready" if side else _dur(Game.BOOST_LEN_S), UI.RED if best == "boost" else UI.TEXT)
+		(_boost_btn as IconButton).set_state(UI.TEXT, 1.0, false, "Ready", UI.RED if best == "boost" else UI.TEXT)   # a word, not only a full bar (a3 M8)
 	else:
 		(_boost_btn as IconButton).set_state(UI.SUB, Game.boost_wait_progress(), false, BusinessPage.clk(Game.boost_cooldown_left()))
 	# Auto clicker: the ring fills towards the next auto tap.
@@ -1031,13 +1043,19 @@ static func share_text(share: float) -> String:
 	return "%d%% of" % int(round(share * 100.0))
 
 
+static func auto_name() -> String:
+	## One name per platform, the one on its button (a3 M14): a phone's
+	## strip says "Auto taps", a computer's "Auto clicker".
+	return "Auto clicker" if Kit.desktop else "Auto taps"
+
+
 func _on_auto() -> void:
 	Kit.tick()
 	var lv := Game.auto_level
 	var maxed := Game.auto_cost() <= 0.0
 	var body := "Each auto tap: %s a tap.\nStops after %s idle." % [share_text(Data.AUTO_TAP_SHARE), UI.dur(Data.AUTO_IDLE_S) if Kit.desktop else "%d min" % int(Data.AUTO_IDLE_S / 60.0)]
 	if lv > 0:
-		body += "\nNow: Lv %d, %s" % [lv, auto_rate_text(Game.auto_rate(), true)]
+		body += "\nNow: level %d, %s" % [lv, auto_rate_text(Game.auto_rate(), true)]
 	var actions: Array = []
 	if not maxed:
 		var nxt: Array = Data.AUTO_LEVELS[lv]
@@ -1047,13 +1065,13 @@ func _on_auto() -> void:
 			if Game.buy_auto():
 				Kit.haptic("success")
 				Kit.sound("buy")
-				Kit.toast("Auto clicker · Lv %d" % Game.auto_level, true)
+				Kit.toast("%s · Level %d" % [auto_name(), Game.auto_level], true)
 				Game.flush_changes()
 				_tick()})
 	else:
 		body += "\nMax level"
 	actions.append({"text": "Close", "style": "plain"})
-	Kit.sheet("Auto clicker", body, actions)
+	Kit.sheet(auto_name(), body, actions)
 
 
 func _on_boost() -> void:

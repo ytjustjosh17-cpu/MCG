@@ -301,7 +301,7 @@ func refresh() -> void:
 	if _fortune.get_theme_font("font") != ff:
 		_fortune.add_theme_font_override("font", ff)
 	_new_dot.visible = whats_new_unseen()
-	_stats.text = "Lv %d  ·  %s taps" % [Game.level, Game.group(Game.taps)]
+	_stats.text = "Level %d  ·  %s taps" % [Game.level, Game.group(Game.taps)]
 	var rk: Dictionary = Game.rank_title()
 	_rank_l.text = String(rk["title"])
 	_rank_bar.value = float(rk["progress"]) * 1000.0
@@ -324,7 +324,9 @@ func refresh() -> void:
 		var v := maxf(0.0, float(vals[p[0]]))   # a loan can push cash below zero
 		parts.append(v)
 		total += v
-	_mbar.set_parts(parts)
+	# Biggest first, left to right, in the list's order, so a part reads by
+	# its place as well as its colour (some are close greys, a3 M8).
+	_mbar.set_parts(parts, MoneyBar.COLS.slice(0, parts.size()))
 	# Biggest first; colours stay with their kind of money, not their place.
 	var order: Array = _money.duplicate()
 	order.sort_custom(func(x, y): return maxf(0.0, float(vals[x[0]])) > maxf(0.0, float(vals[y[0]])))

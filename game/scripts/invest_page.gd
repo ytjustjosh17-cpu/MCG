@@ -119,7 +119,7 @@ func build() -> void:
 	var sgap := Control.new()   # keeps the drop-downs on the right even when "Yours" is hidden
 	sgap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	drops.add_child(sgap)
-	_sector_pill = Kit.drop_pill("")
+	_sector_pill = filled(Kit.drop_pill(""))
 	_sector_pill.pressed.connect(func():
 		var opts: Array = [["", "All sectors"]]
 		for sec in Data.SECTORS:
@@ -166,7 +166,7 @@ func build() -> void:
 	var pgap := Control.new()
 	pgap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prow.add_child(pgap)
-	_prop_pill = Kit.drop_pill("")
+	_prop_pill = filled(Kit.drop_pill(""))
 	_prop_pill.pressed.connect(func():
 		Kit.pick("Show", [[0, "All"], [1, "Can buy"], [2, "Locked"]], _prop_filter, func(v):
 			Kit.haptic("selection")
@@ -235,9 +235,16 @@ func build() -> void:
 
 
 static func _wrap(r: Row) -> void:
-	## A long name beside a long price wraps to a second line, never "...".
+	## A long name beside a long price wraps to a second line, never "...",
+	## and the row grows with it, so its place line is never cut (a3 M11).
 	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.title_l.max_lines_visible = 2
+	r.set_meta("fixed_h", true)
+	var fit := func():
+		if is_instance_valid(r):
+			r.custom_minimum_size.y = maxf(Kit.row_h(r.sub_l.visible), r._m.get_combined_minimum_size().y)
+	r._m.minimum_size_changed.connect(fit)
+	fit.call_deferred()
 
 
 func _fit_cols(_l := false) -> void:
@@ -695,8 +702,15 @@ static func risk_swing(sym: String) -> String:
 	return "%s %d%%" % [risk_name("coin", sym), int(round(Game.coin_day_swing(sym)))]
 
 
+static func filled(b: Button) -> Button:
+	## Phone drop-downs on the page get the same filled pill as those on a
+	## company card: one look for one job, never a loose "▾" (a3 L17).
+	UI.paint(b, UI.RAISED, UI.TEXT, 24)
+	return b
+
+
 func _sort_pill(key: String) -> Button:
-	var b := Kit.drop_pill("")
+	var b := filled(Kit.drop_pill(""))
 	b.set_meta("list", key)
 	b.pressed.connect(func():
 		var opts: Array = []
@@ -939,9 +953,9 @@ func _refresh_miner_ups() -> void:
 		var mx := Game.miner_up_max(kind)
 		var sub := ""
 		if kind == "speed":
-			sub = "Mining +%d%% · Lv %d/%d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% a level · Lv 0/%d" % [int(round(float(u["step"]) * 100.0)), mx]
+			sub = "Mining +%d%% · level %d of %d" % [int(round(float(u["step"]) * 100.0 * lvl)), lvl, mx] if lvl > 0 else "+%d%% a level · %d levels" % [int(round(float(u["step"]) * 100.0)), mx]
 		else:
-			sub = "Cap %d%% · Lv %d/%d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
+			sub = "Cap %d%% · level %d of %d" % [int(round(Game.mine_cap() * 100.0)), lvl, mx]
 		if lvl >= mx:
 			r.set_texts(String(u["name"]), sub)
 			BusinessPage.plain_value(r, "Max", UI.SUB)
@@ -954,7 +968,7 @@ func _refresh_miner_ups() -> void:
 				if after > now * 1.001:
 					sub = "Mining " + BusinessPage.change_text(now, after)
 				elif kind == "speed" and Game.mining_capped():
-					sub = "Capped: cooling first · Lv %d/%d" % [lvl, mx]
+					sub = "Capped: cooling first"
 			r.set_texts(String(u["name"]), sub)
 			if Game.rigs_total() < Game.miner_up_need(kind):
 				BusinessPage.plain_value(r, miners_text(Game.miner_up_need(kind)), UI.SUB)
@@ -1012,7 +1026,6 @@ func _on_buy_rig() -> void:
 	if Game.rigs_total() >= Data.RIG_MAX:
 		return
 	if miner_capped():
-		Kit.haptic("error")
 		Motion.shake(_rig_btn)
 		Kit.toast("Capped: a new miner adds nothing. Upgrade cooling first.")
 		return
@@ -1022,7 +1035,6 @@ func _on_buy_rig() -> void:
 		Kit.toast("Miner %d · Mining %s" % [Game.rigs_total(), Data.coin(Game.mine_target)[1]], true)
 		Game.flush_changes()
 	else:
-		Kit.haptic("error")
 		Motion.shake(_rig_btn)
 		Kit.toast("Need %s more" % Game.money_short(Game.rig_price() - Game.cash))
 

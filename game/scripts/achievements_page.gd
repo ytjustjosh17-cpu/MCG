@@ -49,10 +49,8 @@ func build() -> void:
 	if Kit.desktop:
 		_build_desk()
 		return
-	_pill = Kit.drop_pill("All")
-	_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	for st in ["normal", "hover", "pressed", "disabled"]:
-		(_pill.get_theme_stylebox(st) as StyleBoxFlat).content_margin_left = 0   # in line with "To claim" and the cards
+	_pill = InvestPage.filled(Kit.drop_pill("All"))   # the one drop-down look (a3 L17)
+	_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_pill.pressed.connect(func():
 		Kit.tick()
 		Kit.pick("Show", FILTERS, _filter, func(v):
@@ -61,9 +59,16 @@ func build() -> void:
 			refresh()))
 	Kit.press_fx(_pill)
 	body.add_child(ClaimList.new(["ach"]))   # earned achievements wait here for a tap
-	body.add_child(_pill)
+	# What medals pay, with the filter on the same line (it floated alone).
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	body.add_child(head)
 	_bonus = UI.label("", 13, UI.SUB)
-	body.add_child(_bonus)
+	_bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bonus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bonus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_bonus)
+	head.add_child(_pill)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 0)
 	body.add_child(_list)
@@ -88,7 +93,7 @@ func refresh() -> void:
 	if _list == null:
 		return
 	_pill.text = "Show: " + _label(_filter) + "  ▾"
-	_bonus.text = "+%.1f%% income (max %d%%)" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
+	_bonus.text = "Medals pay +%.1f%% income, up to %d%%" % [Game.ach_bonus() * 100.0, int(Data.ACH_BONUS_CAP * 100.0)]
 	# One medal per kind of achievement. Waiting rewards first, then the ones
 	# under way (closest first), finished medals last.
 	var gs: Array = []

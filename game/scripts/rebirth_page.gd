@@ -227,7 +227,6 @@ func _confirm() -> void:
 	if pend <= 0 or tree_complete():
 		# Greyed, but a tap still says why (never a silent grey button).
 		Motion.shake(_go)
-		Kit.haptic("error")
 		if tree_complete():
 			Kit.toast("Tree complete")
 		else:

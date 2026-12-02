@@ -37,6 +37,11 @@ func build() -> void:
 	body.add_child(_next)
 	_podium = Podium.new()
 	body.add_child(_podium)
+	# What the big short units mean, once the page shows them (a3 M13).
+	_units_key = UI.label("", 13, UI.sub())
+	_units_key.name = "UnitsKey"
+	_units_key.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_units_key.visible = false
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 12)
 	body.add_child(_list)
@@ -135,6 +140,11 @@ func refresh() -> void:
 	_rank.text = "#%d" % (me + 1)
 	_of.text = "of %d" % rows.size()
 	_podium.set_rows(rows.slice(0, 3))
+	var key_t := units_key(rows)
+	_units_key.text = key_t
+	_units_key.visible = key_t != ""
+	if _units_key.get_parent() == null:
+		body.add_child(_units_key)   # after the list: a footnote for the page
 	_pin_num.text = str(me + 1)
 	_pin_row.set_texts("You", "", worth_text(nw))
 	_place_pin.call_deferred()
@@ -304,6 +314,30 @@ class Podium extends PanelContainer:
 				(c[3] as Label).tooltip_text = "Net worth " + RivalsPage.long_worth(float(it["worth"]))
 				(c[3] as Label).mouse_filter = Control.MOUSE_FILTER_PASS
 			(c[2] as Label).add_theme_color_override("font_color", UI.TEXT)
+
+
+var _units_key: Label
+
+
+static func units_key(rows: Array) -> String:
+	## "Qa is a quadrillion, Qi a quintillion": the units from a quadrillion
+	## up that the rivals' fortunes use, biggest last, at most two.
+	var seen: Array = []
+	for it in rows:
+		var a := absf(float(it["worth"]))
+		for u in Game.BIG_UNITS:
+			if a >= float(u[0]) * 0.9995:
+				if float(u[0]) >= 1e15 and not seen.has(String(u[1])):
+					seen.append(String(u[1]))
+				break
+	if seen.is_empty():
+		return ""
+	seen.reverse()
+	seen = seen.slice(maxi(0, seen.size() - 2))
+	var parts: Array = []
+	for i in seen.size():
+		parts.append("%s %s %s" % [seen[i], "is a" if i == 0 else "a", String(_LONG.get(String(seen[i]), ""))])
+	return ", ".join(parts) + "."
 
 
 const _LONG := {"K": "thousand", "M": "million", "B": "billion", "T": "trillion", "Qa": "quadrillion",

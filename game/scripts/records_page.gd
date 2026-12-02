@@ -162,7 +162,9 @@ static func run_lines() -> Array:
 	# After one, the row waits until the game keeps this run's best day.
 	var known := c.has("run_best_day") or Game.rebirths() == 0
 	var day := float(c.get("run_best_day", day_best if Game.rebirths() == 0 else 0.0))
-	out.append(["Best day", ("Best %s" % Game.money_short(day_best)) if day_best > 0.0 else "",
+	# The all-time best under it only when it is a different day's (it said
+	# "Best day £3.7K" twice, a3 L19).
+	out.append(["Best day", ("Best of all %s" % Game.money_short(day_best)) if day_best > day + 0.5 else "",
 		Game.money_short(day) if day > 0.0 else "Not yet", day > 0.0, known])
 	return out
 

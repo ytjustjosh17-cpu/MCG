@@ -30,7 +30,10 @@ static func tween(node: Node, key := "fx") -> Tween:
 
 
 static func shake(c: Control) -> void:
-	## "No": a short horizontal shake with decreasing amplitude.
+	## "No": a short horizontal shake with decreasing amplitude. It buzzes
+	## once itself, so callers never add Kit.haptic("error") (it buzzed twice,
+	## a3 M16), and they say why in a toast: with Less motion and Buzz off a
+	## shake alone says nothing.
 	Kit.haptic("error")
 	if reduced():
 		return

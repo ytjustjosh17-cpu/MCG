@@ -56,8 +56,25 @@ func build() -> void:
 	_right = _col_box(_cols)
 	# The weekly season bar first: goals, golden suns and the day's first tap fill it.
 	var sc := card(_left)
-	var sp := padded(sc, 16, 6)
+	var sp0 := padded(sc, 16, 6)
+	# The whole card is one tap: its sheet says what each prize is and how
+	# points come (the icons alone said nothing, a3 L20).
+	var tapw := PanelContainer.new()
+	tapw.name = "SeasonInfo"
+	tapw.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	sp0.add_child(tapw)
+	var sp := VBoxContainer.new()
+	sp.add_theme_constant_override("separation", 6)
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tapw.add_child(sp)
+	var tb := UI.flat_button()
+	tb.pressed.connect(func():
+		Kit.tick()
+		_season_info())
+	tapw.add_child(tb)
 	var sh := HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 6)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.add_child(sh)
 	_season_title = UI.label("Season", 17, UI.TEXT, true)
 	_season_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -65,7 +82,11 @@ func build() -> void:
 	_season_note = UI.label("", 13, UI.SUB)
 	_season_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh.add_child(_season_note)
+	var chev := Icon.new("chevron", UI.sub(), 16.0)
+	chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sh.add_child(chev)
 	_season_bar = SeasonBar.new()
+	_season_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.add_child(_season_bar)
 	_season_hint = UI.label("", 13, UI.SUB)
 	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -200,6 +221,30 @@ const GOAL_ICONS := {"taps": "earn", "earn": "coins", "boost": "bolt", "sun": "s
 	"invest": "invest", "item": "items", "wheel": "diamond", "days": "clock", "goals": "list", "weeklies": "list"}
 
 
+static func season_text() -> String:
+	## The season sheet: each prize in words, then how points come. All
+	## numbers from Data and the game.
+	var lines: Array = []
+	for m in Game.season_milestones():
+		var what := ""
+		match String(m["kind"]):
+			"cash":
+				what = Game.money_short(float(m["amount"]))
+			"rush":
+				what = "Rush: " + rush_text()
+			"frenzy":
+				what = "Frenzy: taps ×%d for %d s" % [int(Data.FRENZY_MULT), int(Data.FRENZY_S)]
+		lines.append("%d points: %s%s" % [int(m["pts"]), what, "  (got)" if bool(m["reached"]) else ""])
+	var p: Dictionary = Data.SEASON_PTS
+	lines.append("")
+	lines.append("Points: daily goal %d, weekly goal %d, golden sun %d, first tap of the day %d." % [int(p["daily"]), int(p["weekly"]), int(p["sun"]), int(p["first_tap"])])
+	return "\n".join(lines)
+
+
+func _season_info() -> void:
+	Kit.sheet("Season", season_text(), [{"text": "Close", "style": "plain"}])
+
+
 static func goal_icon(id: String) -> String:
 	## A glyph for the kind of goal (desktop lists), so rows tell apart at a
 	## glance; the flag for a kind not listed.
@@ -295,7 +340,7 @@ func refresh() -> void:
 		top_pts = int(Data.SEASON[Data.SEASON.size() - 1][0])
 	_season_title.text = "Season"
 	_season_note.text = "Resets in " + BusinessPage.clk(Game.season_week_left_s())
-	_season_hint.text = "%d/%d points · goals, suns, first tap" % [int(Game.season_pts()), top_pts]
+	_season_hint.text = "%d of %d points this week" % [int(Game.season_pts()), top_pts]
 	_season_bar.refresh()
 	_refresh_calendar()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
