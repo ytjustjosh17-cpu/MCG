@@ -190,6 +190,7 @@ func _run() -> void:
 	var cdays: float = float(game.counters.get("days_played", 0.0))
 	game.ui.erase("guide_done")
 	game.ui["guide_step"] = 0
+	game.counters["days_played"] = 0.0   # a new game's first day
 	game.streak_day = tday - 1
 	game.calendar["day"] = tday - 1
 	var rw_n: int = game.rewards.size()
@@ -209,6 +210,9 @@ func _run() -> void:
 	_check(game._guide_holds_gifts(), "a3 M6: a brand-new game (no taps, no company) holds it before the guide shows")
 	game.taps = 5
 	_check(not game._guide_holds_gifts(), "a3 M6: a game with taps and no guide (the robot, tests) is never held")
+	game.ui["guide_step"] = 2
+	game.counters["days_played"] = 5.0
+	_check(not game._guide_holds_gifts(), "a3 M6: a guide replayed on a later day holds nothing")
 	game.ui = ui_keep
 	game.ui["guide_done"] = true
 	game.taps = taps_keep
@@ -3954,6 +3958,20 @@ func _w2fix(game) -> void:
 	game.sim_time = ct + Data.CLOCK_TRUST_S + 60.0
 	game._tick_terms()
 	_check(game.clock_behind_s() == 0.0 and game.term_block_reason() == "" and game.open_term(1, 1000.0), "a2 M9: a week on, all is normal again")
+	# The pull-back happens once per save: a clock set back 8 days, then
+	# forward again, can't pay time away over and over.
+	var cfl: float = game.now()
+	var paid_flick := 0.0
+	for flick in 3:
+		game.sim_time = cfl - 8.0 * 86400.0
+		game._tick_terms()
+		game._paused_at = game.sim_time
+		game.sim_time = cfl + 60.0 * float(flick + 1)
+		var cc0: float = game.cash
+		game._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+		game._tick_terms()
+		paid_flick += game.cash - cc0
+	_check(paid_flick <= game.income_per_hour * 0.1 + 1.0, "a2 M9: a clock set back 8 days and forward again pays nothing (%.2f h)" % (paid_flick / maxf(1.0, game.income_per_hour)))
 	# a1 M6: managers start expansions during time away, when the pay covered them.
 	_eco14_setup(game)
 	var mid := "shop"

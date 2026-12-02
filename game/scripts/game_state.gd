@@ -1230,8 +1230,8 @@ func house_visitors() -> float:
 func house_compare() -> Dictionary:
 	## a6 #12: how the edge before this one did, in rough words, so a player
 	## can tell which way to move: {edge (0 = none yet), word: "more", "less"
-	## or "about the same" (this edge's average pay so far against that one's),
-	## ready: this edge has run long enough to say (2 h of paid time)}.
+	## or "about the same" (this edge's settled pay against that one's),
+	## ready: this edge has been settled long enough to say (2 h of paid time)}.
 	if not biz.has(GAMING_ID):
 		return {"edge": 0, "word": "", "ready": false}
 	var g: Dictionary = biz[GAMING_ID]
@@ -1300,8 +1300,11 @@ func _house_visitors(dt: float) -> void:
 	var lv := house_level()
 	var nv := _house_level_after(lv, dt)
 	var g: Dictionary = biz[GAMING_ID]
-	g["acc_p"] = float(g.get("acc_p", 0.0)) + 0.5 * (Data.edge_pay(float(house_edge()) / 100.0, house_sweet(), lv) + Data.edge_pay(float(house_edge()) / 100.0, house_sweet(), nv)) * dt
-	g["acc_t"] = float(g.get("acc_t", 0.0)) + dt
+	if nv >= house_target() * 0.98:
+		# a6 #12: only settled time counts, so a lower edge isn't judged
+		# while its visitors are still coming back.
+		g["acc_p"] = float(g.get("acc_p", 0.0)) + Data.edge_pay(float(house_edge()) / 100.0, house_sweet(), nv) * dt
+		g["acc_t"] = float(g.get("acc_t", 0.0)) + dt
 	biz[GAMING_ID]["lv"] = nv
 	if absf(nv - lv) > 0.0005:
 		recalc()
@@ -1422,7 +1425,7 @@ func claim_breakdown() -> Dictionary:
 const SMART_KINDS := ["biz", "shares", "crypto", "bank", "prop"]
 const SMART_FRACS := [0.25, 0.5, 1.0]
 const SMART_NOTHING_H := 100000.0   # payback past this (about 11 years) counts as paying nothing
-const SMART_FULL := 40              # a2 M4: company buys between full re-ranks
+const SMART_FULL := 200             # a2 M4: company buys between full re-ranks (and one more at the end)
 
 
 static func smart_defaults() -> Dictionary:
@@ -1593,6 +1596,11 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	# up to 3000 full re-ranks, about 2 s on a late game.
 	var opts: Array = []
 	var since_full := SMART_FULL
+	# Nothing Spend smart buys moves the global bonus (collections, homes,
+	# medals, mergers), so it is worked out once for the press, not on every
+	# company's income (it scans every collection).
+	_gm_live = -1.0
+	_gm_live = global_mult()
 	while buys < 3000:
 		var lim := cash - keep
 		if since_full >= SMART_FULL:
@@ -1623,6 +1631,8 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 				o = x
 		var c0 := cash
 		var bought := _smart_buy(o)
+		if _gm_live < 0.0:
+			_gm_live = global_mult()   # a buy's recalc() cleared it
 		if bought.is_empty() or not (c0 - cash > 0.0):
 			if since_full == 0:
 				break   # freshly ranked and the best still failed: stop
@@ -1670,6 +1680,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 			since_full += 1
 		else:
 			since_full = SMART_FULL
+	_gm_live = -1.0
 	if from_bank > 0.0:
 		# Savings first get back what wasn't spent; cash keeps the rest.
 		var back := clampf(cash, 0.0, from_bank)
@@ -4219,6 +4230,8 @@ func _guide_holds_gifts() -> bool:
 	## robot and old saves are never held.
 	if bool(ui.get("guide_done", false)):
 		return false
+	if int(counters.get("days_played", 0.0)) > 1:
+		return false   # only on a new game's first day (a guide replayed later holds nothing)
 	if ui.has("guide_step"):
 		return true
 	return taps == 0 and biz.is_empty() and int(counters.get("days_played", 0.0)) <= 1
@@ -5843,15 +5856,21 @@ func _tick_terms() -> void:
 func _see_clock(t: float) -> void:
 	## clock_seen: the latest time the game has seen (a clock set back can't
 	## skip a wait). a2 M9: trusted at most CLOCK_TRUST_S ahead of the clock,
-	## so a phone once set years ahead (or a typo) holds away pay, goals and
-	## jobs back for a week at most, never for ever. A week is the longest
-	## term, so jumping further ahead never costs less than a week's jump.
+	## once per save, so a phone once set years ahead (or a typo) holds away
+	## pay, goals and jobs back for a week, not for years. A week is the
+	## longest term, so jumping further ahead never costs less than a week's
+	## jump; only once, so a clock moved back and forth can't farm it.
 	## While the clock is behind, no term can start (clock_behind_s), so
 	## setting it back can't make a term end early.
 	if not is_finite(t):
 		return
 	var cs := maxf(float(counters.get("clock_seen", 0.0)), t)
-	counters["clock_seen"] = minf(cs, t + Data.CLOCK_TRUST_S)
+	# Pulled back once per save only: pulling it back each time would let a
+	# clock set back and forward again pay the away cap every time.
+	if cs > t + Data.CLOCK_TRUST_S and int(counters.get("clock_pulls", 0.0)) < 1:
+		counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
+		cs = t + Data.CLOCK_TRUST_S
+	counters["clock_seen"] = cs
 
 
 func term_block_reason() -> String:
@@ -7481,7 +7500,7 @@ func can_rebirth() -> bool:
 func rebirth_pending() -> int:
 	## RBP a rebirth would give now: 10 at £10B earned this run, then the cube
 	## root (100 at £10T, 1,000 at £10Q). Past 1,000 it grows far more slowly, so
-	## waiting months can't buy the whole tree in one go (1.4: it costs 256,189 over 669 nodes).
+	## waiting months can't buy the whole tree in one go (1.5.x: it costs 12,301 over 669 nodes).
 	## Only what the run added counts: the tree's start cash is taken off, so a
 	## run that starts above £10B can't be reborn again at once for free RBP.
 	return rbp_for(run_gain())
