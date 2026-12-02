@@ -15,6 +15,7 @@ Third-party components keep their own licences:
 - Phosphor icons: MIT License (game/assets/icons/LICENSE-phosphor.txt)
 - Coin logos: cryptocurrency-icons, CC0 1.0 (game/assets/coins/LICENSE.txt)
 - Playing cards: Kenney Boardgame Pack, CC0 1.0 (game/assets/cards/LICENSE-kenney.txt)
+- Casino sounds: Kenney and OpenGameArt, CC0 1.0 (game/assets/sounds/casino/LICENSE.txt)
 - Godot Engine: MIT License (https://godotengine.org/license)
 
 DISCLAIMER
