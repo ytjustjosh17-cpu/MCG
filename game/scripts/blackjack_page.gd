@@ -636,7 +636,10 @@ class TableView extends Control:
 		# The chip tray in the middle of the dealer's edge, the shoe to its
 		# right (the dealer's left), the discard holder to its left.
 		var tray_w := minf(tw * 0.34, 9.0 * ch * 0.28)
-		var tray := Rect2(Vector2(cx - tray_w * 0.5, ftop + 4.0), Vector2(tray_w, roundf(ch * 0.46)))
+		# The tray sits flush in the dealer's edge: from inside the walnut
+		# band down onto the felt (its foot where it always was).
+		var tray_y := ty0 + band * 0.3
+		var tray := Rect2(Vector2(cx - tray_w * 0.5, tray_y), Vector2(tray_w, ftop + 4.0 + roundf(ch * 0.46) - tray_y))
 		var shoe := Rect2(Vector2(tx1 - inset - card.x * 1.05 - tw * 0.05, ftop + 10.0), Vector2(card.x * 1.05, ch * 0.78))
 		var disc := Rect2(Vector2(tx0 + inset + tw * 0.05, ftop + 12.0), Vector2(card.x * 0.95, ch * 0.62))
 		var plaque := Rect2(Vector2(tray.position.x - 92.0 - 18.0, ftop + 10.0), Vector2(92.0, 34.0))
@@ -1074,16 +1077,30 @@ class TableArt extends Control:
 			for p in outer:
 				sh.append(p + o)
 			draw_colored_polygon(sh, Color(UI.INK, 0.3 - float(k) * 0.08))
-		# The padded leather armrest round the curve.
+		# The padded leather armrest round the curve (the player's edge):
+		# black leather with a soft round crown, a sheen where the light
+		# lands, tufting buttons and a stitch line either side.
 		var n := int(L)
 		for i in n:
 			var gi := float(i)
-			var prof := sin(PI * pow((gi + 0.5) / float(n), 0.85))
-			var col := UI.LEATHER.darkened(0.4).lerp(UI.LEATHER.lerp(UI.STITCH, 0.45), prof)
+			var prof := sin(PI * pow((gi + 0.5) / float(n), 0.8))
+			var col := UI.LEATHER.darkened(0.55).lerp(UI.LEATHER.lightened(0.16), prof)
 			draw_polyline(_rim(g, gi + 0.5, ty0), col, 1.6, true)
-		draw_polyline(_rim(g, L * 0.3, ty0), Color(UI.STITCH.lightened(0.35), 0.22), maxf(1.0, L * 0.18), true)   # sheen on the crown
-		_dashes(_rim(g, 4.0, ty0), 5.0, 4.0, Color(UI.STITCH, 0.85), 1.0)
-		_dashes(_rim(g, L - 4.0, ty0), 5.0, 4.0, Color(UI.STITCH, 0.85), 1.0)
+		draw_polyline(_rim(g, L * 0.3, ty0), Color(UI.TEXT, 0.09), maxf(1.0, L * 0.14), true)   # sheen on the crown
+		draw_polyline(_rim(g, L * 0.3, ty0), Color(UI.TEXT, 0.14), 1.0, true)
+		_dashes(_rim(g, 4.0, ty0), 5.0, 4.0, Color(UI.STITCH.lightened(0.15), 0.9), 1.0)
+		_dashes(_rim(g, L - 4.0, ty0), 5.0, 4.0, Color(UI.STITCH.lightened(0.15), 0.9), 1.0)
+		var mid := _rim(g, L * 0.5, ty0)
+		var run := 0.0
+		var every := L * 2.6
+		for i in range(1, mid.size()):
+			run += mid[i - 1].distance_to(mid[i])
+			if run >= every:
+				run = 0.0
+				var bp := mid[i]
+				draw_circle(bp + Vector2(0, 1), 2.4, Color(UI.VIGNETTE, 0.8), true, -1.0, true)
+				draw_circle(bp, 1.8, UI.LEATHER.lightened(0.1), true, -1.0, true)
+				draw_circle(bp - Vector2(0.6, 0.6), 0.8, Color(UI.TEXT, 0.25), true, -1.0, true)
 		draw_polyline(_rim(g, 0.5, ty0), Color(UI.INK, 0.8), 1.2, true)
 		# The walnut rail inside it.
 		var m := int(wd)
@@ -1173,25 +1190,48 @@ class TableArt extends Control:
 			var ac: Vector2 = g["arc_c"]
 			var ar: float = g["arc_r"]
 			var fs: int = g["arc_fs"]
-			# Each line spread a little wider than it sets, like real print.
+			# Set at the font's own spacing plus a little tracking, the
+			# letters stepped by their real widths (not stretched to fill).
 			var pt := BlackjackPage.pays_text().to_upper()
-			var half := (UI.DISPLAY.get_string_size(pt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.62 + float(fs) * 2.0) / ar
+			var half := (_arc_text(ac, ar, pt, fs, gold) * 0.5 + float(fs) * 0.8) / ar
 			var a0 := PI * 0.5 - half
 			var a1 := PI * 0.5 + half
 			draw_arc(ac, ar - float(fs) * 1.0, a0 - 0.04, a1 + 0.04, 96, Color(gold, 0.45), 1.2, true)
-			CasinoDecor.printed_arc_text(self, ac, ar, a0, a1, pt, fs, gold)
-			CasinoDecor.printed_arc_text(self, ac, ar + float(fs) * 1.35, a0 + 0.02, a1 - 0.02, BlackjackPage.stands_text().to_upper(), int(fs * 0.8), ink)
+			_arc_text(ac, ar + float(fs) * 1.35, BlackjackPage.stands_text().to_upper(), int(fs * 0.8), ink)
 			# Where real felt prints insurance (Sol has none): a plain double band.
 			var bb := ar + float(fs) * 2.35
 			draw_arc(ac, bb, a0 - 0.06, a1 + 0.06, 96, Color(gold, 0.5), 1.4, true)
 			draw_arc(ac, bb + 5.0, a0 - 0.065, a1 + 0.065, 96, Color(gold, 0.3), 1.0, true)
 
+	func _arc_text(c: Vector2, radius: float, text: String, fs: int, col: Color) -> float:
+		## Felt print along the bottom of a circle (a smile), centred under c,
+		## reading left to right. Each letter sits at the font's own advance
+		## (kerning kept) plus 12% tracking. Returns the line's length.
+		var f: Font = UI.DISPLAY
+		var track := float(fs) * 0.12
+		var n := text.length()
+		var xs: Array = []   # each letter's left edge along the line
+		var ws: Array = []
+		for i in n:
+			var x0 := f.get_string_size(text.substr(0, i), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + track * float(i)
+			xs.append(x0)
+			ws.append(f.get_string_size(text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		var total: float = (xs[n - 1] + ws[n - 1]) if n > 0 else 0.0
+		for i in n:
+			var mid: float = xs[i] + ws[i] * 0.5 - total * 0.5
+			var am := PI * 0.5 - mid / radius   # left to right along the smile
+			var p := c + Vector2(cos(am), sin(am)) * radius
+			draw_set_transform(p, am - PI / 2.0)
+			draw_string(f, Vector2(-float(ws[i]) * 0.5, float(fs) * 0.35), text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		draw_set_transform(Vector2.ZERO, 0.0)
+		return total
+
 	func _tray(r: Rect2) -> void:
 		## The dealer's chip rack: a recessed walnut box in a brass rim, with
 		## tubes of chips seen edge-on (stripes and inlaid spots).
-		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 4), r.size), 8.0), Color(UI.INK, 0.45))
+		# Flush with the table: no drop shadow, a recess instead.
 		draw_colored_polygon(UI.rounded_rect_poly(r, 8.0), UI.WALNUT_DARK)
-		CasinoDecor.brass_rect(self, r, 8.0, 3.0)
+		CasinoDecor.brass_rect(self, r, 8.0, 2.5)
 		var inner := r.grow(-6.0)
 		var tubes := 8
 		var tw := inner.size.x / float(tubes)
@@ -1218,26 +1258,51 @@ class TableArt extends Control:
 		draw_line(Vector2(inner.position.x, inner.position.y + 1.0), Vector2(inner.end.x, inner.position.y + 1.0), Color(UI.INK, 0.6), 2.0)
 
 	func _shoe(r: Rect2) -> void:
-		## The shoe: a dark box with a smoked glass top over the cards, brass
-		## trim, and the next card poking out of its mouth towards the players.
-		var cw := r.size.x * 0.74
-		var next := Rect2(Vector2(r.get_center().x - cw * 0.5, r.end.y - cw * 1.36 + cw * 0.3), Vector2(cw, cw * 1.36))
-		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(3, 7), r.size), 9.0), Color(UI.INK, 0.5))
-		BlackjackPage.draw_card(self, next, {}, false)
-		draw_colored_polygon(UI.rounded_rect_poly(r, 9.0), UI.SIDE)
-		draw_colored_polygon(UI.rounded_rect_poly(r.grow(-2.0), 8.0), UI.SIDE.lerp(UI.RAISED, 0.35))
-		var glass := Rect2(r.position + Vector2(7, 7), Vector2(r.size.x - 14.0, r.size.y * 0.66))
-		BlackjackPage.draw_card(self, glass, {}, false, false)
-		draw_colored_polygon(UI.rounded_rect_poly(glass, 5.0), Color(UI.INK, 0.55))   # smoked
-		for k in 4:   # card edges stacked at the back
-			var y := glass.position.y + 3.0 + float(k) * 2.0
-			draw_line(Vector2(glass.position.x + 3.0, y), Vector2(glass.end.x - 3.0, y), Color(UI.IVORY, 0.35 - float(k) * 0.07), 1.0)
-		draw_line(Vector2(glass.position.x + 4.0, glass.end.y - 6.0), Vector2(glass.end.x - 6.0, glass.position.y + 12.0), Color(UI.TEXT, 0.07), 7.0, true)   # glare
-		# The mouth: a lip with a finger notch.
-		var lip_y := glass.end.y + 6.0
-		draw_line(Vector2(r.position.x + 6.0, lip_y), Vector2(r.end.x - 6.0, lip_y), Color(UI.INK, 0.6), 2.0)
-		draw_arc(Vector2(r.get_center().x, r.end.y), r.size.x * 0.18, PI, TAU, 16, Color(UI.INK, 0.7), 3.0, true)
-		CasinoDecor.brass_rect(self, r, 9.0, 2.5)
+		## The shoe: a dark box set at an angle towards the players, the
+		## deck's edges under its smoked top, a sloped front and the next
+		## card's lip showing at the mouth, brass on the corners.
+		var c := r.get_center()
+		var ang := -0.2
+		draw_set_transform(c, ang)
+		var rr := Rect2(-r.size * 0.5, r.size)
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(rr.position + Vector2(4, 8), rr.size), 8.0), Color(UI.INK, 0.5))   # shadow
+		# The body, darker at the back, with lit side edges.
+		_vgrad(UI.rounded_rect_poly(rr, 8.0), rr.position.y, rr.end.y, UI.SIDE.lerp(UI.RAISED, 0.25), UI.VIGNETTE)
+		draw_line(Vector2(rr.position.x + 2.0, rr.position.y + 8.0), Vector2(rr.position.x + 2.0, rr.end.y - 8.0), Color(UI.TEXT, 0.12), 1.5)
+		# The deck inside, seen through the smoked top: card edges stacked.
+		var deck := Rect2(rr.position + Vector2(6, 6), Vector2(rr.size.x - 12.0, rr.size.y * 0.52))
+		draw_colored_polygon(UI.rounded_rect_poly(deck, 4.0), Color(UI.IVORY, 0.75))
+		for k in int(deck.size.y / 2.5):
+			var y := deck.position.y + 1.5 + float(k) * 2.5
+			draw_line(Vector2(deck.position.x + 1.0, y), Vector2(deck.end.x - 1.0, y), Color(UI.INK, 0.18), 1.0)
+		draw_colored_polygon(UI.rounded_rect_poly(deck, 4.0), Color(UI.INK, 0.5))   # smoked glass
+		draw_line(Vector2(deck.position.x + 4.0, deck.end.y - 4.0), Vector2(deck.end.x - 6.0, deck.position.y + 5.0), Color(UI.TEXT, 0.08), 6.0, true)   # glare
+		# The sloped front: a ramp lit along its top edge.
+		var ramp_y := deck.end.y + 4.0
+		_vgrad(PackedVector2Array([Vector2(rr.position.x + 3.0, ramp_y), Vector2(rr.end.x - 3.0, ramp_y), Vector2(rr.end.x - 3.0, rr.end.y - 3.0), Vector2(rr.position.x + 3.0, rr.end.y - 3.0)]),
+			ramp_y, rr.end.y, UI.SIDE.lerp(UI.RAISED, 0.5), UI.SIDE)
+		draw_line(Vector2(rr.position.x + 4.0, ramp_y), Vector2(rr.end.x - 4.0, ramp_y), Color(UI.TEXT, 0.25), 1.0)
+		# The next card's lip out of the mouth, and the finger notch.
+		var cw := rr.size.x * 0.7
+		var lip := Rect2(Vector2(-cw * 0.5, rr.end.y - 7.0), Vector2(cw, 9.0))
+		draw_colored_polygon(UI.rounded_rect_poly(lip.grow(1.0), 3.0), Color(UI.INK, 0.4))
+		draw_colored_polygon(UI.rounded_rect_poly(lip, 3.0), UI.IVORY)
+		draw_colored_polygon(UI.rounded_rect_poly(lip.grow(-1.5), 2.0), UI.FELT_EDGE)
+		draw_arc(Vector2(0, rr.end.y - 7.0), rr.size.x * 0.16, 0.0, PI, 16, Color(UI.VIGNETTE, 0.9), 3.0, true)
+		# Brass corner caps.
+		for k in 4:
+			var p: Vector2 = [rr.position, Vector2(rr.end.x, rr.position.y), rr.end, Vector2(rr.position.x, rr.end.y)][k]
+			var d := Vector2(1.0 if k in [0, 3] else -1.0, 1.0 if k in [0, 1] else -1.0)
+			var cap := PackedVector2Array([p + d * Vector2(1, 1), p + Vector2(d.x * 9.0, d.y), p + Vector2(d.x, d.y * 9.0)])
+			draw_colored_polygon(cap, UI.BRASS_HI if k == 0 else UI.BRASS)
+		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(rr, 8.0)), Color(UI.BRASS_LO, 0.9), 1.2, true)
+		draw_set_transform(Vector2.ZERO, 0.0)
+
+	func _vgrad(poly: PackedVector2Array, y0: float, y1: float, top: Color, bot: Color) -> void:
+		var cols := PackedColorArray()
+		for p in poly:
+			cols.append(top.lerp(bot, clampf((p.y - y0) / maxf(1.0, y1 - y0), 0.0, 1.0)))
+		draw_polygon(poly, cols)
 
 	func _discard(r: Rect2) -> void:
 		## The discard holder: a clear box with a few used cards in it.
