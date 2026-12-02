@@ -1,6 +1,6 @@
 class_name BlackjackPage
 extends CasinoGame
-## Blackjack at a felt table with real cards (Kenney, CC0). Six decks,
+## Blackjack at a felt table with cards drawn in code (draw_card). Six decks,
 ## shuffled for every hand; dealer stands on 17; blackjack pays 3 to 2;
 ## double on any two cards; split once.
 ##
@@ -26,10 +26,15 @@ static func fit_cards(table_h: float) -> void:
 const STANDS_FALLBACK := 17
 
 
+static var _stands := 0
+
+
 static func stands_on() -> int:
 	## The total the dealer stands on, from the maths when it names it.
-	var m: Dictionary = (load("res://scripts/casino/blackjack_math.gd") as GDScript).get_script_constant_map()
-	return int(m.get("DEALER_STANDS", STANDS_FALLBACK))
+	if _stands == 0:
+		var m: Dictionary = (load("res://scripts/casino/blackjack_math.gd") as GDScript).get_script_constant_map()
+		_stands = int(m.get("DEALER_STANDS", STANDS_FALLBACK))
+	return _stands
 
 
 static func pays_ratio() -> String:

@@ -236,7 +236,7 @@ func info_content() -> Control:
 
 
 func _show_idle_line() -> void:
-	_result.text = "Jacks or better"
+	_result.text = "" if Kit.desktop else "Jacks or better"   # (a computer: the pay table's title says it)
 	_result.add_theme_color_override("font_color", UI.TEXT)
 
 
@@ -396,7 +396,7 @@ class CardSlot extends Button:
 		if sz == card:
 			return
 		card = sz
-		tag_h = 17.0 if sz.x < 100.0 else (34.0 if Kit.desktop else 24.0)
+		tag_h = 34.0 if Kit.desktop else (17.0 if sz.x < 100.0 else 24.0)
 		_face.size = sz
 		_face.pivot_offset = sz * 0.5
 		custom_minimum_size = Vector2(sz.x, sz.y + tag_h + 5.0)
@@ -450,8 +450,6 @@ class CardSlot extends Button:
 			for k in 3:
 				draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(gr.grow(3.0 + float(k) * 3.0), 10.0 + float(k) * 3.0)), Color(UI.BULB_ON, 0.28 - float(k) * 0.08), 3.0, true)
 			draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(gr.grow(2.0), 9.0)), UI.BULB_ON, 2.0, true)
-			if choosing:   # HELD on the glass above the card, as a machine shows it
-				CasinoDecor.neon_text(self, UI.DISPLAY, Vector2(0, -8.0), "HELD", 20, UI.BULB_ON, 0.9, card.x)
 		var b := Rect2(Vector2(6, card.y + 9.0), Vector2(size.x - 12.0, tag_h - 4.0))
 		var lit := held
 		var ready := choosing and not held
@@ -466,7 +464,7 @@ class CardSlot extends Button:
 		draw_polyline(CasinoDecor.closed(UI.rounded_rect_poly(b, 7.0)), Color(UI.BRASS, 0.8 if (lit or ready) else 0.35), 1.2, true)
 		var fs := 16
 		var tc: Color = UI.INK if lit else Color(UI.BULB_ON, 0.75 if ready else 0.3)
-		draw_string(UI.DISPLAY, Vector2(b.position.x, b.get_center().y + float(fs) * 0.36), "HOLD", HORIZONTAL_ALIGNMENT_CENTER, b.size.x, fs, tc)
+		draw_string(UI.DISPLAY, Vector2(b.position.x, b.get_center().y + float(fs) * 0.36), "HELD" if lit else "HOLD", HORIZONTAL_ALIGNMENT_CENTER, b.size.x, fs, tc)
 
 
 class PayTable extends Control:
