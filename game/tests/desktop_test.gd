@@ -2714,6 +2714,7 @@ func _review_quit_casino_backup() -> void:
 	var wrote := SettingsPage.save_backup_to(path)
 	var f := FileAccess.open(path, FileAccess.READ)
 	var text := f.get_as_text() if f != null else ""
+	_ok(SettingsPage.backup_words() == "Last backup: today" and not SettingsPage.backup_old(), "a backup stamps the day: %s" % SettingsPage.backup_words())
 	_ok(wrote and text.begins_with(g.BACKUP_PREFIX) and SettingsPage.newest_backup(dir) == path, "Save a backup file writes the code (%d chars) and Load finds it" % text.length())
 	main.set("_last_tab_ms", -100000)
 	main.tab_request(7)

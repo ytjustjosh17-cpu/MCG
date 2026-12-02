@@ -37,6 +37,7 @@
 - PC: Quit asks first while a casino round is on or a window is open.
 - PC: Casino shows in the sidebar from the start, with a lock until it opens.
 - PC: checked at 1080p with Windows set to 125% and 150%, and 1366 x 768 at 125%.
+- Settings: the backup row says when you last backed up, in amber after a week.
 
 ## Smart spend fixes
 

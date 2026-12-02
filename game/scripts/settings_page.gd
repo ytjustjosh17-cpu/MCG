@@ -22,6 +22,9 @@ var _storage := ""
 var _about_l := {}           # desktop: the About panel's values
 var _desk := false          # the desktop layout (Kit.desktop)
 var _smart: SmartSpendForm  # what Spend smart may buy and how much
+var _blocked_l: Label       # the save on disk is from a newer Sol (Game.save_blocked)
+var _backup_row: Row        # shows how long ago the last backup was
+const BACKUP_OLD_DAYS := 7  # after this the line turns amber
 
 
 func _init() -> void:
@@ -30,6 +33,7 @@ func _init() -> void:
 
 
 func build() -> void:
+	_build_blocked()
 	if Kit.desktop:
 		_build_desk()
 		return
@@ -95,6 +99,7 @@ func build() -> void:
 	if _licences_row(hc) != null:
 		separator(hc, 50)
 	var bk := _row(hc, "copy", true)
+	_backup_row = bk
 	bk.set_texts("Backup")
 	bk.pressed.connect(_on_backup_menu)
 	separator(hc, 50)
@@ -132,6 +137,48 @@ func _licences_row(parent: Control) -> Row:
 		Kit.tick()
 		push_page.emit(load(LICENCES).new()))
 	return lic
+
+
+func _build_blocked() -> void:
+	## A lasting line at the top while the save on disk came from a newer
+	## Sol: nothing is saved until this copy is updated.
+	_blocked_l = UI.label("Made by a newer Sol. Update first. Nothing is saved.", Kit.fs_body(), UI.WARN, true)
+	_blocked_l.name = "SaveBlocked"
+	_blocked_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_blocked_l.visible = Game.get("save_blocked") == true
+	body.add_child(_blocked_l)
+
+
+static func backup_words() -> String:
+	## "Last backup: 3 days ago", "Last backup: today", or "Never backed up".
+	var at := float(Game.ui.get("backup_at", 0.0))
+	if at <= 0.0:
+		return "Never backed up"
+	var days := int(floorf(maxf(0.0, Time.get_unix_time_from_system() - at) / 86400.0))
+	if days == 0:
+		return "Last backup: today"
+	return "Last backup: %d day%s ago" % [days, "" if days == 1 else "s"]
+
+
+static func backup_old() -> bool:
+	var at := float(Game.ui.get("backup_at", 0.0))
+	return at <= 0.0 or Time.get_unix_time_from_system() - at >= BACKUP_OLD_DAYS * 86400.0
+
+
+static func _mark_backup() -> void:
+	Game.ui["backup_at"] = Time.get_unix_time_from_system()
+
+
+func _sync_extras() -> void:
+	## The newer-save line and the backup row's age (phone and PC).
+	if _blocked_l != null:
+		_blocked_l.visible = Game.get("save_blocked") == true
+	if _backup_row != null:
+		var t := _backup_row.title_l.text
+		var w := backup_words()
+		if _backup_row.sub_l.text != w:
+			_backup_row.set_texts(t, w)
+		_backup_row.sub_l.add_theme_color_override("font_color", UI.WARN if backup_old() else UI.sub())
 
 
 func _reset_row(rc: Control) -> void:
@@ -189,6 +236,7 @@ func _switch_row(parent: Control, icon: String, title: String, start: bool, appl
 
 
 func refresh() -> void:
+	_sync_extras()
 	if _desk:
 		_refresh_desk()
 		return
@@ -330,6 +378,8 @@ func _on_backup_menu() -> void:
 func _on_backup() -> void:
 	Game.save_game()
 	DisplayServer.clipboard_set(Game.backup_code())
+	_mark_backup()
+	refresh()
 	Kit.haptic("success")
 	Kit.sheet("Backup", "Copied. Keep it somewhere safe." if _desk else "Copied. Keep it in Notes.", [
 		{"text": "Done", "style": "primary"},
@@ -554,6 +604,7 @@ func _build_desk() -> void:
 	var sv := _row(data.body, "download", true)
 	sv.name = "SaveFile"
 	sv.set_texts("Save a backup file")
+	_backup_row = sv
 	sv.pressed.connect(_on_save_file)
 	var ld := _row(data.body, "arrows-clockwise", true)
 	ld.name = "LoadFile"
@@ -721,10 +772,12 @@ static func save_backup_to(path: String) -> bool:
 		return false
 	f.store_string(Game.backup_code() + "\n")
 	f.close()
+	_mark_backup()
 	return true
 
 
 func _saved(ok: bool, path: String) -> void:
+	refresh()
 	if ok:
 		Kit.haptic("success")
 		Kit.sheet("Backup saved", "Saved as %s. Load it here or on another computer." % path.get_file(), [
