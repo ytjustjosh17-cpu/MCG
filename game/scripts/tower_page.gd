@@ -7,6 +7,8 @@ extends CasinoGame
 ## or closing the app never re-rolls it: the round waits for you to come back.
 ## Money: stake when you start, pay when you cash out (or reach the top).
 
+const DESK_MAX := Vector2(1240, 1100)   # a computer: the tower cabinet fills the stage
+
 var _tm := TowerMath.new()
 var _board: Board
 var _bet: BetBar
@@ -63,6 +65,14 @@ func build_game() -> void:
 		_board.show_empty(_mode)
 
 
+func desk_board_max() -> Vector2:
+	return DESK_MAX
+
+
+func rail_info_content() -> Control:
+	return _mode_table()   # a computer: the modes as numbers; the rules sit behind Rules
+
+
 func go_word() -> String:
 	return "start, cash out"
 
@@ -78,7 +88,7 @@ func details_text(_extra := "") -> String:
 func info_content() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
-	box.add_child(how_to(["Pick a safe box to climb a row. The prize grows.", "Each row hides a bad box (two on Hard).", "Cash out any time, or lose the bet on a bad box."]))
+	box.add_child(how_to(["Pick a safe box to climb. The prize grows.", "Each row hides a bad box (two on Hard).", "Cash out any time. A bad box loses the bet."]))
 	if Kit.desktop:
 		box.add_child(_mode_table())
 		return box
@@ -157,7 +167,7 @@ func refresh() -> void:
 	_board.stake = stake
 	_board.queue_redraw()
 	if not live:
-		_hint.text = "Bet, then pick a box in the bottom row"
+		_hint.text = "Start, then pick a box"
 		_hint.add_theme_color_override("font_color", UI.SUB)
 		_go.text = "Start · " + Game.money_short(_bet.value)
 		set_go(_go, true)
@@ -165,7 +175,7 @@ func refresh() -> void:
 	var step := int(_round()["step"])
 	var rows := int(TowerMath.mode(_mode)["rows"])
 	var nxt := TowerMath.mult(_mode, mini(step + 1, rows))
-	_hint.text = "Row %d of %d · next ×%s (%s)" % [step + 1, rows, _num(nxt), Game.money_short(Game.casino_net(stake * nxt))]
+	_hint.text = "Row %d/%d · next ×%s · %s" % [step + 1, rows, _num(nxt), Game.money_short(Game.casino_net(stake * nxt))]
 	_hint.add_theme_color_override("font_color", UI.TEXT)
 	if step <= 0:
 		_go.text = "Pick a box"
@@ -178,7 +188,7 @@ func refresh() -> void:
 func _on_go() -> void:
 	if _live():
 		if int(_round()["step"]) <= 0:
-			Kit.toast("Pick a box in the bottom row")
+			Kit.toast("Pick a box first")
 			Motion.shake(_go)
 			return
 		_cash_out()
@@ -319,8 +329,23 @@ class Board extends Control:
 	func _boxes() -> int:
 		return int(TowerMath.mode(mode)["boxes"])
 
+	func inset() -> float:
+		## A computer: the walnut and brass case round the tower. A phone: none.
+		if not Kit.desktop:
+			return 0.0
+		return clampf(minf(size.x, size.y) * 0.03, 14.0, 26.0)
+
+	func _inner() -> Rect2:
+		## Where the floors and the ladder sit (inside the case).
+		var k := inset()
+		return Rect2(Vector2.ZERO, size).grow(-k - (6.0 if k > 0.0 else 0.0))
+
+	func _ladder_w() -> float:
+		return LADDER_W if not Kit.desktop else clampf(_inner().size.x * 0.13, LADDER_W, 150.0)
+
 	func _grid() -> Rect2:
-		return Rect2(Vector2.ZERO, Vector2(maxf(60.0, size.x - LADDER_W - GAP), size.y))
+		var inn := _inner()
+		return Rect2(inn.position, Vector2(maxf(60.0, inn.size.x - _ladder_w() - GAP), inn.size.y))
 
 	func _active() -> int:
 		## The row that takes the next tap: the one you're on, or the bottom
@@ -331,24 +356,27 @@ class Board extends Control:
 
 	func _row_span(row: int) -> Vector2:
 		## Row 0 is at the bottom. Returns (top y, height).
+		var inn := _inner()
+		var hh := inn.size.y
 		var n := _rows()
-		var even := size.y / float(n)
+		var even := hh / float(n)
 		var a := _active()
 		if a < 0 or a >= n or even >= ACTIVE_H:
-			return Vector2(size.y - even * float(row + 1), even)
-		var ha := minf(ACTIVE_H, size.y)
-		var ho := (size.y - ha) / float(n - 1)
+			return Vector2(inn.end.y - even * float(row + 1), even)
+		var ha := minf(ACTIVE_H, hh)
+		var ho := (hh - ha) / float(n - 1)
 		var below := 0.0   # height of the rows under this one
 		for k in row:
 			below += ha if k == a else ho
 		var h := ha if row == a else ho
-		return Vector2(size.y - below - h, h)
+		return Vector2(inn.end.y - below - h, h)
 
 	func _cell(row: int, box: int) -> Rect2:
 		var g := _grid()
 		var sp := _row_span(row)
 		var bw := g.size.x / float(_boxes())
-		return Rect2(Vector2(g.position.x + bw * float(box) + 5.0, sp.x + 4.0), Vector2(bw - 10.0, sp.y - 8.0))
+		var m := 5.0 if not Kit.desktop else 8.0
+		return Rect2(Vector2(g.position.x + bw * float(box) + m, sp.x + 4.0 + (2.0 if Kit.desktop else 0.0)), Vector2(bw - m * 2.0, sp.y - 8.0 - (4.0 if Kit.desktop else 0.0)))
 
 	func _gui_input(e: InputEvent) -> void:
 		if not (e is InputEventMouseButton) or e.button_index != MOUSE_BUTTON_LEFT:
@@ -378,19 +406,38 @@ class Board extends Control:
 		if size.x < 40.0 or size.y < 40.0:
 			return   # not laid out yet (a first frame)
 		var f: Font = UI.SEMI
+		var desk := Kit.desktop
 		var step := int(rnd.get("step", 0))
 		var picks: Array = rnd.get("picks", [])
 		var layout: Array = rnd.get("layout", [])
 		var live := not rnd.is_empty() and not reveal
-		# The tower itself: a recessed panel the boxes sit in.
 		var g := _grid()
-		draw_colored_polygon(UI.rounded_rect_poly(g, 14.0), UI.SIDE)
-		draw_polyline(UI.rounded_rect_poly(g.grow(-0.5), 13.5), Color(UI.TEXT, 0.06), 1.0, true)
+		var lw := _ladder_w()
+		var inn := _inner()
+		if desk:
+			_case()
+		# The tower itself: a recessed panel the boxes sit in.
+		draw_colored_polygon(UI.rounded_rect_poly(g, 14.0 if not desk else 8.0), UI.SIDE if not desk else UI.VIGNETTE)
+		draw_polyline(UI.rounded_rect_poly(g.grow(-0.5), 13.5 if not desk else 7.5), Color(UI.TEXT, 0.06), 1.0, true)
+		if desk:
+			# Lit from within: a teal glow up the shaft.
+			CasinoDecor.light_pool(self, Vector2(g.get_center().x, g.end.y - g.size.y * 0.25), g.size.x * 0.55, 0.05)
+		var sp0 := _row_span(step)
 		if live:
-			# The row you're on: a soft band across the tower and its prize.
-			var sp0 := _row_span(step)
-			draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(0, sp0.x), Vector2(size.x, sp0.y)), 12.0), Color(UI.TEXT, 0.06))
+			# The row you're on: a soft band across the tower and its prize;
+			# on a computer a warm glow, the floor lit.
+			if desk:
+				draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(inn.position.x, sp0.x), Vector2(inn.size.x, sp0.y)), 8.0), Color(UI.BULB_ON, 0.08))
+				CasinoDecor.light_pool(self, Vector2(g.get_center().x, sp0.x + sp0.y * 0.5), g.size.x * 0.55, 0.22)
+			else:
+				draw_colored_polygon(UI.rounded_rect_poly(Rect2(Vector2(0, sp0.x), Vector2(size.x, sp0.y)), 12.0), Color(UI.TEXT, 0.06))
 		for row in _rows():
+			if desk:
+				# Each floor sits on a brass beam.
+				var sp := _row_span(row)
+				var beam_y := sp.x + sp.y - 1.0
+				draw_line(Vector2(g.position.x + 4.0, beam_y + 1.5), Vector2(g.end.x - 4.0, beam_y + 1.5), Color(UI.INK, 0.6), 2.0)
+				draw_line(Vector2(g.position.x + 4.0, beam_y), Vector2(g.end.x - 4.0, beam_y), UI.BRASS_LO.lerp(UI.BRASS, 0.5), 2.0)
 			for b in _boxes():
 				var c := _cell(row, b)
 				var col: Color = UI.PANEL
@@ -409,19 +456,21 @@ class Board extends Control:
 					col = UI.RAISED
 				elif live and row > step:
 					col = UI.PANEL.lerp(UI.SIDE, 0.5)   # rows still to climb sit back
-				var ready := Kit.desktop and rnd.is_empty() and not reveal
+				var ready := desk and rnd.is_empty() and not reveal
 				if ready:
 					# A computer, before a bet: the boxes look ready, not
 					# switched off, and the bottom row (the first pick) stands out.
 					col = UI.RAISED if row == 0 else UI.PANEL.lerp(UI.RAISED, 0.4)
 				_tile(c, col, live and row == step, live and row < step)
-				if ready and row == 0:
+				if desk and ((live and row == step) or (ready and row == 0)):
+					CasinoDecor.brass_rect(self, c.grow(3.0), 11.0, 2.0)   # the floor to pick, framed in brass
+				elif ready and row == 0:
 					draw_polyline(UI.rounded_rect_poly(c, 10.0), Color(UI.TEXT, 0.3), 1.2, true)
 				var mid := c.get_center()
 				var r := minf(c.size.x, c.size.y) * 0.18
 				if live and row == step:
-					var qs := 17 if c.size.y >= 34.0 else 13
-					draw_string(f, Vector2(c.position.x, mid.y + qs * 0.36), "?", HORIZONTAL_ALIGNMENT_CENTER, c.size.x, qs, UI.TEXT)
+					var qs := (17 if c.size.y >= 34.0 else 13) if not desk else int(clampf(c.size.y * 0.42, 17.0, 30.0))
+					draw_string(f if not desk else UI.DISPLAY, Vector2(c.position.x, mid.y + qs * 0.36), "?", HORIZONTAL_ALIGNMENT_CENTER, c.size.x, qs, UI.TEXT if not desk else UI.BRASS_HI)
 				if mark == "safe":
 					_gem(mid, r * 1.3)
 				elif mark == "bad":
@@ -435,28 +484,50 @@ class Board extends Control:
 					draw_line(mid + Vector2(-r, r), mid + Vector2(r, -r), Color(UI.TEXT, 0.5), 2.0, true)
 		# The ladder: each row's cash-out, your step in gold, the next one bright,
 		# on its own recessed panel with rungs between the steps.
-		var lx := size.x - LADDER_W
-		var lp := Rect2(Vector2(lx - 2.0, 0), Vector2(LADDER_W + 2.0, size.y))
-		draw_colored_polygon(UI.rounded_rect_poly(lp, 12.0), UI.SIDE)
-		draw_polyline(UI.rounded_rect_poly(lp.grow(-0.5), 11.5), Color(UI.TEXT, 0.06), 1.0, true)
+		var lx := inn.end.x - lw
+		var lp := Rect2(Vector2(lx - 2.0, inn.position.y), Vector2(lw + 2.0, inn.size.y))
+		draw_colored_polygon(UI.rounded_rect_poly(lp, 12.0 if not desk else 8.0), UI.SIDE if not desk else UI.WALNUT_DARK.darkened(0.3))
+		if desk:
+			CasinoDecor.brass_rect(self, lp, 8.0, 2.0)
+		else:
+			draw_polyline(UI.rounded_rect_poly(lp.grow(-0.5), 11.5), Color(UI.TEXT, 0.06), 1.0, true)
 		for row in range(1, _rows()):
 			var ry := _row_span(row).x + _row_span(row).y
-			draw_line(Vector2(lx + 10.0, ry), Vector2(lx + LADDER_W - 10.0, ry), Color(UI.TEXT, 0.06), 1.0)
+			draw_line(Vector2(lx + 10.0, ry), Vector2(lx + lw - 10.0, ry), Color(UI.TEXT, 0.06) if not desk else Color(UI.BRASS_LO, 0.6), 1.0)
 		for row in _rows():
 			var k := row + 1
 			var sp := _row_span(row)
 			var rh := sp.y
-			var r2 := Rect2(Vector2(lx, sp.x + 3.0), Vector2(LADDER_W, rh - 6.0))
+			var r2 := Rect2(Vector2(lx, sp.x + 3.0), Vector2(lw, rh - 6.0))
 			var reached := not rnd.is_empty() and k <= step
 			var next := live and k == step + 1
 			if reached and k == step:
-				draw_colored_polygon(UI.rounded_rect_poly(r2.grow(-2.0), 9.0), Color(UI.GOLD, 0.18))
-				draw_polyline(UI.rounded_rect_poly(r2.grow(-2.0), 9.0), Color(UI.GOLD, 0.6), 1.2, true)
+				draw_colored_polygon(UI.rounded_rect_poly(r2.grow(-4.0 if desk else -2.0), 9.0), Color(UI.GOLD, 0.18))
+				draw_polyline(UI.rounded_rect_poly(r2.grow(-4.0 if desk else -2.0), 9.0), Color(UI.GOLD, 0.6), 1.2, true)
 			var m := TowerMath.mult(mode, k)
 			var t := "×" + TowerPage._num(m)
 			var tc: Color = UI.GOLD if reached else (UI.TEXT if next else UI.SUB)
+			if desk:
+				var lfs := int(clampf(rh * 0.36, 15.0, 28.0))
+				var lc: Color = UI.BULB_ON if reached else (UI.IVORY if next else UI.SUB)
+				if reached:
+					draw_string_outline(UI.DISPLAY, Vector2(lx, r2.get_center().y + lfs * 0.36), t, HORIZONTAL_ALIGNMENT_CENTER, lw, lfs, 6, Color(UI.BULB_ON, 0.15))
+				draw_string(UI.DISPLAY, Vector2(lx, r2.get_center().y + lfs * 0.36), t, HORIZONTAL_ALIGNMENT_CENTER, lw, lfs, lc)
+				continue
 			var fs := 15 if rh >= 34.0 else 13   # never under 13
-			draw_string(f, Vector2(lx, r2.get_center().y + fs * 0.35), t, HORIZONTAL_ALIGNMENT_CENTER, LADDER_W, fs, tc)
+			draw_string(f, Vector2(lx, r2.get_center().y + fs * 0.35), t, HORIZONTAL_ALIGNMENT_CENTER, lw, fs, tc)
+
+	func _case() -> void:
+		## A computer: the cabinet round the tower, walnut with a brass bezel
+		## and a deep back.
+		var r := Rect2(Vector2.ZERO, size)
+		var k := inset()
+		draw_colored_polygon(UI.rounded_rect_poly(Rect2(r.position + Vector2(0, 6), r.size), 18.0), Color(UI.INK, 0.6))
+		draw_colored_polygon(UI.rounded_rect_poly(r, 18.0), UI.WALNUT_DARK)
+		CasinoDecor.wood_rail(self, r, 18.0, k * 0.55)
+		CasinoDecor.brass_rect(self, r.grow(-k * 0.55), maxf(6.0, 18.0 - k * 0.55), maxf(3.0, k * 0.22))
+		var face := r.grow(-k)
+		draw_colored_polygon(UI.rounded_rect_poly(face, 10.0), UI.FELT_EDGE.darkened(0.4))
 
 	func _tile(c: Rect2, col: Color, lit: bool, cleared := false) -> void:
 		## A glassy box: shadow, a darker base, the face, and a lit top lip.
@@ -465,7 +536,7 @@ class Board extends Control:
 		draw_colored_polygon(UI.rounded_rect_poly(c, 10.0), col.darkened(0.25))
 		draw_colored_polygon(UI.rounded_rect_poly(Rect2(c.position, c.size - Vector2(0, 3)), 10.0), col)
 		draw_line(c.position + Vector2(8, 2), Vector2(c.end.x - 8, c.position.y + 2), Color(UI.TEXT, 0.16 if not lit else 0.4), 1.2, true)
-		if lit:
+		if lit and not Kit.desktop:
 			draw_polyline(UI.rounded_rect_poly(c, 10.0), Color(UI.TEXT, 0.85), 2.0, true)
 		elif cleared:
 			draw_polyline(UI.rounded_rect_poly(c, 10.0), Color(UI.GOLD, 0.55), 1.2, true)
