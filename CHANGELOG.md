@@ -28,7 +28,7 @@
 - Rewards no longer grow with dividends.
 - A second Rush or Frenzy adds its time instead of cutting the first short.
 - A new game's first calendar gift waits until the guide ends.
-- If your clock goes back, the away card says so, and it never blocks away pay for more than 2 days.
+- If your clock goes back, the away card says so, and it never holds away pay back for more than 7 days.
 
 ## Smart spend fixes
 

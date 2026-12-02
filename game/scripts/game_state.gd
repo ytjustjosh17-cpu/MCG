@@ -5844,9 +5844,10 @@ func _see_clock(t: float) -> void:
 	## clock_seen: the latest time the game has seen (a clock set back can't
 	## skip a wait). a2 M9: trusted at most CLOCK_TRUST_S ahead of the clock,
 	## so a phone once set years ahead (or a typo) holds away pay, goals and
-	## jobs back for two days at most, never for ever. While the clock is
-	## behind, no term can start (clock_behind_s), so setting it back can't
-	## make a term end early.
+	## jobs back for a week at most, never for ever. A week is the longest
+	## term, so jumping further ahead never costs less than a week's jump.
+	## While the clock is behind, no term can start (clock_behind_s), so
+	## setting it back can't make a term end early.
 	if not is_finite(t):
 		return
 	var cs := maxf(float(counters.get("clock_seen", 0.0)), t)

@@ -3938,7 +3938,7 @@ func _w2fix(game) -> void:
 	var ct: float = game.now()
 	game.counters["clock_seen"] = ct + 400.0 * 86400.0   # a phone once set a year ahead
 	game._tick_terms()
-	_check(absf(float(game.counters["clock_seen"]) - (ct + Data.CLOCK_TRUST_S)) < 1.0, "a2 M9: the latest time seen is trusted at most 2 days ahead")
+	_check(absf(float(game.counters["clock_seen"]) - (ct + Data.CLOCK_TRUST_S)) < 1.0, "a2 M9: the latest time seen is trusted at most 7 days ahead")
 	_check(game.clock_behind_s() > 86400.0 and game.term_block_reason() != "" and not game.open_term(1, 1000.0), "a2 M9: no term starts while the clock is behind (%s)" % game.term_block_reason())
 	_check(_ss_first(game, 1.0, _ss_allow(["bank"])) != "term", "a2 M9: Smart spend opens no term then either")
 	game.away_notes = []
@@ -3950,7 +3950,7 @@ func _w2fix(game) -> void:
 	_check(not str(game.away_notes).contains("behind"), "a1 M11: and says it once")
 	game.sim_time = ct + Data.CLOCK_TRUST_S + 60.0
 	game._tick_terms()
-	_check(game.clock_behind_s() == 0.0 and game.term_block_reason() == "" and game.open_term(1, 1000.0), "a2 M9: two days on, all is normal again")
+	_check(game.clock_behind_s() == 0.0 and game.term_block_reason() == "" and game.open_term(1, 1000.0), "a2 M9: a week on, all is normal again")
 	# a1 M6: managers start expansions during time away, when the pay covered them.
 	_eco14_setup(game)
 	var mid := "shop"
