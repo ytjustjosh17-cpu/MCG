@@ -7,6 +7,13 @@
 - Phone: Settings can turn off update downloads, and on mobile data an update waits for Wi-Fi (when the phone can tell).
 - Settings > Licences lists what Sol is built with (Godot, its libraries, the fonts, icons, cards and sounds) with each full licence text.
 - PC: the problem report no longer shows the folder Sol runs from (it could hold your user name).
+- Saves: a failed write (full storage) never damages your save or its backup copy, and Sol tells you.
+- A damaged save loads its backup copy. If both are damaged, the file is kept and your backup code works.
+- A save from a newer Sol is never loaded or overwritten by an old one. It says "Update first."
+- The free wheel and golden suns can't be re-rolled with an older backup code.
+- The screen can sleep again unless Keep screen on is switched on.
+- Android can now back up Sol with the rest of your phone.
+- Reset keeps a copy of the old game, and clears Reinvest dividends.
 
 ## Smart spend fixes
 
