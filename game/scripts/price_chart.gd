@@ -209,7 +209,7 @@ class Spark extends Control:
 		var up := float(h[h.size() - 1]) >= float(h[0])
 		var col := UI.change_color(1.0 if up else -1.0)
 		ChartKit.fill(self, pts, size.y, r.position.y, col, 0.14)
-		ChartKit.line(self, pts, Color(col, 0.9), 1.5, false)
+		ChartKit.line(self, pts, Color(col, 0.9), 1.5)
 		var e := pts[pts.size() - 1]
 		var tri := PackedVector2Array([e + Vector2(5, -3.5), e + Vector2(9, 2.5), e + Vector2(1, 2.5)]) if up \
 			else PackedVector2Array([e + Vector2(5, 3.5), e + Vector2(9, -2.5), e + Vector2(1, -2.5)])

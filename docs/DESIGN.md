@@ -80,6 +80,7 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 | Celebration | `Kit.celebrate()` (never blocks taps, leaves by itself) |
 | Count-up number | `CountLabel` |
 | Price chart | `PriceChart` |
+| Any line chart | `ChartKit` (`chart_kit.gd`): one look for every chart (prices, the PC market's 7-day sparks, net worth, Stats, the PC Bank's savings). A crisp 2 px line, a fill that fades to nothing, faint value lines with round figures at the right (`ChartKit.span` pads the range so nothing touches an edge and a flat line sits in the middle), a "now" dot with a halo. A price line is `UP` or `DOWN` by its move over the range shown, always with ▲ or ▼ and a sign beside it (sparks end in a small ▲ or ▼); a level (net worth, income, savings) is one `TEXT` line. Read a point: the mouse on a computer (a crosshair and a small card), a sideways drag or a 0.3 s hold on a phone (an up-and-down drag still scrolls). The crosshair and card sit on their own layer (`ChartKit.Overlay`), so reading never redraws the line |
 
 Nothing shares one picture: companies and properties have their own scenes, items their own drawings, coins their logos, shares their own badge, achievements an icon for their type.
 No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare and tinted (`Icon`).

@@ -128,6 +128,16 @@ func _run() -> void:
 	_ev_button(q, false)
 	await create_timer(0.2).timeout
 	_ok(not pg._scrubbing, "price returns after letting go")
+	# A still press, held a moment (a few px of wobble), reads the price too.
+	cs = ch.get_global_rect().get_center()
+	_ev_button(cs, true)
+	await process_frame
+	_ev_move(cs + Vector2(3, 2), Vector2(3, 2))
+	await create_timer(0.5).timeout
+	_ok(pg._scrubbing and pg.scroll.scroll_vertical == 0, "press and hold on the chart reads a price")
+	_ev_button(cs + Vector2(3, 2), false)
+	await create_timer(0.2).timeout
+	_ok(not pg._scrubbing, "the held price goes on letting go")
 	# A real finger wobbles a few pixels on a tap. That must still count as a tap
 	# (this was broken on the phone: buttons on pages did nothing).
 	main.pop()

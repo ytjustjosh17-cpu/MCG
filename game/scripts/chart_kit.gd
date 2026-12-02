@@ -1,7 +1,7 @@
 class_name ChartKit
 extends RefCounted
 ## One look for every line chart in the game (prices, sparklines, net worth,
-## income, savings). Calm and clean: a crisp line with a soft glow, a fill
+## income, savings). Calm and clean: one crisp line, a fill
 ## that fades to nothing, faint value lines with round figures at the right,
 ## a "now" dot with a halo, and a small card that reads a point.
 ## Colour rule: a price line takes UP or DOWN by its move over the range shown
@@ -54,12 +54,12 @@ static func ticks(lo: float, hi: float, want := 3) -> Array:
 		step = mag * float(m)
 		if step >= raw:
 			break
-	var v: float = ceil(lo / step) * step
-	var guard := 0
-	while v <= hi + step * 1e-6 and guard < 12:
-		out.append(0.0 if absf(v) < step * 1e-6 else v)
-		v += step
-		guard += 1
+	var k0 := ceilf(lo / step - 1e-9)
+	for i in 12:
+		var v := (k0 + float(i)) * step
+		if v > hi + step * 1e-6:
+			break
+		out.append(0.0 if absf(v) < step * 1e-6 else clampf(v, lo, hi))
 	return out
 
 
@@ -95,13 +95,24 @@ static func fill(ci: CanvasItem, pts: PackedVector2Array, base_y: float, top_y: 
 	RenderingServer.canvas_item_add_triangle_array(ci.get_canvas_item(), idx, verts, cols)
 
 
-static func line(ci: CanvasItem, pts: PackedVector2Array, col: Color, w := LINE_W, glow := true) -> void:
-	## The line: a faint wide glow under a crisp, smooth one.
+static func line(ci: CanvasItem, pts: PackedVector2Array, col: Color, w := LINE_W) -> void:
+	## The line: crisp and smooth. Where it turns back sharply (a sudden drop
+	## or jump) it is split, with a round join, because a polyline's mitred
+	## corner would shoot out there as a spike.
 	if pts.size() < 2:
 		return
-	if glow:
-		ci.draw_polyline(pts, Color(col, 0.12), w + 4.0, true)
-	ci.draw_polyline(pts, col, w, true)
+	var run := PackedVector2Array([pts[0]])
+	for i in range(1, pts.size()):
+		run.append(pts[i])
+		if i < pts.size() - 1:
+			var a := pts[i] - pts[i - 1]
+			var b := pts[i + 1] - pts[i]
+			if a.length_squared() > 0.01 and b.length_squared() > 0.01 and a.normalized().dot(b.normalized()) < 0.2:
+				ci.draw_polyline(run, col, w, true)
+				ci.draw_circle(pts[i], w * 0.5, col, true, -1.0, true)
+				run = PackedVector2Array([pts[i]])
+	if run.size() >= 2:
+		ci.draw_polyline(run, col, w, true)
 
 
 static func grid(ci: CanvasItem, r: Rect2, values: Array, lo: float, hi: float, fmt: Callable, fs: int, label_x: float, skip_y := INF) -> void:

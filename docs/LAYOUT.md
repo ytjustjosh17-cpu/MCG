@@ -506,10 +506,15 @@ a real exception):
   cabinets, bar-top quick games, then the tables and the arcade, each with its
   name on a strip (no return figures). All twelve are in view from 1366 x 768
   up; a narrow page (the inspector open) folds and wraps. Keys 1 to 9, 0, -
-  and = open them in floor order, never while a game is open over the lobby.
+  and = open them in floor order, never while a game is open over the lobby;
+  each card shows its key top left (brighter under the mouse).
 - **A game** fills the frame: a dark casino room (vignette, a warm light pool)
   with the table as big as the space allows, and a compact rail on the right
   (chips, bet, the main button, your numbers at this game, one keys line).
+  The keys line holds Space, I, M and Esc; the game's other keys (bet, hold,
+  boxes, cars, auto) are listed one per row under "Keys" in the rail when it
+  has the height (`CasinoGame.KeysBlock`). Every game sits in one frame
+  family: walnut with a brass bezel (the slots keep their own cabinets).
 - **Header**: the game's title on the left; "Rules" (how it plays, the pays,
   limits and the jackpot, in a sheet) and the speaker on the right. The
   speaker (or M) mutes every casino sound and the room's hum.

@@ -720,6 +720,8 @@ class KeysBlock extends VBoxContainer:
 		add_child(DeskUI.caption("Keys"))
 		for p in rows:
 			var cut := String(p).find(" ")
+			if String(p).substr(cut + 1).begins_with("to "):   # "1 to 5 hold": the key is "1 to 5"
+				cut = String(p).find(" ", cut + 4)
 			var h := HBoxContainer.new()
 			h.add_theme_constant_override("separation", 12)
 			h.mouse_filter = Control.MOUSE_FILTER_IGNORE

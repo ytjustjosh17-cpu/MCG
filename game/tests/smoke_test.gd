@@ -338,6 +338,19 @@ func _run() -> void:
 	main.show_page(0)
 	await process_frame
 
+	# The chart look (ChartKit): every value range is finite and never zero
+	# wide (a flat line sits in the middle, never on an edge), and the value
+	# lines are round figures inside it.
+	var spans_ok := true
+	for c in [[0.0, 0.0], [5.0, 5.0], [0.0000081, 0.0000083], [1.0, 1.0e9], [-200.0, 300.0], [2.0, 1.0]]:
+		var sp: Vector2 = ChartKit.span(float(c[0]), float(c[1]))
+		var tk: Array = ChartKit.ticks(sp.x, sp.y, 3)
+		var inside := tk.all(func(v): return float(v) >= sp.x - 1e-12 and float(v) <= sp.y + 1e-12)
+		if not (is_finite(sp.x) and is_finite(sp.y) and sp.y > sp.x and sp.x <= minf(c[0], c[1]) and sp.y >= maxf(c[0], c[1]) and inside and tk.size() >= 1):
+			spans_ok = false
+	_check(spans_ok, "chart ranges are finite, never zero wide, and hold every point")
+	_check(ChartKit.span(5.0, 5.0).x < 5.0 and ChartKit.span(5.0, 5.0).y > 5.0, "a flat chart line sits inside its range, not on an edge")
+
 	# New invest screens build and their sheets open without errors.
 	for spec in [["share", "NRV"], ["share", "QSF"], ["coin", "XRP"], ["coin", "PEPE"]]:
 		var pg = load("res://scripts/asset_detail.gd").new(spec[0], spec[1])

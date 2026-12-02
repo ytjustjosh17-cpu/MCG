@@ -38,6 +38,13 @@
 - PC: Casino shows in the sidebar from the start, with a lock until it opens.
 - PC: checked at 1080p with Windows set to 125% and 150%, and 1366 x 768 at 125%.
 - Settings: the backup row says when you last backed up, in amber after a week.
+- Charts have one new look: a clean line, a soft fade under it, round figures at the side and a clear "now" dot. Price lines go green or red with the move (the ▲ or ▼ is always beside it).
+- Read any chart: point at it on a computer for a small card, or press and hold (or drag sideways) on a phone.
+- Flat or one-point charts no longer look broken, and sharp drops no longer draw spikes.
+- PC casino: each game lists its other keys in the side panel, and the lobby shows every game's key.
+- Sun Forge: "Buy" is now "Bonus" (as on Red Sun) and "Ante" is now "2× chance".
+- Daily wheel: says which slices pay cash and which pay casino chips, and what 1 hour of income is worth.
+- PC casino: Video poker now has the same walnut and brass frame as the other games; Tower's boxes carry a small brass sun; Crash's "1.00×" no longer sits under the line.
 
 ## Smart spend fixes
 
