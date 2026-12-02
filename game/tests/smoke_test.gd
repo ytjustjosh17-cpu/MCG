@@ -1739,7 +1739,7 @@ func _test_v13(game) -> void:
 	var sp_c0: float = game.cash
 	var sp_got: Array = game.spend_smart(0.25)
 	_check(not sp_got.is_empty() and game.cash >= sp_c0 * 0.75 - 0.01 and game.cash < sp_c0, "1.3: Spend smart 25%% spends at most a quarter (%s left of %s)" % [game.money_short(game.cash), game.money_short(sp_c0)])
-	_check(game.props_owned() == sp_props and game.shares.size() == sp_shares, "1.3: Spend smart never buys property, shares or crypto")
+	_check(game.props_owned() == sp_props and game.shares.size() == sp_shares, "Spend smart with only Companies on never buys property, shares or crypto")
 	_check(game.spend_smart(NAN).is_empty() and game.spend_smart(-1.0).is_empty(), "1.3: Spend smart ignores bad amounts")
 	var sp_c1: float = game.cash
 	game.spend_smart(1.0)
@@ -1825,6 +1825,7 @@ func _test_v13(game) -> void:
 	_fixwave(game)
 	_eco14(game)
 	_autodep(game)
+	_smartspend(game)
 	_rbfix(game)
 	_house(game)
 	game.sim_time = -1.0
@@ -1844,6 +1845,181 @@ func _eco14_setup(game) -> void:
 	game.recalc()
 
 
+func _ss_first(game, frac: float, allow: Dictionary) -> String:
+	## The kind Spend smart buys first with these switches ("" for nothing).
+	var got: Array = game.spend_smart(frac, allow)
+	return "" if got.is_empty() else String(got[0]["kind"])
+
+
+func _ss_allow(kinds: Array) -> Dictionary:
+	var d := {"set": true}
+	for k in ["biz", "shares", "crypto", "bank", "prop"]:
+		d[k] = kinds.has(k)
+	return d
+
+
+func _smartspend(game) -> void:
+	## Smart spend (1.4.x): settings, every kind of buy, ranked by the payback
+	## the game really pays; caps, the loan rule and the share of cash hold.
+	game.restore_guard = false
+	_eco14_setup(game)
+	var d0: Dictionary = game.smart_spend
+	_check(not bool(d0["set"]) and bool(d0["biz"]) and not bool(d0["shares"]) and not bool(d0["crypto"]) and not bool(d0["bank"]) and not bool(d0["prop"]) and float(d0["frac"]) == 0.5,
+		"smart spend: starts not set up, Companies on, the rest off, Half")
+	var r24: Dictionary = game.to_dict()
+	r24.erase("smart_spend")
+	r24["version"] = 24
+	var mg: Dictionary = game._migrate(r24)
+	_check(int(mg["version"]) == game.SAVE_VERSION and game.SAVE_VERSION >= 25 and typeof(mg.get("smart_spend")) == TYPE_DICTIONARY and not bool(mg["smart_spend"]["set"]),
+		"smart spend: a v24 save migrates with it not set up")
+	var junk: Dictionary = game.smart_clean({"set": "yes", "biz": false, "shares": 1, "frac": 0.33, "evil": true})
+	_check(not bool(junk["set"]) and not bool(junk["biz"]) and bool(junk["shares"]) and float(junk["frac"]) == 0.5 and not junk.has("evil") and game.smart_clean(NAN)["frac"] == 0.5,
+		"smart spend: an edited save is cleaned (known keys, true or false, a quarter, half or all)")
+	_check(game.REBIRTH_KEEP.has("smart_spend"), "smart spend: the settings survive a rebirth")
+	game.set_smart_spend({"biz": false, "bank": true, "frac": 0.25})
+	var back: Dictionary = game.to_dict()
+	game.smart_spend = game.smart_defaults()
+	game.smart_spend = game.smart_clean(back["smart_spend"])
+	_check(game.smart_spend_set() and bool(game.smart_spend["bank"]) and not bool(game.smart_spend["biz"]) and float(game.smart_spend["frac"]) == 0.25,
+		"smart spend: Save marks it set up and the settings save and load")
+
+	# Working out the options changes nothing.
+	var sh0: Dictionary = game.shares.duplicate(true)
+	var bz0: Dictionary = game.biz.duplicate(true)
+	var c0: float = game.cash
+	var inc0: float = game.income_per_hour
+	game._smart_all(game.cash, _ss_allow(game.SMART_KINDS))
+	_check(game.shares == sh0 and game.biz == bz0 and game.cash == c0 and game.income_per_hour == inc0, "smart spend: ranking leaves the game as it was")
+
+	# Ranking: with everything on, the first buy is the quickest payback.
+	var opts: Array = game._smart_all(game.cash * 0.001, _ss_allow(game.SMART_KINDS))
+	var best: Array = opts[0]
+	for o in opts:
+		if float(o[0]) < float(best[0]):
+			best = o
+	var kind_of := {"unit": "biz", "expand": "biz", "step": "biz", "office": "office", "savings": "savings", "term": "term",
+		"shares": "shares", "crypto": "crypto", "prop": "prop", "imp": "imp"}
+	_check(_ss_first(game, 0.001, _ss_allow(game.SMART_KINDS)) == String(kind_of[String(best[1])]), "smart spend: everything on buys the quickest payback first (%s, %.0f h)" % [best[1], float(best[0])])
+	# Each kind wins when it pays back fastest.
+	_eco14_setup(game)
+	_check(_ss_first(game, 0.01, _ss_allow(["biz", "shares"])) in ["biz", "office"], "smart spend: companies beat shares")
+	_eco14_setup(game)
+	_check(_ss_first(game, 0.01, _ss_allow(["crypto", "shares"])) == "crypto", "smart spend: a lock (PEPE %.0f h) beats shares" % (1.0 / game.stake_rate("PEPE")))
+	_eco14_setup(game)
+	_check(_ss_first(game, 0.01, _ss_allow(["bank", "crypto"])) == "crypto", "smart spend: no new term while a loan would pay for itself (a term blocks loans)")
+	_eco14_setup(game)
+	game.open_term(1, 1.0)   # a term runs: no loan can be taken anyway
+	_check(_ss_first(game, 0.01, _ss_allow(["bank", "shares", "crypto"])) == "term", "smart spend: a 7-day term (70 h) beats locks, savings and shares")
+	_eco14_setup(game)
+	game.open_term(7, game.term_cap_left())
+	_check(_ss_first(game, 0.01, _ss_allow(["bank", "shares"])) == "savings", "smart spend: savings (125 h) beat shares once the terms are full")
+	_eco14_setup(game)
+	game.open_term(7, game.term_cap_left())
+	game.deposit(game.auto_deposit_room())
+	_check(_ss_first(game, 0.01, _ss_allow(["bank", "shares"])) == "shares", "smart spend: shares win once the bank is full")
+	_eco14_setup(game)
+	_check(_ss_first(game, 0.5, _ss_allow(["prop", "shares"])) == "prop", "smart spend: property (about two days) beats shares")
+	_eco14_setup(game)
+	var first_p: Array = game.spend_smart(1.0, _ss_allow(["prop"]))
+	var want_p := -1
+	for i in range(game.property_count()):
+		if want_p < 0 or game.prop_price(i) / game.rent_quote(i) < game.prop_price(want_p) / game.rent_quote(want_p):
+			want_p = i
+	_check(not first_p.is_empty() and String(first_p[0]["id"]) == str(want_p), "smart spend: the property with the quickest payback comes first")
+	# Shares: the best yield the game pays now (dividends after bonuses and caps).
+	_eco14_setup(game)
+	var sh_best := ""
+	var sh_y := -1.0
+	for st in Data.STOCKS:
+		if game.dividend_rate_day(st[0]) > sh_y:
+			sh_y = game.dividend_rate_day(st[0])
+			sh_best = st[0]
+	game.spend_smart(0.001, _ss_allow(["shares"]))
+	_check(game.shares.size() == 1 and game.shares.has(sh_best), "smart spend: shares go to the best yield (%s)" % sh_best)
+
+	# Share of cash: a quarter, half and all.
+	for f in [0.25, 0.5, 1.0]:
+		_eco14_setup(game)
+		var cs: float = game.cash
+		var got: Array = game.spend_smart(f, _ss_allow(game.SMART_KINDS))
+		var spent := 0.0
+		for g in got:
+			spent += float(g["spent"])
+		_check(not got.is_empty() and game.cash >= cs * (1.0 - f) - 0.01 and game.cash >= 0.0 and absf(spent - (cs - game.cash)) < cs * 1e-9 + 0.01,
+			"smart spend: %d%% spends at most that share, and the list adds up to what left cash (%s of %s)" % [int(f * 100.0), game.money_short(cs - game.cash), game.money_short(cs)])
+
+	# Caps: never past the lock cap, the full-rate line or the term cap.
+	_eco14_setup(game)
+	game.spend_smart(1.0, _ss_allow(["crypto", "bank"]))
+	_check(game.stake_room_left() < game.cap_income() * Data.STAKE_CAP * 0.001 + 1.0 and game.staking_per_hour() <= game.cap_income() * Data.STAKE_CAP * 1.0001 + 1.0,
+		"smart spend: locks fill the lock cap and stop there")
+	_check(game.savings() <= game._savings_cap_h() / Data.BANK_RATE_H * 1.0001 + 1.0 and game.terms_total() <= game.term_cap() + 1.0, "smart spend: savings stop at the full-rate line, terms at the term cap")
+	var cs2: float = game.cash
+	_check(game.spend_smart(1.0, _ss_allow(["crypto", "bank"])).is_empty() and game.cash == cs2, "smart spend: a second press past every cap buys nothing")
+	_eco14_setup(game)
+	game.spend_smart(1.0, _ss_allow(["shares"]))
+	_check(game.dividend_cap_scale() > 0.94, "smart spend: shares stop at the dividend cap (%.2f paid)" % game.dividend_cap_scale())
+	# Crypto locks only what it bought.
+	_eco14_setup(game)
+	game.buy_asset("coin", "PEPE", 1000.0)
+	var pq: float = game.holding(game.coins, "PEPE")
+	game.spend_smart(0.001, _ss_allow(["crypto"]))
+	_check(absf(game.holding(game.coins, "PEPE") - pq) < pq * 1e-6 and game.staked("PEPE") > 0.0, "smart spend: it locks the coins it buys, never ones you held")
+
+	# The loan rule: never banks while you owe; never borrows, sells or repays.
+	_eco14_setup(game)
+	game.take_loan(game.loan_limit())
+	var ow: float = game.loan_owed()
+	var sv: float = game.savings()
+	game.spend_smart(1.0, _ss_allow(["bank"]))
+	_check(game.savings() == sv and game.terms().is_empty() and game.loan_owed() == ow, "smart spend: never deposits or locks a term while you owe the bank")
+	_eco14_setup(game)
+	game.buy_asset("share", "NRV", 1.0e6)
+	var nq: float = game.holding(game.shares, "NRV")
+	game.spend_smart(1.0, _ss_allow(game.SMART_KINDS))
+	_check(game.holding(game.shares, "NRV") >= nq and game.loan().is_empty(), "smart spend: never sells and never borrows")
+
+	# Nothing worth buying.
+	_eco14_setup(game)
+	_check(game.spend_smart(1.0, _ss_allow([])).is_empty(), "smart spend: every switch off buys nothing")
+	game.cash = 0.5
+	_check(game.spend_smart(1.0, _ss_allow(game.SMART_KINDS)).is_empty(), "smart spend: under £1 buys nothing")
+	game.cash = -5000.0
+	_check(game.spend_smart(1.0, _ss_allow(game.SMART_KINDS)).is_empty() and game.cash == -5000.0, "smart spend: cash in the minus buys nothing")
+
+	# The button: the saved settings, and a toast from what was really bought.
+	_eco14_setup(game)
+	game.set_smart_spend({"biz": true, "shares": true, "crypto": false, "bank": false, "prop": false, "frac": 0.25})
+	var cb: float = game.cash
+	var gb: Array = game.spend_smart_now()
+	var line: String = game.smart_summary(gb)
+	_check(game.cash >= cb * 0.75 - 0.01 and line.begins_with("Spent %s: " % game.money_short(cb - game.cash)), "smart spend: the button spends the saved share; the toast says what left cash (%s)" % line)
+	var ids := {}
+	for g in gb:
+		if String(g["kind"]) == "biz":
+			ids[String(g["id"])] = true
+	_check(ids.is_empty() or line.contains("%d compan" % ids.size()), "smart spend: the toast counts the companies bought for")
+	_check(game.smart_summary([{"spent": 4.2e6, "kind": "biz", "id": "a"}, {"spent": 1.0, "kind": "biz", "id": "b"}, {"spent": 1.0, "kind": "biz", "id": "c"}, {"spent": 1.0, "kind": "shares", "id": ""}]).ends_with(": 3 companies, shares"),
+		"smart spend: toast reads \"Spent £4.2M: 3 companies, shares\"")
+
+	# Exploits: buying then selling loses the spread; nothing comes back free.
+	_eco14_setup(game)
+	var ce: float = game.cash
+	game.spend_smart(0.01, _ss_allow(["shares"]))
+	for sym in game.shares.keys():
+		game.sell_asset("share", sym, 1.0)
+	_check(game.cash < ce, "smart spend: buying shares and selling at once loses money (%s)" % game.money_short(game.cash - ce))
+	# A rebirth keeps the settings.
+	_eco14_setup(game)
+	game.set_smart_spend({"biz": true, "crypto": true, "frac": 1.0})
+	game.cash = 1.0e13
+	_check(game.can_rebirth() and game.do_rebirth() > 0 and game.smart_spend_set() and bool(game.smart_spend["crypto"]) and float(game.smart_spend["frac"]) == 1.0,
+		"smart spend: a rebirth keeps the settings")
+	game.reset_game(true)
+	_check(not game.smart_spend_set(), "smart spend: a reset asks again")
+	game.sim_time = -1.0
+
+
 func _autodep(game) -> void:
 	## Auto deposit (1.4.x): every pound earned goes straight into savings,
 	## never through cash; cash already held stays. To cash instead while you
@@ -1856,7 +2032,7 @@ func _autodep(game) -> void:
 	r20.erase("auto_deposit")
 	r20["version"] = 23
 	var mg: Dictionary = game._migrate(r20)
-	_check(game.SAVE_VERSION >= 24 and int(mg["version"]) == game.SAVE_VERSION and mg.has("auto_deposit") and not bool(mg["auto_deposit"]), "auto deposit: a v23 save migrates to v24 with it off")
+	_check(game.SAVE_VERSION >= 24 and int(mg["version"]) == game.SAVE_VERSION and mg.has("auto_deposit") and not bool(mg["auto_deposit"]), "auto deposit: a v23 save migrates on with it off")
 	_check(not game.banking(), "auto deposit: off, nothing is banked")
 	# Company income each tick: into savings; cash stays still.
 	game.cash = 1000.0

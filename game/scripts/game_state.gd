@@ -17,7 +17,7 @@ signal game_reset   # Settings > Reset (or a test) wiped the save: pages drop wh
 const SAVE_PATH := "user://save.json"
 const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
-const SAVE_VERSION := 25   # the Casino company's seed (house_seed)
+const SAVE_VERSION := 26   # 25: the Casino company's seed (house_seed); 26: Smart spend settings
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -96,6 +96,7 @@ var vibrate := true
 var div_reinvest := false   # 1.3: dividends buy more of the same share
 var house_seed := 1   # v25: picks this save's casino sweet spot (never shown); kept by rebirth and backups
 var auto_deposit := false   # 1.4.x (v24): every pound earned goes straight into savings
+var smart_spend := smart_defaults()   # 1.4.x (v25): what Spend smart may buy and how much (smart_clean)
 var last_banked := 0.0       # what the last earning put into savings (a tap's "+£" reads it; not saved)
 var _bank_pot := 0.0         # banked earnings held until this tick's interest is paid (not saved)
 var _hold_bank := false      # true while earnings wait in _bank_pot (inside advance, time away)
@@ -1276,11 +1277,59 @@ func claim_breakdown() -> Dictionary:
 	return out
 
 
-# ==== spend smart (1.3) ====================================================
-# One tap spends a share of cash on the company buys that pay back fastest:
-# units (the company's chosen model), expansions, upgrade steps and cheap head
-# office upgrades. Never casino, crypto, shares or property. What it keeps:
-# the rest of the cash (spend 25% keeps 75%).
+# ==== spend smart (1.3; 1.4.x: settings, every kind of buy) ==================
+# One tap spends a share of cash (a quarter, half or all, the player's
+# setting) on whatever pays back fastest among the kinds the player allows:
+# companies (units of the chosen model, expansions, upgrade steps and cheap
+# head office upgrades), shares, crypto locks, the bank (savings up to the
+# full-rate line, fixed terms) and property. Every option is ranked by hours
+# to earn back its price from the income it really adds now (worked out by
+# making the change for a moment and putting it back), re-ranked after every
+# buy. Only steady income counts (dividends, locks, interest, rent), never a
+# price gain. It never sells, borrows or touches a loan, never banks while you
+# owe the bank, never goes past a cap and never buys what pays nothing.
+# Never casino. What it keeps: the rest of the cash (a quarter keeps 75%).
+
+const SMART_KINDS := ["biz", "shares", "crypto", "bank", "prop"]
+const SMART_FRACS := [0.25, 0.5, 1.0]
+const SMART_NOTHING_H := 100000.0   # payback past this (about 11 years) counts as paying nothing
+
+
+static func smart_defaults() -> Dictionary:
+	## Not set up yet: the first press asks. Companies on (as before 1.4.x).
+	return {"set": false, "biz": true, "shares": false, "crypto": false, "bank": false, "prop": false, "frac": 0.5}
+
+
+static func smart_clean(v) -> Dictionary:
+	## A saved or edited settings value made safe: known keys only, switches
+	## as true or false, the share one of SMART_FRACS.
+	var out := smart_defaults()
+	if typeof(v) != TYPE_DICTIONARY:
+		return out
+	var d: Dictionary = v
+	for k in ["set"] + SMART_KINDS:
+		if d.has(k) and (typeof(d[k]) == TYPE_BOOL or typeof(d[k]) == TYPE_INT or typeof(d[k]) == TYPE_FLOAT):
+			out[k] = bool(d[k])
+	var f = d.get("frac", 0.5)
+	if typeof(f) == TYPE_FLOAT or typeof(f) == TYPE_INT:
+		for x in SMART_FRACS:
+			if absf(float(f) - float(x)) < 0.01:
+				out["frac"] = float(x)
+	return out
+
+
+func set_smart_spend(v: Dictionary) -> void:
+	## Saves the Smart spend settings (and marks it set up).
+	var d := v.duplicate()
+	d["set"] = true
+	smart_spend = smart_clean(d)
+	GameLog.info("game", "Smart spend set: %s" % str(smart_spend))
+	_mark()
+	save_game()
+
+
+func smart_spend_set() -> bool:
+	return bool(smart_spend.get("set", false))
 
 func _income_if(id: String, change: Callable) -> float:
 	## This company's income with a change made for a moment (then put back).
@@ -1324,42 +1373,34 @@ func _smart_options(limit: float) -> Array:
 	return out
 
 
-func spend_smart(frac: float) -> Array:
-	## Spends up to frac (0..1) of cash, best payback first. Returns what it
-	## bought: [{"text", "spent"}], grouped (e.g. "Taxi company: 6 units").
-	if not (frac > 0.0) or biz.is_empty():
+func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
+	## Spends up to frac (0..1) of cash, quickest payback first, on the kinds
+	## `allow` switches on (empty: the saved settings). Returns what it bought:
+	## [{"text", "spent", "kind", "id"}], grouped (e.g. "Taxi company: 6 units").
+	## kind: "biz" (with the company id), "office", "shares", "crypto",
+	## "savings", "term", "prop" or "imp" (a property improvement).
+	if not (frac > 0.0) or not (cash > 0.0):
 		return []
+	var ok_kinds := smart_clean(smart_spend if allow.is_empty() else allow)
 	frac = minf(frac, 1.0)
 	var keep := cash * (1.0 - frac)
-	var got := {}   # label -> [count, spent, unit word or ""]
+	var got := {}   # label -> [count, spent, unit?, kind, id]
 	var order: Array = []
 	for guard in 3000:
-		var opts := _smart_options(cash - keep)
+		var opts := _smart_all(cash - keep, ok_kinds)
 		if opts.is_empty():
 			break
-		opts.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
 		var o: Array = opts[0]
-		var id := String(o[2])
+		for x in opts:
+			if float(x[0]) < float(o[0]):
+				o = x
 		var c0 := cash
-		var ok := false
-		var label := ""
-		match String(o[1]):
-			"unit":
-				ok = buy_unit(id, false)
-				label = String(Data.business(id)["name"])
-			"expand":
-				label = "%s to stage %d" % [String(Data.business(id)["name"]), int(biz[id]["stage"]) + 1]
-				ok = start_expansion(id)
-			"step":
-				label = "%s: %s" % [String(Data.business(id)["name"]), String(biz_up_next(id).get("name", ""))]
-				ok = buy_biz_up(id)
-			"office":
-				label = "Head office: %s" % String(upgrade(id)[1])
-				ok = buy_upgrade(id)
-		if not ok:
+		var bought := _smart_buy(o)
+		if bought.is_empty() or not (c0 - cash > 0.0):
 			break
+		var label := String(bought[0])
 		if not got.has(label):
-			got[label] = [0, 0.0, String(o[1]) == "unit"]
+			got[label] = [0, 0.0, String(o[1]) == "unit", String(bought[1]), String(bought[2])]
 			order.append(label)
 		got[label][0] += 1
 		got[label][1] += c0 - cash
@@ -1370,11 +1411,199 @@ func spend_smart(frac: float) -> Array:
 		var n := int(got[label][0])
 		# Units read "Food trucks: 15 units", "Car dealer: 1 unit" (never "15 Food trucks units").
 		var txt := ("%s: %d unit%s" % [label, n, "" if n == 1 else "s"]) if bool(got[label][2]) else String(label)
-		out.append({"text": txt, "spent": float(got[label][1])})
+		out.append({"text": txt, "spent": float(got[label][1]), "kind": String(got[label][3]), "id": String(got[label][4])})
 	if not out.is_empty():
 		_bump("spend_smart")
 		GameLog.info("game", "Spend smart: %d buys" % out.size())
 	return out
+
+
+func spend_smart_now() -> Array:
+	## The Spend smart button: the saved share of cash on the saved kinds.
+	return spend_smart(float(smart_spend.get("frac", 0.5)), smart_spend)
+
+
+static func smart_summary(got: Array) -> String:
+	## One short line for the toast, from what was really bought:
+	## "Spent £4.2M: 3 companies, shares".
+	var total := 0.0
+	var firms := {}
+	var seen := {}
+	for g in got:
+		total += float(g["spent"])
+		var k := String(g.get("kind", "biz"))
+		if k == "biz":
+			firms[String(g.get("id", ""))] = true
+		seen[k] = int(seen.get(k, 0)) + 1
+	var parts: Array = []
+	if not firms.is_empty():
+		parts.append("%d compan%s" % [firms.size(), "y" if firms.size() == 1 else "ies"])
+	if seen.has("office"):
+		parts.append("head office")
+	for k in [["shares", "shares"], ["crypto", "crypto"], ["savings", "savings"], ["term", "a term"]]:
+		if seen.has(k[0]):
+			parts.append(String(k[1]))
+	if seen.has("prop"):
+		var n := int(seen["prop"])
+		parts.append("%d propert%s" % [n, "y" if n == 1 else "ies"])
+	if seen.has("imp"):
+		parts.append("improvements")
+	return "Spent %s: %s" % [money_short(total), ", ".join(parts)]
+
+
+func _smart_all(limit: float, ok: Dictionary) -> Array:
+	## [payback hours, kind, id, price] for every allowed buy within `limit`
+	## that adds income. Shares, coins and the bank are bought in one piece
+	## up to the cap or the budget (price = that amount).
+	var out: Array = []
+	if not (limit >= 1.0):
+		return out
+	if bool(ok.get("biz", true)):
+		out = _smart_options(limit)
+	if bool(ok.get("prop", false)):
+		out.append_array(_smart_props(limit))
+	if bool(ok.get("bank", false)) and loan().is_empty() and cash > 0.0:
+		# Savings: the full rate up to the full-rate line (above it, nothing).
+		var room := minf(limit, auto_deposit_room())
+		if room >= 1.0:
+			out.append([1.0 / Data.BANK_RATE_H, "savings", "", room])
+		# Fixed terms pay at the end: hours = days x 24 / the rate. A term
+		# blocks a loan, so none while a loan would pay for itself.
+		var tl := minf(limit, term_cap_left())
+		if tl >= 1.0 and not (loan_block_reason() == "" and loan_worth_it(loan_limit())):
+			for r in Data.TERMS:
+				out.append([float(r[0]) * 24.0 / float(r[1]), "term", str(int(r[0])), tl])
+	if bool(ok.get("crypto", false)):
+		var room_h := stake_room_left()   # £ an hour more locks can still earn
+		for c in Data.COINS:
+			var sr := stake_rate(c[0])
+			if sr > 0.0 and price(c[0]) > 0.0 and room_h > 0.0:
+				var amt := minf(limit, room_h / sr)
+				if amt >= 1.0:
+					out.append([1.0 / sr, "crypto", String(c[0]), amt])
+	if bool(ok.get("shares", false)):
+		var sh := _smart_share(limit)
+		if not sh.is_empty():
+			out.append(sh)
+	# Never what pays (next to) nothing: over SMART_NOTHING_H to pay back.
+	return out.filter(func(o): return float(o[0]) <= SMART_NOTHING_H)
+
+
+func _smart_props(limit: float) -> Array:
+	## Properties not owned yet (day-one rent, what the shop shows) and
+	## improvements to ones you own, by the rent they really add.
+	var out: Array = []
+	for i in range(property_count()):
+		if not prop_owned(i):
+			var r := rent_quote(i)
+			if prop_price(i) <= limit and r > 0.0:
+				out.append([prop_price(i) / r, "prop", str(i), prop_price(i)])
+		else:
+			var imps: Array = props[str(i)]["imps"]
+			var base := prop_rent(i)
+			for k in range(imps.size()):
+				var c := prop_price(i) * float(Data.IMPROVEMENTS[k][1])
+				if imps[k] or c > limit:
+					continue
+				imps[k] = true
+				var gain := prop_rent(i) - base
+				imps[k] = false
+				if gain > 0.0:
+					out.append([c / gain, "imp", "%d:%d" % [i, k], c])
+	return out
+
+
+func _div_if(sym: String, amt: float) -> float:
+	## Dividends an hour if `amt` more of this share were bought now (the
+	## held days blend down, the caps and sector bonus move, as a real buy).
+	var keep := shares.duplicate(true)
+	var p := price(sym)
+	if not shares.has(sym):
+		shares[sym] = {"qty": 0.0, "cost": 0.0}
+	var q0 := float(shares[sym]["qty"])
+	var add := amt / p
+	shares[sym]["held"] = _held_s(shares[sym], Data.SHARE_HOLD_DAYS) * (q0 / (q0 + add))
+	shares[sym]["qty"] = q0 + add
+	var v := dividends_per_hour()
+	shares = keep
+	return v
+
+
+func _smart_share(limit: float) -> Array:
+	## The share that pays back fastest, with how much to buy: the most (up
+	## to the budget) that still pays within 5% of a small buy's payback, so
+	## a cap is never bought past.
+	var now_d := dividends_per_hour()
+	var best: Array = []
+	# A small buy, well inside the dividend cap (an hour of the cap's pay).
+	var top := maxf(Data.DIV_CAP_FLOOR, Data.DIV_CAP * float(_income_parts.get("biz", 0.0)))
+	var probe := minf(limit, maxf(1.0, minf(limit * 0.01, top)))
+	for st in Data.STOCKS:
+		var p := price(st[0])
+		if p <= 0.0:
+			continue
+		var g := _div_if(st[0], probe) - now_d
+		if g > 0.0 and (best.is_empty() or probe / g < float(best[0])):
+			best = [probe / g, "shares", String(st[0]), probe]
+	if best.is_empty():
+		return best
+	var amt := limit
+	for i in 64:
+		if amt <= probe:
+			break
+		var g := _div_if(String(best[2]), amt) - now_d
+		if g > 0.0 and amt / g <= float(best[0]) * 1.05:
+			return [amt / g, "shares", best[2], amt]
+		amt *= 0.5
+	return best
+
+
+func _smart_buy(o: Array) -> Array:
+	## Makes one buy from _smart_all. Returns [label, kind, id] or [] when
+	## it could not be made.
+	var id := String(o[2])
+	var amt := float(o[3])
+	match String(o[1]):
+		"unit":
+			if buy_unit(id, false):
+				return [String(Data.business(id)["name"]), "biz", id]
+		"expand":
+			var label := "%s to stage %d" % [String(Data.business(id)["name"]), int(biz[id]["stage"]) + 1]
+			if start_expansion(id):
+				return [label, "biz", id]
+		"step":
+			var label := "%s: %s" % [String(Data.business(id)["name"]), String(biz_up_next(id).get("name", ""))]
+			if buy_biz_up(id):
+				return [label, "biz", id]
+		"office":
+			var label := "Head office: %s" % String(upgrade(id)[1])
+			if buy_upgrade(id):
+				return [label, "office", id]
+		"savings":
+			if deposit(amt):
+				return ["Savings", "savings", ""]
+		"term":
+			if open_term(int(id), amt):
+				return ["%s-day term" % id, "term", id]
+		"shares":
+			if buy_asset("share", id, amt):
+				return ["Shares", "shares", ""]
+		"crypto":
+			var before := holding(coins, id)
+			if buy_asset("coin", id, amt):
+				var free := holding(coins, id)
+				# Lock only what this press bought, never coins you already held.
+				if free > 0.0 and stake(id, (free - before) / free):
+					return ["Crypto locks", "crypto", ""]
+				return ["Crypto", "crypto", ""]
+		"prop":
+			if buy_property(int(id)):
+				return [String(Data.property(int(id))[0]), "prop", id]
+		"imp":
+			var ik := id.split(":")
+			if improve_property(int(ik[0]), int(ik[1])):
+				return ["%s: %s" % [String(Data.property(int(ik[0]))[0]), String(Data.IMPROVEMENTS[int(ik[1])][0])], "imp", ik[0]]
+	return []
 
 
 # ==== deals ================================================================
@@ -5285,7 +5514,7 @@ func to_dict() -> Dictionary:
 		"ui": ui, "streak": streak, "streak_day": streak_day,
 		"sun_wait": sun_wait, "sun_day": sun_day, "sun_count": sun_count,
 		"vibrate": vibrate, "reduce_motion": reduce_motion, "started_at": started_at,
-		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed,
+		"div_reinvest": div_reinvest, "auto_deposit": auto_deposit, "house_seed": house_seed, "smart_spend": smart_spend,
 	}
 
 
@@ -5920,6 +6149,11 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		var st = d.get("started_at", 0.0)
 		d["house_seed"] = _house_seed_for(float(st) if typeof(st) in [TYPE_FLOAT, TYPE_INT] else 0.0)
 		v = 25
+	if v < 26:
+		# v26: Smart spend settings, not set up yet (the first press asks what
+		# it may buy and how much).
+		d["smart_spend"] = smart_clean(d.get("smart_spend", {}))
+		v = 26
 	d["version"] = v
 	return d
 
@@ -5978,6 +6212,7 @@ func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
 func _reset_state() -> void:
 	_heavy_cache.clear()
 	auto_deposit = false
+	smart_spend = smart_defaults()
 	last_banked = 0.0
 	_bank_pot = 0.0
 	_hold_bank = false
@@ -6126,6 +6361,7 @@ func load_game() -> void:
 	vibrate = bool(_field(d, "vibrate", true))
 	div_reinvest = bool(_field(d, "div_reinvest", false))
 	auto_deposit = bool(_field(d, "auto_deposit", false))
+	smart_spend = smart_clean(_field(d, "smart_spend", {}))
 	reduce_motion = bool(_field(d, "reduce_motion", false))
 	sci = bool(ui.get("sci", false))
 	started_at = float(_field(d, "started_at", now()))
@@ -6528,7 +6764,7 @@ const REBIRTH_RESET := ["cash", "level", "boost_until", "boost_ready_at", "ibost
 	"upgrades", "away_lv", "auto_level", "bank", "rewards", "home", "deal", "payouts", "history"]
 const REBIRTH_KEEP := ["total_earned", "taps", "boosts_used", "prices", "price_hist", "hist_q", "hist_h",
 	"moods", "coin_shift", "trends", "fair_log", "news", "mine_eff", "achieved", "counters", "daily",
-	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit",
+	"weekly", "season", "calendar", "monthly", "visits", "deal_wait", "div_hour", "ui", "streak", "streak_day", "sun_wait", "sun_day", "sun_count", "vibrate", "div_reinvest", "auto_deposit", "smart_spend",
 	"reduce_motion", "started_at", "rebirth", "casino", "house_seed"]   # casino: the unlock stays, chips are cleared
 
 
@@ -6697,6 +6933,7 @@ func do_rebirth() -> int:
 	vibrate = bool(keep["vibrate"])
 	div_reinvest = bool(keep.get("div_reinvest", false))
 	auto_deposit = bool(keep.get("auto_deposit", false))   # the setting stays; the bank itself is emptied
+	smart_spend = smart_clean(keep.get("smart_spend", {}))   # a setting: it stays
 	reduce_motion = bool(keep["reduce_motion"])
 	started_at = float(keep["started_at"])
 	house_seed = int(keep["house_seed"])   # the casino's sweet spot stays the same run after run
