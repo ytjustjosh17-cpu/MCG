@@ -348,6 +348,8 @@ func _spend() -> void:
 		# SIM_SMART: Spend smart makes every company, property, share, lock
 		# and bank buy (the real button), in place of the robot's own picks.
 		if smart_spend:
+			if OS.get_environment("SIM_SMART_BENCH") == "1":
+				_smart_bench()
 			var t_us := Time.get_ticks_usec()
 			var sm_got: Array = g.spend_smart_now()
 			var t_ms := float(Time.get_ticks_usec() - t_us) / 1000.0
@@ -420,6 +422,30 @@ func _spend() -> void:
 			else:
 				g.buy_asset("share", "NRV", g.cash * 0.25)
 			g.buy_asset("coin", "SOL", g.cash * 0.05)
+
+
+var bench_worst := 0.0
+
+
+func _smart_bench() -> void:
+	## SIM_SMART_BENCH=1 (a2 M4): times the press three times on the same
+	## state and keeps the quickest, so a busy machine doesn't read high.
+	var keep := {"cash": g.cash, "biz": g.biz.duplicate(true), "shares": g.shares.duplicate(true), "coins": g.coins.duplicate(true),
+		"props": g.props.duplicate(true), "bank": g.bank.duplicate(true), "upgrades": g.upgrades.duplicate(true), "counters": g.counters.duplicate(true)}
+	var best := INF
+	for k in 3:
+		for f in keep.keys():
+			g.set(f, keep[f].duplicate(true) if typeof(keep[f]) == TYPE_DICTIONARY else keep[f])
+		g.recalc()
+		var t := Time.get_ticks_usec()
+		g.spend_smart_now()
+		best = minf(best, float(Time.get_ticks_usec() - t) / 1000.0)
+	for f in keep.keys():
+		g.set(f, keep[f].duplicate(true) if typeof(keep[f]) == TYPE_DICTIONARY else keep[f])
+	g.recalc()
+	if best > bench_worst:
+		bench_worst = best
+		print("BENCH press %.1f ms (quickest of 3) on day %.1f, worth %s" % [best, (g.sim_time - g.started_at) / 86400.0, g.money_short(g.net_worth())])
 
 
 static func unit_gain(gs, id: String) -> float:

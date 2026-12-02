@@ -1600,9 +1600,22 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 			smart_ranks += 1
 			since_full = 0
 		else:
-			var res_k := float(ok_kinds.get("reserve", 0.0))
-			opts = opts.filter(func(x): return float(x[3]) <= (lim if String(x[1]) in ["unit", "expand", "step", "office"] else lim - res_k))
+			var lim_o := lim - float(ok_kinds.get("reserve", 0.0))
+			var fit: Array = []
+			for x in opts:
+				var xk := String(x[1])
+				if xk in ["unit", "expand", "step", "office"]:
+					if float(x[3]) <= lim:
+						fit.append(x)
+				elif float(x[3]) <= lim_o:
+					fit.append(x)
+				elif xk in ["shares", "crypto", "savings", "term"] and lim_o >= 1.0:
+					fit.append([x[0], x[1], x[2], lim_o])   # shrinks to the cash left
+			opts = fit
 		if opts.is_empty():
+			if since_full > 0:
+				since_full = SMART_FULL   # nothing left from the last ranking: rank afresh once
+				continue
 			break
 		var o: Array = opts[0]
 		for x in opts:
@@ -1630,15 +1643,30 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 		elif String(o[1]) != "office":
 			# Shares, crypto, the bank and property never move a company's
 			# income, nor each other much: price again only the group just
-			# bought from, and any group that no longer fits the cash left.
+			# bought from. A share, lock or bank amount past the cash left
+			# shrinks to it (a smaller share buy pays back no slower).
 			var lim2 := cash - keep - float(ok_kinds.get("reserve", 0.0))
-			var redo := {String(SMART_GROUP.get(String(o[1]), "")): true}
+			var grp := String(SMART_GROUP.get(String(o[1]), ""))
+			# A property or improvement: only that property's options move.
+			var p_i := int(String(o[2]).split(":")[0]) if grp == "prop" else -1
+			var kept: Array = []
 			for x in opts:
-				if SMART_GROUP.has(String(x[1])) and float(x[3]) > lim2:
-					redo[String(SMART_GROUP[String(x[1])])] = true
-			opts = opts.filter(func(x): return not redo.has(String(SMART_GROUP.get(String(x[1]), "-"))))
-			for gk in redo.keys():
-				opts.append_array(_smart_other(cash - keep, ok_kinds, String(gk)))
+				var xk := String(x[1])
+				if String(SMART_GROUP.get(xk, "")) == grp and (p_i < 0 or int(String(x[2]).split(":")[0]) == p_i):
+					continue
+				if xk in ["prop", "imp"] and float(x[3]) > lim2:
+					continue
+				if xk in ["shares", "crypto", "savings", "term"] and float(x[3]) > lim2:
+					if lim2 < 1.0:
+						continue
+					x = [x[0], x[1], x[2], lim2]
+				kept.append(x)
+			opts = kept
+			if p_i >= 0:
+				if lim2 >= 1.0:
+					opts.append_array(_smart_prop_opts(p_i, lim2).filter(func(x): return float(x[0]) <= SMART_NOTHING_H))
+			else:
+				opts.append_array(_smart_other(cash - keep, ok_kinds, grp))
 			since_full += 1
 		else:
 			since_full = SMART_FULL
@@ -1767,22 +1795,29 @@ func _smart_props(limit: float) -> Array:
 	## improvements to ones you own, by the rent they really add.
 	var out: Array = []
 	for i in range(property_count()):
-		if not prop_owned(i):
-			var r := rent_quote(i)
-			if prop_price(i) <= limit and r > 0.0:
-				out.append([prop_price(i) / r, "prop", str(i), prop_price(i)])
-		else:
-			var imps: Array = props[str(i)]["imps"]
-			var base := prop_rent(i)
-			for k in range(imps.size()):
-				var c := prop_price(i) * float(Data.IMPROVEMENTS[k][1])
-				if imps[k] or c > limit:
-					continue
-				imps[k] = true
-				var gain := prop_rent(i) - base
-				imps[k] = false
-				if gain > 0.0:
-					out.append([c / gain, "imp", "%d:%d" % [i, k], c])
+		out.append_array(_smart_prop_opts(i, limit))
+	return out
+
+
+func _smart_prop_opts(i: int, limit: float) -> Array:
+	## One property: buying it, or its improvements once owned.
+	var out: Array = []
+	if not prop_owned(i):
+		var r := rent_quote(i)
+		if prop_price(i) <= limit and r > 0.0:
+			out.append([prop_price(i) / r, "prop", str(i), prop_price(i)])
+		return out
+	var imps: Array = props[str(i)]["imps"]
+	var base := prop_rent(i)
+	for k in range(imps.size()):
+		var c := prop_price(i) * float(Data.IMPROVEMENTS[k][1])
+		if imps[k] or c > limit:
+			continue
+		imps[k] = true
+		var gain := prop_rent(i) - base
+		imps[k] = false
+		if gain > 0.0:
+			out.append([c / gain, "imp", "%d:%d" % [i, k], c])
 	return out
 
 

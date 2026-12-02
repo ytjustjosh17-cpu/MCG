@@ -19,7 +19,7 @@ This is the one current table (1.5.x full review). Measured with the pacing robo
 | 90% complete | 20.5 to 22.5 | 21.3 / 21.9 / 20.8 |
 | All 6 mergers | 19.5 to 21.5 | 20.5 / 21.3 / 19.8 |
 | All 17 companies | 18.5 to 20.5 | 19.5 / 20.3 / 18.8 |
-| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 60 to 90 (owner: 2 to 3 months) | 78.8 (seed 1) |
+| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 60 to 90 (owner: 2 to 3 months) | 78.8 / 77.5 (seeds 1 / 2) |
 
 Why these numbers (owner, 1.5.x): taps now pay half as much, so every milestone moved about 2 to 3 days later; the targets are set to what the robot shows now, with about a day of room. The old table mixed three eras (targets from 1.2, a "proposed" column and 1.4 numbers), and mergers and companies were far ahead of their 35 to 50 day targets; those old targets are gone. The first rebirth day was given five different ways in this file; it is now only in "Whole game, 100%", for one robot (rate rule).
 
@@ -28,7 +28,7 @@ A change that moves any milestone outside its range needs a reason, written in t
 History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade paths, fixed terms, days played), measured on seeds 1234, 99, 7 and the greedy robot: 90% day 28.3, 27.3, 27.8, greedy 28.3, rate+gamble+loan 27.3 (before: 29.3, 29.3). Each feature was tuned down until no seed landed before day 27:
 - Weekly season bar: daily goal +10 points, weekly +25, golden sun +2, the day's first tap +5. Milestones 30 (1 h of income), 70 (Rush), 120 (2 h), 180 (Frenzy), 250 (4 h). Cash is fixed when reached and waits in the claim list. At 2/4/8 h it cost about half a day.
 - Company upgrade paths: five named steps per company, +6% of its income each, opening at stages 2/4/6/8/10. Price = the extra income x the slower of 90 h and 1.5 x a unit's payback at that stage, so a step never beats a unit. At +25% / 30 h the robot finished at day 24.3; at +10% / 60 h, 26.3 to 27.8 with the rest. The spend counts in `invested` (net worth and the sell price), like units.
-- Fixed terms: 1 / 3 / 7 days at 20% / 66% / 170% (raised so locking beats dividends: the best share pays about 5% a day). You cannot open one while a loan runs, so borrowing to lock never pays. At most a day of base income locked (floor `TERM_CAP_MIN` £1K since 1.3.x; it was £10K, which early on let a 1-day chain pay about half a day of income a day), so a term adds at most about a fifth of a day's income per day. Robot with these rates (rate rebirths, 60 days): 90% day 28.8 and 29.5 (seeds 1234, 99), greedy 28.8 (was 29.3). Terms run on the wall clock (a forward-set clock can win only a few hours of income); a clock set back never pays early. Breaking early returns 95%, no interest. The robot locks 7 days when cash is four times the room left.
+- Fixed terms: 1 / 3 / 7 days at 20% / 66% / 170% (raised so locking beats dividends: the best share pays about 5% a day). You cannot open one while a loan runs, so borrowing to lock never pays. At most a day of base income locked (floor `TERM_CAP_MIN` £1K since 1.3.x; it was £10K, which early on let a 1-day chain pay about half a day of income a day), so a term adds at most about a fifth of a day's income per day. Robot with these rates (rate rebirths, 60 days): 90% day 28.8 and 29.5 (seeds 1234, 99), greedy 28.8 (was 29.3). Terms run on the wall clock: a clock set forward a week matures a 7-day term at once (up to 57.6 h of base income), but away pay then waits for real time to catch up (at most 2 days since 1.5.x, a1 M11); a clock set back never pays early, and no term starts while the clock is behind. Breaking early returns 95%, no interest. The robot locks 7 days when cash is four times the room left.
 - Days played: milestones at 7/14/30/60/100/200 days pay about an hour of income (a streak gift's size). Never resets.
 
 1.2 earnings boost (owner: "it seems slow to make money"): companies earn 6% more (`INCOME_SCALE` 0.85), and taps in a row pay up to x2 (`combo_mult`: from a 10 combo to x2 at 100, then flat; real taps only, never the auto clicker). The targets moved about a fifth earlier on purpose: 90% at about a month instead of five weeks. A flat x2.5 combo with a bigger tap share put 90% at day 19, far too quick.
@@ -36,6 +36,39 @@ History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade pa
 Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from what mining makes) and Better cooling (+5 points on the mining cap a level, 3 levels, priced from company income). Kept in `miners`, so they reset on a rebirth. The greedy miner robot stays no faster than normal play (90% day 31.3).
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
+
+## 1.5.x full review: economy fixes (robot before and after)
+
+Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.
+
+| Player | Before | After |
+|---|---|---|
+| Normal, seed 1 | 11.52 / 18.5 | 13.34 / 21.3 |
+| Normal, seed 2 | 11.75 / 18.5 | 13.52 / 21.9 |
+| Normal, seed 3 | 11.52 / 17.9 | 12.52 / 20.8 |
+| Smart spend, every kind, All (`SIM_SMART=1`), seed 1 | 11.94 / 32.5 | 13.75 / 24.9 |
+| Smart spend, seed 2 | 11.75 / 34.5 | 12.75 / 23.8 |
+| Greedy miner, seed 1 | 12.94 / 19.3 | 13.94 / 21.5 |
+| Greedy miner, seed 2 | 11.94 / 18.3 | 14.34 / 21.8 |
+| Heavy (six 30 min) | 4.69 / 8.4 | 5.44 / 9.4 |
+| Six 10-minute visits | 6.55 / 10.5 | 7.80 / 12.8 |
+| Once a day | 24.80 / not in 40 days | 27.80 / not in 40 days |
+| Boost-chaser, every 11 min | 3.86 / 8.3 | 5.70 / 11.4 |
+| Twists and jobs always on (`SIM_TWIST=1`), seed 1 / 2 (30 days) | 11.34 / 18.3, 11.34 / 17.5 | 12.52 / 20.8, 12.75 / 20.3 |
+
+Nothing got faster. The greedy miner on seed 2 reaches 90% 0.1 days before the normal robot, as it already did before (18.3 against 18.5).
+
+- **Taps half as strong (owner; a1 H1, a6 #3).** `TAP_INCOME_SHARE` 0.0012 to 0.0006. A tap pays, in hours of income shown: no tree 0.0012 to 0.0006 (x1.5 with Stronger taps), Hands branch only 0.0138 to 0.0069, whole tree 0.0144 to 0.0072. So "half" holds with the tree too. The tree's tap bonus still multiplies a share of income that the tree's income nodes already raised (the double dip); removing it as well would have made whole-tree taps a twenty-second of today's, far more than "a little weaker", so it stays, halved like the rest. This alone moved every milestone 2 to 3 days later. The away cap stays 8 h.
+- **Tired taps (a1 H2).** Heat cools 0.5 a second (was 1) and is saved in `counters` (`tap_heat`, `tap_heat_at`; no new save field, no `SAVE_VERSION` bump), cooled by the clock since, never by a clock set back. A bot at 1 tap a second tires in 40 minutes (was about 3 hours); the robot's 3 to 5 minute visits never tire.
+- **Auto clicker (a1 M7).** Its own heat (see "How money flows"); before, levels 5 and 6 earned less than level 4 in sittings over about 40 minutes and tired the thumb. Smoke checks an hour at each level pays more than the level below.
+- **Managers while away (a1 M6).** No change for any robot persona (identical logs with and without): the robot expands at the start of each visit anyway. It helps a player who leaves managers on overnight.
+- **Casino company (a1 M8, a6 #12).** A table earns 1% of its price an hour at the sweet spot (12,000, was 6,000), still below the hotel and TV station (1.6%, smoke checks it). Visitors swing up to 10% an hour (was 3%, so the average pay is 5% under the settled best) and read rounded to two figures, so two readings no longer give the sweet spot away (exact income still moves with the edge, so careful players can still climb towards it, as meant). `house_compare()` says whether the last edge earned more, less or about the same (after 2 h), for the page. Robot (`SIM_CASINO=1`, worst case: it sets the true sweet spot at once), seeds 1 to 4, against the same robot without the company (`SIM_NOGAMING=1`): £10B 12.94 / 13.52 / 12.34 / 12.94 against 13.34 / 12.94 / 13.34 / 13.34 (average 12.94 against 13.24); 90% 21.5 / 22.3 / 20.3 / 21.8 against 21.3 / 20.3 / 20.8 / 21.5 (average 21.5 against 21.0). It helps early and costs a little late: no longer a trap, not a must-have. A first run never has it.
+- **Always-on twists (a6 #6).** Snacks, Market, Parts, Electronics and the night shift make the company's expansions take 1.5 times as long (`TWIST_SLOW_EXP`); Normal and the timed choices don't. More pay now or faster growth: a real choice while a company still expands, free once it is fully expanded.
+- **Smart spend (a1 M9, a2 M4).** It keeps back the next big step's price (a merger whose other needs are met, the next company, the cheapest waiting expansion: `smart_reserve()`) from shares, crypto, the bank and property; company buys may still use it. Every kind, All: 90% on day 24.9 and 23.8 (seeds 1 and 2) against 32.5 and 34.5 before, now within about 2 to 4 days of the careful player. A press prices each option once and then only what a buy moved (that company, that property, that group), with a full re-rank every 40 company buys. Worst press in the robot's 30 days, timed as the quickest of three on the same state (`SIM_SMART_BENCH=1`, on a machine running about 8 jobs a core): 121 ms, against 450 to 560 ms before. Smoke checks it buys the same units as re-ranking after every buy.
+- **Clock (a1 M11, a2 M9).** A forward clock still matures fixed terms (a 7-day term on the full cap pays 57.6 h of base income, not "a few hours" as this file said); the cost is that away pay then waits until real time catches up. That wait is now at most 2 days (`CLOCK_TRUST_S`), the away card says so once, and no term can start while the clock is behind (so setting it back can't make a term end early).
+- **Net worth (a1 M12).** An ended term waiting in the claim list counts (`terms_waiting()`), so a rebirth's RBP don't drop when it ends; claiming it doesn't move net worth.
+- **Rewards (a1 L16).** Sized by company income plus rent, without dividends (`reward_income()`).
+- **Small ones.** A second Rush or Frenzy adds on (a1 L14); a clock set back pulls the x2 income boost back too (a2 M10); the time zone is read again each minute (a2 L12); rewards go through `safe_money` (a2 L13); a capped miner isn't sold (a3 M7); the first calendar gift of a new game waits for the guide (a3 M6).
 
 ## 1.4 economy (owner: "the bank seems pointless", "Crypto, Shares and Property don't feel worth it")
 
@@ -325,7 +358,7 @@ Robot (the worst case: it sets the save's true sweet spot the moment it opens th
 | Inner x0.25, outer x0.05 | 16,733 | 1 | 43.8 | 94.3 | 106.9 | 11 |
 | Curve 2 x 1.12^d | 18,189 | 1 | 43.8 | 87.8 | 99.9 | 11 |
 | **Curve 2 x 1.10^d (shipped)** | **12,253** | 1 | 43.8 (+1,176) | **78.8** | 95.9 | 8 |
-| **Curve 2 x 1.10^d (shipped)** | **12,253** | 2 | SEED2_FIRST | SEED2_TREE | SEED2_FULL | SEED2_REB |
+| **Curve 2 x 1.10^d (shipped)** | **12,253** | 2 | 41.8 (+1,164) | **77.5** | 98.9 | 9 |
 
 - The scaled versions made outer nodes cheaper than the inner ones next to them; the curve keeps prices rising outwards. With the curve the inner tree (old 18,847 RBP) costs about 1,700, so the first rebirth buys most of it and later runs start strong.
 - 100% still needs "Net worth £100Qi" in the final run, about 2 to 3 weeks after the tree.
