@@ -747,6 +747,11 @@ static func desk_fit(p: Page) -> void:
 	if p._margin == null:
 		return
 	var side := 16 if p.size.x > 0.0 and p.size.x < 640.0 else 24
+	if p.has_meta("hosted"):
+		# One of Profile's views: Profile keeps the gutter, so in line with its title.
+		p._margin.add_theme_constant_override("margin_left", 0)
+		p._margin.add_theme_constant_override("margin_right", 14)
+		return
 	p._margin.add_theme_constant_override("margin_left", side)
 	p._margin.add_theme_constant_override("margin_right", side)
 	if p.header != null:
@@ -835,8 +840,8 @@ func _build_dash() -> void:
 	_host.add_child(_dash)
 	var m := MarginContainer.new()
 	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	m.add_theme_constant_override("margin_left", 24)
-	m.add_theme_constant_override("margin_right", 24)
+	m.add_theme_constant_override("margin_left", 0)    # in line with the title (no list beside it now)
+	m.add_theme_constant_override("margin_right", 14)  # room for the scroll bar
 	m.add_theme_constant_override("margin_top", 4)
 	m.add_theme_constant_override("margin_bottom", 24)
 	_dash.add_child(m)

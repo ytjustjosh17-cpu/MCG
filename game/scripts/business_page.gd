@@ -1039,7 +1039,7 @@ func _d_build_extras() -> void:
 	_d_left.add_child(_d_extras)
 	_d_home.resized.connect(_d_fit_extras, CONNECT_DEFERRED)   # never move children mid-sort
 	# A tall window: company income over the past week fills the foot (a4 #7).
-	_d_left.add_child(SpareChart.new(self, 2, "Income · past 7 days", 7.0 * 86400.0))
+	_d_left.add_child(SpareChart.new(self, 2, "All income · past 7 days", 7.0 * 86400.0))
 	# Income split: one bar, then a line per company (the biggest first).
 	_d_split_panel = DeskPanel.new("Income split", true)
 	_d_split_cap = DeskUI.caption("")
