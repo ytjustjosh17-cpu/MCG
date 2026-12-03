@@ -2,6 +2,8 @@
 
 ## Fixes from the full review
 
+Released as v1.5.2.
+
 - Smart spend and every buy use only your cash, never the bank. To spend savings, withdraw them first (Spend says so when your cash is empty).
 - PC: a new Sol.exe still downloads by itself, but only goes in when you click "Update ready · Restart". Closing Sol never swaps it. The file is checked again just before the swap.
 - PC: a downloaded update is kept if Sol closes or crashes, so it isn't downloaded twice.
