@@ -30,6 +30,7 @@ const LAND_COL := 340.0     # wide: width of the cash and actions column...
 const LAND_COL_MAX := 400.0 # ...growing a little on big screens
 const LAND_ROW_H := 56.0    # wide: each action is one row of the tray
 const CARD_MAX_TALL := 1.8  # the tower art is never wider than Kit.art_max() or taller than this times its width
+const LAND_GAP := 20.0  # sideways, tall: with the 8 under Next, the 28 between groups
 const MIN_ROW := 48.0   # the sideways action rows never get shorter (tap targets)
 const NEXT_H := 48.0        # the Next row: one quiet panel row, a 48 px tap area
 const GAP_LONG_S := 4.0 * 3600.0   # visits usually this far apart: a "long gap" player
@@ -542,7 +543,23 @@ func _layout_land() -> void:
 	# The three actions stacked as rows at the foot of the column.
 	var row_h := clampf((h - bottom - ytop - 16.0) / 3.0, MIN_ROW, LAND_ROW_H)
 	var strip_h := row_h * 3.0 + 16.0
-	_strip.position = Vector2(x0, maxf(ytop, h - bottom - strip_h))
+	# A tall sideways screen (a tablet) has room to spare: the column keeps
+	# one group gap between the Next row and the tray and sits in the middle
+	# of the height, instead of a hole down the middle of it. Phones held
+	# sideways have no spare room, so nothing moves there.
+	var spare := h - bottom - strip_h - ytop
+	if spare > LAND_GAP * 2.0:
+		var dy := roundf((spare - LAND_GAP) * 0.5)
+		var moved: Array = [_tasks, _spend, _service, _worth, _rate_row]
+		for n in [_next, _away]:
+			if is_equal_approx((n as Control).position.x, x0):   # in the column, not over the tower
+				moved.append(n)
+		for n in moved:
+			(n as Control).position.y += dy
+		ytop += dy
+		_strip.position = Vector2(x0, ytop + LAND_GAP)
+	else:
+		_strip.position = Vector2(x0, maxf(ytop, h - bottom - strip_h))
 	_strip.size = Vector2(col, strip_h)
 	for i in 3:
 		var b := [_level_btn, _boost_btn, _auto_btn][i] as StageTile

@@ -123,7 +123,10 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
   92 high (80 short, 72 under 520), 8 apart, each with its own bar. Under 520
   the Next row steps aside.
 - Sideways: cash at the left, the tiles as rows in a `PANEL` tray beside the
-  tower; the Next row moves to the tower column when it does not fit.
+  tower; the Next row moves to the tower column when it does not fit. On a
+  tall sideways screen (a tablet, 1280 x 800) the tray sits 28 under the
+  Next row and the whole column is centred in the height, so there is no
+  hole between Next and the tray (`EarnPage.LAND_GAP`).
 - Fold and tablet use the portrait plan at their width; checked on every
   size by `devices_test` and `landscape_test`.
 
