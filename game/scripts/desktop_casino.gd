@@ -637,12 +637,12 @@ class Sign extends Control:
 		var fs := int(clampf(h * 0.3, 22.0, 64.0))
 		var title := "SOL CASINO"
 		var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var sun_r := float(fs) * 0.3
+		var sun_r := float(fs) * 0.34
 		var total := sun_r * SunMark.WIDE + float(fs) * 0.35 + tw
 		if total > inner.size.x:
 			fs = maxi(8, int(float(fs) * inner.size.x / total))
 			tw = f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			sun_r = float(fs) * 0.3
+			sun_r = float(fs) * 0.34
 			total = sun_r * SunMark.WIDE + float(fs) * 0.35 + tw
 		var x0 := inner.get_center().x - total * 0.5
 		var base := inner.position.y + h * 0.36

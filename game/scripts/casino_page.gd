@@ -846,12 +846,12 @@ class CasinoArt extends Control:
 		var fs := int(clampf((mq.size.y - 12.0) * 0.95, 12.0, 40.0))
 		var room := mq.size.x - 24.0
 		var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var total := float(fs) * (0.3 * SunMark.WIDE + 0.3) + tw
+		var total := float(fs) * (0.34 * SunMark.WIDE + 0.3) + tw
 		if total > room:
 			fs = maxi(8, int(float(fs) * room / maxf(1.0, total)))
 			tw = f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			total = float(fs) * (0.3 * SunMark.WIDE + 0.3) + tw
-		var sun_r := float(fs) * 0.3
+			total = float(fs) * (0.34 * SunMark.WIDE + 0.3) + tw
+		var sun_r := float(fs) * 0.34
 		var x0 := mq.get_center().x - total * 0.5
 		var base := mq.position.y + mq.size.y * 0.5 + (f.get_ascent(fs) - f.get_descent(fs)) * 0.5
 		SunMark.paint(self, Vector2(x0 + sun_r * SunMark.WIDE * 0.5, mq.get_center().y), sun_r)

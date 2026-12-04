@@ -1,4 +1,9 @@
-# Sol
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/sol-lockup-on-dark.png">
+    <img src="docs/logo/sol-lockup-on-light.png" width="300" alt="Sol">
+  </picture>
+</h1>
 
 An idle tycoon game for Android and Windows that I made for myself. You tap a tower for cash, open companies and grow them, trade made-up shares and real crypto coin names, buy property, and slowly build a holding company. A normal run to £10B takes about eleven days.
 

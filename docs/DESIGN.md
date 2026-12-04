@@ -32,6 +32,20 @@ Rules:
 - Up and down always come with ▲ or ▼ and a + or −, never colour alone.
 - Accents are tonal and muted. No bright saturated pops, no gradients between hues, no purple.
 
+## Logo: the Split sun
+
+One flat red disc, cut once on its horizon: the top half slides left, the bottom half right, with a thin pale bar in the cut. It reads as an S, a setting sun and money moving. Sources and exact geometry (in units of the disc radius r) are in `tools/logo/split_sun/` (`geometry.txt`).
+
+- Halves `RED`, bar `TEXT`, nothing else. One cut, no stripes, no glow, no gradient, no outline, never inside a coin or a ring.
+- Gap (bar height) 0.16 r, each half shifted 0.43 r. Mark 2.87 r wide, 2.16 r tall; it fits a circle of 1.44 r.
+- On light grounds and in one colour (Android themed icon, black or white) the bar goes and the cut stays open.
+- Small: the bar stays at least 2 px. At 16 px there is no bar, just a 1 px gap (`win-tile-16.svg`); 16 and 32 px are hand-drawn masters, never scaled down from the big one.
+- The name beside it is custom block lettering `SOL` (`wordmark.svg`, the lockups), not a font.
+- In the game it is always `SunMark` (`sun_mark.gd`): `SunMark.paint(canvas, centre, r)` or `SunMark.new(r)` as a Control. Used by the PC sidebar, both casino signs (before SOL CASINO) and the centre of the rebirth tree. Never draw another sun mark by hand. Scene suns in the art (behind buildings) stay whole discs.
+- The phone widget's `sol_widget_sun.xml` is the same paths as a vector.
+- App icons: Android `game/android/icon_*.png` (192 legacy tile; adaptive foreground, background `SKY`, monochrome; the mark inside the 66 dp safe circle), Windows `game/assets/icon.ico` (16 to 256, `tools/windows_icon.py`), project icon `game/icon.svg`. The boot splash (`game/assets/splash.png`, same script) is the mark at 30% of the width on `BG`. `smoke_test` checks the icon sizes, the safe circle and the splash.
+- README lockups: `docs/logo/`.
+
 ## Type
 
 | Role | Font | Size |
