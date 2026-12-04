@@ -1,8 +1,9 @@
 class_name AssetTile
 extends Control
 ## A mark for a company or coin. Coins show their real logo (assets/coins, CC0);
-## shares show their company's own made-up logo (assets/logos); anything
-## without one falls back to a plain disc with its first letter.
+## shares show their company's own made-up mark (assets/logos): a bare flat
+## shape in its sector's tone (1.6), no tile, disc or gloss behind it.
+## Anything without one falls back to a plain disc with its first letter.
 
 var sym := ""
 var col := UI.TEXT
@@ -17,6 +18,13 @@ func _init(s := "", side := 40.0) -> void:
 
 
 static var _logos := {}
+
+
+static func _is_share(s: String) -> bool:
+	for st in Data.STOCKS:
+		if st[0] == s:
+			return true
+	return false
 
 
 static func logo(sym: String) -> Texture2D:
@@ -37,7 +45,9 @@ func _draw() -> void:
 	var r := w * 0.36
 	var tex := logo(sym)
 	if tex != null:
-		var d := r * 2.3
+		# A share's mark has no disc round it, so it fills the box a little
+		# more than a coin's round logo to weigh the same.
+		var d := r * (2.5 if _is_share(sym) else 2.3)
 		draw_texture_rect(tex, Rect2(c - Vector2(d, d) * 0.5, Vector2(d, d)), false)
 		return
 	match sym:
