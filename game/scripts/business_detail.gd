@@ -857,7 +857,7 @@ func _pick_kind() -> String:
 	if _desk:
 		return ""
 	var best: Array = []
-	for o in Game._smart_biz_opts(id, Game.cash):
+	for o in Game.smart_biz_opts(id, Game.cash):
 		if best.is_empty() or float(o[0]) < float(best[0]):
 			best = o
 	return "" if best.is_empty() else String(best[1])

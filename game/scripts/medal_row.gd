@@ -1,7 +1,7 @@
 class_name MedalRow
 extends Row
 ## One medal per kind of achievement: a ring that fills a tier at a time
-## (SUB, then TEXT, GOLD once every tier is done), "Taps · 3 of 5", a thin bar
+## (SUB, then TEXT, filled once every tier is done), "Taps · 3 of 5", a thin bar
 ## to the next tier, and a Claim pill while a tier's reward waits. Tapping the
 ## row claims what waits; ids and rewards are the achievements' own.
 
@@ -136,7 +136,7 @@ class Badge extends Control:
 
 	func ring_color() -> Color:
 		if _lvl >= _n:
-			return UI.GOLD   # the top tier: the only gold on the page
+			return UI.TEXT   # the top tier (TEXT, filled: gold is the casino's)
 		if _lvl == 0:
 			return UI.TRACK
 		return UI.TEXT if float(_lvl) / float(_n) >= 0.5 else UI.SUB

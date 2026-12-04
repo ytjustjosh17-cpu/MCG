@@ -472,6 +472,7 @@ var _stay_sw: Switch
 var _screen_row: Row
 var _res_row: Row
 var _vol_sl := {}   # Game.ui key -> [DeskSlider, its value label]
+var _cas_sw: Switch   # Settings > Sound > Casino: on unless the casino is muted
 var tabs: Segmented
 var _tab_boxes: Array = []
 var _col: VBoxContainer
@@ -598,7 +599,17 @@ func _build_desk() -> void:
 			Kit.sound(String(v[3]))
 			refresh())
 		_vol_sl[key] = [sl, vl]
-	_put(2, _note("The casino's speaker (or M in a game) mutes the casino alone."), "L")
+	# The casino's own sound beside it: the same switch as its speaker button
+	# (Game.ui["cas_mute"]), so the right half is never empty.
+	var cas := DeskPanel.new("Casino", true)
+	cas.name = "CasinoSound"
+	cas.body.add_theme_constant_override("separation", 0)
+	_put(2, cas, "R")
+	_cas_sw = _switch_row(cas.body, "speaker-high", "Casino sound", not Sfx.casino_muted(), func(on: bool):
+		Game.ui["cas_mute"] = not on
+		get_tree().call_group("cas_mute", "refresh"))
+	_cas_sw.name = "CasinoSoundSwitch"
+	_put(2, _note("The casino's speaker button (or M in a game) flips the same switch."), "R")
 
 	# Game: how it plays, then the save, updates and help.
 	var play := DeskPanel.new("Play", true)
@@ -1073,6 +1084,7 @@ func _refresh_desk() -> void:
 		_preview()
 		_scale_v.text = _scale_label()
 	_sync(_auto_sw, _scale_pref() <= 0.0)
+	_sync(_cas_sw, not Sfx.casino_muted())
 	if Kit.window != null:
 		_fps_row.set_texts("Frame rate limit", "", fps_label(Kit.window.fps_pref()))
 		_mode_row.set_texts("Window", "", String(MODE_NAMES.get(Kit.window.window_mode(), "Windowed")))

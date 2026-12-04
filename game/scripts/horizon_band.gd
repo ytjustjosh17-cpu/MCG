@@ -17,7 +17,7 @@ const TITLE_SIZE := 40   # the PC title size with the band (Kit.fs_title() is 28
 const SUN_R := 22.0
 
 var page: Page
-var line: Label   # "9% of the game done. ..."
+var line: Label   # "9% of the game done"
 var done := -1.0  # the completion drawn now (0..1)
 var _checked_ms := -100000
 const CHECK_MS := 1000
@@ -80,7 +80,7 @@ func _sync() -> void:
 	if absf(c - done) < 0.0005:
 		return
 	done = c
-	line.text = "%d%% of the game done. The sun climbs as you go." % int(floor(c * 100.0))
+	line.text = "%d%% of the game done" % int(floor(c * 100.0))
 	queue_redraw()
 
 

@@ -1514,6 +1514,13 @@ func _smart_options(limit: float) -> Array:
 	return out
 
 
+func smart_biz_opts(id: String, limit: float) -> Array:
+	## [payback hours, kind, id, price] for one company's buys within `limit`
+	## (its next unit or expansion, and its next step): the company page's
+	## filled pick reads the same list Smart spend weighs.
+	return _smart_biz_opts(id, limit)
+
+
 func _smart_biz_opts(id: String, limit: float) -> Array:
 	## One company's options: its next unit or expansion, and its next step.
 	var out: Array = []

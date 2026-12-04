@@ -373,7 +373,7 @@ class IncomeMix extends Control:
 		return [
 			["Companies", float(p.get("biz", 0.0)), UI.TEXT],
 			["Rent", float(p.get("rent", 0.0)), UI.SUB],
-			["Dividends", float(p.get("div", 0.0)), UI.GOLD],
+			["Dividends", float(p.get("div", 0.0)), UI.FLASH],
 			["Mining", Game.mining_value_per_hour(), UI.UP],
 			["Locked coins", Game.staking_per_hour(), Color(UI.UP, 0.5)],
 			["Interest", Game.savings_per_hour(), Color(UI.TEXT, 0.5)],

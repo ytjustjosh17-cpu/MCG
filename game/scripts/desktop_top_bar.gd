@@ -76,7 +76,7 @@ func _ready() -> void:
 	cbox.add_child(cash)
 	# Auto deposit: a small bank icon after "Cash" while earnings go to the
 	# bank, so a figure that stays still reads as meant.
-	cash_bank = Icon.new("bank", UI.BRASS_HI, 14.0)   # gold: the money is going to the bank
+	cash_bank = Icon.new("bank", UI.TEXT, 14.0)   # the money is going to the bank (TEXT: gold is the casino's)
 	cash_bank.name = "CashBank"
 	cash_bank.mouse_filter = Control.MOUSE_FILTER_PASS
 	cash_bank.tooltip_text = BANK_TIP

@@ -229,7 +229,7 @@ here runs, so phones and tablets look exactly as before.
   tabs (phones: above Play). Two columns of 520 to 760 when the page has
   the room (1366 x 768 and up), left-aligned, so a name and its value stay
   close: Display beside Look; Graphics (Window, Frame rate limit, VSync)
-  beside Effects and counter (Effects, Show FPS); Sound one panel; on Game, Play, Your save, About and Reset on
+  beside Effects and counter (Effects, Show FPS); Sound (the volumes) beside Casino (Casino sound); on Game, Play, Your save, About and Reset on
   the left, Updates and help over Smart spend on the right; Keys across both
   (its list in two columns). A smaller window (1093 x 614 units) gets one
   column of at most 760 in the old order (`SettingsPage._put()`, `_fit_col()`). Short choices (Monitor, Resolution,
@@ -250,8 +250,9 @@ here runs, so phones and tablets look exactly as before.
 - Settings > Sound on a computer has three sliders: Master volume
   (`Game.ui.vol`, the phone's one volume), Effects (`vol_fx`: buys, wins,
   the sun) and Interface clicks (`vol_ui`: the tap sound). The two new ones
-  default to 100%, so a phone and an old save sound as before. The game has
-  no music. News that touches your holdings only ever shows as a corner
+  default to 100%, so a phone and an old save sound as before. Beside them
+  the Casino panel's Casino sound switch is the casino's speaker button
+  (`Game.ui.cas_mute`, M in a game). The game has no music. News that touches your holdings only ever shows as a corner
   toast, so the switch is called News toasts on a computer.
 
 ### Graphics (Settings > Graphics, computer only)
@@ -481,8 +482,8 @@ a real exception):
 - **`HorizonBand.attach(page)`** (`horizon_band.gd`, drawn by
   `Art.horizon()`): the horizon band behind a section page's header, called
   at the end of the desktop `build()`. The title grows to 40 (Tanker), a
-  caption under it says how much of the game is done ("9% of the game done.
-  The sun climbs as you go."), and under that a low, unbroken skyline (PANEL
+  caption under it says how much of the game is done ("9% of the game
+  done"), and under that a low, unbroken skyline (PANEL
   roofs, a mast or roof box now and then, one lit red window here and
   there) runs the content's width over a hairline horizon, with the one red
   sun behind the roofs. The sun rises with `Game.completion()`: at 0% only

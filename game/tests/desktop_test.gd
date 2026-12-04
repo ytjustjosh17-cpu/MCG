@@ -2811,10 +2811,22 @@ func _review_keys() -> void:
 				lost.append(p[1])
 		_ok(lost.is_empty(), "Settings > Keys shows every key in the list %s" % str(lost))
 		var where := {}
-		for nm in ["Display", "Graphics", "Sound", "GameData", "AutoUpdate", "SaveFile", "LoadFile", "OpenFolder", "Keys"]:
+		for nm in ["Display", "Graphics", "Sound", "CasinoSound", "GameData", "AutoUpdate", "SaveFile", "LoadFile", "OpenFolder", "Keys"]:
 			where[nm] = sp.call("tab_of", nm)
-		_ok(where == {"Display": 0, "Graphics": 1, "Sound": 2, "GameData": 3, "AutoUpdate": 3, "SaveFile": 3, "LoadFile": 3, "OpenFolder": 3, "Keys": 4},
+		_ok(where == {"Display": 0, "Graphics": 1, "Sound": 2, "CasinoSound": 2, "GameData": 3, "AutoUpdate": 3, "SaveFile": 3, "LoadFile": 3, "OpenFolder": 3, "Keys": 4},
 			"Settings puts each panel in its tab %s" % str(where))
+		# Sound pairs the volumes with the casino's own switch (the same as its speaker).
+		var cas_sw = sp.get("_cas_sw")
+		var was_mute: bool = Sfx.casino_muted()
+		if cas_sw != null:
+			var cas_row: Node = (cas_sw as Node).get_parent()
+			while cas_row != null and not (cas_row is Row):
+				cas_row = cas_row.get_parent()
+			if cas_row != null:
+				(cas_row as Row).pressed.emit()
+		_ok(cas_sw != null and Sfx.casino_muted() != was_mute and (cas_sw as Switch).on == not Sfx.casino_muted(), "Settings > Sound: the Casino switch mutes the casino as its speaker does")
+		if Sfx.casino_muted() != was_mute:
+			g.ui["cas_mute"] = was_mute
 		# A drop-down, not a pick window.
 		sp.call("show_tab", 1)
 		await _settle(0.2)

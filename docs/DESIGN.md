@@ -84,7 +84,7 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 |---|---|
 | A page | `Page` (`page.gd`): `card()`, `padded()`, `section()`, `separator()`, `button()` |
 | A list row | `Row` (`row.gd`), with `set_texts()`, `set_texts_change()`, `set_lead()` |
-| Anything you pay for or claim | `PriceChip` (`price_chip.gd`), one look on every page and both builds. **Ready**: a 1 px `DIM` edge, `TEXT` words (you can pay or claim now). **Pick**: a `TEXT` fill, `INK` words: the one best next buy on the screen, only ever one you can pay (Head office: the cheapest in reach; Property: the most rent for its price; Items: the next piece; a company page: its best payback of +1, Expand and the next upgrade, `Game._smart_biz_opts`; the phone's big +1 and Expand keep their 52 px shape and are filled only when they are that pick). **Wait**: `SUB` words and the time ("£300K · 2 h"; no time past a month), no edge, and a tap shakes and says why. A 36 px shape in a 48 px tap target on a phone; `Kit.ctrl_h()` with corners 8 on a computer. On a Row it is the value label (`PriceChip.row`), and the whole row stays the button. Claim pills (`ClaimList.claim_pill_box()`) are the ready look. A fill means "best next buy" and nothing else |
+| Anything you pay for or claim | `PriceChip` (`price_chip.gd`), one look on every page and both builds. **Ready**: a 1 px `DIM` edge, `TEXT` words (you can pay or claim now). **Pick**: a `TEXT` fill, `INK` words: the one best next buy on the screen, only ever one you can pay (Head office: the cheapest in reach; Property: the most rent for its price; Items: the next piece; a company page: its best payback of +1, Expand and the next upgrade, `Game.smart_biz_opts`; the phone's big +1 and Expand keep their 52 px shape and are filled only when they are that pick). **Wait**: `SUB` words and the time ("£300K · 2 h"; no time past a month), no edge, and a tap shakes and says why. A 36 px shape in a 48 px tap target on a phone; `Kit.ctrl_h()` with corners 8 on a computer. On a Row it is the value label (`PriceChip.row`), and the whole row stays the button. Claim pills (`ClaimList.claim_pill_box()`) are the ready look. A fill means "best next buy" and nothing else |
 | Personal item picture | `ItemArt` (`item_art.gd`): every watch, painting, car, jet, yacht and island drawn with its own details; shown in quiet greys of its own picture until owned |
 | Company or coin mark | `AssetTile` (`asset_tile.gd`): coins show their real logo (`assets/coins`, CC0); shares their company's own made-up mark (`assets/logos`): a bare flat shape in its sector's tone, no tile, gradient or gloss behind it; anything else a plain letter disc |
 | Tabs inside a page | `Segmented.new(labels, "tabs")` (underlined words); chart ranges use `"bare"`; the filled look only for choices inside a game or sheet |
@@ -253,7 +253,9 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   "primary")`), one per view.
 - **Type**: denser. Body 14, secondary 13, captions and table headers 12
   (only on a computer; phones keep 13 as the floor), panel titles 15, page
-  titles 28 in Tanker, dashboard figures 24. Read them from Kit (`fs_body()`
+  titles 40 in Tanker under the horizon band (Goals, Stats, Settings,
+  Profile: `HorizonBand.TITLE_SIZE`) and 28 on other pages (`fs_title()`),
+  dashboard figures 24. Read them from Kit (`fs_body()`
   ...), never type them. Nothing is under 12 px: `UI.label()` raises a
   smaller size to 12 on a computer (`UI.DESK_TEXT_MIN`).
 - **Secondary text** is read from further away: captions, table headers,
