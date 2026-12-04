@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sol widget card: deep teal fading darker towards the bottom, a faint red
-     glow behind the sun on the left, and a soft lighter rim. -->
+<!-- Sol widget card: deep teal fading darker towards the bottom and a soft
+     lighter rim. The mark (sol_widget_sun) sits on it flat, with no glow. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
@@ -9,18 +9,6 @@
                 android:startColor="#0F3236"
                 android:centerColor="#0A2427"
                 android:endColor="#06191B" />
-            <corners android:radius="22dp" />
-        </shape>
-    </item>
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:type="radial"
-                android:centerX="0.12"
-                android:centerY="0.5"
-                android:gradientRadius="72dp"
-                android:startColor="#2CFF1A0F"
-                android:endColor="#00FF1A0F" />
             <corners android:radius="22dp" />
         </shape>
     </item>

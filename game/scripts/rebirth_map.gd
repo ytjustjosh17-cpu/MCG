@@ -788,9 +788,7 @@ func _paint_tile(t: Tile) -> void:
 		var kind := _kind[i]
 		var r: float = float(BASE_R[kind]) * rs / z
 		if i == 0:
-			t.draw_circle(p, r + 6.0 / z, Color(UI.RED, 0.18))
-			t.draw_circle(p, r, UI.RED)
-			t.draw_circle(p, r * 0.62, Color(UI.INK, 0.25))
+			SunMark.paint(t, p, r / SunMark.REACH)   # the centre is Sol's mark, inside the node's old disc (its reach and tap area)
 			continue
 		var st := _st[i]
 		var look := _node_look(i)

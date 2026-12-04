@@ -789,18 +789,13 @@ class CasinoArt extends Control:
 		_thumb(size)
 
 	func _draw_sign() -> void:
-		## Night sky, the red sun behind a concrete casino, the marquee with
-		## chasing bulbs, and a dark board under it for the jackpot (a label
-		## the page lays over BOARD_TOP..BOARD_BOTTOM).
+		## Night sky, a concrete casino, the marquee with chasing bulbs and
+		## the Split sun (SunMark) before the name, and a dark board under it
+		## for the jackpot (a label the page lays over BOARD_TOP..BOARD_BOTTOM).
 		var s := size
 		draw_rect(Rect2(Vector2.ZERO, s), UI.SKY)
 		for k in 4:
 			draw_rect(Rect2(Vector2(0, s.y * 0.2 * float(k)), Vector2(s.x, s.y * 0.2)), Color(UI.HAZE, 0.06 * float(k)))
-		var sun := Vector2(s.x * 0.5, s.y * 0.36)
-		var sr := s.y * 0.3
-		draw_circle(sun, sr * 1.45, Color(UI.RED, 0.06))
-		draw_circle(sun, sr * 1.2, Color(UI.RED, 0.1))
-		draw_circle(sun, sr, UI.RED)
 		draw_rect(Rect2(Vector2(0, s.y * 0.86), Vector2(s.x, s.y * 0.14)), UI.FAR)
 		# The building: a concrete block, columns down its face.
 		var blk := Rect2(Vector2(s.x * 0.12, s.y * 0.44), Vector2(s.x * 0.76, s.y * 0.56))
@@ -845,11 +840,22 @@ class CasinoArt extends Control:
 			if on:
 				draw_circle(bp, 3.2, Color(UI.GOLD, 0.25))
 			draw_circle(bp, 1.8, UI.GOLD if on else UI.TRACK)
-		# The name fills the marquee's inner panel, whatever the sign's size.
+		# The mark and the name fill the marquee's inner panel, whatever the sign's size.
 		var f: Font = UI.DISPLAY
+		var title := "SOL CASINO"
 		var fs := int(clampf((mq.size.y - 12.0) * 0.95, 12.0, 40.0))
+		var room := mq.size.x - 24.0
+		var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var total := float(fs) * (0.3 * SunMark.WIDE + 0.3) + tw
+		if total > room:
+			fs = maxi(8, int(float(fs) * room / maxf(1.0, total)))
+			tw = f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			total = float(fs) * (0.3 * SunMark.WIDE + 0.3) + tw
+		var sun_r := float(fs) * 0.3
+		var x0 := mq.get_center().x - total * 0.5
 		var base := mq.position.y + mq.size.y * 0.5 + (f.get_ascent(fs) - f.get_descent(fs)) * 0.5
-		draw_string(f, Vector2(mq.position.x, base), "SOL CASINO", HORIZONTAL_ALIGNMENT_CENTER, mq.size.x, fs, UI.TEXT)
+		SunMark.paint(self, Vector2(x0 + sun_r * SunMark.WIDE * 0.5, mq.get_center().y), sun_r)
+		draw_string(f, Vector2(x0 + sun_r * SunMark.WIDE + float(fs) * 0.3, base), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UI.TEXT)
 		# The entrance: warm light through the doors, a canopy and a step.
 		draw_rect(Rect2(door.position - Vector2(4, 0), door.size + Vector2(8, 0)), Color(UI.GOLD, 0.12))
 		draw_rect(door, Color(UI.GOLD, 0.55))

@@ -44,6 +44,8 @@ var _full := true
 var _row_h := ITEM_H
 var _word: Label
 var _sun: Control
+const MARK_R := 8.0   # the Split sun's disc radius: 23 x 18 px
+const MARK_X := 20.0
 var _list: ScrollContainer
 var quit_btn: Button
 var _quit_icon: Icon
@@ -92,9 +94,9 @@ func _ready() -> void:
 	edge.offset_left = -1.0
 	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(edge)
-	# The mark: one red sun and the name, on the status bar's line.
-	_sun = SunMark.new()
-	_sun.position = Vector2(22, (Kit.TOPBAR_H - 20.0) * 0.5)
+	# The mark: the Split sun (SunMark) and the name, on the status bar's line.
+	_sun = SunMark.new(MARK_R)
+	_sun.position = Vector2(MARK_X, roundf((Kit.TOPBAR_H - _sun.size.y) * 0.5))
 	add_child(_sun)
 	_word = UI.display("SOL", 22)
 	_word.position = Vector2(52, (Kit.TOPBAR_H - 30.0) * 0.5)
@@ -400,7 +402,7 @@ func set_full(on: bool) -> void:
 	## Labels (wide window) or icons only (narrow).
 	_full = on
 	_word.visible = on
-	_sun.position.x = 22.0 if on else (Kit.SIDEBAR_SLIM - 20.0) * 0.5
+	_sun.position.x = MARK_X if on else roundf((Kit.SIDEBAR_SLIM - _sun.size.x) * 0.5)
 	var ix := 12.0 if on else (Kit.SIDEBAR_SLIM - 21.0 - 18.0) * 0.5
 	for i in _btns.keys():
 		(_labels[i] as Label).visible = on
@@ -417,18 +419,3 @@ func set_full(on: bool) -> void:
 	_quit_label.visible = on
 	_quit_icon.position.x = ix
 	quit_btn.tooltip_text = "Quit (saves first)" if on else "Quit"
-
-
-class SunMark:
-	extends Control
-	## The one red sun: a flat disc with a thin cut through its lower half,
-	## like the sun sitting behind the skyline.
-	func _init() -> void:
-		custom_minimum_size = Vector2(20, 20)
-		size = Vector2(20, 20)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		draw_circle(Vector2(10, 10), 10.0, UI.RED, true, -1.0, true)
-		draw_rect(Rect2(0, 13, 20, 2), UI.DESK_SIDE)
-		draw_rect(Rect2(0, 17, 20, 1.5), UI.DESK_SIDE)

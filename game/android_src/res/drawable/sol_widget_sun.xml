@@ -1,39 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The one red sun: a soft glow, the disc warmer at the top, and a faint
-     highlight on its upper left. -->
+<!-- Sol's mark, the Split sun (docs/DESIGN.md, Logo): one flat red disc cut
+     on its horizon, the top half slid left and the bottom right, a pale bar in
+     the cut. Paths from tools/logo/split_sun/symbol-on-dark.svg (240 grid),
+     cropped to the mark; colours are ui.gd's RED and TEXT. No glow. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="48"
-    android:viewportHeight="48">
-    <path android:pathData="M24,0 A24,24 0 1,1 23.99,0 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="24"
-                android:centerY="24"
-                android:gradientRadius="24"
-                android:type="radial">
-                <item android:color="#70FF2A14" android:offset="0.45" />
-                <item android:color="#22FF2A14" android:offset="0.75" />
-                <item android:color="#00FF2A14" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M24,10 A14,14 0 1,1 23.99,10 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="24"
-                android:endY="38"
-                android:startX="24"
-                android:startY="10"
-                android:type="linear">
-                <item android:color="#FFFF5232" android:offset="0" />
-                <item android:color="#FFE3110A" android:offset="1" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:fillColor="#33FFB199"
-        android:pathData="M19,14 A6,6 0 1,1 18.99,14 Z" />
+    android:width="26.5dp"
+    android:height="20dp"
+    android:viewportWidth="212"
+    android:viewportHeight="160">
+    <group
+        android:translateX="-14"
+        android:translateY="-40">
+        <path
+            android:fillColor="#FFD8E6E3"
+            android:pathData="M14,114L226,114L226,126L14,126Z" />
+        <path
+            android:fillColor="#FFFF1A0F"
+            android:pathData="M162,114L14,114C14,73.13 47.13,40 88,40C128.87,40 162,73.13 162,114ZM226,126C226,166.87 192.87,200 152,200C111.13,200 78,166.87 78,126Z" />
+    </group>
 </vector>

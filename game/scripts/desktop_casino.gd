@@ -632,24 +632,22 @@ class Sign extends Control:
 		CasinoDecor.brass_rect(self, r, 14.0, 3.0)
 		var inner := r.grow(-22.0)
 		var h := inner.size.y
-		# The title: the red sun, then SOL CASINO in red neon.
+		# The title: the Split sun (SunMark, flat, no glow), then SOL CASINO in red neon.
 		var f: Font = UI.DISPLAY
 		var fs := int(clampf(h * 0.3, 22.0, 64.0))
 		var title := "SOL CASINO"
 		var tw := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		var sun_r := float(fs) * 0.36
-		var total := sun_r * 2.0 + float(fs) * 0.35 + tw
+		var sun_r := float(fs) * 0.3
+		var total := sun_r * SunMark.WIDE + float(fs) * 0.35 + tw
 		if total > inner.size.x:
-			fs = int(float(fs) * inner.size.x / total)
+			fs = maxi(8, int(float(fs) * inner.size.x / total))
 			tw = f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-			sun_r = float(fs) * 0.36
-			total = sun_r * 2.0 + float(fs) * 0.35 + tw
+			sun_r = float(fs) * 0.3
+			total = sun_r * SunMark.WIDE + float(fs) * 0.35 + tw
 		var x0 := inner.get_center().x - total * 0.5
 		var base := inner.position.y + h * 0.36
-		var sc := Vector2(x0 + sun_r, base - float(fs) * 0.36)
-		draw_texture_rect(CasinoDecor.radial_texture(1.5), Rect2(sc - Vector2(sun_r, sun_r) * 2.6, Vector2(sun_r, sun_r) * 5.2), false, Color(UI.RED, 0.35))
-		draw_circle(sc, sun_r, UI.RED)
-		CasinoDecor.neon_text(self, f, Vector2(x0 + sun_r * 2.0 + float(fs) * 0.35, base), title, fs, UI.NEON)
+		SunMark.paint(self, Vector2(x0 + sun_r * SunMark.WIDE * 0.5, base - float(fs) * 0.36), sun_r)
+		CasinoDecor.neon_text(self, f, Vector2(x0 + sun_r * SunMark.WIDE + float(fs) * 0.35, base), title, fs, UI.NEON)
 		# The jackpot board: black glass set in brass, JACKPOT small, the pot
 		# in amber LED dots with a soft inner glow.
 		var board := Rect2(Vector2(inner.position.x + inner.size.x * 0.08, inner.position.y + h * 0.5), Vector2(inner.size.x * 0.84, h * 0.5))
