@@ -393,27 +393,9 @@ static func _desk_col(token: String, fallback: Color) -> Color:
 
 
 static func unit_gain(id: String, n: int) -> float:
-	## This company's income per hour with n more units (milestones included).
-	## Works on the numbers for a moment and puts them back: the game is unchanged.
-	if not Game.biz.has(id) or n <= 0:
-		return Game.biz_income(id)
-	var s: Dictionary = Game.biz[id]
-	var keep := int(s["units"])
-	# 1.3: the new units are the chosen model, not always Standard.
-	var mk := ["mb", "", "mp"][clampi(Game.model_of(id), 0, 2)] as String
-	var had_m := mk != "" and s.has(mk)
-	var keep_m = s.get(mk, 0) if mk != "" else 0
-	s["units"] = keep + n
-	if mk != "":
-		s[mk] = int(keep_m) + n
-	var after := Game.biz_income(id)
-	s["units"] = keep
-	if mk != "":
-		if had_m:
-			s[mk] = keep_m
-		else:
-			s.erase(mk)
-	return after
+	## This company's income per hour with n more units (milestones included),
+	## from the game's own sum (Game.unit_gain): the game is unchanged.
+	return Game.biz_income(id) + Game.unit_gain(id, n)
 
 
 # ---- desktop (Kit.desktop) ----------------------------------------------------
@@ -744,7 +726,7 @@ static func next_buy(id: String) -> Dictionary:
 	if Game.expanding(id):
 		return {"what": "building", "cost": 0.0, "gain": 0.0, "left": Game.expansion_left(id)}
 	if int(s["stage"]) < Data.MAX_STAGE:
-		return {"what": "expand", "cost": Game.expansion_cost(id), "gain": inc * (float(Data.business(id)["stage_mult"]) - 1.0), "left": 0.0}
+		return {"what": "expand", "cost": Game.expansion_cost(id), "gain": Game.expand_gain(id), "left": 0.0}
 	return {"what": "max", "cost": 0.0, "gain": 0.0, "left": 0.0}
 
 

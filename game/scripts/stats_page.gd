@@ -1,10 +1,12 @@
 class_name StatsPage
 extends Page
 ## Charts and lifetime numbers, pushed from Profile. Net worth and income
-## over time (1D, 1W, All), where income comes from, then the totals in two
-## compact columns (four when the screen is wide; the charts then pair up).
+## over time (Day, Week, All), where income comes from (all six flows), then
+## the totals in two compact columns (four when the screen is wide; the
+## charts then pair up).
 
-const RANGES := [86400.0, 604800.0, 0.0]   # 1D, 1W, All (0 = everything)
+const RANGES := [86400.0, 604800.0, 0.0]   # Day, Week, All (0 = everything)
+const RANGE_WORDS := ["Day", "Week", "All"]   # words, not "1D" (as the price charts)
 
 var _seg: Segmented
 var _worth_chart: HistoryChart
@@ -30,8 +32,20 @@ const STATS := [
 	["goals", "Goals done"],
 	["achievements", "Achievements"],
 	["streak", "Days in a row"],
+	["biz_earned", "From companies"],
+	["rent_earned", "From rent"],
+	["divs", "Dividends"],
+	["interest", "Savings interest"],
 	["mined", "Mined"],
 	["staked", "Locked coins earned"],
+	["reinvested", "Dividends reinvested"],
+	["ups", "Upgrade steps"],
+	["services", "Services"],
+	["jobs", "Contracts done"],
+	["auto_taps", "Auto taps"],
+	["loans", "Loans taken"],
+	["terms", "Fixed terms"],
+	["smart", "Smart spend"],
 	["rebirths", "Rebirths"],
 	["rbp", "Rebirth points"],
 	["casino_bet", "Casino bets"],
@@ -48,7 +62,7 @@ func build() -> void:
 	if Kit.desktop:
 		_build_desk()
 		return
-	_seg = Segmented.new(["1D", "1W", "All"], "bare")
+	_seg = Segmented.new(RANGE_WORDS, "bare")
 	_seg.changed.connect(func(_i: int):
 		Kit.tick()
 		refresh())
@@ -175,8 +189,20 @@ func refresh() -> void:
 		"goals": Game.group(int(c.get("goals_done", 0))),
 		"achievements": "%d / %d" % [Game.achieved.size(), Game.achievements().size()],
 		"streak": str(Game.streak),
+		"biz_earned": _money(float(c.get("biz_earned", 0.0))),
+		"rent_earned": _money(float(c.get("rent_earned", 0.0))),
+		"divs": _money(float(c.get("dividends_earned", 0.0))),
+		"interest": _money(float(c.get("interest_earned", 0.0))),
 		"mined": _money(float(c.get("mined_value", 0.0))),
 		"staked": _money(float(c.get("stake_earned", 0.0))),
+		"reinvested": _money(float(c.get("div_reinvested", 0.0))),
+		"ups": Game.group(int(c.get("biz_ups", 0))),
+		"services": Game.group(int(c.get("services", 0))),
+		"jobs": Game.group(int(c.get("jobs_done", 0))),
+		"auto_taps": Game.group(int(c.get("auto_taps", 0))),
+		"loans": Game.group(int(c.get("loans", 0))),
+		"terms": Game.group(int(c.get("terms_opened", 0))),
+		"smart": Game.group(int(c.get("spend_smart", 0))),
 		"rebirths": str(Game.rebirths()),
 		"rbp": Game.group(int(Game.rebirth.get("earned", 0))),
 		"casino_bet": _money(bet),
@@ -336,9 +362,10 @@ class HistoryChart extends Control:
 
 
 class IncomeMix extends Control:
-	## A single stacked bar: companies, rent, dividends, mining, with a legend.
+	## A single stacked bar of all six flows (companies, rent, dividends,
+	## mining, locked coins, savings interest), with a legend in two columns.
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 66)
+		custom_minimum_size = Vector2(0, 100)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		resized.connect(queue_redraw)
 
@@ -353,6 +380,8 @@ class IncomeMix extends Control:
 			["Rent", float(p.get("rent", 0.0)), UI.SUB],
 			["Dividends", float(p.get("div", 0.0)), UI.GOLD],
 			["Mining", Game.mining_value_per_hour(), UI.UP],
+			["Locked coins", Game.staking_per_hour(), Color(UI.UP, 0.5)],
+			["Interest", Game.savings_per_hour(), Color(UI.TEXT, 0.5)],
 		]
 
 	func _draw() -> void:
@@ -386,9 +415,9 @@ class IncomeMix extends Control:
 # from as a small table, and the totals in four panels of figures.
 
 const DESK_GROUPS := [
-	["Play", ["taps", "crits", "suns", "played", "streak"]],
-	["Money", ["earned", "best", "mined", "staked"]],
-	["Business", ["units", "expansions", "deals", "goals", "achievements"]],
+	["Play", ["taps", "crits", "auto_taps", "suns", "played", "streak"]],
+	["Money", ["earned", "best", "biz_earned", "rent_earned", "divs", "interest", "mined", "staked", "reinvested", "loans", "terms"]],
+	["Business", ["units", "expansions", "ups", "services", "jobs", "deals", "goals", "smart", "achievements"]],
 	["Rebirth and casino", ["rebirths", "rbp", "casino_bet", "casino_net"]],
 ]
 const DESK_TIPS := {
@@ -401,6 +430,12 @@ const DESK_TIPS := {
 	"achievements": "Medal tiers reached of all", "rebirths": "Times you rebirthed",
 	"rbp": "Rebirth points earned in total", "casino_bet": "Chips bet in total",
 	"casino_net": "Won less bet, all games",
+	"biz_earned": "Paid by your companies, all runs", "rent_earned": "Paid by your properties, all runs",
+	"divs": "Dividends paid, all runs", "interest": "Savings and fixed term interest, all runs",
+	"reinvested": "Dividends put back into shares", "ups": "Company upgrade steps bought",
+	"services": "Companies serviced", "jobs": "Contracts and projects finished",
+	"auto_taps": "Taps by the auto clicker", "loans": "Bank loans taken", "terms": "Fixed terms opened",
+	"smart": "Smart spend presses that bought something",
 }
 static var desk_range := 1
 
@@ -415,7 +450,7 @@ var _d_inc_v: Label
 
 
 func _build_desk() -> void:
-	_d_tabs = ProfilePage.DeskTabs.new(["1D", "1W", "All"], desk_range, ["The past 24 hours", "The past 7 days", "Since this run began"])
+	_d_tabs = ProfilePage.DeskTabs.new(RANGE_WORDS, desk_range, ["The past 24 hours", "The past 7 days", "Since this run began"])
 	_d_tabs.changed.connect(func(i: int):
 		desk_range = i
 		refresh())

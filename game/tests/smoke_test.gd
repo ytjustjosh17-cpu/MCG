@@ -878,12 +878,13 @@ func _run() -> void:
 	game.save_game()
 	var rb_code: String = game.backup_code()
 	var rb_pend: int = game.rebirth_pending()
+	var rb_expect: int = game.rbp_for(game.run_gain() + game.claims_waiting())
 	var rb_got_rb: int = game.do_rebirth()
-	_check(rb_pend == 100 and rb_got_rb == 100, "£10T gives 100 RBP (%d)" % rb_got_rb)
+	_check(rb_pend == 100 and rb_got_rb == rb_expect and rb_expect > 100, "£10T gives 100 RBP, and a waiting £5T reward is claimed first (%d)" % rb_got_rb)
 	_check(game.cash == 0.0 and game.biz.is_empty() and game.level == 1, "rebirth clears money and companies")
-	_check(game.rewards.is_empty(), "rebirth clears unclaimed rewards (no hoarding into a new run)")
+	_check(game.rewards.is_empty(), "rebirth leaves no unclaimed rewards (claimed into the old run, never carried into the new one)")
 	_check(game.achieved.has("test_ach") and game.sci, "rebirth keeps achievements and settings")
-	_check(game.rebirths() == 1 and game.rbp_free() == 100, "RBP banked")
+	_check(game.rebirths() == 1 and game.rbp_free() == rb_got_rb, "RBP banked")
 	var cash_keep: float = game.cash
 	game.cash = 6.7e21   # months of waiting: the old formula gave 87,000 RBP
 	var huge: int = game.rebirth_pending()
@@ -1955,6 +1956,7 @@ func _test_v13(game) -> void:
 	_rbfix(game)
 	_house(game)
 	_w2fix(game)
+	_v16(game)
 	game.sim_time = -1.0
 	game._tz_bias_min = int(Time.get_time_zone_from_system().get("bias", 0))
 	game.reset_game(true)
@@ -4106,11 +4108,15 @@ func _w2fix(game) -> void:
 	game.cash = 3.0e9
 	game.recalc()
 	var keep_state: Dictionary = game.biz.duplicate(true)
+	var keep_syn: Dictionary = game.synergies.duplicate(true)   # 1.6: Smart spend buys synergies too
+	var keep_ups: Dictionary = game.upgrades.duplicate(true)
 	var fast: Array = game.spend_smart(1.0, _ss_allow(["biz"]))
 	var fast_units := {}
 	for id in game.biz.keys():
 		fast_units[id] = int(game.biz[id]["units"])
 	game.biz = keep_state.duplicate(true)
+	game.synergies = keep_syn.duplicate(true)
+	game.upgrades = keep_ups.duplicate(true)   # the same start: head office upgrades too
 	game.cash = 3.0e9
 	game.recalc()
 	for guard in 3000:
@@ -4125,7 +4131,7 @@ func _w2fix(game) -> void:
 			break
 	var diff := 0
 	for id in game.biz.keys():
-		diff += absi(int(game.biz[id]["units"]) - int(fast_units[id]))
+		diff += absi(int(game.biz[id]["units"]) - int(fast_units.get(id, 0)))
 	_check(not fast.is_empty() and diff <= 2, "a2 M4: the quick way buys the same units as re-ranking every buy (%d apart)" % diff)
 	# a1 M8: the casino company pays more but still less per £ than its peers (checked in _house); a rough count.
 	_eco14_setup(game)
@@ -4185,3 +4191,203 @@ func _old_cost(n: Dictionary) -> float:
 		var to_spur := mini(absi(off - 4), absi(off + 4))
 		return RebirthTree.RIM_COST * pow(RebirthTree.RIM_GROW, to_spur) * mult
 	return RebirthTree.COST_BASE * pow(RebirthTree.COST_GROWTH, float(int(n["depth"]) - 1)) * mult
+
+
+func _v16(game) -> void:
+	## 1.6 systems wiring (p1, p2, p6): every check reads the game's own numbers.
+	game.restore_guard = false
+	# p1 H1: spinning the wheel finishes the daily goal; L1: its cash is pay.
+	_eco14_setup(game)
+	game.grant_node("u_casino")
+	game.casino["wheel_day"] = -1
+	game.daily = {"day": game._today(), "tasks": [{"id": "wheel", "text": "Spin the daily wheel", "goal": 1, "progress": 0, "done": false, "money": false}]}
+	var te0: float = game.total_earned
+	var c0: float = game.cash
+	var ch0: float = game.chips()
+	var sp: Dictionary = game.spin_wheel()
+	_check(not sp.is_empty() and bool(game.daily["tasks"][0]["done"]), "p1 H1: spinning the wheel finishes the daily goal")
+	if String(sp.get("kind", "")) == "cash":
+		_check(absf(game.total_earned - te0 - float(sp["amount"])) < 0.01 and absf(game.cash - c0 - float(sp["amount"])) < 0.01, "p1 L1: wheel cash is paid like any reward (counts as earned)")
+	else:
+		_check(absf(game.chips() - ch0 - float(sp["amount"])) < 0.01 and absf(game.total_earned - te0) < 0.01, "p1 L1: wheel chips go to chips, not earnings")
+	# p6 F10: the wheel pays on at least WHEEL_MIN_H an hour, even with no company.
+	game.reset_game(true)
+	game.grant_node("u_casino")
+	game.casino["wheel_day"] = -1
+	var sp2: Dictionary = game.spin_wheel()
+	_check(not sp2.is_empty() and float(sp2["amount"]) >= Data.WHEEL_MIN_H * 5.0 / 60.0 - 0.01, "p6 F10: the wheel pays on at least %s an hour with no company (%s)" % [game.money_short(Data.WHEEL_MIN_H), game.money_short(float(sp2.get("amount", 0.0)))])
+	# p1 H2: the monthly sun goal counts a caught sun.
+	_eco14_setup(game)
+	var sun_ok := false
+	for pk in Data.MONTHLY_POOL:
+		if String(pk[1]).contains("golden sun"):
+			sun_ok = String(pk[0]) == "sun"
+	game.monthly = {"month": game._month(), "tasks": [{"id": "sun", "text": "Catch 12 golden suns", "goal": 12.0, "progress": 0.0, "done": false}]}
+	game.catch_sun()
+	_check(sun_ok and float(game.monthly["tasks"][0]["progress"]) == 1.0, "p1 H2: the monthly golden sun goal moves when a sun is caught")
+	# p1 M1: the expansion gain shown is what the stage pays (milestones and the manager's cut too).
+	_eco14_setup(game)
+	for id in ["shop", "food"]:
+		game.biz[id]["stage"] = Data.MAX_STAGE - 1
+		game.biz[id]["units"] = game.capacity(id)
+	game.biz["food"]["manager"] = true   # the cut ends at the top stage
+	game.recalc()
+	for id in ["shop", "food"]:
+		var shown: float = game.expand_gain(id)
+		var shown_full: float = game.expand_gain(id, true)
+		var page: Dictionary = load("res://scripts/business_page.gd").next_buy(id)
+		var inc0: float = game.biz_income(id)
+		game.cash = 1.0e15
+		game.start_expansion(id)
+		game.sim_time += game.expansion_seconds(id) + 1.0
+		game._finish_expansions()
+		var paid: float = game.biz_income(id) - inc0
+		_check(paid > 0.0 and absf(shown - paid) < paid * 1e-9 and absf(float(page.get("gain", 0.0)) - paid) < paid * 1e-9, "p1 M1: %s expansion shows +%s/h and pays +%s/h" % [id, game.money_short(shown), game.money_short(paid)])
+		var inc1: float = game.biz_income(id)
+		while game.biz[id]["units"] < game.capacity(id):
+			game.biz[id]["units"] = int(game.biz[id]["units"]) + 1
+		game.recalc()
+		_check(absf(game.biz_income(id) - inc0 - shown_full) < shown_full * 1e-9 and inc1 > inc0, "p1 M1: %s 'when full' is what the filled stage pays" % id)
+	# p1 M2: an order deal counts in net worth, says when it pays, and is paid before a rebirth.
+	_eco14_setup(game)
+	game.deal = {"kind": "order", "id": "shop", "value": 1000.0, "title": "Quick deal", "text": "", "yes": ""}
+	var nw0: float = game.net_worth()
+	_check(game.accept_deal(), "p1 M2: an order deal is taken")
+	var po: Dictionary = game.next_payout("shop")
+	_check(absf(game.net_worth() - nw0 - 300.0) < 0.01 and absf(float(po.get("amount", 0.0)) - 1300.0) < 0.01 and float(po.get("left", 0.0)) > 3500.0, "p1 M2: it counts in net worth and pays £1.3K in about an hour")
+	game.cash = 2.0e10
+	game.add_reward("v16_wait", "goal", "Waiting", 5.0e9)
+	game.recalc()
+	var rb_want: int = game.rbp_for(game.run_gain() + game.claims_waiting())
+	var te1: float = game.total_earned
+	var rb_got: int = game.do_rebirth()
+	_check(rb_got == rb_want and rb_got > game.rbp_for(2.0e10 - 5.0e9) and game.payouts.is_empty() and game.rewards.is_empty() and game.total_earned >= te1 + 5.0e9 + 1300.0 - 1.0,
+		"p1 M2, p6 F11: a rebirth pays the order and claims what waits first (%d RBP)" % rb_got)
+	# p1 M3: the widget shows the away rate (no x2 boost), and no unused worth.
+	_eco14_setup(game)
+	game.ibost_until = game.now() + 3600.0
+	game.recalc()
+	var wd: Dictionary = game.widget_data()
+	var away: float = game.away_rate()
+	_check(not wd.has("worth") and String(wd["rate"]) == game.money_short(away) and away < game.income_per_hour and absf(away - (game.income_per_hour - game.business_per_hour() * 0.5)) < 0.01, "p1 M3: the widget shows the away rate %s, not the boosted %s" % [wd["rate"], game.money_short(game.income_per_hour)])
+	game.ibost_until = 0.0
+	game.recalc()
+	# p1 M5: Stats has all six flows, and companies and rent keep totals.
+	var parts: Array = load("res://scripts/stats_page.gd").IncomeMix.parts()
+	var names: Array = parts.map(func(p): return String(p[0]))
+	_check(parts.size() == 6 and names.has("Interest") and names.has("Locked coins"), "p1 M5: Stats shows all six income flows %s" % str(names))
+	game.advance(3600.0)
+	_check(float(game.counters.get("biz_earned", 0.0)) > 0.0, "p1 M5: what companies paid is kept for Stats")
+	# p1 M6, p6 F3: Smart spend opens the next company, buys synergies, and says why when it can't; cash only.
+	_eco14_setup(game)
+	game.biz["taxi"]["stage"] = 3
+	game.recalc()
+	game.deposit(1.0e9)
+	var sv0: float = game.savings()
+	game.cash = 1.0e14
+	var got: Array = game.spend_smart(1.0, _ss_allow(["biz"]))
+	var texts: Array = got.map(func(g): return String(g["text"]))
+	var opened := false
+	var syn := false
+	for t in texts:
+		opened = opened or String(t).begins_with("Opened ")
+		syn = syn or String(t).begins_with("Synergy: ")
+	_check(opened and game.biz.has("construction") and syn and game.synergies.has("delivery") and absf(game.savings() - sv0) < 0.01, "p6 F3: Smart spend opens the next company and buys synergies, and never touches savings")
+	_eco14_setup(game)
+	game.cash = 1.0
+	var none: Array = game.spend_smart(1.0, _ss_allow(["biz"]))
+	_check(none.is_empty() and game.smart_why.begins_with("Saving for "), "p6 F3: a press that buys nothing says why (%s)" % game.smart_why)
+	_eco14_setup(game)
+	for id in game.biz.keys():
+		game.biz[id]["units"] = game.capacity(id)
+		game.biz[id]["exp_until"] = game.now() + 3600.0
+	game.cash = 10.0
+	game.spend_smart(1.0, _ss_allow(["biz"]))
+	_check(game.smart_why == "Waiting for 5 expansions", "p6 F3: waiting on expansions says so (%s)" % game.smart_why)
+	# p6 F5: a reset keeps the settings, the guide starts again.
+	game.ui["vol"] = 0.2
+	game.ui["text_size"] = 1.1
+	game.ui["guide_done"] = true
+	game.ui["invest_tab"] = 2
+	game.sci = true
+	game.reset_game()
+	_check(float(game.ui.get("vol", 0.0)) == 0.2 and float(game.ui.get("text_size", 0.0)) == 1.1 and game.sci and not game.ui.has("guide_done") and not game.ui.has("invest_tab"), "p6 F5: a reset keeps the settings and starts the guide again")
+	game.sci = false
+	game.ui.erase("sci")
+	# p6 F6: goals made before the first company are made again once there is one.
+	game.reset_game(true)
+	game.daily = {}
+	game._ensure_daily()
+	_check(game.daily["tasks"].size() == 1, "p6 F6: with no company the day has one goal")
+	game.cash = 1.0e6
+	game.open_business("shop", "Sam's Shop")
+	game._ensure_daily()
+	_check(game.daily["tasks"].size() == 3, "p6 F6: the first company remakes the day's goals (%d)" % game.daily["tasks"].size())
+	# p6 F1: an ordinary win is not "capped"; a huge one is.
+	_eco14_setup(game)
+	game.grant_node("u_casino")
+	game.casino_pay(100.0)
+	var small_cut: bool = game.casino_capped
+	game.casino_pay(game.casino_max_win() * 3.0)
+	_check(not small_cut and game.casino_capped, "p6 F1: only a win past the limit counts as capped (the jackpot cut doesn't)")
+	# p2 H1: a clock run ahead and pulled back brings the day markers back; once per 30 days played.
+	game.reset_game(true)
+	var t0: float = game.now()
+	var today: int = game._today()
+	game.counters["clock_seen"] = t0 + 30.0 * 86400.0
+	game.streak_day = today + 30
+	game.daily = {"day": today + 30, "tasks": []}
+	game.weekly = {"week": game._week() + 4, "tasks": []}
+	game.calendar["day"] = today + 30
+	game._see_clock(t0)
+	_check(game.streak_day == today and int(game.daily["day"]) == today and int(game.weekly["week"]) == game._week() and int(game.calendar["day"]) == today and game.clock_behind_s() <= Data.CLOCK_TRUST_S + 1.0,
+		"p2 H1: a pull-back brings daily, weekly, calendar and streak back to today")
+	game.counters["clock_seen"] = t0 + 30.0 * 86400.0
+	game._see_clock(t0)
+	var held_back: bool = game.clock_behind_s() > 20.0 * 86400.0
+	game.counters["days_played"] = float(game.counters.get("days_played", 0.0)) + Data.CLOCK_PULL_DAYS
+	game._see_clock(t0)
+	_check(held_back and game.clock_behind_s() <= Data.CLOCK_TRUST_S + 1.0, "p2 H1: a second pull-back waits %d days played" % int(Data.CLOCK_PULL_DAYS))
+	# p2 M5: the clock guard never travels in a backup code.
+	var code: String = game.backup_code()
+	var parts_c := code.substr(game.BACKUP_PREFIX.length()).split(":", false, 1)
+	var raw := Marshalls.base64_to_raw(parts_c[1]).decompress(int(parts_c[0]), FileAccess.COMPRESSION_GZIP)
+	var cd: Dictionary = JSON.parse_string(raw.get_string_from_utf8())
+	_check(not (cd["counters"] as Dictionary).has("clock_seen") and not (cd["counters"] as Dictionary).has("clock_pulls") and game.counters.has("clock_seen"), "p2 M5: a backup code carries no clock guard")
+	# p2 M1: huge, infinite and broken numbers read sensibly.
+	_check(game.money_short(1.2e40) == "£1.2e40" and game.money(INF) == "£1e300" and game.money_short(NAN) == "£0" and game.cash_text(-INF) == "-£1e300" and game.money_short(9.0e35) == "£900Dc",
+		"p2 M1: money past the last suffix is scientific, never inf or nan (%s, %s, %s)" % [game.money_short(1.2e40), game.money(INF), game.money_short(NAN)])
+	# p2 M2: a rebirth's points have a sensible ceiling.
+	_check(game.rbp_for(1.0e299) == int(Data.RBP_MAX) and game.rbp_for(1.0e25) < int(Data.RBP_MAX), "p2 M2: rebirth points stop at %s" % game.group(int(Data.RBP_MAX)))
+	# p2 S5: the Stats history is whole seconds and six figures.
+	game._record_history()
+	var hp: Array = game.history[-1]
+	_check(float(hp[0]) == roundf(float(hp[0])) and game.sig6(123456789.0) == 123457000.0 and JSON.stringify(game.sig6(1.23456789)) == "1.23457", "p2 S5: history points are whole seconds and six figures")
+	# p2 S1: the cached dividend follows a price move.
+	_eco14_setup(game)
+	game.buy_asset("share", "NRV", 1.0e6)
+	var r0: float = game.dividend_rate("NRV")
+	var pk: float = game.price("NRV")
+	game.prices["NRV"] = pk * 0.5
+	var r1: float = game.dividend_rate("NRV")
+	game.prices["NRV"] = pk
+	_check(r1 < r0 and absf(game.dividend_rate("NRV") - r0) < r0 * 1e-9, "p2 S1: the kept dividend rate follows the price")
+	# A v26 save loads: the monthly sun goal is moved over, unused counters go.
+	game.reset_game(true)
+	game.sim_time = -1.0
+	var d26: Dictionary = game.to_dict()
+	d26["version"] = 26
+	d26["saved_at"] = game.now()
+	d26["monthly"] = {"month": game._month(), "tasks": [{"id": "suns", "text": "Catch 12 golden suns", "goal": 12.0, "progress": 3.0, "done": false}]}
+	d26["counters"]["rigs_bought"] = 4.0
+	d26["counters"]["auto_bought"] = 2.0
+	d26["history"] = [[1700000000.123, 123456789.123456, 4567.891234]]
+	var f26 := FileAccess.open(game.SAVE_PATH, FileAccess.WRITE)
+	f26.store_string(JSON.stringify(d26))
+	f26.close()
+	game.load_game()
+	var mt: Dictionary = game.monthly["tasks"][0]
+	game.catch_sun()
+	_check(String(mt["id"]) == "sun" and float(mt["progress"]) == 4.0 and not game.counters.has("rigs_bought") and not game.counters.has("auto_bought") and float(game.history[0][1]) == 123457000.0 and int(game.to_dict()["version"]) == game.SAVE_VERSION,
+		"v26 save loads: the monthly sun goal is moved over and counts, old counters go, history is rounded")
+	game.reset_game(true)

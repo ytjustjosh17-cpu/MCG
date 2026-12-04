@@ -314,12 +314,8 @@ static func loan_hint() -> String:
 
 static func saved_earns(saved: float) -> float:
 	## What this much in savings would really earn an hour: the game's own
-	## savings_per_hour(), asked with the amount for a moment, then put back.
-	var keep := Game.savings()
-	Game.bank["saved"] = maxf(0.0, saved)
-	var v := Game.savings_per_hour()
-	Game.bank["saved"] = keep
-	return v
+	## savings_per_hour(), asked with the amount for a moment (Game.savings_earn_at).
+	return Game.savings_earn_at(saved)
 
 
 static func full_rate_up_to() -> float:

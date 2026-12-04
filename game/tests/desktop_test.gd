@@ -2043,8 +2043,9 @@ func _desk_words() -> void:
 	## widget and a gap between notes; the guide and the next step say click.
 	var t := Data.whats_new_text(true)
 	var phone := Data.whats_new_text(false)
-	_ok(not t.to_lower().contains("widget") and t.contains("\n\n") and phone == "\n".join(Data.WHATS_NEW),
-		"What's new on a computer leaves out the widget and spaces its notes; phones keep their ten lines")
+	var phone_lines: Array = Data.WHATS_NEW.filter(func(l): return not String(l).contains("on PC:") and not String(l).contains("PC:"))
+	_ok(not t.to_lower().contains("widget") and t.contains("\n\n") and phone == "\n".join(phone_lines) and not phone.contains("PC:"),
+		"What's new on a computer leaves out the widget and spaces its notes; phones keep their lines but the PC-only ones")
 	_ok(g.tap_words() == "Click the tower or press Space", "the first step says click or Space on a computer (%s)" % g.tap_words())
 	var gd := Guide.new()
 	gd.main = main

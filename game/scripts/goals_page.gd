@@ -253,8 +253,8 @@ static func goal_icon(id: String) -> String:
 
 static func rush_text() -> String:
 	if Kit.desktop:
-		return "×2 income for " + UI.dur(Data.RUSH_S)   # the one computer time style
-	return "×2 income for %d min" % int(Data.RUSH_S / 60.0)
+		return "×2 company and rent income for " + UI.dur(Data.RUSH_S)   # the one computer time style (p1 L3: dividends are not doubled)
+	return "×2 company and rent income for %d min" % int(Data.RUSH_S / 60.0)
 
 
 func _refresh_calendar() -> void:

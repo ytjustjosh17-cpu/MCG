@@ -75,7 +75,7 @@ func _catch() -> void:
 		"frenzy":
 			Kit.celebrate("Golden sun", "Frenzy: taps ×%d for %d s" % [int(Data.FRENZY_MULT), int(Data.FRENZY_S)], "×%d" % int(Data.FRENZY_MULT))
 		"rush":
-			Kit.celebrate("Golden sun", "Rush: income ×2 for %d min" % int(Data.RUSH_S / 60.0), "×2")
+			Kit.celebrate("Golden sun", "Rush: " + GoalsPage.rush_text(), "×2")
 		_:
 			Kit.celebrate("Golden sun", "Cash bonus", "+" + Game.money_short(v))
 	var parent := get_parent()

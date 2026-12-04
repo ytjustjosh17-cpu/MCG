@@ -19,7 +19,7 @@ const SAVE_TMP := "user://save.json.tmp"
 const SAVE_BAK := "user://save.json.bak"
 const SAVE_CORRUPT := "user://save.corrupt.json"   # a save that failed to load, kept aside (never loaded)
 const SAVE_PRE_RESET := "user://save.pre_reset.json"   # the game just before Settings > Reset
-const SAVE_VERSION := 26   # 25: the Casino company's seed (house_seed); 26: Smart spend settings
+const SAVE_VERSION := 27   # 25: the Casino company's seed (house_seed); 26: Smart spend settings; 27: 1.6 tidy (see _migrate)
 const CHANGE_EVERY_S := 0.1
 const BOOST_MULT := 3.0
 const BOOST_LEN_S := 60.0
@@ -226,7 +226,6 @@ func buy_auto() -> bool:
 		return false
 	cash -= c
 	auto_level += 1
-	_bump("auto_bought")
 	GameLog.info("earn", "Auto clicker level %d" % auto_level)
 	recalc()
 	return true
@@ -705,7 +704,6 @@ func sell_business(id: String) -> float:
 	var v := sell_price(id)
 	biz.erase(id)
 	cash += v
-	_bump("companies_sold")
 	GameLog.info("biz", "Sold %s for %s" % [id, money(v)])
 	recalc()
 	return v
@@ -809,16 +807,6 @@ func wear_per_day(id: String) -> float:
 	if id == "factory" and twist_mode(id) == "electronics":
 		w *= Data.ELEC_WEAR
 	return w
-
-
-func _add_condition_for_new(id: String) -> void:
-	## A new unit arrives at 100%, lifting the company's average a little
-	## (only when NEW_UNIT_LIFT is on: off, condition is the company's upkeep).
-	if not Data.NEW_UNIT_LIFT:
-		return
-	var s: Dictionary = biz[id]
-	var n := float(s["units"])
-	s["cond"] = (condition(id) * n + 1.0) / (n + 1.0)
 
 
 var _wear_sig := -1.0
@@ -1477,6 +1465,43 @@ func _income_if(id: String, change: Callable) -> float:
 	return v
 
 
+func expand_gain(id: String, fill := false, now_inc := -1.0) -> float:
+	## p1 M1: income an hour the next expansion adds, as biz_income pays it
+	## (milestones, the manager's cut ending at the top stage). fill: with the
+	## new stage's units bought too (in the company's chosen model).
+	if not biz.has(id) or int(biz[id]["stage"]) >= Data.MAX_STAGE:
+		return 0.0
+	if now_inc < 0.0:
+		now_inc = biz_income(id)
+	var m := model_of(id)
+	return _income_if(id, func(d: Dictionary):
+		d["stage"] = int(d["stage"]) + 1
+		if fill:
+			var add := maxi(0, int(d["stage"]) * Data.UNITS_PER_STAGE - int(d["units"]))
+			d["units"] = int(d["units"]) + add
+			if m == 0:
+				d["mb"] = int(d.get("mb", 0)) + add
+			elif m == 2:
+				d["mp"] = int(d.get("mp", 0)) + add) - now_inc
+
+
+func unit_gain(id: String, n := 1, now_inc := -1.0) -> float:
+	## Income an hour n more units would add (milestones included), in the
+	## company's chosen model. 0 when it isn't owned. now_inc: its income now,
+	## when the caller has it.
+	if not biz.has(id) or n <= 0:
+		return 0.0
+	if now_inc < 0.0:
+		now_inc = biz_income(id)
+	var m := model_of(id)
+	return _income_if(id, func(d: Dictionary):
+		d["units"] = int(d["units"]) + n
+		if m == 0:
+			d["mb"] = int(d.get("mb", 0)) + n
+		elif m == 2:
+			d["mp"] = int(d.get("mp", 0)) + n) - now_inc
+
+
 func _smart_options(limit: float) -> Array:
 	## [payback hours, kind, id, price] for every buy within `limit`.
 	var out: Array = []
@@ -1499,7 +1524,7 @@ func _smart_biz_opts(id: String, limit: float) -> Array:
 			out.append(uo)
 	elif not expanding(id) and int(s["stage"]) < Data.MAX_STAGE:
 		var ec := expansion_cost(id)
-		var eg := _income_if(id, func(d: Dictionary): d["stage"] = int(d["stage"]) + 1) - now_inc
+		var eg := expand_gain(id, false, now_inc)
 		if ec <= limit and eg > 0.0:
 			out.append([ec / eg, "expand", id, ec])
 	var nx := biz_up_next(id)
@@ -1526,15 +1551,7 @@ func _smart_unit_opt(id: String, limit: float, now_inc := -1.0) -> Array:
 	var p := unit_price(id)
 	if p > limit:
 		return []
-	if now_inc < 0.0:
-		now_inc = biz_income(id)
-	var m := model_of(id)
-	var gain := _income_if(id, func(d: Dictionary):
-		d["units"] = int(d["units"]) + 1
-		if m == 0:
-			d["mb"] = int(d.get("mb", 0)) + 1
-		elif m == 2:
-			d["mp"] = int(d.get("mp", 0)) + 1) - now_inc
+	var gain := unit_gain(id, 1, now_inc)
 	return [p / gain, "unit", id, p] if gain > 0.0 else []
 
 
@@ -1562,6 +1579,7 @@ func smart_reserve() -> float:
 
 
 var smart_ranks := 0   # full re-ranks in the last press (a2 M4; the robot and smoke read it)
+var smart_why := ""    # p6 F3: why the last press bought nothing ("" when it bought something)
 
 
 func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
@@ -1572,7 +1590,9 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	## "savings", "term", "prop" or "imp" (a property improvement).
 	# Smart spend only ever spends cash, never the bank (the owner's rule: to
 	# spend savings, withdraw them first). Every other buy works the same way.
+	smart_why = ""
 	if not (frac > 0.0) or not (cash > 0.0):
+		smart_why = "No cash to spend yet"
 		return []
 	var ok_kinds := smart_clean(smart_spend if allow.is_empty() else allow)
 	frac = minf(frac, 1.0)
@@ -1607,7 +1627,7 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 			var fit: Array = []
 			for x in opts:
 				var xk := String(x[1])
-				if xk in ["unit", "expand", "step", "office"]:
+				if xk in SMART_FIRM:
 					if float(x[3]) <= lim:
 						fit.append(x)
 				elif float(x[3]) <= lim_o:
@@ -1642,10 +1662,12 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 		got[label][1] += c0 - cash
 		if String(o[1]) in ["unit", "expand", "step"]:
 			var id := String(o[2])
-			opts = opts.filter(func(x): return not (String(x[1]) in ["unit", "expand", "step"] and String(x[2]) == id))
+			opts = opts.filter(func(x): return not ((String(x[1]) in ["unit", "expand", "step"] and String(x[2]) == id) or String(x[1]) == "synergy"))
 			opts.append_array(_smart_biz_opts(id, cash - keep).filter(func(x): return float(x[0]) <= SMART_NOTHING_H))
+			if bool(ok_kinds.get("biz", false)):
+				opts.append_array(_smart_synergies(cash - keep).filter(func(x): return float(x[0]) <= SMART_NOTHING_H))   # they follow their company's income
 			since_full += 1
-		elif String(o[1]) != "office":
+		elif not String(o[1]) in ["office", "open", "synergy"]:
 			# Shares, crypto, the bank and property never move a company's
 			# income, nor each other much: price again only the group just
 			# bought from. A share, lock or bank amount past the cash left
@@ -1687,7 +1709,49 @@ func spend_smart(frac: float, allow: Dictionary = {}) -> Array:
 	if not out.is_empty():
 		_bump("spend_smart")
 		GameLog.info("game", "Spend smart: %d buys" % out.size())
+	else:
+		smart_why = _smart_why_text(cash - keep, ok_kinds)
 	return out
+
+
+func _smart_why_text(budget: float, ok: Dictionary) -> String:
+	## A few words on why a press bought nothing: the companies wait for
+	## expansions, or the best buy costs more than the budget.
+	var building := 0
+	var full := true
+	for id in biz.keys():
+		if expanding(id):
+			building += 1
+		elif int(biz[id]["units"]) < capacity(id) or int(biz[id]["stage"]) < Data.MAX_STAGE:
+			full = false
+	if building > 0 and full and bool(ok.get("biz", false)):
+		return "Waiting for %d expansion%s" % [building, "" if building == 1 else "s"]
+	var best: Array = []
+	for o in _smart_all(MONEY_MAX, ok):
+		if (String(o[1]) in SMART_FIRM or String(o[1]) in ["prop", "imp"]) and float(o[3]) > budget and (best.is_empty() or float(o[0]) < float(best[0])):
+			best = o
+	if best.is_empty():
+		return "Nothing worth buying yet"
+	return "Saving for %s, %s" % [_smart_name(best), money_short(float(best[3]))]
+
+
+func _smart_name(o: Array) -> String:
+	## What an option buys, in a word or two ("Laundry", "shares").
+	var id := String(o[2])
+	match String(o[1]):
+		"unit", "expand", "step", "open":
+			return String(Data.business(id).get("name", id))
+		"synergy":
+			return String(Data.synergy(id)[1])
+		"office":
+			return String(upgrade(id)[1])
+		"prop":
+			return String(Data.property(int(id))[0])
+		"imp":
+			return String(Data.property(int(id.split(":")[0]))[0])
+		"term":
+			return "a term"
+	return String(o[1])
 
 
 func smart_spendable() -> float:
@@ -1739,12 +1803,52 @@ func _smart_all(limit: float, ok: Dictionary) -> Array:
 	if not (limit >= 1.0):
 		return out
 	if bool(ok.get("biz", true)):
-		out = _smart_options(limit).filter(func(o): return float(o[0]) <= SMART_NOTHING_H)
+		out = _smart_options(limit)
+		out.append_array(_smart_open_opt(limit))
+		out.append_array(_smart_synergies(limit))
+		out = out.filter(func(o): return float(o[0]) <= SMART_NOTHING_H)
 	out.append_array(_smart_other(limit, ok))
 	return out
 
 
+func _smart_open_opt(limit: float) -> Array:
+	## p1 M6, p6 F3: the next company to open, as one Smart spend option. Its
+	## payback is for opening it and filling its first stage (a lone first
+	## unit would look far too slow next to the units of a company you have),
+	## at the price of the opening alone. [] when the next one is over budget.
+	for b in businesses():
+		var id := String(b["id"])
+		if biz.has(id):
+			continue
+		if float(b["cost"]) > limit:
+			return []
+		var c := float(b["cost"])
+		biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": c, "cond": Data.SERVICE_AT}
+		var cap := capacity(id)
+		var fill := 0.0
+		for k in range(1, cap):
+			fill += Data.unit_price(b, k - 1) * _model_price(id)
+		biz[id]["units"] = cap
+		var inc := biz_income(id)
+		biz.erase(id)
+		return [[(c + fill) / inc, "open", id, c]] if inc > 0.0 else []
+	return []
+
+
+func _smart_synergies(limit: float) -> Array:
+	## p1 M6: synergies ready to buy, by the income they add to their company.
+	var out: Array = []
+	for sy in Data.SYNERGIES:
+		var c := float(sy[6])
+		if c <= limit and synergy_ready(String(sy[0])):
+			var gain := biz_income(String(sy[4])) * (float(sy[5]) - 1.0)
+			if gain > 0.0:
+				out.append([c / gain, "synergy", String(sy[0]), c])
+	return out
+
+
 const SMART_GROUP := {"prop": "prop", "imp": "prop", "savings": "bank", "term": "bank", "crypto": "crypto", "shares": "shares"}
+const SMART_FIRM := ["unit", "expand", "step", "office", "open", "synergy"]   # company buys: they may use the reserve
 
 
 func _smart_other(limit: float, ok: Dictionary, only := "") -> Array:
@@ -1884,6 +1988,14 @@ func _smart_buy(o: Array) -> Array:
 			var label := "Head office: %s" % String(upgrade(id)[1])
 			if buy_upgrade(id):
 				return [label, "office", id]
+		"open":
+			var b := Data.business(id)
+			if not b.is_empty() and open_business(id, String((b.get("names", [b["name"]]) as Array)[0])):
+				return ["Opened %s" % String(b["name"]), "biz", id]
+		"synergy":
+			var sy := Data.synergy(id)
+			if buy_synergy(id):
+				return ["Synergy: %s" % String(sy[1]), "biz", String(sy[4])]
 		"savings":
 			if deposit(amt):
 				return ["Savings", "savings", ""]
@@ -1985,7 +2097,7 @@ func accept_deal() -> bool:
 			"order":
 				if cash >= float(d["value"]):
 					cash -= float(d["value"])
-					payouts.append({"amount": float(d["value"]) * 1.3, "at": now() + 3600.0})
+					payouts.append({"amount": float(d["value"]) * 1.3, "at": now() + 3600.0, "id": id})
 					ok = true
 	deal = {}
 	if ok:
@@ -2053,12 +2165,34 @@ func decline_deal() -> void:
 	deal = {}
 
 
-func _pay_out() -> void:
+func _pay_out(all := false) -> void:
+	## Pays the order deals that are due (all: every one now, before a rebirth).
 	var t := now()
 	for i in range(payouts.size() - 1, -1, -1):
-		if t >= float(payouts[i]["at"]):
+		if all or t >= float(payouts[i]["at"]):
 			_pay(float(payouts[i]["amount"]))
 			payouts.remove_at(i)
+
+
+func payouts_total() -> float:
+	## Order deals still to pay: money owed to you, so net worth counts it.
+	var v := 0.0
+	for po in payouts:
+		v += float(po.get("amount", 0.0))
+	return safe_money(v)
+
+
+func next_payout(id := "") -> Dictionary:
+	## The next order deal to pay (for one company, or any): {amount, left
+	## (seconds)}, or {} when none waits. Older saves' orders have no company.
+	var best := {}
+	for po in payouts:
+		if id != "" and String(po.get("id", "")) != id:
+			continue
+		var left := maxf(0.0, float(po.get("at", 0.0)) - now())
+		if best.is_empty() or left < float(best["left"]):
+			best = {"amount": float(po.get("amount", 0.0)), "left": left}
+	return best
 
 
 # ==== rivals ================================================================
@@ -2181,7 +2315,6 @@ func buy_unit(id: String, do_recalc := true) -> bool:
 	if cash < p:
 		return false
 	cash -= p
-	_add_condition_for_new(id)
 	s["units"] = int(s["units"]) + 1
 	match model_of(id):
 		0:
@@ -2523,7 +2656,6 @@ func buy_miner() -> bool:
 	cash -= p
 	miners["n"] = rigs_total() + 1
 	miners["hash"] = float(miners.get("hash", 0.0)) + p
-	_bump("rigs_bought")
 	GameLog.info("invest", "Miner bought (%s), mining %s" % [money(p), mine_target])
 	recalc()
 	return true
@@ -2769,7 +2901,6 @@ func convert_coin(from: String, to: String, fraction: float) -> float:
 	if got <= 0.0:
 		return 0.0
 	buy_asset("coin", to, got)
-	_bump("conversions")
 	GameLog.info("invest", "Converted %s to %s (%s)" % [from, to, money(got)])
 	return holding(coins, to) - before
 
@@ -2788,11 +2919,24 @@ func book_cost(book: Dictionary) -> float:
 	return v
 
 
+var _div_cache := {}   # sym -> dividend_rate, for pages (cleared on every change, step and recalc)
+
+
 func dividend_rate(sym: String) -> float:
 	## Pay per share per hour for one company, as it is paid to you now: the
 	## base rate (_div_base) plus 1.4's holding and sector bonuses
 	## (share_bonus). A share you don't hold gets the sector bonus only.
-	return _div_base(sym) * (1.0 + share_bonus(sym)) * dividend_cap_scale()
+	## Pages read it many times a refresh: kept until the next change (p2 S1),
+	## but worked out afresh inside dividends_per_hour (and its what-ifs).
+	var live := not _sb_live.is_empty() or _gm_live >= 0.0
+	var key := [price(sym), float(shares[sym].get("qty", 0.0)) if shares.has(sym) else 0.0,
+		float(shares[sym].get("held", 0.0)) if shares.has(sym) else 0.0, shares.size()]
+	if not live and _div_cache.has(sym) and _div_cache[sym][0] == key:
+		return float(_div_cache[sym][1])
+	var v := _div_base(sym) * (1.0 + share_bonus(sym)) * dividend_cap_scale()
+	if not live:
+		_div_cache[sym] = [key, v]
+	return v
 
 
 func dividend_cap_scale() -> float:
@@ -3077,6 +3221,17 @@ func _push(store: Dictionary, sym: String, cap: int) -> void:
 	while h.size() > cap:
 		h.pop_front()
 	store[sym] = h
+
+
+static func sig6(v: float) -> float:
+	## Six significant figures, as a number whose JSON text is short.
+	if v == 0.0 or not is_finite(v):
+		return v
+	var d := 5 - int(floor(log(absf(v)) / log(10.0)))
+	if d >= 0:
+		return String.num(v, mini(d, 15)).to_float()
+	var p := pow(10.0, float(-d))
+	return roundf(v / p) * p
 
 
 static func _sig(v: float) -> float:
@@ -3963,7 +4118,7 @@ func business_value() -> float:
 
 
 func net_worth() -> float:
-	return safe_money(cash + chips() + savings() + terms_total() + terms_waiting() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + props_value() + items_value() + home_value())
+	return safe_money(cash + chips() + savings() + terms_total() + terms_waiting() + payouts_total() - loan_owed() + business_value() + book_value(shares) + book_value(coins) + props_value() + items_value() + home_value())
 
 
 func terms_waiting() -> float:
@@ -3997,6 +4152,7 @@ func recalc() -> void:
 	d = safe_money(d)
 	r = safe_money(r)
 	_income_parts = {"biz": b, "div": d, "rent": r, "plain": safe_money(plain)}
+	_div_cache.clear()
 	income_per_hour = safe_money(b + d + r)
 	cash = safe_money(cash)   # 1.4: never NaN or past MONEY_MAX
 	_gm_live = -1.0
@@ -4325,7 +4481,7 @@ func medal_groups() -> Array:
 
 func _ensure_daily() -> void:
 	_check_streak()
-	if not daily.is_empty() and _today() <= int(daily.get("day", -1)):
+	if not daily.is_empty() and _today() <= int(daily.get("day", -1)) and not _daily_before_firm():
 		return  # same day, or the clock went backwards
 	# Only things you can do today are offered (1.3.x: twelve kinds).
 	var pool := [
@@ -4363,6 +4519,16 @@ func _ensure_daily() -> void:
 			txt = txt % int(t["goal"])
 		tasks.append({"id": t["id"], "text": txt, "goal": t["goal"], "progress": 0, "done": false, "money": t.get("money", false)})
 	daily = {"day": _today(), "tasks": tasks}
+
+
+func _daily_before_firm() -> bool:
+	## p6 F6: today's goals were made with no company (only "Tap 400 times"),
+	## and now there is one: make the day's goals again, once. A finished
+	## goal is never taken away.
+	if biz.is_empty() or daily.is_empty():
+		return false
+	var ts: Array = daily.get("tasks", [])
+	return ts.size() == 1 and String(ts[0].get("id", "")) == "taps" and float(ts[0].get("goal", 0.0)) == 400.0 and not bool(ts[0].get("done", false))
 
 
 func _any_worn() -> bool:
@@ -4813,6 +4979,19 @@ func _earn(v: float, to_cash := false) -> void:
 	_mark()
 
 
+func _flow_note(v: float) -> void:
+	## Stats (p1 M5): what companies and rent have paid in total, split by
+	## their shares of income now (dividends, interest, mining and locks keep
+	## their own totals).
+	if not (v > 0.0):
+		return
+	var r := float(_income_parts.get("rent", 0.0))
+	var b := float(_income_parts.get("biz", 0.0))
+	var rent_v := v * r / (r + b) if r + b > 0.0 else 0.0
+	counters["rent_earned"] = safe_money(float(counters.get("rent_earned", 0.0)) + rent_v)
+	counters["biz_earned"] = safe_money(float(counters.get("biz_earned", 0.0)) + v - rent_v)
+
+
 func _pay(v: float) -> void:
 	## Rewards: count as earnings but not towards the "earn" goal.
 	v = safe_money(v)
@@ -4898,6 +5077,7 @@ func records() -> Array:
 
 func _mark() -> void:
 	## Changes are batched and announced at most 10 times a second.
+	_div_cache.clear()
 	_dirty = true
 	_change_pending = true
 
@@ -4912,6 +5092,7 @@ func advance(dt: float, earn_income := true) -> void:
 	## Moves the game forward. Used each frame and by the simulator.
 	if not (dt > 0.0):
 		return  # clock went backwards (or NaN): never undo progress
+	_div_cache.clear()
 	# Auto deposit: what this step earns waits in _bank_pot until the step's
 	# interest is paid, so money earned now never earns for the time before.
 	var held := _hold_bank
@@ -4925,6 +5106,7 @@ func advance(dt: float, earn_income := true) -> void:
 		var flow := income_per_hour - float(_income_parts.get("div", 0.0))   # dividends come on the hour
 		if flow > 0.0:
 			_earn(flow * dt / 3600.0)
+			_flow_note(flow * dt / 3600.0)
 		_accrue(dt)
 		_house_visitors(dt)   # after paying: a long step pays the visitors it started with, never more
 	if not held:
@@ -4990,7 +5172,9 @@ func _process(delta: float) -> void:
 	if rush_active():
 		# Rush: one more lot of income while open, at most 1 s per frame
 		# (a long first frame after a pause must not pay twice).
-		_earn((income_per_hour - float(_income_parts.get("div", 0.0))) * minf(delta, 1.0) / 3600.0)
+		var rush_v := (income_per_hour - float(_income_parts.get("div", 0.0))) * minf(delta, 1.0) / 3600.0
+		_earn(rush_v)
+		_flow_note(rush_v)
 	# Play time: all open time on a phone; on a PC only while you're active.
 	var play := _play_dt(delta)
 	tick_deals(play)
@@ -5317,6 +5501,7 @@ func apply_offline(seconds: float, since_input := 0.0) -> void:
 	_house_visitors(capped)   # the casino's visitors move for the paid time only
 	recalc()
 	_earn(gained)
+	_flow_note(gained)
 	_accrue(capped)
 	_hold_bank = held
 	if not held:
@@ -5388,6 +5573,16 @@ func savings_per_hour() -> float:
 	if savings_paused():
 		return 0.0
 	return minf(savings() * Data.BANK_RATE_H, _savings_cap_h())
+
+
+func savings_earn_at(saved: float) -> float:
+	## What this much in savings would really earn an hour now (savings_per_hour
+	## asked with the amount for a moment, then put back).
+	var keep := savings()
+	bank["saved"] = maxf(0.0, saved)
+	var v := savings_per_hour()
+	bank["saved"] = keep
+	return v
 
 
 func savings_paused() -> bool:
@@ -5867,12 +6062,43 @@ func _see_clock(t: float) -> void:
 	if not is_finite(t):
 		return
 	var cs := maxf(float(counters.get("clock_seen", 0.0)), t)
-	# Pulled back once per save only: pulling it back each time would let a
-	# clock set back and forward again pay the away cap every time.
-	if cs > t + Data.CLOCK_TRUST_S and int(counters.get("clock_pulls", 0.0)) < 1:
+	# Pulled back at most once per CLOCK_PULL_DAYS days played: pulling it
+	# back each time would let a clock set back and forward again pay the
+	# away cap every time (p2 H1: it was once per save, so a second jump
+	# stayed stuck for good).
+	if cs > t + Data.CLOCK_TRUST_S and _clock_pull_ok():
 		counters["clock_pulls"] = float(int(counters.get("clock_pulls", 0.0)) + 1)
+		counters["clock_pull_day"] = float(counters.get("days_played", 0.0))
 		cs = t + Data.CLOCK_TRUST_S
+		_days_to_today(t)
 	counters["clock_seen"] = cs
+
+
+func _clock_pull_ok() -> bool:
+	if int(counters.get("clock_pulls", 0.0)) < 1:
+		return true
+	return float(counters.get("days_played", 0.0)) - float(counters.get("clock_pull_day", 0.0)) >= Data.CLOCK_PULL_DAYS
+
+
+func _days_to_today(t: float) -> void:
+	## p2 H1: a clock that ran ahead left the day markers in the future, so
+	## daily, weekly and monthly goals, the calendar, the streak and the suns
+	## froze until that day came. On a pull-back they come back to today.
+	var lt := t + float(_tz_bias_min) * 60.0
+	var today := int(lt / 86400.0)
+	var week := int(floor((lt / 86400.0 + 3.0) / 7.0))
+	var dd := Time.get_date_dict_from_unix_time(int(lt))
+	var month := int(dd["year"]) * 12 + int(dd["month"]) - 1
+	streak_day = mini(streak_day, today)
+	sun_day = mini(sun_day, today)
+	if int(daily.get("day", -1)) > today:
+		daily["day"] = today
+	if int(weekly.get("week", -1)) > week:
+		weekly["week"] = week
+	if int(monthly.get("month", -1)) > month:
+		monthly["month"] = month
+	if int(calendar.get("day", -1)) > today:
+		calendar["day"] = today
 
 
 func term_block_reason() -> String:
@@ -5926,7 +6152,9 @@ func _accrue(dt: float) -> void:
 
 func _record_history() -> void:
 	_heavy_cache.clear()
-	history.append([now(), net_worth(), income_per_hour])   # income for the Stats chart (1.2)
+	# p2 S5: whole seconds and six figures (the chart can't show more), so
+	# the save stays small.
+	history.append([int(round(now())), sig6(net_worth()), sig6(income_per_hour)])   # income for the Stats chart (1.2)
 	while history.size() > HISTORY_MAX:
 		history.pop_front()
 
@@ -6140,10 +6368,16 @@ const WIDGET_PATH := "user://widget.json"
 var _widget_ping_s := -1.0e9
 
 
+func away_rate() -> float:
+	## What an hour away pays now (apply_offline): income without the short
+	## x2 boost, with the companies' condition and twists.
+	return maxf(0.0, income_per_hour - (business_per_hour() * 0.5 if ibost_active() else 0.0))
+
+
 func widget_data() -> Dictionary:
-	var inc := base_income()
+	var inc := away_rate()
 	var short := CUR + "%d" % int(round(inc)) if inc < 999.5 else _short(inc, 2)
-	return {"rate": money_short(inc), "rate_short": short, "worth": money_short(net_worth()), "at": int(now())}
+	return {"rate": money_short(inc), "rate_short": short, "at": int(now())}
 
 
 func write_widget(ping_now := false) -> void:
@@ -6260,12 +6494,19 @@ func backup_code() -> String:
 	dc.erase("jp_salt")
 	d["casino"] = dc
 	d["history"] = _thin(history, CODE_HISTORY_MAX)   # the Stats chart, at a coarser step: the code stays short
+	# p2 M5: the clock guard belongs to this device, not to the game: a code
+	# never carries it (a restore keeps the device's own).
+	var dcn: Dictionary = (d["counters"] as Dictionary).duplicate()
+	for ck in CLOCK_KEYS:
+		dcn.erase(ck)
+	d["counters"] = dcn
 	var raw := JSON.stringify(d).to_utf8_buffer()
 	var packed := raw.compress(FileAccess.COMPRESSION_GZIP)
 	return BACKUP_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(packed)
 
 
 const CODE_HISTORY_MAX := 300
+const CLOCK_KEYS := ["clock_seen", "clock_pulls", "clock_pull_day", "clock_note"]
 
 
 static func _thin(list: Array, most: int) -> Array:
@@ -6336,6 +6577,13 @@ func restore_code(text: String) -> bool:
 	var live := to_dict()
 	for k in ["prices", "price_hist", "hist_q", "hist_h", "moods", "coin_shift", "trends", "fair_log", "news", "deal", "deal_wait", "mine_eff"]:
 		d[k] = live[k]
+	# This device's clock guard stays (a code carries none; an old one's is dropped).
+	if typeof(d.get("counters")) == TYPE_DICTIONARY:
+		var dcn: Dictionary = d["counters"]
+		for ck in CLOCK_KEYS:
+			dcn.erase(ck)
+			if (live["counters"] as Dictionary).has(ck):
+				dcn[ck] = live["counters"][ck]
 	# Casino rounds in play stay as they are now: a backup made mid-round can't
 	# bring back a round whose outcome is already known.
 	var dui: Dictionary = d.get("ui", {})
@@ -6684,8 +6932,45 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 		# it may buy and how much).
 		d["smart_spend"] = smart_clean(d.get("smart_spend", {}))
 		v = 26
+	if v < 27:
+		_migrate_v27(d)
+		v = 27
 	d["version"] = v
 	return d
+
+
+const OLD_COUNTERS := ["auto_bought", "nodes_bought", "conversions", "rigs_bought", "companies_sold"]
+
+
+static func _migrate_v27(d: Dictionary) -> void:
+	## 1.6: the monthly goal "Catch 12 golden suns" had the id "suns", which
+	## catching a sun never moved: it becomes "sun" (its progress stays; a
+	## sun caught since counted nowhere, so it starts where it was). Five
+	## counters nothing read are dropped. The Stats history is rounded to
+	## whole seconds and six figures (p2 S5). Order deals, the new Stats
+	## totals and the clock's pull day take their defaults.
+	var mo = d.get("monthly", {})
+	if typeof(mo) == TYPE_DICTIONARY and typeof(mo.get("tasks")) == TYPE_ARRAY:
+		for t in mo["tasks"]:
+			if typeof(t) == TYPE_DICTIONARY and String(t.get("id", "")) == "suns":
+				t["id"] = "sun"
+	var cn = d.get("counters", {})
+	if typeof(cn) == TYPE_DICTIONARY:
+		for k in OLD_COUNTERS:
+			cn.erase(k)
+	var hi = d.get("history", [])
+	if typeof(hi) == TYPE_ARRAY:
+		for i in range((hi as Array).size()):
+			var pt = hi[i]
+			if typeof(pt) == TYPE_ARRAY and (pt as Array).size() >= 2:
+				var q: Array = []
+				for j in range((pt as Array).size()):
+					var x = pt[j]
+					if typeof(x) == TYPE_FLOAT or typeof(x) == TYPE_INT:
+						q.append(float(round(float(x))) if j == 0 else sig6(float(x)))
+					else:
+						q.append(x)
+				hi[i] = q
 
 
 func _migrate_v10(d: Dictionary, live_prices: Dictionary = {}) -> void:
@@ -6930,6 +7215,8 @@ func _drop_unknown(d: Dictionary) -> void:
 
 
 func load_game() -> void:
+	if _cas_save_queued:
+		_casino_save_now()   # a casino round waiting for its end-of-frame save is written first
 	_reset_state()
 	load_notice = ""
 	save_blocked = false
@@ -7028,6 +7315,10 @@ func load_game() -> void:
 		counters["rivals"] = float(rivals_beaten())
 
 
+# The ui keys that are settings (Settings page, casino mute, backup reminder).
+const SETTINGS_UI := ["tap_buzz", "sci", "news_quiet", "keep_awake", "rotate", "vol", "vol_fx", "vol_ui", "text_size", "cas_mute", "backup_at"]
+
+
 func reset_game(fresh_market := false) -> void:
 	GameLog.info("game", "Progress reset")
 	# The game as it was, kept apart from the save rotation, so a reset can
@@ -7051,7 +7342,16 @@ func reset_game(fresh_market := false) -> void:
 	for k in ["prices", "price_hist", "hist_q", "hist_h", "moods", "coin_shift", "trends", "fair_log", "news"]:
 		keep[k] = to_dict()[k]
 	var ticks := float(counters.get("market_ticks", 0))
+	# p6 F5: settings are the player's, not the game's: a reset keeps them
+	# (the guide's progress goes, so it starts again).
+	var keep_ui := {}
+	for k in SETTINGS_UI:
+		if ui.has(k):
+			keep_ui[k] = ui[k]
+	var keep_sci := sci
 	_reset_state()
+	ui = keep_ui
+	sci = keep_sci
 	prices = keep["prices"]
 	price_hist = keep["price_hist"]
 	hist_q = keep["hist_q"]
@@ -7198,13 +7498,14 @@ func spin_wheel() -> Dictionary:
 			idx = i
 			break
 	var seg: Array = Data.WHEEL[idx]
-	var amount := maxf(reward_income(), 100.0) * float(seg[1]) / 60.0
+	var amount := maxf(reward_income(), Data.WHEEL_MIN_H) * float(seg[1]) / 60.0
 	if String(seg[0]) == "chips":
 		casino["chips"] = chips() + amount
 	else:
-		cash += _bank_in(amount) if auto_deposit else amount   # a gift: Auto deposit banks it
+		_pay(amount)   # a gift, like every reward (Auto deposit banks it)
 	casino["wheel_day"] = _today()
 	_bump("wheel_spins")
+	_task_progress("wheel", 1)
 	GameLog.info("casino", "Wheel: %s %s" % [seg[0], money(amount)])
 	recalc()
 	save_game()
@@ -7227,15 +7528,40 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 	if jackpot:
 		_jackpot_bet(amount)
 	_guard_strict()
-	save_game()
+	_casino_save()
 	flush_changes()
 	return true
+
+
+var casino_capped := false   # the last casino_pay hit the round limit (not just the jackpot cut)
+var _cas_save_queued := false
+
+
+func _casino_save() -> void:
+	## p2 S5: a bet and its payout are saved together, once, at the end of the
+	## frame they happen in: still before any result is shown, so closing the
+	## app can't undo a loss, but one write a round instead of two.
+	if sim_time >= 0.0:
+		return
+	if not _cas_save_queued:
+		_cas_save_queued = true
+		_casino_save_now.call_deferred()
+
+
+func _casino_save_now() -> void:
+	if not _cas_save_queued:
+		return   # already written (a load wrote it first)
+	_cas_save_queued = false
+	save_game()
 
 
 func casino_pay(amount: float, jackpot := true) -> float:
 	## Pays a win into chips, capped. Returns what was really paid. In a
 	## jackpot game a win pays JP_TRIM less, which funds the jackpot.
-	amount = clampf(amount * ((1.0 - Data.JP_TRIM) if jackpot else 1.0), 0.0, casino_max_win())
+	## casino_capped says whether the limit cut it (the jackpot cut doesn't count).
+	var due := amount * ((1.0 - Data.JP_TRIM) if jackpot else 1.0)
+	amount = clampf(due, 0.0, casino_max_win())
+	casino_capped = due > amount + 0.01
 	if not (amount > 0.0):
 		return 0.0
 	casino["chips"] = chips() + amount
@@ -7244,7 +7570,7 @@ func casino_pay(amount: float, jackpot := true) -> float:
 	if amount > float(counters.get("casino_best", 0.0)):
 		counters["casino_best"] = amount
 		counters["casino_best_at"] = now()
-	save_game()
+	_casino_save()
 	flush_changes()
 	return amount
 
@@ -7480,7 +7806,6 @@ func buy_node(id: String) -> bool:
 		return false
 	rebirth["nodes"][id] = true
 	_rb_cache = {}
-	_bump("nodes_bought")
 	GameLog.info("rebirth", "Bought %s (%d RBP)" % [id, int(n["cost"])])
 	recalc()
 	save_game()
@@ -7512,7 +7837,20 @@ func rebirth_pending() -> int:
 	## waiting months can't buy the whole tree in one go (1.5.x: it costs 12,301 over 669 nodes).
 	## Only what the run added counts: the tree's start cash is taken off, so a
 	## run that starts above £10B can't be reborn again at once for free RBP.
+	## A rebirth claims waiting rewards first (F11), so it can give more than
+	## this when claims_waiting() > 0.
 	return rbp_for(run_gain())
+
+
+func claims_waiting() -> float:
+	## Money waiting in the claim list that net worth doesn't count yet (ended
+	## fixed terms are already in it). A rebirth claims it first, so it adds
+	## to the run's RBP (rbp_for(run_gain() + claims_waiting())).
+	var v := 0.0
+	for r in rewards:
+		if String(r.get("kind", "")) != "term":
+			v += float(r.get("amount", 0.0))
+	return safe_money(v)
 
 
 func run_start_worth() -> float:
@@ -7556,6 +7894,13 @@ func do_rebirth() -> int:
 	var got := rebirth_pending()
 	if got <= 0:
 		return 0
+	# Nothing owed is lost: order deals pay now and waiting rewards are
+	# claimed, so they count in this run's net worth (rebirth_pending did).
+	_pay_out(true)
+	if not rewards.is_empty():
+		claim_all()
+		recalc()
+	got = maxi(got, rebirth_pending())
 	var keep := {}
 	var d := to_dict()
 	for k in REBIRTH_KEEP:
@@ -7649,6 +7994,7 @@ static var sci := false   # number format setting: true shows 1.23e9 instead of 
 
 static func money(v: float) -> String:
 	## £12.50 under 1,000; £19,284 up to a billion; then £1.25B and £3.4T.
+	v = safe_money(v)
 	var a := absf(v)
 	var sign := "-" if v < 0.0 else ""
 	if a < 1000.0:
@@ -7661,6 +8007,7 @@ static func money(v: float) -> String:
 static func cash_text(v: float) -> String:
 	## Cash to the penny while it fits on screen (£1,385.62). From ten million
 	## it switches to four figures, like £177.9M.
+	v = safe_money(v)
 	var a := absf(v)
 	if a >= 1e7:
 		return _short(v, 4)
@@ -7671,6 +8018,7 @@ static func cash_text(v: float) -> String:
 
 static func money_short(v: float) -> String:
 	## Three figures, no trailing zeros: £32K, £1.2M, £12.27M, £383K.
+	v = safe_money(v)
 	var a := absf(v)
 	var sign := "-" if v < 0.0 else ""
 	if a < 999.5:
@@ -7681,9 +8029,12 @@ static func money_short(v: float) -> String:
 
 
 static func _short(v: float, figs: int) -> String:
+	## NaN reads £0 and inf the largest figure; past the last suffix (1,000Dc)
+	## the number is written like 1.2e40 whatever the setting (p2 M1).
+	v = safe_money(v)
 	var a := absf(v)
 	var sign := "-" if v < 0.0 else ""
-	if sci and a >= 1e6:
+	if (sci and a >= 1e6) or a >= float(BIG_UNITS[0][0]) * 999.5:
 		var e := int(floor(log(a) / log(10.0)))
 		var m := a / pow(10.0, e)
 		if m >= 9.995:

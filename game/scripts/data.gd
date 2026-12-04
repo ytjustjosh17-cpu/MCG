@@ -8,6 +8,7 @@ const UNITS_PER_STAGE := 5
 const UNIT_PRICE_GROWTH := 1.13
 const OFFLINE_CAP_H := 8.0
 const CLOCK_TRUST_S := 604800.0   # a2 M9: the latest time seen is trusted at most 7 days ahead of the clock (the longest term)
+const CLOCK_PULL_DAYS := 30.0   # p2 H1: and pulled back at most once per 30 days played
 const MAX_LEVEL := 25
 const SELL_TAX := 0.12
 const ITEM_RESALE := 0.8
@@ -381,6 +382,7 @@ const WHEEL := [
 	["cash", 5.0, 22], ["chips", 10.0, 18], ["cash", 10.0, 16], ["chips", 20.0, 12],
 	["cash", 20.0, 12], ["chips", 45.0, 8], ["cash", 60.0, 7], ["cash", 180.0, 5],
 ]
+const WHEEL_MIN_H := 1000.0   # the wheel pays on at least this much an hour (a run with no company yet)
 # Bank (1.2, raised in 1.4). Savings earn interest every hour, capped so they
 # never beat running companies. Loans are paid back in set instalments; if
 # cash is short on a payment, it goes into the minus and income pays it off
@@ -395,7 +397,6 @@ const BANK_CAP_FLOOR := 100.0     # (and at least £100/h of room early on)
 # Auto deposit (1.4.x): a switch on the Bank page. Every pound earned goes
 # straight into savings, up to the full-rate line (the rest to cash). Never
 # while you owe, never during a casino round, never a withdrawal.
-const AUTO_DEP_MIN := 1.0         # savings with less than £1 of room left count as full
 const LOAN_MAX_H := 12.0          # borrow up to 12 hours of base income (was 6)
 const LOAN_MIN := 5000.0          # or at least this much
 const LOAN_FEE := 0.20            # repay 120% of what you borrowed (was 125%)
@@ -411,7 +412,7 @@ const TERM_CAP_MIN := 1000.0     # 1.3.x: was £10K, which early on let a day of
 const TERM_BREAK_FEE := 0.05      # break early: no interest, and 5% of what you locked
 const REBIRTH_MIN := 1.0e10          # net worth a run must add to rebirth, on top of its start cash (gives 10 RBP)
 const RBP_SOFT_CAP := 1000.0         # past this a rebirth's RBP grows much more slowly (1.2)
-const RBP_MAX := 1.0e15              # a rebirth never gives more (only an edited save gets near it)
+const RBP_MAX := 1.0e6               # a rebirth never gives more (p2 M2: a real run gives under 10,000; the tree costs 12,301)
 const SUN_PER_DAY := 4                # never more than this a day
 # What a caught sun gives: chance of a cash prize, else a short buff (1.1).
 const SUN_CASH_CHANCE := 0.5
@@ -454,7 +455,7 @@ const MONTHLY_POOL := [
 	["weeklies", "Finish %d weekly goals", 6, ""],
 	["taps", "Tap %s times", 20000, ""],
 	["invest", "Invest %d times", 40, ""],
-	["suns", "Catch %d golden suns", 12, ""],
+	["sun", "Catch %d golden suns", 12, ""],
 	["deal", "Take %d deals", 10, ""],
 	["units", "Buy %d units", 150, "units"],
 	["expand", "Finish %d expansions", 30, "expand"],
@@ -646,7 +647,6 @@ const MODEL_NAMES := {
 # service a company earns +WELL_KEPT, fading to exactly 1.2's pay at 75%
 # (about three days). New companies start at 75%. Ignoring it costs nothing.
 const WELL_KEPT := 0.20
-const NEW_UNIT_LIFT := false  # on: a new unit would lift the condition average (robot: too generous to ignorers)
 const SERVICE_AT := 0.75     # the bonus is gone at this condition; "Service all" shows below it
 const SERVICE_H := 0.25      # hours of plain company income for a service from 75% or below
 const TWIST_LOCK_S := 43200.0   # a focus, trading spot or night shift can change once every 12 h
@@ -771,23 +771,29 @@ const WHATS_NEW := [   # one change a line, in plain sentences
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
 const WHATS_NEW_PHONE_ONLY := ["widget"]
+# Lines about something only a computer has: a phone leaves them out (p1 L4).
+# Matched as written ("Casino on PC: ...", "PC: ...").
+const WHATS_NEW_PC_ONLY := ["on PC:", "PC:"]
 
 
 static func whats_new_text(desktop: bool) -> String:
-	## What's new as one text. Phones: one line each, as always. A computer
-	## leaves out phone-only lines and puts a blank line between notes, so a
-	## wrapped note never runs into the next.
-	if not desktop:
-		return "\n".join(WHATS_NEW)
+	## What's new as one text. Phones: one line each, as always, without the
+	## computer-only lines. A computer leaves out phone-only lines and puts a
+	## blank line between notes, so a wrapped note never runs into the next.
 	var keep: Array = []
 	for line in WHATS_NEW:
-		var phone := false
-		for w in WHATS_NEW_PHONE_ONLY:
-			if String(line).to_lower().contains(String(w)):
-				phone = true
-		if not phone:
+		var other := false
+		if desktop:
+			for w in WHATS_NEW_PHONE_ONLY:
+				if String(line).to_lower().contains(String(w)):
+					other = true
+		else:
+			for w in WHATS_NEW_PC_ONLY:
+				if String(line).contains(String(w)):
+					other = true
+		if not other:
 			keep.append(String(line))
-	return "\n\n".join(keep)
+	return "\n\n".join(keep) if desktop else "\n".join(keep)
 
 
 # What each game pays back over time, as its own info sheet says (the three

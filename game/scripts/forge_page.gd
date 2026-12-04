@@ -294,6 +294,7 @@ func spin() -> bool:
 		return false
 	var res := math.base_spin(bet(), ante, true)
 	res["paid"] = Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	res["limit_cut"] = float(res["total"]) > 0.0 and Game.casino_capped
 	_shown_chips = before - st
 	_play_round(res)
 	return true
@@ -311,6 +312,7 @@ func buy_now() -> bool:
 		return false
 	var res := math.buy(bet(), true)
 	res["paid"] = Game.casino_pay(float(res["total"])) if float(res["total"]) > 0.0 else 0.0
+	res["limit_cut"] = float(res["total"]) > 0.0 and Game.casino_capped
 	_shown_chips = before - cost
 	_play_round(res)
 	return true
@@ -467,7 +469,7 @@ func _finish(res: Dictionary) -> void:
 			if not Motion.reduced():
 				var c := Confetti.new(Vector2(Kit.screen().x * 0.5, _grid.global_position.y + 140.0), 80)
 				get_tree().root.get_node("Kit").add_child(c)
-		if paid < float(res["total"]) - 0.01:
+		if bool(res.get("limit_cut", false)):
 			Kit.toast("Round capped at the casino limit, %s" % Game.money_short(Game.casino_max_win()))
 		if bool(res.get("capped", false)):
 			Kit.toast("Max win reached: 5,000× the bet")

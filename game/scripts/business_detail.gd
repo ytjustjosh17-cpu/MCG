@@ -779,6 +779,9 @@ func refresh() -> void:
 		notes.append("Merger ×%.1f" % Game.merger_mult(id))
 	if Game.ibost_active():
 		notes.append("×2 income on")
+	var po := Game.next_payout(id)   # p1 M2: an order deal waiting to pay
+	if not po.is_empty():
+		notes.append("Order pays %s in %s" % [Game.money_short(float(po["amount"])), UI.dur(maxf(60.0, float(po["left"])))])
 	_boost_note.text = " · ".join(notes)
 	_boost_note.visible = not notes.is_empty()
 	_refresh_units(b, units, cap, full)
@@ -840,7 +843,7 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 	Page.set_enabled(_buy, n > 0 and Game.cash >= cost, not _desk)   # a computer: outlined (the summary holds the pale one)
 
 
-func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool) -> void:
+func _refresh_expand(_b: Dictionary, stage: int, _units: int, _cap: int, full: bool) -> void:
 	if stage >= Data.MAX_STAGE:
 		_exp_title.text = "Fully expanded"
 		for n in [_exp_body, _exp_bar, _exp_btn, _exp_eta]:
@@ -861,10 +864,8 @@ func _refresh_expand(b: Dictionary, stage: int, units: int, cap: int, full: bool
 	_exp_title.text = "Stage %d · Builds in %s" % [stage + 1, _span(Game.expansion_seconds(id))]
 	_exp_body.visible = true
 	# What it is worth: the stage lift now, and with the new units filled too.
-	var inc := Game.biz_income(id)
-	var mult := float(b["stage_mult"])
-	var now_gain := inc * (mult - 1.0)
-	var full_gain := (inc / float(maxi(units, 1)) * float(cap + Data.UNITS_PER_STAGE) * mult - inc) if units > 0 else 0.0
+	var now_gain := Game.expand_gain(id)
+	var full_gain := Game.expand_gain(id, true)
 	_exp_gain = Vector2(now_gain, full_gain)
 	_exp_body.text = ("+%s/h now · +%s/h when full" % [Game.money_short(now_gain), Game.money_short(full_gain)]) if _desk else ("Adds +%s /h" % Game.money_short(now_gain))   # phone: "when full" is in the sheet
 	_exp_bar.visible = false
