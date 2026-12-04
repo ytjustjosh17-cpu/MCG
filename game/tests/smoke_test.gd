@@ -1502,6 +1502,7 @@ func _run() -> void:
 	_check(ss_reset[0], "a reset tells the pages (game_reset), so Earn's Recent log can forget the old game")
 	await _test_v13(game)
 	await _desktop(game)
+	_logo_checks()
 	# Money stress test (1.2): a long frame pays at most 1 s; bad numbers do nothing.
 	game.reset_game(true)
 	game.cash = 1.0e6
@@ -4409,3 +4410,76 @@ func _v16(game) -> void:
 	_check(String(mt["id"]) == "sun" and float(mt["progress"]) == 4.0 and not game.counters.has("rigs_bought") and not game.counters.has("auto_bought") and float(game.history[0][1]) == 123457000.0 and int(game.to_dict()["version"]) == game.SAVE_VERSION and game.next_payout().size() == 2 and game.next_payout("shop").is_empty() and game._clock_pull_ok() == (float(game.counters.get("days_played", 0.0)) >= Data.CLOCK_PULL_DAYS),
 		"v26 save loads: the monthly sun goal is moved over and counts, old counters go, history is rounded")
 	game.reset_game(true)
+
+
+func _png(path: String) -> Image:
+	## A PNG read as bytes (not through the import system, as the exporters read it).
+	var img := Image.new()
+	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(path)) != OK:
+		return null
+	img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+func _logo_checks() -> void:
+	## The Split sun logo (docs/DESIGN.md, Logo): app icons, boot splash, SunMark.
+	# Windows .ico: exactly the six sizes Godot 4.4's export reads; the 16 px
+	# frame is its own master, with no pale bar.
+	var ico := FileAccess.get_file_as_bytes("res://assets/icon.ico")
+	var sizes: Array = []
+	var small: Image = null
+	if ico.size() > 6 and ico.decode_u16(2) == 1:
+		for k in ico.decode_u16(4):
+			var e := 6 + 16 * k
+			var w := ico[e] if ico[e] != 0 else 256
+			sizes.append(w)
+			if w == 16:
+				small = Image.new()
+				if small.load_png_from_buffer(ico.slice(ico.decode_u32(e + 12), ico.decode_u32(e + 12) + ico.decode_u32(e + 8))) != OK:
+					small = null
+	sizes.sort()
+	_check(sizes == [16, 32, 48, 64, 128, 256], "icon.ico holds 16, 32, 48, 64, 128 and 256 px (%s)" % [sizes])
+	var bar16 := 0
+	var red16 := 0
+	if small != null:
+		small.convert(Image.FORMAT_RGBA8)
+		for y in 16:
+			for x in 16:
+				var c := small.get_pixel(x, y)
+				if c.a > 0.5 and Vector3(c.r - UI.TEXT.r, c.g - UI.TEXT.g, c.b - UI.TEXT.b).length() < 0.15:
+					bar16 += 1
+				if c.a > 0.5 and c.r > 0.8 and c.g < 0.3:
+					red16 += 1
+	_check(small != null and bar16 == 0 and red16 > 30, "the 16 px icon is the hand-drawn master: red halves, no pale bar (%d bar, %d red px)" % [bar16, red16])
+	# Android adaptive foreground and monochrome: every painted pixel inside the
+	# 66 dp safe circle (radius 132 of 432), so no launcher mask clips the mark.
+	for n in ["fg", "mono"]:
+		var img := _png("res://android/icon_%s_432.png" % n)
+		var far := 0.0
+		var painted := 0
+		if img != null:
+			for y in img.get_height():
+				for x in img.get_width():
+					if img.get_pixel(x, y).a > 0.0:
+						painted += 1
+						far = maxf(far, Vector2(x + 0.5 - 216.0, y + 0.5 - 216.0).length())
+		_check(img != null and img.get_size() == Vector2i(432, 432) and painted > 1000 and far <= 132.0, "adaptive %s icon stays inside the 66 dp safe circle (reaches %.1f of 132)" % [n, far])
+	var bg := _png("res://android/icon_bg_432.png")
+	_check(bg != null and bg.get_pixel(5, 5).is_equal_approx(UI.SKY) and bg.get_pixel(216, 216).is_equal_approx(UI.SKY), "adaptive background is flat SKY")
+	# Boot splash: on, the symbol about 30% of the width, transparent round it
+	# (so the BG colour shows), and small enough not to slow the start.
+	var sp_path := String(ProjectSettings.get_setting("application/boot_splash/image", ""))
+	var sp := _png(sp_path) if sp_path != "" else null
+	var box := sp.get_used_rect() if sp != null else Rect2i()
+	var share := float(box.size.x) / float(sp.get_width()) if sp != null else 0.0
+	_check(bool(ProjectSettings.get_setting("application/boot_splash/show_image", false)) and sp != null and sp.get_pixel(0, 0).a == 0.0
+		and absf(share - 0.3) < 0.03 and absf(box.get_center().x - sp.get_width() / 2) <= 2 and FileAccess.get_file_as_bytes(sp_path).size() < 64 * 1024
+		and (ProjectSettings.get_setting("application/boot_splash/bg_color") as Color).to_html(false) == UI.BG.to_html(false),
+		"boot splash shows the Split sun at %d%% of the width on BG" % roundi(share * 100.0))
+	# SunMark: every point inside REACH * r, both halves the same red, the bar between them.
+	var top := SunMark.half(Vector2(-SunMark.SHIFT, -SunMark.HALF_GAP), 1.0, true)
+	var bottom := SunMark.half(Vector2(SunMark.SHIFT, SunMark.HALF_GAP), 1.0, false)
+	var reach := 0.0
+	for q in top + bottom:
+		reach = maxf(reach, q.length())
+	_check(absf(reach - SunMark.REACH) < 0.01 and top[0].y < 0.0 and bottom[0].y > 0.0 and SunMark.box(8.0).y == 18.0, "SunMark matches geometry.txt (reach %.3f r)" % reach)
