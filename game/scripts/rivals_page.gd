@@ -174,7 +174,9 @@ func refresh() -> void:
 		t.pressed.connect(func():
 			Kit.tick()
 			_top_open = not _top_open
-			refresh())
+			# After the tap: the rebuild frees this row, and the tap's input
+			# still walks up from it ("!is_inside_tree" errors).
+			refresh.call_deferred())
 		_put(t, phone)
 		first = false
 	if phone == null:
@@ -252,7 +254,7 @@ func _add_toggle(n: int, phone: VBoxContainer) -> void:
 	t.pressed.connect(func():
 		Kit.tick()
 		_open = not _open
-		refresh())
+		refresh.call_deferred())   # after the tap (the rebuild frees this row)
 	_put(t, phone)
 
 

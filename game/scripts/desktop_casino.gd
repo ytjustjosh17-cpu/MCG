@@ -666,7 +666,8 @@ class Sign extends Control:
 		var gap := float(jf) * 0.4
 		var row_w := cw + gap + jw
 		if row_w > board.size.x - 24.0:
-			jf = int(float(jf) * (board.size.x - 24.0 - cw - gap) / maxf(1.0, jw))
+			# A squeezed board (a pane closing) could give 0 or less: font size 0 errors.
+			jf = maxi(8, int(float(jf) * (board.size.x - 24.0 - cw - gap) / maxf(1.0, jw)))
 			jw = f.get_string_size(jackpot, HORIZONTAL_ALIGNMENT_LEFT, -1, jf).x
 			row_w = cw + gap + jw
 		var bx := board.get_center().x - row_w * 0.5

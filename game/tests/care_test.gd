@@ -7,6 +7,9 @@ extends SceneTree
 ##   (problem reports are shared; the example user is Sam).
 ## - Settings: a backup file over 5 MB is refused before it is read; Reset
 ##   starts the first-time guide again; Licences opens its page.
+## - Rivals (phone): a real tap on "Show N richer" rebuilds the list after
+##   the tap, not during it (the tap's input walked up from a freed row:
+##   "!is_inside_tree" errors, which check_all fails on).
 ## - Words and sounds: "1 round" (not "1 rounds"); buying a unit plays the
 ##   buy sound, not just the tap.
 
@@ -63,6 +66,8 @@ func _run() -> void:
 	_words()
 	await _buy_sound()
 	await _settings_checks()
+	if not desk:
+		await _rivals_toggle()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
 
@@ -206,3 +211,36 @@ func _settings_checks() -> void:
 		_ok(guide_on, "after Reset the first-time guide starts again")
 		_ok(main._current == 0, "after Reset the game shows Earn, where the guide starts")
 	await _close_settings()
+
+
+func _tap(at: Vector2) -> void:
+	## A finger: a touch, which the phone turns into a mouse click (as p2's spam did).
+	for down in [true, false]:
+		var tt := InputEventScreenTouch.new()
+		tt.index = 0
+		tt.pressed = down
+		tt.position = at
+		Input.parse_input_event(tt)
+
+
+func _rivals_toggle() -> void:
+	var rp := RivalsPage.new()
+	main.push(rp)
+	await _wait(0.7)
+	var t: Control = null
+	for b in rp.find_children("*", "Row", true, false):
+		if String(b.title_l.text).begins_with("Show ") and (b as Control).is_visible_in_tree():
+			t = b
+			break
+	_ok(t != null, "Rivals has a Show richer or Show passed row")
+	if t != null:
+		var before: String = String(t.title_l.text)
+		_tap(t.get_global_rect().get_center())
+		await _wait(0.3)
+		var after := ""
+		for b in rp.find_children("*", "Row", true, false):
+			if String(b.title_l.text).begins_with("Hide "):
+				after = String(b.title_l.text)
+		_ok(after != "", "a tap on '%s' opens the group (%s)" % [before, after])
+	main.pop()
+	await _wait(0.6)
