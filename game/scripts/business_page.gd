@@ -980,12 +980,7 @@ func _d_act(id: String, nb: Dictionary, can: bool):
 	var t := "Buy" if what == "unit" else "Expand"
 	if btn.text != t:
 		btn.text = t
-	if not btn.has_meta("can") or bool(btn.get_meta("can")) != can:
-		btn.set_meta("can", can)
-		if can:
-			UI.paint_outline(btn, UI.TEXT, 8)
-		else:
-			UI.paint_off(btn, 8)
+	PriceChip.paint(btn, PriceChip.state(can), false)   # one chip look for Buy and Expand alike
 	var cost := float(nb["cost"])
 	var does := ("Buy 1 %s for %s: +%s" % ["unit", Game.money_short(cost), per_h(float(nb["gain"]))]) if what == "unit" \
 		else ("Expand to stage %d for %s: +%s once built" % [int(Game.biz[id]["stage"]) + 1, Game.money_short(cost), per_h(float(nb["gain"]))])
@@ -1052,8 +1047,8 @@ func _d_build_extras() -> void:
 	var bonus := int(round(Data.WELL_KEPT * 100.0))
 	var base := int(round(Data.SERVICE_AT * 100.0))
 	# Only the marks: the columns explain themselves in their tooltips.
-	var warn := UI.label("▼ amber", Kit.fs_secondary(), UI.WARN, true)
-	var wl := _d_key_line(warn, "", "Well kept fading: service it")
+	var warn := UI.label("▼ Fading", Kit.fs_secondary(), UI.WARN, true)
+	var wl := _d_key_line(warn, "", "Well kept bonus: service it")
 	wl.tooltip_text = "%d%% is normal pay. A service lifts it to 100%%: Well kept, up to +%d%%, fading over a few days" % [base, bonus]
 	kv.add_child(wl)
 	var medals := HBoxContainer.new()

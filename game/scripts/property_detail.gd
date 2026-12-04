@@ -84,6 +84,7 @@ func refresh() -> void:
 	if _sell.text != st:
 		_sell.text = st
 	var imps: Array = Game.props[str(index)]["imps"]
+	var pick := pick_imp()
 	for k in range(_imps.size()):
 		var imp: Array = Data.IMPROVEMENTS[k]
 		var r: Row = _imps[k]
@@ -97,7 +98,8 @@ func refresh() -> void:
 		if imps[k]:
 			BusinessPage.plain_value(r, "Done")
 		else:
-			BusinessPage.price_pill(r, Game.money_short(cost), Game.cash >= cost)
+			var can := Game.cash >= cost
+			PriceChip.row(r, Game.money_short(cost) if can else PriceChip.wait_text(Game.money_short(cost), cost), PriceChip.state(can, k == pick))
 
 
 func _tenant_short() -> String:
@@ -113,6 +115,24 @@ func _tenant_short() -> String:
 		return "Rent +%d%%, at its top" % g
 	var left := days - int(d)
 	return "Rent +%d%%, rises %d more day%s" % [g, left, "" if left == 1 else "s"]   # plain words (a3 M13)
+
+
+func pick_imp() -> int:
+	## The one filled chip here: the improvement you can pay for now that adds
+	## the most rent for its price. -1 when none is in reach.
+	var imps: Array = Game.props[str(index)]["imps"]
+	var best := -1
+	var best_v := 0.0
+	var rent := Game.prop_rent(index)
+	for k in range(imps.size()):
+		var cost := Game.prop_price(index) * float(Data.IMPROVEMENTS[k][1])
+		if imps[k] or cost > Game.cash or cost <= 0.0:
+			continue
+		var v := (_rent_with(k) - rent) / cost
+		if best < 0 or v > best_v:
+			best = k
+			best_v = v
+	return best
 
 
 func _rent_without(k: int) -> float:
@@ -273,6 +293,7 @@ func _refresh_desk() -> void:
 	if _sell.text != st:
 		_sell.text = st
 	var imps: Array = Game.props[str(index)]["imps"]
+	var pick := pick_imp()
 	var rows: Array = []
 	for k in range(_dk_up_btns.size()):
 		var imp: Array = Data.IMPROVEMENTS[k]
@@ -287,7 +308,7 @@ func _refresh_desk() -> void:
 			var t := "Buy · " + Game.money_short(cost)   # the one price button form
 			if b.text != t:
 				b.text = t
-			Plain.desk_enabled(b, Game.cash >= cost)
+			PriceChip.paint(b, PriceChip.state(Game.cash >= cost, k == pick), false)
 			b.tooltip_text = "Buy for %s: +%d%% rent on this home" % [Game.money(cost), int(float(imp[2]) * 100)]
 		rows.append({"id": str(k), "cells": {"name": imp[0], "eff": eff, "buy": cell}, "colors": {"buy": Plain.sub_col(), "eff": UI.TEXT if not imps[k] else Plain.sub_col()}})
 	_dk_ups.set_rows(rows)

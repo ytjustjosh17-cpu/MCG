@@ -88,6 +88,7 @@ func refresh() -> void:
 	if _dv != null:
 		_dv.refresh()
 		return
+	var pick := pick_id()
 	if _away != null:
 		var st := Game.away_steps()
 		var hn := int(st["hours_now"])
@@ -96,7 +97,8 @@ func refresh() -> void:
 			BusinessPage.plain_value(_away, "Full: %s" % hrs(hn))
 		else:
 			var price := float(st["next_price"])
-			BusinessPage.price_pill(_away, "+%s · %s" % [hrs(int(st["next_hours"]) - hn), Game.money_short(price)], Game.cash >= price)
+			var step := "+%s · %s" % [hrs(int(st["next_hours"]) - hn), Game.money_short(price)]
+			PriceChip.row(_away, step, PriceChip.state(Game.cash >= price, pick == "away"))
 	for u in Data.UPGRADES:
 		var r: Row = _rows.get(u[0])
 		if r == null:
@@ -107,7 +109,27 @@ func refresh() -> void:
 			BusinessPage.plain_value(r, "Owned")
 		else:
 			r.set_texts(u[1], change_line(String(u[0]), String(u[2])))
-			BusinessPage.price_pill(r, Game.money_short(cost), Game.cash >= cost)
+			var can := Game.cash >= cost
+			PriceChip.row(r, Game.money_short(cost) if can else PriceChip.wait_text(Game.money_short(cost), cost), PriceChip.state(can, pick == String(u[0])))
+
+
+static func pick_id() -> String:
+	## The one filled chip on Head office: the cheapest thing you can pay for
+	## now (an upgrade's id, or "away" for the next away step), as Smart
+	## spend buys office upgrades cheapest first. "" when nothing is in reach.
+	var best := ""
+	var best_cost := INF
+	for u in Data.UPGRADES:
+		var c := float(u[3])
+		if not Game.has_up(u[0]) and c <= Game.cash and c < best_cost:
+			best = String(u[0])
+			best_cost = c
+	var st := Game.away_steps()
+	if int(st["level"]) < int(st["max"]):
+		var p := float(st["next_price"])
+		if p <= Game.cash and p < best_cost:
+			best = "away"
+	return best
 
 
 static func hrs(n: int) -> String:
@@ -378,10 +400,10 @@ class DeskView extends VBoxContainer:
 		_away_bar.value = float(st["level"])
 		if full:
 			_away_btn.text = "Full: %s" % HeadOfficePage.hrs(hn)
-			UI.paint_off(_away_btn, 8)
+			PriceChip.paint(_away_btn, PriceChip.WAIT, false)
 			_away_btn.tooltip_text = "Every step bought. Resets when you rebirth"
 		else:
 			var price := float(st["next_price"])
 			_away_btn.text = "+%s · %s" % [HeadOfficePage.hrs(int(st["next_hours"]) - hn), Game.money_short(price)]
-			UI.paint_outline(_away_btn, UI.TEXT if Game.cash >= price else BusinessPage.dsub(), 8)
+			PriceChip.paint(_away_btn, PriceChip.state(Game.cash >= price), false)
 			_away_btn.tooltip_text = "Next step: %s. Resets when you rebirth" % HeadOfficePage.hrs(int(st["next_hours"]))

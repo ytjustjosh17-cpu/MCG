@@ -399,10 +399,11 @@ class CollectionPage extends Page:
 				if not can and wait != "":
 					sub = "Afford in " + wait   # one idea per line, so "4 min of tapping" fits
 			r.set_texts(it[0], sub)
-			# Only the next one, when you can pay, is a filled pill (the list's one
-			# action); every other price is plain text, dimmer when out of reach.
-			if can and i == next:
-				BusinessPage.price_pill(r, Game.money_short(price), true)
+			# Only the next one is a chip, filled when you can pay (the list's one
+			# best buy, PriceChip); every other price is plain text, dimmer when
+			# out of reach. Its wait is already on the row's sub-line.
+			if i == next:
+				PriceChip.row(r, Game.money_short(price), PriceChip.state(can, true))
 			else:
 				Plain.price(r, Game.money_short(price), UI.TEXT if can else UI.SUB)
 
@@ -504,7 +505,7 @@ class CollectionPage extends Page:
 					next = i
 				var can := Game.cash >= price
 				bt.text = "Buy"
-				Plain.desk_enabled(bt, can)
+				PriceChip.paint(bt, PriceChip.state(can, i == next))   # filled only for the next one you can pay
 				var wait := ItemsPage.wait_text(price)
 				bt.tooltip_text = ("Buy for " + Game.money(price)) if can else ("Need %s more" % Game.money_short(price - Game.cash) + (" · Afford in " + wait if wait != "" else ""))
 				tip = "Last one" if have == total - 1 else ("Next" if i == next else "")

@@ -182,18 +182,10 @@ func _after_wait() -> void:
 
 
 static func claim_pill_box() -> StyleBoxFlat:
-	## The one "Claim" pill look, on every list: a light outline on the card,
-	## so it reads as a button without a row of bright fills. A computer: the
-	## outline button look (corners 8, a 1 px edge).
-	if Kit.desktop:
-		var d := UI.box(UI.PANEL, 8)
-		d.border_color = UI.DIM
-		d.set_border_width_all(1)
-		return d
-	var sb := UI.box(UI.PANEL, 16)
-	sb.border_color = UI.TEXT
-	sb.set_border_width_all(2)
-	return sb
+	## The one "Claim" pill look, on every list: the PriceChip "ready" look
+	## (a 1 px DIM edge, no fill), so a row of Claims never reads as a row
+	## of bright fills. Goals and the medal rows use it too.
+	return PriceChip.box(PriceChip.READY, 0)
 
 
 func _sep() -> ColorRect:
@@ -226,7 +218,7 @@ func _row(r: Dictionary) -> Control:
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var pl := UI.label("Claim", Kit.fs_caption() if Kit.desktop else 13, UI.TEXT, true)
 	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pl.custom_minimum_size = Vector2(0, 26 if Kit.desktop else 32)
+	pl.custom_minimum_size = Vector2(0, 26 if Kit.desktop else PriceChip.SHAPE_H - 2.0)   # 36 with the edge
 	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var pm := MarginContainer.new()
 	pm.add_theme_constant_override("margin_left", 12)

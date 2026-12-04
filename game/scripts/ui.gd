@@ -60,7 +60,10 @@ const ROUL_RED := Color("#C42A20")
 const ROUL_BLACK := Color("#0A1516")
 const ROUL_GREEN := Color("#1E8758")
 const GOLD := Color("#E9C46A")
-const CHIP_COL := [Color("#E9EEEC"), Color("#D2362B"), Color("#2F6FB8"), Color("#2E9A62"), Color("#1A1F22"), Color("#7C4DB0")]
+# Chips (1.6): calmer, so the felt and the one red sun lead. One colour per
+# value, still apart at a glance: ivory, oxblood, slate blue, bottle green,
+# black, brass (it was purple: no purple, DESIGN). Index 0 stays the light one.
+const CHIP_COL := [Color("#E9EEEC"), Color("#B23A30"), Color("#3B6796"), Color("#2C7D56"), Color("#1A1F22"), Color("#9A7A3A")]
 # Casino room (1.4 PC casino): Monte Carlo tables in a dark room. Felt in
 # three steps (lamp pool, centre, edge), printed felt ink, walnut rails,
 # leather armrests, brass trim lit from the top left, neon only on slot
@@ -285,7 +288,8 @@ static func place(c: Control, x: float, y: float, w := -1.0, h := -1.0) -> Contr
 	return c
 
 
-static func pill(text: String, bg: Color, fg: Color, size := 17, radius := 22) -> Button:
+static func pill(text: String, bg: Color, fg: Color, size := 17, radius := 24) -> Button:
+	## Every pill is h/2 (24 for the 48 px button): pass the radius for other heights.
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
@@ -295,7 +299,7 @@ static func pill(text: String, bg: Color, fg: Color, size := 17, radius := 22) -
 	return b
 
 
-static func paint(b: Button, bg: Color, fg: Color, radius := 22, edge := Color(0, 0, 0, 0)) -> void:
+static func paint(b: Button, bg: Color, fg: Color, radius := 24, edge := Color(0, 0, 0, 0)) -> void:
 	## `edge` draws a 1 px border (the outline look, see paint_outline).
 	# Repainting the same look makes 5 styleboxes and re-measures the
 	# button: skip it when nothing changed (pages repaint often).
@@ -303,6 +307,7 @@ static func paint(b: Button, bg: Color, fg: Color, radius := 22, edge := Color(0
 	if b.get_meta("ui_paint", []) == key:
 		return
 	b.set_meta("ui_paint", key)
+	b.remove_meta("chip")   # a PriceChip look must repaint if it comes back
 	var down := bg.lerp(Color.BLACK, 0.15) if bg.a > 0.0 or edge.a == 0.0 else RAISED
 	var desk := Kit.desktop
 	for st in ["normal", "hover", "pressed", "disabled"]:

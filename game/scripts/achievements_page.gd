@@ -357,10 +357,7 @@ func _desk_row(grp: Dictionary) -> Dictionary:
 		# The claim looks like the button it is (the whole row claims): 36 tall.
 		var pill := PanelContainer.new()
 		pill.custom_minimum_size = Vector2(0, 36)
-		var pb := UI.box(Color(0, 0, 0, 0), 6, 12, 4)
-		pb.set_border_width_all(1)
-		pb.border_color = UI.TEXT
-		pill.add_theme_stylebox_override("panel", pb)
+		pill.add_theme_stylebox_override("panel", PriceChip.box(PriceChip.READY, 12, 4))   # the one Claim look
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var pl := UI.label("", Kit.fs_secondary(), UI.TEXT, true)
@@ -374,7 +371,7 @@ func _desk_row(grp: Dictionary) -> Dictionary:
 	var next_txt := "Every tier done" if nxt < 0 else (why if why != "" else String(tiers[nxt]["title"]))
 	var meter: ProfilePage.Meter = _meters[m]
 	if nxt < 0:
-		meter.set_value(1.0, "Done", UI.GOLD)
+		meter.set_value(1.0, "Done", UI.TEXT)   # done is TEXT (gold is the casino's)
 	else:
 		var goal := float(tiers[nxt]["goal"])
 		var have := minf(Game.metric(m), goal)

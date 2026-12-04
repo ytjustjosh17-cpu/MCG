@@ -763,6 +763,7 @@ func refresh() -> void:
 	var units := int(s["units"])
 	var cap := Game.capacity(id)
 	var full := units >= cap
+	_pick = _pick_kind()
 	# Summary.
 	_income.set_value(Game.biz_income(id))
 	_stage_l.text = "Stage %d of %d" % [stage, Data.MAX_STAGE]
@@ -840,7 +841,27 @@ func _refresh_units(_b: Dictionary, units: int, cap: int, full: bool) -> void:
 		_unit_note.text = ("+%s/h each" if _desk else "+%s /h each") % Game.money_short(Game.biz_income(id) / float(maxi(1, units))) + ("" if mile_txt == "" else " · " + mile_txt)
 	var cost := Game.bulk_cost(id, shown)
 	_buy.text = "+%d · %s" % [shown, Game.money_short(cost)]
-	Page.set_enabled(_buy, n > 0 and Game.cash >= cost, not _desk)   # a computer: outlined (the summary holds the pale one)
+	if _desk:
+		PriceChip.paint(_buy, PriceChip.state(n > 0 and Game.cash >= cost))   # the summary holds the pale one
+	else:
+		# The phone's main button keeps its 52 px shape; it is filled only
+		# while a unit is this company's best buy (PriceChip: a fill means
+		# "best next buy"), outlined when something else is.
+		Page.set_enabled(_buy, n > 0 and Game.cash >= cost, _pick == "unit" or _pick == "")
+
+
+func _pick_kind() -> String:
+	## PriceChip (1.6): the one filled control on a company page is its best
+	## buy you can pay for now, by payback, from the game's own Smart spend
+	## options ("unit", "expand" or "step"); "" when none is in reach. A
+	## computer keeps its pale button in the summary, so it has no pick here.
+	if _desk:
+		return ""
+	var best: Array = []
+	for o in Game._smart_biz_opts(id, Game.cash):
+		if best.is_empty() or float(o[0]) < float(best[0]):
+			best = o
+	return "" if best.is_empty() else String(best[1])
 
 
 func _refresh_expand(_b: Dictionary, stage: int, _units: int, _cap: int, full: bool) -> void:
@@ -884,9 +905,9 @@ func _refresh_expand(_b: Dictionary, stage: int, _units: int, _cap: int, full: b
 		if _d_main != null and String(BusinessPage.next_buy(id)["what"]) == "expand":
 			_exp_btn.visible = false
 	if full and not _desk:
-		Page.set_enabled(_exp_btn, Game.can_expand(id), true)
+		Page.set_enabled(_exp_btn, Game.can_expand(id), _pick == "expand" or _pick == "")
 	else:
-		BusinessPage.set_outline(_exp_btn, Game.can_expand(id))
+		PriceChip.paint(_exp_btn, PriceChip.state(Game.can_expand(id)))
 
 
 func _refresh_condition() -> void:
@@ -906,7 +927,7 @@ func _refresh_condition() -> void:
 	var cost := Game.service_cost(id)
 	_service_btn.visible = c < 0.995
 	_service_btn.text = "Service · " + Game.money_short(cost)
-	BusinessPage.set_outline(_service_btn, Game.cash >= cost)
+	PriceChip.paint(_service_btn, PriceChip.state(Game.cash >= cost))
 
 
 func _refresh_upgrade() -> void:
@@ -930,14 +951,13 @@ func _refresh_upgrade() -> void:
 	_up_btn.visible = true
 	_up_btn.text = Game.money_short(cost)
 	var ready := bool(nx["ready"])
-	# Only say something when it can't be bought yet (say less).
-	if not ready:
-		_up_note.text = "Opens at stage %d" % int(nx["need_stage"])
-	else:
-		var wait := BusinessPage.eta(cost)
-		_up_note.text = ("Afford in " + wait) if Game.cash < cost and wait != "" else ""
+	# Only say something when it can't be bought yet (say less); the wait
+	# for the money sits in the chip itself ("£64.8K · 2 h").
+	_up_note.text = "" if ready else "Opens at stage %d" % int(nx["need_stage"])
 	_up_note.visible = _up_note.text != ""
-	BusinessPage.set_outline(_up_btn, ready and Game.cash >= cost)
+	if ready and Game.cash < cost:
+		_up_btn.text = PriceChip.wait_text(_up_btn.text, cost)
+	PriceChip.paint(_up_btn, PriceChip.state(ready and Game.cash >= cost, _pick == "step"))
 
 
 func _refresh_extras() -> void:
@@ -965,7 +985,7 @@ func _refresh_extras() -> void:
 		var stocked := left > RESTOCK_FULL_S
 		# Price on the button whenever a tap would buy; quiet while still stocked.
 		_tw_btn.text = ("Stocked for %s" % BusinessPage.clk(left)) if stocked else ("Restock · " + Game.money_short(Game.restock_cost(id)))
-		BusinessPage.set_outline(_tw_btn, not stocked and Game.cash >= Game.restock_cost(id), false)   # a tap explains why not
+		PriceChip.paint(_tw_btn, PriceChip.state(not stocked and Game.cash >= Game.restock_cost(id)), false)   # a tap explains why not
 		if gadgets:
 			if left > 0.0:
 				_tw_note.text = "Bonus %s left." % BusinessPage.clk(left) + _lock_text()
@@ -1184,7 +1204,7 @@ func _refresh_synergies() -> void:
 			BusinessPage.plain_value(r, price)
 		else:
 			r.set_texts(sy[1], pct)
-			BusinessPage.price_pill(r, price, Game.cash >= float(sy[6]))
+			PriceChip.row(r, price, PriceChip.state(Game.cash >= float(sy[6])))
 
 
 func _on_synergy(sid: String, r: Row) -> void:
@@ -1304,6 +1324,7 @@ const D_SPLIT_AT := 900.0   # page width from which the summary stands beside th
 static var _d_group := 0    # the group last chosen, kept from company to company
 
 var _desk := false
+var _pick := ""   # this page's one best buy (see _pick_kind)
 var _d_into: VBoxContainer          # where the _d_build_* helpers add their panels
 var _d_qty: Array = []              # the ×1 / ×10 / ×100 / Max buttons
 var _d_up_panel: DeskPanel
@@ -1815,7 +1836,7 @@ func _d_refresh_upgrade() -> void:
 	var ready := bool(nx["ready"])
 	_up_btn.visible = true
 	_up_btn.text = ("Buy · %s" % Game.money_short(cost2)) if ready else "Opens at stage %d" % int(nx["need_stage"])
-	BusinessPage.set_outline(_up_btn, ready and Game.cash >= cost2)
+	PriceChip.paint(_up_btn, PriceChip.state(ready and Game.cash >= cost2))
 	_up_btn.tooltip_text = String(nx["name"]) + "\n" + BusinessPage.change_text(inc, Game.biz_income_after_up(id))
 	_up_change.visible = inc > 0.0
 	_up_change.text = BusinessPage.change_text(inc, Game.biz_income_after_up(id))

@@ -1910,7 +1910,7 @@ class StatusRow extends HBoxContainer:
 			desk = v
 			if v:
 				buy_b.custom_minimum_size = Vector2(56, 32)
-				UI.paint(buy_b, UI.RAISED, UI.TEXT, 8)
+				PriceChip.paint(buy_b, PriceChip.READY, false)   # the one chip look (was a RAISED fill)
 				buy_b.add_theme_font_size_override("font_size", Kit.fs_body())
 				buy_b.tooltip_text = "Buy chips with cash"
 				DeskUI.tip(chips_l, "Your chips")
@@ -1956,6 +1956,7 @@ class StatusRow extends HBoxContainer:
 		rv.add_child(wc)
 		buy_b = UI.pill("Buy", UI.RAISED, UI.TEXT, 15, 18)   # a labelled action, not a lone "+"
 		buy_b.custom_minimum_size = Vector2(64, 48)
+		PriceChip.paint(buy_b, PriceChip.READY, false)   # the one chip look (was a RAISED fill)
 		buy_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		buy_b.pressed.connect(func():
 			Kit.tick()
