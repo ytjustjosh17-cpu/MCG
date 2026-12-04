@@ -125,7 +125,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 - A golden sun sometimes drifts across the tower (max 4 a day, only while playing). Tap it for a small prize.
 - Filters and sorts are drop-downs (`Kit.drop_pill()` + `Kit.pick()`), never rows of chips. On a phone every drop-down is the filled pill (`InvestPage.filled()`, the same as on a company card), never a loose "▾". `Kit.pick()` and sheets that offer amounts show plain rows (label left, value right, a bare tick on the current one), not stacked pills. Lists don't jump while you look at them.
 - The away card on Earn: the main news in 15 px text, and when the away limit cut the pay, "Paid for 8h, the away limit." with Head office as an offer ("Head office can raise it to 9h (£100K).").
-- Earn shows cash to the penny (£1,385.62) as the big number; income and net worth sit below it. One quiet next-step line under income (`Game.next_step()`), tappable, never a card.
+- Earn shows cash to the penny (£1,385.62) as the big number, centred on a phone (it steps over only when it gains a digit). One rate line under it: "+£X/h" and net worth, or with auto deposit the bank glyph, "£X in bank" and the rate (tap it for the Bank). Under that one quiet Next row (`Game.next_step()`): a low `PANEL` bar with a "Next" caption, the words and a chevron, tappable. Rewards are always "Claim", never "Collect". The level pill is gone: Level is the first of three tray tiles (Level, Boost, Auto taps), each its own button with a 3 px bar; only the best one is filled. Service sits outlined at the top right only while a company needs it.
 - Every art kind has its own setting in `Art.SCENES`: where the sun sits and how big, the skyline (city, dense, cranes, hills, none) and the ground (street, water with the sun's reflection, runway, field). Only some get a pylon. A new kind needs its own entry, so no two pictures look alike.
 - A company page (phone) shows one fact per block: units "Adds +£X /h", the next stage "Adds +£X /h", the upgrade "Adds +£X /h", condition "Wears 8% a day". A tap on a block (it carries a chevron) opens a sheet with the rest: before and after, the next milestone, "when full", Well kept.
 - The first-time guide is the only prompt while it runs: Earn holds its next-step line and the Goals dot. It stays as a slim line on pushed pages (so "Buy units" shows on the company page, with a ring on +1) and ends with Items and Goals.
@@ -143,7 +143,7 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 
 ## Words and terms
 
-One word per idea, everywhere: "units" (not outlets, cars, lines or lorries; company pages and Business say "units"), "Stage", "Expand", "Level" ("Lv" only on Earn's small level pill), "Net worth", "/h", "X more", "Done", "Reset", "Upgrades", "Lock" (staking), "points" (rebirth; never "RBP" in player text), "Auto taps" on a phone ("Auto clicker" on a computer, as its button says). Plain words over short codes: "Hour, Day, Week" (not 1H 1D 1W), "Paid each" (not Avg buy); big units from a quadrillion (Qa, Qi) get a key where they show.
+One word per idea, everywhere: "units" (not outlets, cars, lines or lorries; company pages and Business say "units"), "Stage", "Expand", "Level" ("Lv" only on the computer's Auto clicker tile, "Auto clicker · Lv 3"), "Net worth", "/h", "X more", "Done", "Reset", "Upgrades", "Lock" (staking), "points" (rebirth; never "RBP" in player text), "Auto taps" on a phone ("Auto clicker" on a computer, as its button says). Plain words over short codes: "Hour, Day, Week" (not 1H 1D 1W), "Paid each" (not Avg buy); big units from a quadrillion (Qa, Qi) get a key where they show.
 
 ## Words
 
@@ -178,7 +178,7 @@ One word per idea, everywhere: "units" (not outlets, cars, lines or lorries; com
   the one action you can take now.
 - Summaries sit on the page (big number, quiet label beside it), not in a
   card. Groups are 28 px apart, cards in a group 12.
-- Earn's tray icons are bare glyphs with a short bar under them for "ready".
+- Earn's tray tiles are flat `PANEL` boxes with a bare glyph, the title, one value and a 3 px bar; only the one action worth taking is filled (pale).
 - Wording: say what a bonus really does ("until you rebirth"), never
   "permanent" for something a rebirth resets.
 
@@ -294,12 +294,22 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
 - **Right-click menus**: a small `PANEL` card at the mouse, 1 px edge, a short
   shadow, lines 32 high with the hover wash (`ContextMenu.open`). They offer
   what a click already can, faster; nothing lives only there.
-- **Earn's dashboard**: the tower beside a Tapping panel of action rows
-  (`EarnDesk.ActionRow`: glyph, one line of state, a button, a 3 px bar; the
-  one action worth taking is the primary, pale button), the daily gift in brief
-  (`EarnDesk.GiftPanel`) and "Recent" (`EarnDesk.EventLog`), a quiet list of
-  what just happened with amounts in Semibold.
-- **Status bar**: each figure has a fixed slot, as wide as the widest text it
+- **Earn ("One Earn")**: the cash is the page's hero at the top left (Tanker
+  76 at 1080 high, 60 at 768, 46 under 740 units), with "+£X/h income an
+  hour" under it (or the bank glyph and "£X in bank" with auto deposit). The
+  status bar hides its own cash on Earn only, so the cash is never shown
+  twice. Keys, Service, Spend smart and its gear sit at the top right. Under
+  the tower a row of three tiles (`EarnDesk.Tile`: Level, Boost, Auto clicker),
+  each a whole button that never takes focus (Space keeps tapping); only the
+  best one is filled. On the art: the per-tap chip, the combo and any sun
+  buffs (a click on them taps the tower). The right column: Next
+  (`EarnDesk.NextCard`; "Claim" points at the gift or To claim, never Goals),
+  the daily gift (`EarnDesk.GiftPanel`), To claim, Goals (`EarnDesk.GoalsPanel`,
+  three rows; hidden on short windows) and "Recent" (`EarnDesk.EventLog`,
+  "This session +£X" in its header), amounts in Semibold. Claimed money flies
+  to Earn's own cash.
+- **Status bar**: on Earn it leaves the cash (and Next) to the page; on every
+  other section cash comes first. Each figure has a fixed slot, as wide as the widest text it
   can ever show, so nothing slides as cash grows or a purchase takes a digit
   away. Level shows its number,
   a bar and how far your cash is toward the next level ("6, bar, 89%").

@@ -2440,6 +2440,10 @@ func _earn_hero() -> void:
 		await _settle(0.2)
 	_ok(main._current == 0 and main._stack.is_empty(), "Next: a click stays on Earn")
 	g.rewards = keep
+	var keep_why: String = g.smart_why
+	g.smart_why = "Waiting for 5 expansions"
+	_ok(EarnPage.smart_why([]) == "Waiting for 5 expansions", "Spend smart: a press that buys nothing says the game's reason")
+	g.smart_why = keep_why
 	await _settle(0.8)
 
 

@@ -111,6 +111,21 @@ tablet (600), a 640 split screen and a 673 fold stay one centred column. While t
   its gap and back (down to 48) shrink so each of the five tabs keeps 48 units.
 - Safe areas are read fresh on every change, in units, plus a 6 unit gesture
   margin at the bottom on phones.
+- The bottom fade (`main._sync_fade()`) stops short (76 instead of 120) over
+  Earn's tray and over a casino game's pinned action buttons, so neither is
+  darkened.
+
+### Earn on a phone ("Stage", `earn_page.gd`)
+
+- Portrait: a top row of glyphs (Goals and the rest; Service outlined at the
+  right only when needed), the cash centred (Tanker 58, 46 under 700 high),
+  the rate line, a quiet Next row (48), the tower, then the tray: three tiles
+  92 high (80 short, 72 under 520), 8 apart, each with its own bar. Under 520
+  the Next row steps aside.
+- Sideways: cash at the left, the tiles as rows in a `PANEL` tray beside the
+  tower; the Next row moves to the tower column when it does not fit.
+- Fold and tablet use the portrait plan at their width; checked on every
+  size by `devices_test` and `landscape_test`.
 
 ## Do
 
@@ -273,7 +288,7 @@ Scene code reads these through Kit:
 | Part | Size | What it holds |
 |---|---|---|
 | Sidebar (`DeskSidebar`) | 224 wide (`Kit.SIDEBAR_W`), icons only (64) under 1100 units | The sun mark, then three quiet headings: Play (Earn, Business, Goals), Money (Shares, Property, Crypto, Bank, Items) and You (Achievements, Stats, Rebirth, Casino, Profile); Settings and Quit at the foot. Every section shows its key at the right (1 to 9, then 0, R, C, P). Casino shows before it opens too: dim, a lock where its key goes, "Opens in the Rebirth tree" in its tooltip, and a click shows its locked page in the inspector. Under 760 units high the rows tighten (30 high); shorter still, the list scrolls and Settings and Quit stay put. In the icon strip the headings become short lines. Dots as on the tab bar, just after the name, their reason in the tooltip; Goals carries the "reward to claim" dot, Achievements the "medal to claim" dot |
-| Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | Cash first and biggest (Tanker 30) in its own quiet panel with income per hour beside it, then net worth, level with its bar and how far cash is toward the next (89%); the FPS counter (Settings > Graphics) and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
+| Status bar (`DeskTopBar`) | 56 high (`Kit.TOPBAR_H`) | On Earn the cash and Next are hidden (Earn shows its own, `set_on_earn`); elsewhere cash first and biggest (Tanker 30) in its own quiet panel with income per hour beside it, then net worth, level with its bar and how far cash is toward the next (89%); the FPS counter (Settings > Graphics) and the next step on the right (click to go there). Each figure has a fixed slot and a tooltip (income split by source) |
 | Section page | the rest | The page for the chosen section, with a fixed header (`Page.header`) |
 | Inspector | 400 to 560 wide (40% of the page area) | Pushed pages, on `DESK_INSPECTOR`, when the page area is at least 760 (`Kit.detail_pane`). Else they cover the section page |
 
@@ -491,10 +506,14 @@ a real exception):
 - **`Row`** on a computer is 40 high (44 with a second line) and not flat,
   so its hover and pressed boxes draw. A page that gives a Row its own
   `normal` box will see it there (phones keep Row flat).
-- **Earn's dashboard parts** (`earn_desk.gd`, Earn only): `EarnDesk.ActionRow`
-  (an action with a glyph, a line of state, a button and a thin bar;
-  `set_state(sub, progress, button_text, look, tip)`, the tooltip carries the
-  working), `EarnDesk.GiftPanel` (the daily gift in brief: seven boxes and
+- **Earn's dashboard parts** (`earn_desk.gd`, Earn only): `EarnDesk.Tile`
+  (one action under the tower, the whole tile a button with `FOCUS_NONE`: a
+  glyph, title and value on one line, a line of state and a thin bar;
+  `set_state(title, value, sub, progress, look, tip)`, the tooltip carries the
+  working; on a narrow window the glyph steps aside before the title would
+  be cut), `EarnDesk.NextCard` (Next at the top of the right column),
+  `EarnDesk.GoalsPanel` (three goals with bars: all three from 760 units
+  high, one from 690, none below), `EarnDesk.GiftPanel` (the daily gift in brief: seven boxes and
   Claim) and `EarnDesk.EventLog` ("Recent": this session's events, newest
   first, repeats merged; `add(kind, fmt, amount, merge_ms)`).
 - **Inspector**: push the detail page (`push_page.emit(p)`) as on phones; on a

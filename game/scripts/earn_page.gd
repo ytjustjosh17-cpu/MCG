@@ -959,11 +959,13 @@ static func smart_bought(res) -> Array:
 	return []
 
 
-static func smart_why(res) -> String:
-	## Why Spend smart bought nothing, when the game says ("why").
-	if res is Dictionary:
+static func smart_why(res = null) -> String:
+	## Why Spend smart bought nothing, as the game words it (Game.smart_why,
+	## set by the press that bought nothing); a "why" key if a result ever
+	## carries one.
+	if res is Dictionary and String((res as Dictionary).get("why", "")) != "":
 		return String((res as Dictionary).get("why", ""))
-	return ""
+	return String(Game.get("smart_why")) if Game.get("smart_why") != null else ""
 
 
 var _hold_fired := false   # a long press opened the settings: ignore its release
@@ -1124,7 +1126,9 @@ func _tick_chips(shown: float, tired: bool) -> void:
 		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), BusinessPage.clk(Game.frenzy_until - Game.now())]
 	_rush.get_parent().visible = Game.rush_active()
 	if Game.rush_active():
-		_rush.text = "×2 income · %s" % BusinessPage.clk(Game.rush_until - Game.now())
+		# Rush doubles companies and rent, not dividends: the chip says so.
+		_rush.text = "×2 companies, rent · %s" % BusinessPage.clk(Game.rush_until - Game.now())
+		(_rush.get_parent() as Control).tooltip_text = "Rush: " + GoalsPage.rush_text()
 	_buff_row.visible = Game.frenzy_active() or Game.rush_active()
 
 
