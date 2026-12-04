@@ -880,7 +880,7 @@ func _run() -> void:
 	var rb_pend: int = game.rebirth_pending()
 	var rb_expect: int = game.rbp_for(game.run_gain() + game.claims_waiting())
 	var rb_got_rb: int = game.do_rebirth()
-	_check(rb_pend == 100 and rb_got_rb == rb_expect and rb_expect > 100, "£10T gives 100 RBP, and a waiting £5T reward is claimed first (%d)" % rb_got_rb)
+	_check(rb_pend == rb_expect and rb_got_rb == rb_expect and rb_expect > game.rbp_for(1.0e13 - 1.0e9) and game.rbp_for(1.0e13) == 100, "£10T gives 100 RBP; a waiting £5T reward is claimed first and shown (%d)" % rb_got_rb)
 	_check(game.cash == 0.0 and game.biz.is_empty() and game.level == 1, "rebirth clears money and companies")
 	_check(game.rewards.is_empty(), "rebirth leaves no unclaimed rewards (claimed into the old run, never carried into the new one)")
 	_check(game.achieved.has("test_ach") and game.sci, "rebirth keeps achievements and settings")
@@ -4296,7 +4296,10 @@ func _v16(game) -> void:
 	_eco14_setup(game)
 	game.cash = 1.0
 	var none: Array = game.spend_smart(1.0, _ss_allow(["biz"]))
-	_check(none.is_empty() and game.smart_why.begins_with("Saving for "), "p6 F3: a press that buys nothing says why (%s)" % game.smart_why)
+	var why_ok := false
+	for b in Data.BUSINESSES:
+		why_ok = why_ok or game.smart_why.begins_with("Saving for %s, " % String(b["name"]))
+	_check(none.is_empty() and why_ok, "p6 F3: a press that buys nothing names the company buy it waits for (%s)" % game.smart_why)
 	_eco14_setup(game)
 	for id in game.biz.keys():
 		game.biz[id]["units"] = game.capacity(id)

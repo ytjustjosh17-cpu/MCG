@@ -1458,10 +1458,13 @@ func smart_spend_set() -> bool:
 
 func _income_if(id: String, change: Callable) -> float:
 	## This company's income with a change made for a moment (then put back).
-	var keep: Dictionary = biz[id].duplicate()
-	change.call(biz[id])
+	## Put back in place: a page holding biz[id] keeps the live record.
+	var s: Dictionary = biz[id]
+	var keep: Dictionary = s.duplicate()
+	change.call(s)
 	var v := biz_income(id)
-	biz[id] = keep
+	s.clear()
+	s.merge(keep)
 	return v
 
 
@@ -1726,9 +1729,18 @@ func _smart_why_text(budget: float, ok: Dictionary) -> String:
 			full = false
 	if building > 0 and full and bool(ok.get("biz", false)):
 		return "Waiting for %d expansion%s" % [building, "" if building == 1 else "s"]
+	# The best buy past the budget: company buys (not head office, whose
+	# payback is "first"), the next company, synergies and property.
+	var cand: Array = []
+	if bool(ok.get("biz", false)):
+		cand = _smart_options(MONEY_MAX).filter(func(o): return String(o[1]) != "office")
+		cand.append_array(_smart_open_opt(MONEY_MAX))
+		cand.append_array(_smart_synergies(MONEY_MAX))
+	if bool(ok.get("prop", false)):
+		cand.append_array(_smart_props(MONEY_MAX))
 	var best: Array = []
-	for o in _smart_all(MONEY_MAX, ok):
-		if (String(o[1]) in SMART_FIRM or String(o[1]) in ["prop", "imp"]) and float(o[3]) > budget and (best.is_empty() or float(o[0]) < float(best[0])):
+	for o in cand:
+		if float(o[3]) > budget and float(o[0]) <= SMART_NOTHING_H and (best.is_empty() or float(o[0]) < float(best[0])):
 			best = o
 	if best.is_empty():
 		return "Nothing worth buying yet"
@@ -7837,15 +7849,15 @@ func rebirth_pending() -> int:
 	## waiting months can't buy the whole tree in one go (1.5.x: it costs 12,301 over 669 nodes).
 	## Only what the run added counts: the tree's start cash is taken off, so a
 	## run that starts above £10B can't be reborn again at once for free RBP.
-	## A rebirth claims waiting rewards first (F11), so it can give more than
-	## this when claims_waiting() > 0.
-	return rbp_for(run_gain())
+	## Rewards waiting to be claimed count too: a rebirth claims them first
+	## (p6 F11), so the points shown are the points given.
+	return rbp_for(run_gain() + claims_waiting())
 
 
 func claims_waiting() -> float:
 	## Money waiting in the claim list that net worth doesn't count yet (ended
 	## fixed terms are already in it). A rebirth claims it first, so it adds
-	## to the run's RBP (rbp_for(run_gain() + claims_waiting())).
+	## to the run's RBP (rebirth_pending).
 	var v := 0.0
 	for r in rewards:
 		if String(r.get("kind", "")) != "term":
