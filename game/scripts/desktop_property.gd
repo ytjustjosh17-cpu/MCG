@@ -212,15 +212,6 @@ func _dk_open_row(id) -> void:
 	_open_prop(_dk_prop(id))
 
 
-func open_chosen() -> void:
-	## Renders and tests: the first home's page in the inspector.
-	for i in range(Game.property_count()):
-		if Game.prop_owned(i):
-			_open_prop(i)
-			return
-	_open_prop(maxi(0, _n_i))
-
-
 func _on_buy_next() -> void:
 	var i := _n_i
 	if i < 0:

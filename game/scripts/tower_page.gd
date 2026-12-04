@@ -71,10 +71,6 @@ func desk_board_max() -> Vector2:
 	return DESK_MAX
 
 
-func rail_info_content() -> Control:
-	return _mode_table()   # a computer: the modes as numbers; the rules sit behind Rules
-
-
 func go_word() -> String:
 	return "start, cash out"
 

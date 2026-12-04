@@ -125,12 +125,6 @@ func desk_board_max() -> Vector2:
 	return Vector2(1500, 1300)
 
 
-func rail_info_content() -> Control:
-	## The rail: nothing to read. The pays are on the machine, where the
-	## hand you hold lights up; how to play is in Rules.
-	return note("")
-
-
 const BEZEL := 46.0     # a computer: bar top and brass bezel round the screen
 const METER_H := 46.0   # the BET and WIN meters under the cards
 var _k := 1.0           # a computer: 0.7 on a short stage (a slimmer cabinet, bigger cards)

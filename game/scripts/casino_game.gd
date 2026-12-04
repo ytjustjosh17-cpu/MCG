@@ -614,12 +614,6 @@ static var _recent := {}
 const RECENT_KEEP := 10
 
 
-func rail_info_content() -> Control:
-	## Not shown any more (the rail keeps to numbers and buttons; how a game
-	## plays is in the Rules sheet). Kept so games that override it still load.
-	return info_content()
-
-
 static func keys_flow(text: String, w: float) -> HFlowContainer:
 	## The keys line ("Space deal  ·  H hit  ·  ...") as a centred flow of
 	## pairs: a pair never breaks over two lines, its key in brighter type.

@@ -80,10 +80,6 @@ func info_content() -> Control:
 	return box
 
 
-func rail_info_content() -> Control:
-	return _pays()   # a computer: the pays only; the rules sit behind Rules
-
-
 func _pays() -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)

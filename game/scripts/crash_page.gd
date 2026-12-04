@@ -100,10 +100,6 @@ func is_busy() -> bool:
 	return _running
 
 
-func rail_info_content() -> Control:
-	return note("")   # a computer: the rules sit behind Rules; the rail keeps numbers
-
-
 func go_word() -> String:
 	return "bet, cash out"
 

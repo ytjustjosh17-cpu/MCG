@@ -183,7 +183,6 @@ var _dk_buy: Button
 var _dk_need: Label
 var _dk_ups: DeskTable
 var _dk_up_btns: Array = []
-var _dk_was := -1
 
 
 func _build_desk() -> void:

@@ -13,7 +13,6 @@ extends Node
 const CFG := "user://window.cfg"
 const MIN_UNITS := Vector2(1024, 640)    # the smallest window, in units at the UI scale
 const FIRST_MAX := Vector2(1600, 1000)   # a first start never opens bigger than this (units)
-const SCALES := [0.0, 1.0, 1.25, 1.5, 1.75, 2.0]   # the old list (0 = automatic); the slider takes any 5% step
 const SCALE_MIN := 0.75   # Settings > Display > Interface size slider, in 5% steps
 const SCALE_MAX := 2.0
 const TEXT_MIN := 0.85    # Settings > Display > Text size slider
@@ -101,13 +100,6 @@ func set_ui_scale(v: float) -> void:
 	_save()
 	if managed:
 		_apply_min_size.call_deferred()
-
-
-func is_fullscreen() -> bool:
-	if DisplayServer.get_name() == "headless":
-		return window_mode() != "windowed"
-	var m := DisplayServer.window_get_mode()
-	return m == DisplayServer.WINDOW_MODE_FULLSCREEN or m == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 
 
 func toggle_fullscreen() -> void:

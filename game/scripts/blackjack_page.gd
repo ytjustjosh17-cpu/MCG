@@ -148,11 +148,6 @@ func desk_board_max() -> Vector2:
 	return Vector2(2400, 1600)
 
 
-func rail_info_content() -> Control:
-	## The rail: the pays only (how to play is in Rules).
-	return _pays_box()
-
-
 func go_word() -> String:
 	return "deal"
 

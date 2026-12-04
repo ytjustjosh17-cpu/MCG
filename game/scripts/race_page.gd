@@ -79,10 +79,6 @@ func desk_board_max() -> Vector2:
 	return DESK_MAX
 
 
-func rail_info_content() -> Control:
-	return note("")   # a computer: the rules sit behind Rules; the odds are on the tote
-
-
 func go_word() -> String:
 	return "race, skip"
 

@@ -493,11 +493,6 @@ func _details(sym: String) -> void:
 	push_page.emit(AssetDetail.new(kind, sym))
 
 
-func open_chosen() -> void:
-	## Renders and tests: the chosen name's page in the inspector.
-	_details(_sel)
-
-
 func _dk_open_row(id) -> void:
 	## The base page's "Open" (right-click menu): the full page in the inspector.
 	if id != null:

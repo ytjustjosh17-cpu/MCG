@@ -313,11 +313,6 @@ func info_content() -> Control:
 	return _info(not _full)   # the halves only where the mat has tabs (phones, a game in the inspector)
 
 
-func rail_info_content() -> Control:
-	## The rail beside the whole table: the pays only (the how-to is in Rules).
-	return _pays()
-
-
 func _info(halves: bool) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
