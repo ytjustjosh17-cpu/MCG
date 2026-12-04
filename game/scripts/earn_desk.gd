@@ -1,10 +1,9 @@
 class_name EarnDesk
 extends RefCounted
 ## Parts of the desktop Earn dashboard (Kit.desktop only; earn_page.gd lays
-## them out): an action row (Level up, Boost, Auto clicker), a thin bar, the
-## daily gift panel, the figures strip under the tower (today's top goal
-## and this session), today's goals in brief and the recent events
-## log. Phones never make these.
+## them out): the tiles under the tower (Level, Boost, Auto clicker), a thin
+## bar, the Next card, the daily gift panel, today's goals in brief and the
+## Recent log with this session's takings. Phones never make these.
 
 
 static func per_h(v: float) -> String:
@@ -38,88 +37,131 @@ class Bar extends Control:
 	## A 3 px progress line: TRACK under, the fill on top.
 	var value := 0.0
 	var color: Color = UI.TEXT
+	var track := Color(0, 0, 0, 0)   # none given: UI.track()
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(0, 3)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func set_value(v: float, c: Color = UI.TEXT) -> void:
+	func set_value(v: float, c: Color = UI.TEXT, tr := Color(0, 0, 0, 0)) -> void:
 		v = clampf(v, 0.0, 1.0)
-		if not is_equal_approx(v, value) or c != color:
+		if not is_equal_approx(v, value) or c != color or tr != track:
 			value = v
 			color = c
+			track = tr
 			queue_redraw()
 
 	func _draw() -> void:
-		draw_rect(Rect2(0, 0, size.x, 3), UI.track())
+		draw_rect(Rect2(0, 0, size.x, 3), track if track.a > 0.0 else UI.track())
 		if value > 0.0:
 			draw_rect(Rect2(0, 0, roundf(size.x * value), 3), color)
 
 
-class ActionRow extends VBoxContainer:
-	## One action of the Tapping panel: a glyph, what it is and where it
-	## stands, a button on the right, and a thin bar under. The tooltip (on
-	## the row and its button) carries the working.
-	var icon: Icon
+class Tile extends Button:
+	## One action under the tower (Level, Boost, Auto clicker). The whole
+	## tile is the button: a glyph, the title and its value on one line, a
+	## short line of state under them and a thin bar at the foot. It never
+	## takes focus, so Space keeps tapping the tower after a click. The
+	## tooltip carries the working.
+	## look: "main" (the one action worth taking: the pale fill), "line" (can
+	## do it now), "off" (not yet: still clickable, it says why).
+	const H := 76
+	var glyph: Icon
 	var title_l: Label
+	var value_l: Label
 	var sub_l: Label
-	var btn: Button
 	var bar: Bar
 	var _look := ""
 
 	func _init(kind: String, title: String) -> void:
-		add_theme_constant_override("separation", 8)
-		mouse_filter = Control.MOUSE_FILTER_PASS
+		focus_mode = Control.FOCUS_NONE   # Space taps the tower, never a tile that kept focus
+		custom_minimum_size = Vector2(0, H)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		set_meta("own_hover", true)
+		var m := MarginContainer.new()
+		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_theme_constant_override("margin_left", 16)
+		m.add_theme_constant_override("margin_right", 16)
+		m.add_theme_constant_override("margin_top", 14)
+		m.add_theme_constant_override("margin_bottom", 12)
+		add_child(m)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_child(v)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 12)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(h)
-		icon = Icon.new(kind, UI.TEXT, 20.0)
-		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(icon)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(v)
-		title_l = UI.label(title, Kit.fs_body(), UI.TEXT, true)
-		title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(title_l)
+		h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		v.add_child(h)
+		glyph = Icon.new(kind, UI.TEXT, 22.0)
+		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(glyph)
+		var tv := VBoxContainer.new()
+		tv.add_theme_constant_override("separation", 0)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(tv)
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 8)
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.add_child(top)
+		title_l = UI.label(title, Kit.fs_body() + 1, UI.TEXT, true)
+		title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_l.clip_text = true
+		title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		top.add_child(title_l)
+		value_l = UI.label("", Kit.fs_body() + 1, UI.TEXT, true)
+		value_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		top.add_child(value_l)
 		sub_l = UI.label("", Kit.fs_caption(), EarnDesk.sub())
 		sub_l.clip_text = true
 		sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(sub_l)
-		btn = DeskUI.button("", "secondary")
-		btn.focus_mode = Control.FOCUS_NONE   # Space taps the tower, never a button that kept focus
-		btn.custom_minimum_size.x = 104
-		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		h.add_child(btn)
+		tv.add_child(sub_l)
 		bar = Bar.new()
-		add_child(bar)
+		v.add_child(bar)
+		_paint("line")
 
-	func set_state(sub: String, prog: float, btn_text: String, look: String, tip: String, bar_col: Color = UI.TEXT) -> void:
-		## look: "main" (the one action worth taking: the pale primary fill,
-		## as every desktop primary; red stays the sun's), "on" (the same
-		## fill), "line" (outline) or "off" (not yet; still clickable, it says why).
+	func _paint(look: String) -> void:
+		if look == _look:
+			return
+		_look = look
+		var main := look == "main"
+		var bg: Color = UI.TEXT if main else UI.PANEL
+		var r := Kit.radius()
+		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			var fill := bg
+			if st == "hover":
+				fill = UI.hover_of(bg)
+			elif st == "pressed" or st == "hover_pressed":
+				fill = bg.lerp(UI.INK, 0.12) if main else bg.lerp(UI.RAISED, 0.7)
+			var sb := UI.box(fill, r)
+			if not main:
+				sb.set_border_width_all(1)
+				sb.border_color = UI.DESK_EDGE.lerp(UI.TEXT, 0.2) if st == "hover" else UI.DESK_EDGE
+			add_theme_stylebox_override(st, sb if st != "focus" else StyleBoxEmpty.new())
+		var fg: Color = UI.INK if main else UI.TEXT
+		title_l.add_theme_color_override("font_color", fg)
+		value_l.add_theme_color_override("font_color", fg if look != "off" else EarnDesk.sub())
+		sub_l.add_theme_color_override("font_color", Color(UI.INK, 0.72) if main else EarnDesk.sub())
+		glyph.set_style(fg)
+
+	func set_state(title: String, value: String, sub: String, prog: float, look: String, tip: String, bar_col: Color = UI.TEXT) -> void:
+		## Cheap to call four times a second: only what changed is set.
+		if title_l.text != title:
+			title_l.text = title
+		if value_l.text != value:
+			value_l.text = value
 		if sub_l.text != sub:
 			sub_l.text = sub
-		if btn.text != btn_text:
-			btn.text = btn_text
-		if look != _look:
-			_look = look
-			match look:
-				"main", "on":
-					UI.paint(btn, UI.TEXT, UI.INK, 8)
-				"off":
-					UI.paint_off(btn, 8)
-				_:
-					UI.paint_outline(btn, UI.TEXT, 8)
+		_paint(look)
+		bar.visible = look != "main"   # the filled tile is ready: the fill says it
 		bar.set_value(prog, bar_col)
 		if tooltip_text != tip:
 			tooltip_text = tip
-			btn.tooltip_text = tip
 
 
 class GiftPanel extends DeskPanel:
@@ -252,6 +294,8 @@ class EventLog extends DeskPanel:
 	const KEEP := 60
 	const TAP_KINDS := ["tap", "crit", "auto"]   # merge with each other's lines between them
 	const ROW_H := 28
+	var session: Label
+	var _start := -1.0
 	var _entries: Array = []   # {kind, fmt, n, amt, t, ms, rep}
 	var _rows: Array = []      # [HBox, time, text, amount]
 	var _box: VBoxContainer
@@ -261,14 +305,12 @@ class EventLog extends DeskPanel:
 
 	func _init() -> void:
 		super("Recent", true)
-		# Every key, whatever the list holds (the key lines below go once
-		# something happens).
-		var kb := DeskUI.button("Keys  F1", "plain", "Every key (F1 or ?)")
-		kb.name = "AllKeys"
-		kb.pressed.connect(func():
-			Kit.tick()
-			DeskKeys.open_sheet())
-		header_right.add_child(kb)
+		# What this session earned, in the header: the log is its story.
+		session = UI.label("", Kit.fs_caption(), EarnDesk.sub())
+		session.name = "ThisSession"
+		session.mouse_filter = Control.MOUSE_FILTER_PASS
+		session.tooltip_text = "Everything earned since you opened Sol this time: taps, income, dividends, claimed rewards and pay for time away."
+		header_right.add_child(session)
 		_scroll = ScrollContainer.new()
 		_scroll.scroll_deadzone = 10
 		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -434,6 +476,16 @@ class EventLog extends DeskPanel:
 			custom_minimum_size.y = keep
 		return _chrome + float(maxi(rows, 1) * ROW_H) + 4.0
 
+	func refresh_session() -> void:
+		## "This session +£64.20": total_earned since this session began (a
+		## rebirth or a reset starts the count again).
+		if _start < 0.0 or Game.total_earned < _start:
+			_start = Game.total_earned
+		var got := Game.total_earned - _start
+		var t := "This session  " + (("+" + Game.money_short(got)) if got >= 0.01 else Game.money_short(0.0))
+		if session.text != t:
+			session.text = t
+
 	func render() -> void:
 		if not _dirty:
 			return
@@ -481,159 +533,157 @@ class EventLog extends DeskPanel:
 		return [m, tl, xl, al]
 
 
-class Pulse extends PanelContainer:
-	## The figures under the tower: today's top goal with its meter (the
-	## first of Game.daily_tasks() not done yet; a click opens Goals) and what
-	## this session earned. Income an hour and the next step are the status
-	## bar's, so they are not repeated here (the income cell stays hidden).
-	const H := 84
-	const FIG := 26
-	var income: DeskPanel.Stat
-	var session: DeskPanel.Stat
-	var next_btn: Button
-	var _session_cell: Control
-	var _income_cell: Control
-	var _next_l: Label
-	var _next_sub: Label
-	var _bar: Bar
-	var _line2: Control
-	var _target := ""
-	var _start := -1.0
-	var _cap: Label
+class NextCard extends Button:
+	## The next step at the top of Earn's column: "Next" over one line of
+	## what to do, a chevron at the right. The whole card is the button.
+	var cap: Label
+	var text_l: Label
+	var chev: Icon
 
 	func _init() -> void:
-		name = "EarnFigures"
-		var sb := UI.box(UI.PANEL, Kit.radius())
-		sb.set_border_width_all(1)
-		sb.border_color = UI.DESK_EDGE
-		add_theme_stylebox_override("panel", sb)
-		mouse_filter = Control.MOUSE_FILTER_PASS
-		custom_minimum_size.y = H
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 0)
-		add_child(h)
-		income = DeskPanel.Stat.new("Income", "", false, FIG)
-		_income_cell = _cell(income, 168)
-		h.add_child(_income_cell)
-		h.add_child(DeskUI.hairline(true))
-		next_btn = Button.new()
-		next_btn.name = "NextMeter"
-		next_btn.focus_mode = Control.FOCUS_NONE
-		next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		next_btn.set_meta("own_hover", true)
-		next_btn.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-		next_btn.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 0))
-		next_btn.add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 0))
-		next_btn.add_theme_stylebox_override("hover_pressed", UI.box(UI.SELECTED, 0))
-		next_btn.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
-		next_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		next_btn.pressed.connect(_on_next)
-		h.add_child(next_btn)
-		var nm := MarginContainer.new()
-		nm.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for side in ["left", "right"]:
-			nm.add_theme_constant_override("margin_" + side, 16)
-		next_btn.add_child(nm)
-		var nv := VBoxContainer.new()
-		nv.add_theme_constant_override("separation", 4)
-		nv.alignment = BoxContainer.ALIGNMENT_CENTER
-		nv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nm.add_child(nv)
-		var top := HBoxContainer.new()
-		top.add_theme_constant_override("separation", 12)
-		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nv.add_child(top)
-		_cap = UI.label("Today's goal", Kit.fs_caption(), EarnDesk.sub())
-		var cap := _cap
-		cap.size_flags_horizontal = Control.SIZE_FILL   # the words on the right take the rest
-		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top.add_child(cap)
-		_next_sub = UI.label("", Kit.fs_caption(), EarnDesk.sub())
-		_next_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_next_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_next_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_next_sub.clip_text = true   # a narrow cell: "... to go" shortens (the tooltip has it whole), never spills into the column beside
-		_next_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		top.add_child(_next_sub)
-		_next_l = UI.label("", Kit.fs_body() + 2, UI.TEXT, true)
-		_next_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a narrow window wraps it, never cuts it
-		_next_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nv.add_child(_next_l)
-		_bar = Bar.new()
-		nv.add_child(_bar)
-		_line2 = DeskUI.hairline(true)
-		h.add_child(_line2)
-		session = DeskPanel.Stat.new("This session", "Everything earned since you opened Sol this time: taps, income, dividends, claimed rewards and pay for time away.", false, FIG)
-		_session_cell = _cell(session, 168)
-		h.add_child(_session_cell)
-		resized.connect(func(): fit_width(size.x))
-
-	func fit_width(w: float) -> void:
-		## Called before the page sets this width (else the minimum of the wide
-		## form, with This session, would hold it wider than the tower).
-		var wide := w >= 480.0   # a narrow window keeps the next step alone
-		_session_cell.visible = wide
-		_line2.visible = wide
-		# Income an hour is the status bar's figure: not repeated here (its
-		# cell stays for tests and old callers, hidden).
-		_income_cell.visible = false
-		(_income_cell.get_parent().get_child(_income_cell.get_index() + 1) as Control).visible = false
-
-	static func _cell(st: Control, w: float) -> Control:
+		name = "NextCard"
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		set_meta("own_hover", true)
+		var r := Kit.radius()
+		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var fill: Color = UI.PANEL
+			if st == "hover":
+				fill = UI.hover_of(UI.PANEL)
+			elif st.contains("pressed"):
+				fill = UI.PANEL.lerp(UI.RAISED, 0.7)
+			var sb := UI.box(fill, r)
+			sb.set_border_width_all(1)
+			sb.border_color = UI.DESK_EDGE.lerp(UI.TEXT, 0.2) if st == "hover" else UI.DESK_EDGE
+			add_theme_stylebox_override(st, sb)
+		add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		var m := MarginContainer.new()
-		m.custom_minimum_size.x = w
-		m.mouse_filter = Control.MOUSE_FILTER_PASS
-		for side in ["left", "right"]:
-			m.add_theme_constant_override("margin_" + side, 16)
-		st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		m.add_child(st)
-		return m
+		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_theme_constant_override("margin_left", 16)
+		m.add_theme_constant_override("margin_right", 14)
+		m.add_theme_constant_override("margin_top", 10)
+		m.add_theme_constant_override("margin_bottom", 10)
+		add_child(m)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		m.add_child(h)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(v)
+		cap = UI.label("Next", Kit.fs_caption(), EarnDesk.sub())
+		v.add_child(cap)
+		text_l = UI.label("", Kit.fs_body() + 1, UI.TEXT, true)
+		text_l.clip_text = true
+		text_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		v.add_child(text_l)
+		chev = Icon.new("chevron", EarnDesk.sub(), 16.0)
+		chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(chev)
+		custom_minimum_size.y = 64
+
+	func set_step(t: String, tip: String, can_go: bool, quiet: bool) -> void:
+		if text_l.text != t:
+			text_l.text = t
+		text_l.add_theme_color_override("font_color", EarnDesk.sub() if quiet else UI.TEXT)
+		chev.visible = can_go
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if can_go else Control.CURSOR_ARROW
+		if tooltip_text != tip:
+			tooltip_text = tip
+
+
+class GoalsPanel extends DeskPanel:
+	## Today's goals in brief: up to three rows, each its words, how far
+	## ("2 / 5") and a thin bar. A click opens Goals. On a short window it
+	## shows fewer rows (earn_page.gd sets how many).
+	var _rows: Array = []   # [Button, text, count, Bar]
+	var _cap: Label
+	var _sig := ""
+	var shown := 3
+
+	func _init() -> void:
+		super("Goals")
+		name = "GoalsPanel"
+		_cap = DeskUI.caption("")
+		header_right.add_child(_cap)
+		body.add_theme_constant_override("separation", 0)
+		for i in 3:
+			var b := Button.new()
+			b.focus_mode = Control.FOCUS_NONE
+			b.custom_minimum_size.y = 44
+			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			b.set_meta("own_hover", true)
+			b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+			b.add_theme_stylebox_override("hover", UI.box(UI.HOVER, 6))
+			b.add_theme_stylebox_override("pressed", UI.box(UI.SELECTED, 6))
+			b.add_theme_stylebox_override("hover_pressed", UI.box(UI.SELECTED, 6))
+			b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+			b.pressed.connect(_on_row)
+			body.add_child(b)
+			var v := VBoxContainer.new()
+			v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			v.add_theme_constant_override("separation", 6)
+			v.alignment = BoxContainer.ALIGNMENT_CENTER
+			v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(v)
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 8)
+			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(h)
+			var t := UI.label("", Kit.fs_secondary(), UI.TEXT)
+			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			t.clip_text = true
+			t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			h.add_child(t)
+			var c := UI.label("", Kit.fs_caption(), EarnDesk.sub())
+			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			h.add_child(c)
+			var bar := Bar.new()
+			v.add_child(bar)
+			_rows.append([b, t, c, bar])
+
+	func set_shown(n: int) -> void:
+		if n != shown:
+			shown = n
+			_sig = ""
+			refresh()
 
 	func refresh() -> void:
-		var inc := Game.income_per_hour
-		income.set_value(EarnDesk.per_h(inc))
-		income.tooltip_text = "Income per hour now: %s" % Game.money_short(inc)
-		if _start < 0.0 or Game.total_earned < _start:
-			_start = Game.total_earned   # a new session, or a rebirth started the count again
-		var got := Game.total_earned - _start
-		session.set_value(("+" + Game.money_short(got)) if got >= 0.01 else Game.money_short(0.0))
-		# Today's top goal: the first not done yet. All done: say so, and
-		# that their rewards wait in To claim until claimed.
 		var tasks: Array = Game.daily_tasks()
+		var sig := str(shown) + str(tasks) + str(Game.daily_reward())
+		if sig == _sig:
+			return
+		_sig = sig
 		var done := 0
-		var top: Dictionary = {}
 		for t in tasks:
 			if bool(t.get("done", false)):
 				done += 1
-			elif top.is_empty():
-				top = t
-		_target = "goals"
-		next_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		_cap.text = "Goals · %d/%d" % [done, tasks.size()] if not tasks.is_empty() else "Goals"
-		var shown := ""
-		var sub := ""
-		var prog := 1.0
-		if top.is_empty():
-			shown = "All done" if not tasks.is_empty() else "New goals tomorrow"
-			sub = "New ones tomorrow" if not tasks.is_empty() else ""
-		else:
-			var g := float(top["goal"])
-			var have := minf(float(top["progress"]), g)
-			var money := bool(top.get("money", false))
-			shown = String(top["text"])
-			sub = "%s / %s" % [GoalsPage.GoalRow._n(have, money), GoalsPage.GoalRow._n(g, money)]
-			prog = clampf(have / g, 0.0, 1.0) if g > 0.0 else 0.0
-		if _next_l.text != shown:
-			_next_l.text = shown
-		_next_sub.text = sub
-		_bar.set_value(prog, UI.TEXT)
-		next_btn.tooltip_text = "%s\n%s\nEach goal done pays %s, waiting in To claim\nClick for Goals" % [shown, sub, Game.money_short(Game.daily_reward())]
+		_cap.text = "%d of %d · %s each" % [done, tasks.size(), Game.money_short(Game.daily_reward())]
+		tooltip_text = "Today's goals. Each one done pays %s, waiting in To claim.\nClick for Goals" % Game.money_short(Game.daily_reward())
+		for i in _rows.size():
+			var r: Array = _rows[i]
+			var b: Button = r[0]
+			if i >= tasks.size() or i >= shown:
+				b.visible = false
+				continue
+			b.visible = true
+			var t: Dictionary = tasks[i]
+			var g := float(t["goal"])
+			var have := minf(float(t["progress"]), g)
+			var money := bool(t.get("money", false))
+			var fin := bool(t.get("done", false))
+			(r[1] as Label).text = String(t["text"])
+			(r[1] as Label).add_theme_color_override("font_color", EarnDesk.sub() if fin else UI.TEXT)
+			(r[2] as Label).text = "Done" if fin else "%s / %s" % [GoalsPage.GoalRow._n(have, money), GoalsPage.GoalRow._n(g, money)]
+			(r[3] as Bar).set_value(1.0 if fin else (clampf(have / g, 0.0, 1.0) if g > 0.0 else 0.0))
+			b.tooltip_text = tooltip_text
 
-	func _on_next() -> void:
-		if _target == "":
-			return
+	func _on_row() -> void:
 		var main := get_tree().root.get_node_or_null("Main")
 		if main != null and main.has_method("_open_target"):
 			Kit.tick()
-			main.call("_open_target", _target)
+			main.call("_open_target", "goals")

@@ -1,41 +1,54 @@
 class_name EarnPage
 extends Control
-## Earn tab, tower first: cash, the big tower to tap, and an action strip
-## under it (Level up, Boost, Auto). The tower card is pure art: only small
-## chips sit on it, never buttons or captions.
-## Wide screens (Kit.wide: phone sideways, tablets): side by side. Cash,
-## level, the next step, the away card (when it fits) and the three actions
-## (as a column of rows) on the left; the tower art on the right, never wider
-## than Kit.art_max(), and the pair centred on very wide screens.
+## Earn: the stage. Cash is the star, centred and big, with income an hour
+## and net worth on the line under it; one quiet Next row; the tower to tap;
+## and a tray of three tiles under it (Level, Boost, Auto taps), each with
+## its word, its value and its own bar. Only the one action worth taking is
+## filled. Goals and Spend sit at the top left as glyphs; Service shows at
+## the top right only when a company needs it. The tower card is pure art:
+## only small chips sit on it (per tap, combo, golden sun buffs).
+## Wide screens (Kit.wide: phone sideways, tablets): side by side. Cash, the
+## Next row, the away card (when it fits) and the tray (as a column of rows)
+## on the left; the tower art on the right, never wider than Kit.art_max(),
+## and the pair centred on very wide screens.
 ## The same nodes are moved, never rebuilt, so a combo survives a turn.
+## A computer builds its own dashboard from the same nodes (see "desktop").
 
 signal push_page(page: Control)
 signal open_tab(i: int)   # the next step line can send you to a tab (main.gd)
 
 const NAV_SPACE := 92.0     # room for the bottom tab bar (a rail needs none)
-const STRIP_H := 72.0
+const TRAY_H := 92.0        # the tray of three tiles under the tower...
+const TRAY_SHORT := 80.0    # ...on a short screen...
+const TRAY_TINY := 72.0     # ...and a very short one (split screen)
+const STRIP_H := TRAY_H     # (old name: the guide and tests read the tray as the strip)
+const SHORT_H := 700.0      # under this height: smaller cash, shorter tray
+const TINY_H := 520.0       # under this: no Next row either
+const CASH_FS := 58         # the cash, Tanker
+const CASH_FS_SHORT := 46
 const LAND_COL := 340.0     # wide: width of the cash and actions column...
 const LAND_COL_MAX := 400.0 # ...growing a little on big screens
-const LAND_ROW_H := 56.0    # wide: each action is one row of the strip
+const LAND_ROW_H := 56.0    # wide: each action is one row of the tray
 const CARD_MAX_TALL := 1.8  # the tower art is never wider than Kit.art_max() or taller than this times its width
 const MIN_ROW := 48.0   # the sideways action rows never get shorter (tap targets)
-const NEXT_H := 48.0        # the next step line: one quiet line, a 48 px tap area
+const NEXT_H := 48.0        # the Next row: one quiet panel row, a 48 px tap area
 const GAP_LONG_S := 4.0 * 3600.0   # visits usually this far apart: a "long gap" player
 
 var _worth: CountLabel
 var _bank_ic: Icon          # Auto deposit is banking: earnings skip the cash
-var _rate_at := Vector2.ZERO   # where the rate line sits without the icon
 var _worth_font: Font = UI.DISPLAY
-var _rate: Label
-var _level_pill: Label
-var _lv_track: ColorRect
-var _lv_fill: ColorRect
-var _pill: Panel
+var _rate_row: HBoxContainer   # income an hour and net worth, under the cash
+var _rate: Label               # "+£307K/h" (or "£512K in bank" while banking)
+var _rate2: Label              # "Net worth £12.3M" (or "+£307K/h")
+var _cash_cx := -1.0           # the cash is centred on this x (-1: left-aligned at its position)
+var _cash_len := -1
 var _tasks: HeadBtn
 var _card: TowerCard
 var _chips: VBoxContainer
+var _chip_row: HBoxContainer   # per tap and the combo, side by side
 var _per_tap: Label
-var _energy: ColorRect      # tired taps: a thin bar in the /tap chip that refills as you rest
+var _combo: Label
+var _energy: ColorRect      # tired taps: a thin bar in the per tap chip that refills as you rest
 var _energy_fill: ColorRect
 var _tired_peak := 0.0
 const TIRED_FLOOR := 30.0   # seconds of rest: the bar never jumps from empty to full
@@ -43,10 +56,11 @@ var _buff_row: HBoxContainer
 var _frenzy: Label
 var _rush: Label
 var _hint: Control
-var _strip: Panel
+var _strip: Panel           # the tray: three tiles upright, a panel of rows sideways
 var _service: Button
 var _spend: HeadBtn
-var _next: Button           # one quiet line under the cash: what to do next
+var _next: Button           # one quiet row under the cash: what to do next
+var _next_cap: Label
 var _next_l: Label
 var _next_chev: Icon
 var _next_target := ""
@@ -65,11 +79,12 @@ var _away_wrow: HBoxContainer
 var _away_was := false
 var _away_key := ""
 var _dirty := false   # Game.changed fires ~10 times a second; redraw at 4 Hz
-var _level_btn: Button      # IconButtons on a phone; the Tapping panel's buttons on a computer
+var _level_btn: Button      # the tray's tiles on a phone; the tiles under the tower on a computer
 var _boost_btn: Button
 var _auto_btn: Button
 var _gaps_n := -1
 var _gaps_long := false
+var _next_room := true      # the Next row fits (a very short screen drops it)
 var side := false   # wide layout: the tower beside the column (the guide reads it)
 
 
@@ -82,30 +97,11 @@ func _ready() -> void:
 	_tasks.pressed.connect(_show_tasks)
 	add_child(_tasks)
 
-	# Level: "Lv 6" and a thin bar towards the next level (no coloured pips).
-	_pill = UI.panel(UI.PANEL, 24)
-	add_child(_pill)
-	_level_pill = UI.label("", 17, UI.TEXT, true)   # 17 px: still clear on a small phone
-	_level_pill.position = Vector2(0, 5)
-	_level_pill.size = Vector2(112, 24)
-	_level_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pill.add_child(_level_pill)
-	_lv_track = ColorRect.new()
-	_lv_track.color = UI.TRACK
-	_lv_track.size = Vector2(80, 4)
-	_lv_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pill.add_child(_lv_track)
-	_lv_fill = ColorRect.new()
-	_lv_fill.color = UI.TEXT
-	_lv_fill.size = Vector2(0, 4)
-	_lv_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lv_track.add_child(_lv_fill)
-
-	# Big number is cash to the penny; net worth sits on the line below.
+	# The star: cash to the penny, centred.
 	_worth = CountLabel.new(Game.cash_text)
 	_worth.name = "CashLabel"   # claimed money flies here (Kit.fly_money)
 	_worth.fit_width = Kit.art_max()   # _layout refits it to its column
-	_worth.add_theme_font_size_override("font_size", 44)
+	_worth.add_theme_font_size_override("font_size", CASH_FS)
 	_worth.add_theme_font_override("font", UI.DISPLAY)
 	_worth.add_theme_color_override("font_color", UI.TEXT)
 	_worth.set_value(Game.cash, true)
@@ -114,57 +110,82 @@ func _ready() -> void:
 		# instead of in steps four times a second.
 		_worth.source = func() -> float: return Game.cash
 	add_child(_worth)
-	_rate = UI.label("", 15, UI.SUB)
-	_rate.name = "RateLine"
-	_rate.tooltip_text = "Open the Bank"
-	# While earnings go to the bank, a tap on this line opens the Bank.
-	_rate.gui_input.connect(func(e: InputEvent):
+	# Under it: "+£307K/h · Net worth £12.3M". While Auto deposit banks
+	# the pay: "[bank] £512K in bank · +£307K/h", and a tap opens the Bank.
+	_rate_row = HBoxContainer.new()
+	_rate_row.name = "RateLine"
+	_rate_row.add_theme_constant_override("separation", 8)
+	_rate_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_rate_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rate_row.tooltip_text = "Open the Bank"
+	_rate_row.gui_input.connect(func(e: InputEvent):
 		var mb := e as InputEventMouseButton
 		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking() and not Kit.dragged:
 			Kit.tick()
 			push_page.emit(BankPage.new()))
-	add_child(_rate)
+	add_child(_rate_row)
 	# Auto deposit: a small bank icon starts the line while earnings go to
 	# the bank, so the cash above staying still reads as meant.
-	_bank_ic = Icon.new("bank", UI.BRASS_HI, 18.0)   # gold: your money is going to the bank
+	_bank_ic = Icon.new("bank", UI.TEXT, 18.0)
 	_bank_ic.name = "CashBank"
 	_bank_ic.visible = false
-	add_child(_bank_ic)
+	_bank_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rate_row.add_child(_bank_ic)
+	_rate = UI.label("", 15, UI.TEXT, true)
+	_rate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rate_row.add_child(_rate)
+	_rate2 = UI.label("", 15, UI.SUB)
+	_rate2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rate_row.add_child(_rate2)
 
-	# The next step: one quiet line; a tap opens where you can do it.
-	_next = UI.flat_button()
+	# The next step: one quiet panel row; a tap opens where you can do it.
+	_next = Button.new()
 	_next.name = "NextStep"
+	_next.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "focus", "disabled"]:
+		_next.add_theme_stylebox_override(st, UI.box(UI.PANEL, 16))
+	_next.add_theme_stylebox_override("pressed", UI.box(UI.PANEL.lerp(UI.RAISED, 0.7), 16))
 	_next.pressed.connect(_on_next)
+	Kit.press_fx(_next)
 	add_child(_next)
-	_next_l = UI.label("", 15, UI.TEXT)
+	_next_cap = UI.label("Next", 13, UI.SUB)
+	_next_cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_next_cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_next.add_child(_next_cap)
+	_next_l = UI.label("", 15, UI.TEXT, true)
 	_next_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_next_l.clip_text = true
 	_next_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_next_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_next.add_child(_next_l)
-	_next_chev = Icon.new("chevron", UI.DIM, 16.0)
+	_next_chev = Icon.new("chevron", UI.TEXT, 16.0)
 	_next.add_child(_next_chev)
+	_next.resized.connect(_fit_next)
 
 	_card = TowerCard.new()
 	_card.name = "TowerCard"
 	add_child(_card)
-	# Chips at the top of the art: per tap, golden sun buffs, first-time hint.
-	# They ignore the mouse, so a tap on them still taps the tower.
+	# Chips at the top of the art: per tap and the combo, golden sun buffs,
+	# the first-time hint. They let a tap through to the tower.
 	_chips = VBoxContainer.new()
 	_chips.add_theme_constant_override("separation", 6)
 	_chips.position = Vector2(12, 12)
 	_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card.add_child(_chips)
-	_per_tap = _chip(_chips, 15)
+	_chip_row = HBoxContainer.new()
+	_chip_row.add_theme_constant_override("separation", 6)
+	_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chips.add_child(_chip_row)
+	_per_tap = _chip(_chip_row, 15)
 	# Tired taps: the chip dims and a thin bar under the number refills as
 	# the hand rests (no words: it just shows the taps coming back).
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 3)
 	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pc := _per_tap.get_parent()
-	pc.remove_child(_per_tap)
-	pc.add_child(pv)
-	pv.add_child(_per_tap)
+	_chip_row.remove_child(pc)
+	_chip_row.add_child(pv)
+	pv.add_child(pc)
 	_energy = ColorRect.new()
 	_energy.color = UI.TRACK
 	_energy.custom_minimum_size = Vector2(0, 3)
@@ -175,6 +196,8 @@ func _ready() -> void:
 	_energy_fill.color = UI.TEXT
 	_energy_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_energy.add_child(_energy_fill)
+	_combo = _chip(_chip_row, 15)
+	_combo.get_parent().visible = false
 	_buff_row = HBoxContainer.new()
 	_buff_row.add_theme_constant_override("separation", 6)
 	_buff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -185,8 +208,10 @@ func _ready() -> void:
 	hl.text = "Tap the tower"
 	_hint = hl.get_parent()
 
-	# 1.3: one tap services every company under 75% (only shows when needed).
-	_service = UI.pill("", UI.TEXT, UI.INK, 13, 23)
+	# 1.3: one tap services every company under 75%. Only shows when needed,
+	# outlined: it is a chore, not the screen's main action.
+	_service = UI.pill("", Color(0, 0, 0, 0), UI.TEXT, 13, 24)
+	UI.paint_outline(_service, UI.TEXT, 24)
 	_service.name = "ServiceAll"
 	_service.custom_minimum_size = Vector2(0, 48)
 	_service.clip_text = true
@@ -264,19 +289,22 @@ func _ready() -> void:
 	Kit.press_fx(_away_btn)
 	wr.add_child(_away_btn)
 
-	# The action strip: a solid panel under the art, three equal tiles.
-	_strip = UI.panel(UI.PANEL, 16)
+	# The tray under the art: three tiles (a panel of rows when sideways).
+	_strip = Panel.new()
+	_strip.name = "Tray"
+	_strip.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_strip.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_strip)
 	if Kit.desktop:
 		_strip.visible = false
-		_build_desk()   # a dashboard: the tower, a column of panels, the log
+		_build_desk()   # a dashboard: the cash, the tower and its tiles, a column of panels
 	else:
-		_level_btn = _action("level", "Level up", _on_level_up)
-		_boost_btn = _action("bolt", "Boost ×%d" % int(Game.BOOST_MULT), _on_boost)
-		_auto_btn = _action("cpu", "Auto taps", _on_auto)
-		Game.auto_tapped.connect(func(_n: int, _v: float):
-			if is_visible_in_tree() and not Motion.reduced():
-				Motion.pop(_auto_btn, 1.04))
+		_level_btn = _tile("level", "Level", _on_level_up)
+		_boost_btn = _tile("bolt", "Boost ×%d" % int(Game.BOOST_MULT), _on_boost)
+		_auto_btn = _tile("cpu", "Auto taps", _on_auto)
+		_level_btn.name = "LevelTile"
+		_boost_btn.name = "BoostTile"
+		_auto_btn.name = "AutoTile"
 
 	resized.connect(_layout)
 	Kit.layout_changed.connect(func(_l: bool): _layout())
@@ -313,6 +341,7 @@ func _chip(parent: Control, fs: int) -> Label:
 	pc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 14, 10, 4))
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(pc)
 	var l := UI.label("", fs, UI.TEXT, true)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -320,8 +349,8 @@ func _chip(parent: Control, fs: int) -> Label:
 	return l
 
 
-func _action(icon: String, title: String, call: Callable) -> IconButton:
-	var b := IconButton.new(icon, 40.0, title)
+func _tile(icon: String, title: String, call: Callable) -> StageTile:
+	var b := StageTile.new(icon, title)
 	b.pressed.connect(call)
 	_strip.add_child(b)
 	return b
@@ -334,6 +363,7 @@ func _refit_cash(w: float) -> void:
 	_worth.fit_width = w
 	_worth.text = ""
 	_worth.set_value(Game.cash, true)
+	_cash_len = -1
 
 
 func _bottom() -> float:
@@ -341,14 +371,50 @@ func _bottom() -> float:
 	return 16.0 if Kit.rail else NAV_SPACE
 
 
+func _cash_size(fs: int) -> void:
+	## The cash's font size (before any shrink to fit its column).
+	if int(_worth.get("_base_size")) == fs and _worth.get_theme_font_size("font_size") <= fs:
+		return
+	_worth.set("_base_size", fs)
+	_worth.add_theme_font_size_override("font_size", fs)
+	_worth.text = ""
+	_worth.set_value(Game.cash, true)
+	_cash_len = -1
+
+
+func _place_cash() -> void:
+	## Centred on _cash_cx, by the width of the figure with every digit an
+	## 8: the cash only moves when it gains or loses a digit, never as the
+	## digits count up (Tanker's figures are not all one width).
+	if _cash_cx < 0.0:
+		return
+	_cash_len = _worth.text.length()
+	var t := _worth.text
+	for d in "0123456789":
+		t = t.replace(d, "8")
+	var fs := _worth.get_theme_font_size("font_size")
+	var tw := _worth.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_worth.position.x = roundf(_cash_cx - tw * 0.5)
+	_worth.size.x = tw + 8.0
+
+
+func _process(_d: float) -> void:
+	if _cash_cx >= 0.0 and _worth.text.length() != _cash_len:
+		_place_cash()
+
+
 func _layout() -> void:
 	if Kit.desktop:
+		set_process(false)
 		_layout_desk()
 		return
 	# Side by side on a sideways page that fits two columns, or any short
 	# sideways window (no height for the stacked look). Upright pages, even
-	# wide tablets, stack: cash, the tower, the actions.
+	# wide tablets, stack: cash, the tower, the tray.
 	side = size.x > size.y and (Kit.wide or Kit.short)
+	_strip.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16) if side else StyleBoxEmpty.new())
+	for b in [_level_btn, _boost_btn, _auto_btn]:
+		(b as StageTile).set_row(side)
 	if side:
 		_layout_land()
 		return
@@ -358,49 +424,61 @@ func _layout() -> void:
 	# wider than Kit.art_max() and centred on big upright screens.
 	var cw := minf(w - Kit.margin() * 2.0, Kit.art_max())
 	var x0 := (w - cw) * 0.5
-	_refit_cash(cw)
+	var short := h < SHORT_H
+	var tiny := h < TINY_H
+	var fs := CASH_FS_SHORT if short else CASH_FS
+	_cash_size(fs)
+	_refit_cash(cw - 8.0)
+	_next_room = not tiny
+	var tray_h := TRAY_TINY if tiny else (TRAY_SHORT if short else TRAY_H)
 	# Heights first: what sits above the art, then how tall the art may be.
-	var top := 148.0
+	var cash_h := UI.DISPLAY.get_height(fs)
+	var cash_y := 54.0 - roundf(fs * 0.12)
+	var rate_y := cash_y + cash_h - roundf(fs * 0.14)
+	var top := rate_y + 24.0 + 10.0
 	if _next.visible:
-		top = 128.0 + NEXT_H + 4.0
+		top += NEXT_H + 10.0
 	var away_h := 0.0
 	if _away.visible:
 		_place_away(cw)
 		away_h = _away.size.y + 10.0
-	var room := h - _bottom() - STRIP_H - 12.0 - top - away_h
+	var room := h - _bottom() - tray_h - 10.0 - top - away_h
 	var ch := maxf(120.0, room)   # at least 120, so a small screen with the away card still fits
 	# A very tall screen: the art stops at CARD_MAX_TALL times its width and
-	# the whole stack sits in the middle, the actions just under the art.
+	# the whole stack sits in the middle, the tray just under the art.
 	var y0 := 0.0
 	if ch > cw * CARD_MAX_TALL:
 		ch = cw * CARD_MAX_TALL
 		y0 = (room - ch) * 0.5
 	_tasks.position = Vector2(x0 - 4.0, y0 + 2)
 	_tasks.size = Vector2(52, 52)
-	_pill.size = Vector2(112, 48)
-	_pill.position = Vector2(x0 + cw - 112, y0 + 4)
-	_lv_track.position = Vector2(16, 34)
-	_worth.position = Vector2(x0 + 4.0, y0 + 58)
-	_rate_at = Vector2(x0 + 6.0, y0 + 112)
-	_place_bank_ic()
 	_spend.position = Vector2(x0 + 50.0, y0 + 2)
 	_spend.size = Vector2(52, 52)
-	_place_service(Vector2(x0 + 110.0, y0 + 4), _pill.position.x - 8.0 - (x0 + 110.0))
+	_place_service(x0 + 110.0, x0 + cw, y0 + 4.0)
+	_worth.position.y = y0 + cash_y
+	_worth.size.y = cash_h
+	_cash_cx = x0 + cw * 0.5
+	_place_cash()
+	_rate_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_rate_row.position = Vector2(x0, y0 + rate_y)
+	_rate_row.size = Vector2(cw, 24)
+	var y := y0 + rate_y + 24.0 + 10.0
 	if _next.visible:
-		_place_next(Vector2(x0, y0 + 128), cw)
-	var y := y0 + top
+		_place_next(Vector2(x0, y), cw)
+		y += NEXT_H + 10.0
 	if _away.visible:
 		_away.position = Vector2(x0, y)
 		y += away_h
 	_card.position = Vector2(x0, y)
 	_card.size = Vector2(cw, ch)
-	_strip.position = Vector2(x0, y + ch + 12.0)
-	_strip.size = Vector2(cw, STRIP_H)
-	var tw := (_strip.size.x - 16.0) / 3.0
+	_strip.position = Vector2(x0, y + ch + 10.0)
+	_strip.size = Vector2(cw, tray_h)
+	var gap := 8.0
+	var tw := (cw - gap * 2.0) / 3.0
 	for i in 3:
-		var b := [_level_btn, _boost_btn, _auto_btn][i] as IconButton
-		b.position = Vector2(8.0 + tw * i, 8.0)
-		b.size = Vector2(tw, STRIP_H - 16.0)
+		var b := [_level_btn, _boost_btn, _auto_btn][i] as StageTile
+		b.position = Vector2((tw + gap) * i, 0.0)
+		b.size = Vector2(tw, tray_h)
 	_set_titles()
 	_refresh()
 
@@ -418,31 +496,37 @@ func _layout_land() -> void:
 	var col := minf(room * 0.45, clampf(room * 0.36, LAND_COL, LAND_COL_MAX))
 	var cw := clampf(room - col - 16.0, 160.0, maxf(160.0, Kit.art_max()))
 	var x0 := lpad + maxf(0.0, (room - (col + 16.0 + cw)) * 0.5)   # centred when very wide
+	_next_room = true
+	var fs := CASH_FS_SHORT if h < 560.0 else CASH_FS
+	_cash_size(fs)
 	_refit_cash(col - 8.0)
-	_tasks.position = Vector2(x0, 6)
+	_cash_cx = -1.0   # left-aligned in the column
+	_tasks.position = Vector2(x0, 4)
 	_tasks.size = Vector2(52, 52)
-	_pill.size = Vector2(112, 48)
-	_pill.position = Vector2(x0 + col - 112.0, 8)
-	_lv_track.position = Vector2(16, 34)
-	_worth.position = Vector2(x0 + 8, 62)
-	_rate_at = Vector2(x0 + 10, 116)
-	_place_bank_ic()
-	_spend.position = Vector2(x0 + 54, 6)
+	_spend.position = Vector2(x0 + 54, 4)
 	_spend.size = Vector2(52, 52)
-	_place_service(Vector2(x0 + 114, 8), col - 112.0 - 8.0 - 114.0)
-	var ytop := 148.0
+	_place_service(x0 + 114.0, x0 + col, 6.0)
+	var cash_h := UI.DISPLAY.get_height(fs)
+	var cash_y := 50.0 - roundf(fs * 0.12)
+	_worth.position = Vector2(x0 + 4, cash_y)
+	_worth.size = Vector2(col - 4.0, cash_h)
+	var rate_y := cash_y + cash_h - roundf(fs * 0.14)
+	_rate_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_rate_row.position = Vector2(x0 + 6, rate_y)
+	_rate_row.size = Vector2(col - 6.0, 24)
+	var ytop := rate_y + 24.0 + 8.0
 	var strip_min := MIN_ROW * 3.0 + 16.0
 	var cx := x0 + col + 16.0
 	var ctop := 8.0
 	if _next.visible:
-		if 134.0 + NEXT_H + 2.0 + strip_min <= h - bottom:
-			_place_next(Vector2(x0 + 4, 134), col - 4.0)
-			ytop = 134.0 + NEXT_H + 2.0
+		if ytop + NEXT_H + 8.0 + strip_min <= h - bottom:
+			_place_next(Vector2(x0, ytop), col)
+			ytop += NEXT_H + 8.0
 		else:
-			# A very short window: the next goal tops the tower column, so
+			# A very short window: the next step tops the tower column, so
 			# the three actions keep 48 units each.
 			_place_next(Vector2(cx, ctop), cw)
-			ctop += NEXT_H + 4.0
+			ctop += NEXT_H + 8.0
 	# The away card goes in the column when it fits above the actions (tall
 	# screens); otherwise at the top of the tower column, the tower shrinking
 	# under it until it is claimed.
@@ -461,7 +545,7 @@ func _layout_land() -> void:
 	_strip.position = Vector2(x0, maxf(ytop, h - bottom - strip_h))
 	_strip.size = Vector2(col, strip_h)
 	for i in 3:
-		var b := [_level_btn, _boost_btn, _auto_btn][i] as IconButton
+		var b := [_level_btn, _boost_btn, _auto_btn][i] as StageTile
 		b.position = Vector2(8.0, 8.0 + row_h * i)
 		b.size = Vector2(col - 16.0, row_h)
 	# A very tall card sits at the foot, level with the actions.
@@ -473,20 +557,9 @@ func _layout_land() -> void:
 
 
 func _set_titles() -> void:
-	## Each tile says what it does. Portrait tiles are narrow (about 68 px of
-	## text), so they get the short form; the wide layout's rows the long one.
+	## Boost says how long it lasts where there is room (the sideways rows).
 	var bx := int(Game.BOOST_MULT)
-	var lv := _level_btn as IconButton
-	var bo := _boost_btn as IconButton
-	var au := _auto_btn as IconButton
-	if side:
-		lv.set_title("Level up")
-		bo.set_title("Boost ×%d · %s" % [bx, _dur(Game.BOOST_LEN_S)])
-		au.set_title("Auto taps")
-	else:
-		lv.set_title("Level up")
-		bo.set_title("Boost ×%d" % bx)
-		au.set_title("Auto taps")
+	(_boost_btn as StageTile).set_title(("Boost ×%d · %s" % [bx, _dur(Game.BOOST_LEN_S)]) if side else "Boost ×%d" % bx)
 
 
 static func _dur(s: float) -> String:
@@ -500,17 +573,20 @@ static func _dur(s: float) -> String:
 func _place_next(at: Vector2, width: float) -> void:
 	_next.position = at
 	_next.size = Vector2(width, NEXT_H)
-	_next_l.position = Vector2(6, 0)
 	_fit_next()
 
 
 func _fit_next() -> void:
-	## The chevron follows the text; long lines end in "...".
-	var room := _next.size.x - 6.0 - 26.0
-	var f: Font = _next_l.get_theme_font("font")
-	var tw := minf(room, f.get_string_size(_next_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 2.0)
-	_next_l.size = Vector2(tw, NEXT_H)
-	_next_chev.position = Vector2(6.0 + tw + 6.0, (NEXT_H - 16.0) * 0.5)
+	## "Next" quietly at the left, the step, the chevron at the right edge;
+	## long lines end in "...".
+	var cw := UI.REG.get_string_size("Next", HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	_next_cap.position = Vector2(16, 0)
+	_next_cap.size = Vector2(cw, NEXT_H)
+	var x := 16.0 + cw + 10.0
+	var chev := 16.0 + 14.0 if _next_chev.visible else 16.0
+	_next_l.position = Vector2(x, 0)
+	_next_l.size = Vector2(maxf(0.0, _next.size.x - x - chev), NEXT_H)
+	_next_chev.position = Vector2(_next.size.x - 14.0 - 16.0, (NEXT_H - 16.0) * 0.5)
 
 
 func refresh() -> void:
@@ -529,12 +605,9 @@ static func away_body(earned: float, banked: float) -> String:
 	return "+%s in your cash" % Game.money_short(earned)
 
 
-func _place_bank_ic() -> void:
-	## The rate line moves over for the bank icon while it shows.
-	if _bank_ic == null:
-		return
-	_bank_ic.position = _rate_at + Vector2(0.0, 2.0)
-	_rate.position = _rate_at + Vector2(22.0 if _bank_ic.visible else 0.0, 0.0)
+static func rate_text(v: float) -> String:
+	## Income an hour, one style everywhere: "+£307K/h".
+	return ("+" if v > 0.0 else "") + Game.money_short(v) + "/h"
 
 
 func _refresh() -> void:
@@ -551,30 +624,21 @@ func _refresh() -> void:
 		_worth.add_theme_font_override("font", cf)
 		_worth.text = ""
 		_worth.set_value(Game.cash, true)
+		_cash_len = -1
 	_worth.set_value(Game.cash)
-	var parts: Array = []
-	if Game.income_per_hour > 0.0:
-		parts.append("+%s /h" % Game.money_short(Game.income_per_hour))
-	parts.append("Net worth %s" % Game.money_short(Game.net_worth()))
-	if Game.banking():
+	var bk := Game.banking()
+	if bk:
 		# Auto deposit: say where the money is going, first (a tap opens the Bank).
-		parts = ["%s in bank" % Game.money_short(Game.savings())] + parts.slice(0, 1)
-	_rate.text = "  ·  ".join(parts)
-	_rate.add_theme_color_override("font_color", UI.TEXT if Game.banking() else UI.SUB)
-	_rate.mouse_filter = Control.MOUSE_FILTER_STOP if Game.banking() else Control.MOUSE_FILTER_IGNORE
-	_rate.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if Game.banking() else Control.CURSOR_ARROW
-	if _bank_ic.visible != Game.banking():
-		_bank_ic.visible = Game.banking()
-		_place_bank_ic()
-	var maxed := Game.level >= Data.MAX_LEVEL
-	var prog := 1.0 if maxed else clampf(Game.level_progress(), 0.0, 1.0)
-	if maxed:
-		_level_pill.text = "Lv %d · Max" % Game.level
-	elif Game.can_level_up():
-		_level_pill.text = "Lv %d · Ready" % Game.level
+		_rate.text = "%s in bank" % Game.money_short(Game.savings())
+		_rate2.text = "·  " + rate_text(Game.income_per_hour) if Game.income_per_hour > 0.0 else ""
 	else:
-		_level_pill.text = "Lv %d · %d%%" % [Game.level, int(prog * 100.0)]
-	_lv_fill.size = Vector2(_lv_track.size.x * prog, 4)
+		_rate.text = rate_text(Game.income_per_hour) if Game.income_per_hour > 0.0 else ""
+		_rate2.text = ("·  " if _rate.text != "" else "") + "Net worth %s" % Game.money_short(Game.net_worth())
+	_rate.visible = _rate.text != ""
+	_rate2.visible = _rate2.text != ""
+	_rate_row.mouse_filter = Control.MOUSE_FILTER_STOP if bk else Control.MOUSE_FILTER_IGNORE
+	_rate_row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if bk else Control.CURSOR_ARROW
+	_bank_ic.visible = bk
 	# The guide says it already while it runs, so the chip waits for it to end.
 	_hint.visible = Game.taps < 10 and bool(Game.ui.get("guide_done", false)) and not (Game.frenzy_active() or Game.rush_active())
 	# A dot only when a reward waits, and not while the guide talks (it
@@ -584,8 +648,8 @@ func _refresh() -> void:
 	_service.visible = not worn.is_empty()
 	if _service.visible:
 		var full := "Service · %s" % Game.money_short(Game.service_all_cost())
-		var fw := _service.get_theme_font("font").get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, _service.get_theme_font_size("font_size")).x
-		_service.text = full if fw + 30.0 <= _service.size.x else "Service"
+		_service.text = full if _text_w(_service, full) + 32.0 <= _service_room else "Service"
+		_fit_service()
 	_spend.visible = not Game.biz.is_empty()
 	_refresh_away()
 	_refresh_next()
@@ -617,25 +681,21 @@ func _guide_on() -> bool:
 
 
 func _refresh_next() -> void:
-	## One line: what to do next (Game.next_step). The away card already says
-	## what waits, so the line steps aside while it shows.
+	## One quiet row: what to do next (Game.next_step). The away card already
+	## says what waits, so the row steps aside while it shows.
 	# While the first-time guide runs it is the one prompt (a3 M6).
-	var show := not _away.visible and not _guide_on()
+	var show := not _away.visible and not _guide_on() and _next_room
 	var txt := ""
 	var col := UI.SUB
 	var target := ""
 	if show:
 		var st: Dictionary = Game.next_step()
 		var kind := String(st.get("kind", ""))
-		txt = String(st.get("text", ""))
+		txt = claim_words(st)   # "Claim", the game's one word for rewards
 		target = String(st.get("target", ""))
 		if kind == "wait" and is_inf(float(st.get("wait_s", 0.0))):
 			target = ""   # no income yet ("Tap the tower to earn"): nothing to open
-		if kind == "ready":
-			# Red only when the strip has no red ring and the guide's ring
-			# isn't showing (one red per screen).
-			col = UI.RED if _best() == "" and bool(Game.ui.get("guide_done", false)) else UI.TEXT
-		elif kind != "hint" and kind != "":
+		if kind != "hint" and kind != "":
 			col = UI.TEXT
 		# The x2 income boost runs while you're away: worth starting before a
 		# long gap. A quiet line, never a pop-up; a ready step comes first.
@@ -651,12 +711,13 @@ func _refresh_next() -> void:
 		return
 	_next_target = target
 	_next.mouse_filter = Control.MOUSE_FILTER_STOP if target != "" else Control.MOUSE_FILTER_IGNORE
-	_next_chev.visible = target != ""
+	if _next_chev.visible != (target != ""):
+		_next_chev.visible = target != ""
+		_fit_next()
 	_next_l.add_theme_color_override("font_color", col)
 	if txt != _next_text:
 		_next_text = txt
 		_next_l.text = txt
-		_fit_next()
 
 
 func _on_next() -> void:
@@ -872,15 +933,37 @@ func _do_spend() -> void:
 		# Savings are never spent by themselves: say where the money is.
 		Kit.toast("No cash. Withdraw from the bank first" if Game.savings() >= 1.0 else "No cash to spend yet")
 		return
-	var got: Array = Game.spend_smart_now()
+	var res = Game.spend_smart_now()
+	var got: Array = smart_bought(res)
 	if got.is_empty():
-		Kit.toast("Nothing worth buying yet")
+		# Say why nothing was bought when the game knows ("Waiting for 2
+		# expansions"), else the plain line.
+		var why := smart_why(res)
+		Kit.toast(why if why != "" else "Nothing worth buying yet")
 		return
 	Kit.haptic("success")
 	Game.flush_changes()
 	# A phone toast is one line: at most two parts there ("3 companies, more").
 	Kit.toast(Game.smart_summary(got, 4 if Kit.desktop or Kit.wide else 2))
 	_refresh()
+
+
+static func smart_bought(res) -> Array:
+	## What Spend smart bought: the list itself, or a result's "got" (or
+	## "bought") list when the game answers with a Dictionary.
+	if res is Array:
+		return res
+	if res is Dictionary:
+		var g = (res as Dictionary).get("got", (res as Dictionary).get("bought", []))
+		return g if g is Array else []
+	return []
+
+
+static func smart_why(res) -> String:
+	## Why Spend smart bought nothing, when the game says ("why").
+	if res is Dictionary:
+		return String((res as Dictionary).get("why", ""))
+	return ""
 
 
 var _hold_fired := false   # a long press opened the settings: ignore its release
@@ -912,15 +995,31 @@ func _hold_opens_settings(b: Button) -> void:
 				_spend_settings.call_deferred())   # on release, so the press is over first
 
 
-func _place_service(at: Vector2, room: float) -> void:
-	## The Service pill sits on the top row, between Spend and the level pill.
-	_service.position = at
-	_service.size = Vector2(maxf(96.0, room), 48)
+var _service_room := 96.0   # how wide Service may be (from Spend to the right edge)
+var _service_right := 0.0
+
+
+func _place_service(left: float, right: float, y: float) -> void:
+	## Service sits at the top right, outlined, as wide as its words.
+	_service_room = maxf(96.0, right - left)
+	_service_right = right
+	_service.position.y = y
+	_fit_service()
+
+
+func _fit_service() -> void:
+	var w := clampf(_text_w(_service, _service.text) + 32.0, 96.0, _service_room)
+	_service.size = Vector2(w, 48)
+	_service.position.x = _service_right - w
+
+
+static func _text_w(b: Button, t: String) -> float:
+	return b.get_theme_font("font").get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
 
 
 func _best() -> String:
-	## The one action worth taking now gets the red ring (one red per screen):
-	## Level up first, then a ready Boost, then a first Auto clicker.
+	## The one action worth taking now gets the pale fill (the only filled
+	## tile): Level up first, then a ready Boost, then a first Auto clicker.
 	if Game.level < Data.MAX_LEVEL and Game.can_level_up():
 		return "level"
 	if Game.boost_ready() and not Game.boost_active() and Game.taps >= 20:
@@ -964,7 +1063,45 @@ func _tick() -> void:
 		_tick_desk()
 		return
 	var tired := Game.tap_tired()
-	_per_tap.text = Game.money_short(Game.tap_value() * _tap_mult() * (Data.TAP_TIRED_MULT if tired else 1.0)) + " /tap"
+	_tick_chips(Game.tap_value() * _tap_mult() * (Data.TAP_TIRED_MULT if tired else 1.0), tired)
+	# One readiness language: each tile says its state in words and its own
+	# bar; only the single best action is filled (no red: the sun's).
+	var best := _best()
+	var maxed := Game.level >= Data.MAX_LEVEL
+	var lv := _level_btn as StageTile
+	if maxed:
+		lv.set_state("Level %d" % Game.level, "Max", 1.0, false)
+	else:
+		var price := Game.money_short(Game.level_cost())
+		if side and not Game.can_level_up():
+			var wait := afford(Game.level_cost())
+			if wait != "":
+				price += " · " + wait   # the wide layout's rows have room for when
+		lv.set_state("Level %d" % (Game.level + 1), price, Game.level_progress(), best == "level")
+	var bo := _boost_btn as StageTile
+	if Game.boost_active():
+		bo.set_state("", BusinessPage.clk(Game.boost_left()), Game.boost_left() / Game.BOOST_LEN_S, false)
+	elif Game.boost_ready():
+		bo.set_state("", "Start", 1.0, best == "boost")
+	else:
+		bo.set_state("", BusinessPage.clk(Game.boost_cooldown_left()), Game.boost_wait_progress(), false, true)
+	# Auto clicker: the bar fills towards its price, then towards the next auto tap.
+	var au := _auto_btn as StageTile
+	if Game.auto_level == 0:
+		var cost := Game.auto_cost()
+		au.set_state("", Game.money_short(cost), clampf(Game.cash / cost, 0.0, 1.0) if cost > 0.0 else 0.0, best == "auto", Game.cash < cost)
+	elif Game.auto_running():
+		au.set_state("", auto_rate_text(auto_now(), side), clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false)
+	else:
+		au.set_state("", "Paused", 0.0, false, true)
+
+
+func _tick_chips(shown: float, tired: bool) -> void:
+	## The chips on the art: "£246 a tap" (dim with a refilling bar while
+	## hands are tired), the combo once it pays more, golden sun buffs.
+	var pt := Game.money_short(shown) + " a tap"
+	if _per_tap.text != pt:
+		_per_tap.text = pt
 	# Tired taps: the chip dims and a thin bar fills as they come back (no
 	# words). It fills from the most tired point since tiring to fresh again.
 	var ex := tap_excess() if tired else 0.0
@@ -972,10 +1109,16 @@ func _tick() -> void:
 		_tired_peak = maxf(maxf(_tired_peak, ex), TIRED_FLOOR)
 	else:
 		_tired_peak = 0.0
-	_per_tap.add_theme_color_override("font_color", UI.SUB if tired else UI.TEXT)
+	_per_tap.add_theme_color_override("font_color", UI.sub() if tired else UI.TEXT)
 	_energy.visible = tired
 	if tired:
 		_energy_fill.size = Vector2(_energy.size.x * clampf(1.0 - ex / _tired_peak, 0.0, 1.0), 3)
+	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
+	var cm := Game.combo_mult(combo)
+	var cp := _combo.get_parent() as Control
+	cp.visible = cm > 1.0
+	if cp.visible:
+		_combo.text = "Combo ×%.1f" % cm
 	_frenzy.get_parent().visible = Game.frenzy_active()
 	if Game.frenzy_active():
 		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), BusinessPage.clk(Game.frenzy_until - Game.now())]
@@ -983,33 +1126,6 @@ func _tick() -> void:
 	if Game.rush_active():
 		_rush.text = "×2 income · %s" % BusinessPage.clk(Game.rush_until - Game.now())
 	_buff_row.visible = Game.frenzy_active() or Game.rush_active()
-	# One readiness language: a ready action is bright with a full ring; a
-	# waiting one is dim and its ring fills as it gets closer. Only the single
-	# best action gets the red ring (one red per screen).
-	var best := _best()
-	var maxed := Game.level >= Data.MAX_LEVEL
-	var can := Game.can_level_up()
-	var lv_val := "Max" if maxed else Game.money_short(Game.level_cost())
-	if side and not maxed and not can:
-		var wait := afford(Game.level_cost())
-		if wait != "":
-			lv_val += " · " + wait   # the wide layout's rows have room for when
-	(_level_btn as IconButton).set_state(UI.TEXT if can or maxed else UI.SUB, 1.0 if maxed else Game.level_progress(), false,
-		lv_val, UI.RED if best == "level" else UI.TEXT)
-	if Game.boost_active():
-		(_boost_btn as IconButton).set_state(UI.TEXT, Game.boost_left() / Game.BOOST_LEN_S, false, BusinessPage.clk(Game.boost_left()))
-	elif Game.boost_ready():
-		(_boost_btn as IconButton).set_state(UI.TEXT, 1.0, false, "Ready", UI.RED if best == "boost" else UI.TEXT)   # a word, not only a full bar (a3 M8)
-	else:
-		(_boost_btn as IconButton).set_state(UI.SUB, Game.boost_wait_progress(), false, BusinessPage.clk(Game.boost_cooldown_left()))
-	# Auto clicker: the ring fills towards the next auto tap.
-	if Game.auto_level == 0:
-		(_auto_btn as IconButton).set_state(UI.TEXT if Game.cash >= Game.auto_cost() else UI.SUB, 1.0 if best == "auto" else -1.0, false,
-			Game.money_short(Game.auto_cost()), UI.RED)
-	elif Game.auto_running():
-		(_auto_btn as IconButton).set_state(UI.TEXT, clampf(Game._auto_acc / Game.auto_interval(), 0.0, 1.0), false, auto_rate_text(auto_now(), side))
-	else:
-		(_auto_btn as IconButton).set_state(UI.SUB, 0.0, false, "Paused")
 
 
 func _show_tasks() -> void:
@@ -1020,7 +1136,6 @@ func _show_tasks() -> void:
 func _on_level_up() -> void:
 	if Game.level_up():
 		Kit.haptic("success")
-		Motion.pop(_pill, 1.12)
 		_card.celebrate()
 		Kit.toast("Level %d · %s /tap" % [Game.level, Game.money_short(Game.tap_value())], true)
 		Game.flush_changes()
@@ -1088,46 +1203,52 @@ func _on_boost() -> void:
 		Kit.toast("Tap the tower first")
 		return
 	if Game.start_boost():
-		Kit.haptic("medium")
-		Motion.pop(_boost_btn, 1.1)
+		Kit.haptic("medium")   # no bounce: Boost is pressed again every hour
 	else:
 		Motion.shake(_boost_btn)
 	_tick()
 
 
 # ---- desktop (Kit.desktop) -------------------------------------------------------
-# A dashboard instead of the phone's stack: the page header (Earn, Service,
-# Spend smart); on the left the tower with a strip of figures under it
-# (today's top goal with its meter, and this session; income an hour is the
-# status bar's); on the
-# right one column of panels that ends where the tower does (the away card,
-# Tapping with Level up, Boost and the Auto clicker, the daily gift, rewards
-# to claim, then Recent; goals have their own section). One arrangement
-# at every size, from the left edge up to Kit.content_max(). Space taps the tower
-# (key_tap). Phones never build any of this.
+# "One Earn": cash is the hero. On the left the cash in big Tanker where the
+# page title would be, income an hour under it (with Auto deposit: where the
+# money goes), the page's actions at the right of that row; then the tower
+# with its chips (per tap, combo, golden sun buffs) and a row of three tiles
+# under it (Level, Boost, Auto clicker: the whole tile is the button, only
+# the best one filled). On the right one column of panels that ends where
+# the tower does: the next step (or the away card), the daily gift, rewards
+# to claim, today's goals and Recent with this session's takings. The status
+# bar hides its cash on Earn (main.gd), so there is one cash figure. One
+# arrangement at every size; Space taps the tower (key_tap). Phones never
+# build any of this.
 
 const DESK_RCOL_MIN := 320.0
 const DESK_RCOL_MAX := 400.0
-const DESK_HEAD_H := 56.0
 const DESK_LOG_ROWS := 3     # Recent keeps at least this many lines
+const DESK_TOP := 12.0       # the hero and the column start this far under the status bar
 
-var _dk_head: HBoxContainer
+var _dk_head: HBoxContainer   # the page's actions, at the right of the cash row
 var _dk_spend: Button
 var _dk_spend_set: Button   # the gear beside Spend smart
 var _dk_service: Button
+var _dk_keys_btn: Button
+var _dk_rate_row: HBoxContainer
+var _dk_rate_sub: Label
+var _dk_bank_l: Label
+var _dk_combo: Label        # the combo chip on the art
 var _dk_rcol: ScrollContainer
 var _dk_rbox: VBoxContainer
-var _dk_tap: DeskPanel
-var _dk_pertap: DeskPanel.Stat
-var _dk_crit: DeskPanel.Stat
-var _dk_combo: DeskPanel.Stat
-var _dk_level: EarnDesk.ActionRow
-var _dk_boost: EarnDesk.ActionRow
-var _dk_auto: EarnDesk.ActionRow
+var _dk_tiles: HBoxContainer
+var _dk_level: EarnDesk.Tile
+var _dk_boost: EarnDesk.Tile
+var _dk_auto: EarnDesk.Tile
+var _dk_next: EarnDesk.NextCard
+var _dk_next_target := ""
 var _dk_gift: EarnDesk.GiftPanel
 var _dk_claims: ClaimList
+var _dk_goals: EarnDesk.GoalsPanel
 var _dk_log: EarnDesk.EventLog
-var _dk_pulse: EarnDesk.Pulse
+var _dk_cash_fs := 0
 # The log's bookkeeping (this session only, nothing saved).
 var _dk_earned := -1.0      # total_earned when the last income line was written
 var _dk_known := 0.0        # earned since then on lines of their own (taps, auto, dividends, claims)
@@ -1149,20 +1270,58 @@ func _dk_waking() -> bool:
 
 func _build_desk() -> void:
 	side = true   # the guide floats its card on the tower, as in the wide layout
-	for n in [_tasks, _pill, _worth, _rate, _next, _spend, _service]:
+	for n in [_tasks, _next, _spend, _service]:
 		(n as CanvasItem).visible = false
-	_per_tap.get_parent().get_parent().visible = false   # per tap is a figure in the Tapping panel
+	# The hero: cash to the penny, where the page title would be. It reads the
+	# cash every frame, so fast clicking glides on as on a phone.
+	_worth.source = func() -> float: return Game.cash
+	_worth.mouse_filter = Control.MOUSE_FILTER_PASS
+	_worth.tooltip_text = "Cash: what you can spend now"
 	(_hint.get_child(0) as Label).text = "Click the tower or press Space"
-	# The page header, as on every section: the title, then its actions.
+	# Income an hour under it, in words; with Auto deposit, where it goes.
+	_rate_row.visible = false
+	_dk_rate_row = HBoxContainer.new()
+	_dk_rate_row.name = "RateLine"
+	_dk_rate_row.add_theme_constant_override("separation", 8)
+	_dk_rate_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(_dk_rate_row)
+	var fig := UI.label("", Kit.fs_body() + 4, UI.TEXT, true)
+	fig.name = "Figure"
+	fig.mouse_filter = Control.MOUSE_FILTER_PASS
+	_dk_rate_row.add_child(fig)
+	_dk_rate_sub = UI.label("income an hour", Kit.fs_body(), EarnDesk.sub())
+	_dk_rate_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_rate_row.add_child(_dk_rate_sub)
+	_bank_ic.reparent(_dk_rate_row)
+	_bank_ic.set_style(UI.TEXT)
+	_bank_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bank_ic.mouse_filter = Control.MOUSE_FILTER_PASS
+	_bank_ic.tooltip_text = DeskTopBar.BANK_TIP
+	_dk_bank_l = UI.label("", Kit.fs_body(), EarnDesk.sub())
+	_dk_bank_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_bank_l.mouse_filter = Control.MOUSE_FILTER_PASS
+	_dk_bank_l.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_dk_bank_l.tooltip_text = "Earnings go to the bank; your cash stays put. Click for the Bank"
+	_dk_bank_l.gui_input.connect(func(e: InputEvent):
+		var mb := e as InputEventMouseButton
+		if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and Game.banking():
+			_dk_go("bank"))
+	_dk_rate_row.add_child(_dk_bank_l)
+	# The page's actions at the right of the cash row.
 	_dk_head = HBoxContainer.new()
-	_dk_head.name = "DeskHeader"
+	_dk_head.name = "DeskActions"
 	_dk_head.add_theme_constant_override("separation", 8)
+	_dk_head.alignment = BoxContainer.ALIGNMENT_END
 	_dk_head.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_dk_head)
-	var title := UI.display("Earn", Kit.fs_title())
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_dk_head.add_child(title)
+	_dk_keys_btn = DeskUI.button("Keys  F1", "plain", "Every key (F1 or ?). Space taps the tower")
+	_dk_keys_btn.name = "AllKeys"
+	_dk_keys_btn.focus_mode = Control.FOCUS_NONE
+	_dk_keys_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dk_keys_btn.pressed.connect(func():
+		Kit.tick()
+		DeskKeys.open_sheet())
+	_dk_head.add_child(_dk_keys_btn)
 	_dk_service = DeskUI.button("Service", "secondary")
 	_dk_service.name = "ServiceAll"
 	_dk_service.focus_mode = Control.FOCUS_NONE
@@ -1186,6 +1345,32 @@ func _build_desk() -> void:
 		Kit.tick()
 		_spend_settings())
 	_dk_head.add_child(_dk_spend_set)
+	# Chips on the art: per tap and the combo (their tooltips carry the
+	# working), then the golden sun buffs. A click on a chip still taps the
+	# tower (the chips pass the click on).
+	_dk_combo = _combo
+	for c in [_per_tap.get_parent(), _dk_combo.get_parent()]:
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+	# The three tiles under the tower.
+	_dk_tiles = HBoxContainer.new()
+	_dk_tiles.name = "DeskTiles"
+	_dk_tiles.add_theme_constant_override("separation", 12)
+	_dk_tiles.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(_dk_tiles)
+	_dk_level = EarnDesk.Tile.new("level", "Level")
+	_dk_level.name = "LevelTile"
+	_dk_boost = EarnDesk.Tile.new("bolt", "Boost")
+	_dk_boost.name = "BoostTile"
+	_dk_auto = EarnDesk.Tile.new("cpu", "Auto clicker")
+	_dk_auto.name = "AutoTile"
+	for t in [_dk_level, _dk_boost, _dk_auto]:
+		_dk_tiles.add_child(t)
+	_level_btn = _dk_level
+	_boost_btn = _dk_boost
+	_auto_btn = _dk_auto
+	_level_btn.pressed.connect(_on_level_desk)
+	_boost_btn.pressed.connect(_on_boost_desk)
+	_auto_btn.pressed.connect(_on_auto_desk)
 	# The right column: panels in a scroll (a short window scrolls it).
 	_dk_rcol = ScrollContainer.new()
 	_dk_rcol.name = "DeskPanels"
@@ -1193,10 +1378,13 @@ func _build_desk() -> void:
 	_dk_rcol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_dk_rcol)
 	_dk_rbox = VBoxContainer.new()
-	_dk_rbox.add_theme_constant_override("separation", 16)
+	_dk_rbox.add_theme_constant_override("separation", 12)
 	_dk_rbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_dk_rcol.add_child(_dk_rbox)
-	# The away card becomes the column's first panel.
+	# The next step first; the away card takes its place while it shows.
+	_dk_next = EarnDesk.NextCard.new()
+	_dk_next.pressed.connect(_on_next_desk)
+	_dk_rbox.add_child(_dk_next)
 	var sb := UI.box(UI.PANEL, Kit.radius(), 16, 14)
 	sb.set_border_width_all(1)
 	sb.border_color = UI.DESK_EDGE
@@ -1210,65 +1398,28 @@ func _build_desk() -> void:
 	_away_sep.color = UI.DESK_LINE
 	remove_child(_away)
 	_dk_rbox.add_child(_away)
-	# Tapping: three figures, then the three actions.
-	_dk_tap = DeskPanel.new("Tapping")
-	_dk_tap.name = "TappingPanel"
-	_dk_rbox.add_child(_dk_tap)
-	_dk_tap.header_right.add_child(_key_hint("Space", "to tap"))
-	var stats := HBoxContainer.new()
-	stats.add_theme_constant_override("separation", 16)
-	_dk_tap.body.add_child(stats)
-	_dk_pertap = DeskPanel.Stat.new("Per tap", "", true, 32)
-	_dk_crit = DeskPanel.Stat.new("Big taps", "", false, 18)
-	_dk_combo = DeskPanel.Stat.new("Combo", "", false, 18)
-	_dk_pertap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for st in [_dk_pertap, _dk_crit, _dk_combo]:
-		stats.add_child(st)
-	_dk_crit.size_flags_vertical = Control.SIZE_SHRINK_END
-	_dk_combo.size_flags_vertical = Control.SIZE_SHRINK_END
-	var line := MarginContainer.new()
-	line.add_theme_constant_override("margin_top", 4)
-	line.add_theme_constant_override("margin_bottom", 4)
-	line.add_child(DeskUI.hairline())
-	_dk_tap.body.add_child(line)
-	_dk_level = EarnDesk.ActionRow.new("level", "Level up")
-	_dk_boost = EarnDesk.ActionRow.new("bolt", "Boost")
-	_dk_auto = EarnDesk.ActionRow.new("cpu", "Auto clicker")
-	for r in [_dk_level, _dk_boost, _dk_auto]:
-		_dk_tap.body.add_child(r)
-	_dk_tap.body.add_theme_constant_override("separation", 12)
-	_level_btn = _dk_level.btn
-	_boost_btn = _dk_boost.btn
-	_auto_btn = _dk_auto.btn
-	_level_btn.pressed.connect(_on_level_desk)
-	_boost_btn.pressed.connect(_on_boost_desk)
-	_auto_btn.pressed.connect(_on_auto_desk)
 	# The daily gift, rewards to claim (the gift claims in its own panel),
 	# today's goals, then Recent in the room the column has left.
 	_dk_gift = EarnDesk.GiftPanel.new()
 	_dk_rbox.add_child(_dk_gift)
 	_dk_claims = EarnClaims.new()
 	_dk_rbox.add_child(_dk_claims)
+	_dk_goals = EarnDesk.GoalsPanel.new()
+	_dk_rbox.add_child(_dk_goals)
 	_dk_log = EarnDesk.EventLog.new()
 	_dk_log.name = "RecentLog"
 	_dk_rbox.add_child(_dk_log)
-	# Under the tower: today's top goal and this session (the status bar has the next step).
-	_dk_pulse = EarnDesk.Pulse.new()
-	add_child(_dk_pulse)
 	_dk_hooks()
 
 
-func _key_hint(key: String, words: String) -> Control:
-	## A quiet key cap and its words ("Space to tap"), so the key is never a secret.
-	var h := HBoxContainer.new()
-	h.name = "KeyHint"
-	h.add_theme_constant_override("separation", 6)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(EarnDesk.key_cap(key))
-	var l := UI.label(words, Kit.fs_caption(), EarnDesk.sub())
-	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(l)
-	return h
+func _dk_cash_size(h: float) -> int:
+	## The hero's size from the page's height: 76 on a 1080p screen, 60 at
+	## 768, 46 on a short window.
+	if h >= 900.0:
+		return 76
+	if h >= 660.0:
+		return 60
+	return 46
 
 
 func _layout_desk() -> void:
@@ -1280,23 +1431,45 @@ func _layout_desk() -> void:
 	var h := size.y
 	if w < 10.0 or h < 10.0:
 		return
-	_dk_head.position = Vector2(m, 0)
-	_dk_head.size = Vector2(w - m * 2.0, DESK_HEAD_H)
-	var top := DESK_HEAD_H + 4.0
 	var bot := h - 24.0
 	var rw := clampf(w * 0.3, DESK_RCOL_MIN, DESK_RCOL_MAX)
 	var gap := 16.0
-	var ch := bot - top
 	var cw := maxf(160.0, w - m * 2.0 - rw - gap)
-	# The right column runs the tower's full height; Recent takes what is left.
-	_dk_rcol.position = Vector2(m + cw + gap, top)
-	_dk_rcol.size = Vector2(rw, ch)
-	var ph := float(EarnDesk.Pulse.H)
+	# The hero row: the cash on the left, the actions on the right.
+	var fs := _dk_cash_size(h + Kit.TOPBAR_H)
+	if fs != _dk_cash_fs:
+		_dk_cash_fs = fs
+		_worth.add_theme_font_size_override("font_size", fs)
+		_worth.set("_base_size", fs)   # CountLabel shrinks from this size when a long figure needs it
+		_worth.text = ""
+		_worth.set_value(Game.cash, true)
+	var cash_h := UI.DISPLAY.get_height(fs)
+	var hw := _dk_head.get_combined_minimum_size()
+	_refit_cash(maxf(160.0, cw - hw.x - 24.0))
+	# Tanker sits low in its line box: pull the figure up so its caps line
+	# up with the column's first panel.
+	var cy := DESK_TOP - roundf(fs * 0.12)
+	_worth.position = Vector2(m - roundf(fs * 0.03), cy)
+	_worth.size = Vector2(cw - hw.x - 16.0, cash_h)
+	var ry := cy + cash_h - roundf(fs * 0.16)
+	var rh := _dk_rate_row.get_combined_minimum_size().y
+	_dk_rate_row.position = Vector2(m, ry)
+	_dk_rate_row.size = Vector2(cw, rh)
+	_dk_head.position = Vector2(m + cw - hw.x, DESK_TOP + maxf(0.0, (cash_h * 0.78 - hw.y) * 0.5))
+	_dk_head.size = hw
+	# The tower, then the tiles at the foot.
+	var top := ry + rh + 16.0
+	var th := float(EarnDesk.Tile.H)
+	_dk_tiles.position = Vector2(m, bot - th)
+	_dk_tiles.size = Vector2(cw, th)
 	_card.position = Vector2(m, top)
-	_card.size = Vector2(cw, ch - ph - 12.0)
-	_dk_pulse.position = Vector2(m, bot - ph)
-	_dk_pulse.fit_width(cw)
-	_dk_pulse.size = Vector2(cw, ph)
+	_card.size = Vector2(cw, maxf(120.0, bot - th - 12.0 - top))
+	# The right column runs from the top to the tiles' foot; Recent takes what is left.
+	_dk_rcol.position = Vector2(m + cw + gap, DESK_TOP)
+	_dk_rcol.size = Vector2(rw, bot - DESK_TOP)
+	# Today's goals: three rows, one on a short window, none on a very short one.
+	_dk_goals.set_shown(3 if h + Kit.TOPBAR_H >= 760.0 else (1 if h + Kit.TOPBAR_H >= 690.0 else 0))
+	_dk_goals.visible = _dk_goals.shown > 0
 	_fit_rcol()
 
 
@@ -1305,7 +1478,7 @@ func _fit_rcol() -> void:
 	## panels above at their own height; Recent takes the rest (at least
 	## DESK_LOG_ROWS lines). When the panels above already fill it (the away
 	## card, a long To claim), the column scrolls and Recent sits at its
-	## smallest at the end. (Goals have their own section on a computer.)
+	## smallest at the end.
 	if _dk_log == null or _dk_rcol.size.y < 10.0:
 		return
 	var sep := float(_dk_rbox.get_theme_constant("separation"))
@@ -1337,17 +1510,155 @@ func key_tap(event: InputEvent = null) -> float:
 
 func _refresh_desk() -> void:
 	_hint.visible = Game.taps < 10 and bool(Game.ui.get("guide_done", false)) and not (Game.frenzy_active() or Game.rush_active())
+	var cf := UI.caps_font(Game.cash_text(Game.cash))
+	if cf != _worth_font:
+		_worth_font = cf   # huge sums ("£3Qi") swap to Switzer, which keeps small letters
+		_worth.add_theme_font_override("font", cf)
+		_worth.text = ""
+		_worth.set_value(Game.cash, true)
 	var worn: Array = Game.needs_service()
+	var was_service := _dk_service.visible
 	_dk_service.visible = not worn.is_empty()
 	if _dk_service.visible:
 		_dk_service.text = "Service · %s" % Game.money_short(Game.service_all_cost())
 		_dk_service.tooltip_text = "Services %d compan%s, as far as your cash goes" % [
 			worn.size(), "y" if worn.size() == 1 else "ies"]
+	var was_spend := _dk_spend.visible
 	_dk_spend.visible = not Game.biz.is_empty()
 	_dk_spend_set.visible = _dk_spend.visible
+	if was_service != _dk_service.visible or was_spend != _dk_spend.visible:
+		_layout_desk.call_deferred()   # the actions changed width: the cash gets the rest
+	_refresh_rate_desk()
 	_refresh_away()
+	_refresh_next_desk()
 	_dk_gift.refresh()
+	_dk_goals.refresh()
 	_tick_desk()
+
+
+func _refresh_rate_desk() -> void:
+	## "+£307K/h income an hour"; with Auto deposit also "[bank] £512K in
+	## bank, cash stays put" (a click opens the Bank).
+	var fig := _dk_rate_row.get_node("Figure") as Label
+	var t := UI.per_h(Game.income_per_hour, true) if Game.income_per_hour > 0.0 else UI.per_h(0.0)
+	if fig.text != t:
+		fig.text = t
+	fig.tooltip_text = DeskTopBar.income_tip()
+	var bk := Game.banking()
+	_bank_ic.visible = bk
+	_dk_bank_l.visible = bk
+	_dk_rate_sub.text = "income an hour" if not bk else "an hour,"
+	if bk:
+		var bt := "%s in bank, cash stays put" % Game.money_short(Game.savings())
+		if _dk_bank_l.text != bt:
+			_dk_bank_l.text = bt
+	_worth.tooltip_text = "Cash: what you can spend now" + ("\n" + DeskTopBar.BANK_TIP if bk else "")
+
+
+static func claim_words(st: Dictionary) -> String:
+	## The next step in the game's one word for rewards, "Claim": "Claim
+	## today's gift · £76.5K" when only the calendar gift waits, else
+	## "Claim £1.2M". Other steps as the game words them.
+	var txt := String(st.get("text", ""))
+	if not txt.begins_with("Collect"):
+		return txt
+	var cal := 0.0
+	var n_cal := 0
+	var total := 0.0
+	for r in Game.rewards:
+		var a := float(r.get("amount", 0.0))
+		total += a
+		if String(r.get("key", "")).begins_with("cal:"):
+			cal += a
+			n_cal += 1
+	if n_cal > 0 and n_cal == Game.rewards.size():
+		return "Claim today's gift" + (" · " + Game.money_short(cal) if cal >= 0.01 else "")
+	return "Claim" + txt.substr(7)
+
+
+static func gift_waits() -> bool:
+	## The calendar gift is among the rewards waiting.
+	for r in Game.rewards:
+		if String(r.get("key", "")).begins_with("cal:"):
+			return true
+	return false
+
+
+func _refresh_next_desk() -> void:
+	## The Next card: what to do next, where a click takes you. Rewards are
+	## claimed right here on Earn, so it points at the gift or To claim
+	## below, never at Goals. The away card takes its place while it shows.
+	var show := not _away.visible
+	_dk_next.visible = show
+	if not show:
+		return
+	var st: Dictionary = Game.next_step()
+	var kind := String(st.get("kind", ""))
+	var tg := String(st.get("target", ""))
+	if kind == "wait" and is_inf(float(st.get("wait_s", 0.0))):
+		tg = ""   # no income yet: nothing to open
+	var words := claim_words(st)
+	if words != String(st.get("text", "")):
+		tg = "gift" if gift_waits() else "claims"
+	if words == "":
+		words = "Tap the tower to earn"
+	_dk_next_target = tg
+	var tip := words
+	match tg:
+		"gift":
+			tip += "\nClick to see the daily gift"
+		"claims":
+			tip += "\nClick to see what waits in To claim"
+		"":
+			pass
+		_:
+			tip += "\nClick to go there"
+	_dk_next.set_step(words, tip, tg != "", kind == "hint" or kind == "")
+
+
+func _on_next_desk() -> void:
+	if _dk_waking() or _dk_next_target == "":
+		return
+	Kit.tick()
+	match _dk_next_target:
+		"gift":
+			_point_at(_dk_gift)
+		"claims":
+			_point_at(_dk_claims if _dk_claims.visible else _dk_gift)
+		_:
+			_dk_go(_dk_next_target)
+
+
+func _dk_go(tg: String) -> void:
+	## A target as the status bar opens it (main.gd's _open_target).
+	var main := get_tree().root.get_node_or_null("Main")
+	if main != null and main.has_method("_open_target"):
+		main.call("_open_target", tg)
+
+
+func _point_at(p: Control) -> void:
+	## Shows a panel in the column: scrolls to it and lights its edge once.
+	if p == null or not p.is_visible_in_tree():
+		return
+	_dk_rcol.ensure_control_visible(p)
+	await get_tree().process_frame
+	if not is_instance_valid(p):
+		return
+	var fl := Panel.new()
+	fl.name = "PointAt"
+	var sb := UI.box(Color(UI.TEXT, 0.06), Kit.radius())
+	sb.set_border_width_all(2)
+	sb.border_color = UI.TEXT
+	fl.add_theme_stylebox_override("panel", sb)
+	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fl)
+	var r := p.get_global_rect()
+	fl.position = r.position - global_position
+	fl.size = r.size
+	var tw := fl.create_tween()
+	tw.tween_interval(Motion.d(0.35))
+	tw.tween_property(fl, "modulate:a", 0.0, Motion.d(0.6))
+	tw.tween_callback(fl.queue_free)
 
 
 func _tick_desk() -> void:
@@ -1355,31 +1666,18 @@ func _tick_desk() -> void:
 	var tired := Game.tap_tired()
 	var mult := _tap_mult()
 	var shown := tv * mult * (Data.TAP_TIRED_MULT if tired else 1.0)
-	_dk_pertap.set_value(Game.money_short(shown), EarnDesk.sub() if tired else UI.TEXT)
-	_dk_pertap.cap.text = "Per tap · Tired" if tired else ("Per tap · ×%d" % int(mult) if mult > 1.0 else "Per tap")
-	_dk_pertap.tooltip_text = _pertap_tip(tv, tired)
-	_dk_crit.set_value("%s%% · ×%d" % [_pct(Game.crit_chance()), int(Game.crit_mult())])
-	_dk_crit.tooltip_text = "Each tap has a %s%% chance to be a big tap, paying ×%d (%s now). The chance grows %s%% a level." % [
-		_pct(Game.crit_chance()), int(Game.crit_mult()), Game.money_short(tv * Game.crit_mult()), _pct(Data.CRIT_PER_LEVEL)]
+	_tick_chips(shown, tired)
+	(_per_tap.get_parent() as Control).tooltip_text = _pertap_tip(tv, tired)
 	var combo := int(_card._combo) if Time.get_ticks_msec() - int(_card._combo_ms) < TowerCard.COMBO_GAP_MS else 0
 	var cm := Game.combo_mult(combo)
-	_dk_combo.set_value("×%.1f" % cm if cm > 1.0 else "×1", UI.TEXT if cm > 1.0 else EarnDesk.sub())
-	_dk_combo.tooltip_text = "Taps in a row, each within %s s of the last: from %d each tap pays more, up to ×%s at %d.%s" % [
+	(_dk_combo.get_parent() as Control).tooltip_text = "Taps in a row, each within %s s of the last: from %d each tap pays more, up to ×%s at %d.%s" % [
 		str(snappedf(TowerCard.COMBO_GAP_MS / 1000.0, 0.1)), Data.COMBO_START, _num(Data.COMBO_MAX_MULT), Data.COMBO_FULL,
 		(" Now %d in a row." % combo) if combo > 0 else ""]
-	# Golden sun buffs: chips on the art, as on a phone.
-	_frenzy.get_parent().visible = Game.frenzy_active()
-	if Game.frenzy_active():
-		_frenzy.text = "×%d taps · %s" % [int(Data.FRENZY_MULT), BusinessPage.clk(Game.frenzy_until - Game.now())]
-	_rush.get_parent().visible = Game.rush_active()
-	if Game.rush_active():
-		_rush.text = "×2 income · %s" % BusinessPage.clk(Game.rush_until - Game.now())
-	_buff_row.visible = Game.frenzy_active() or Game.rush_active()
 	var best := _best()
 	_tick_level(tv, best)
 	_tick_boost(tv, best)
 	_tick_auto(tv, best)
-	_dk_pulse.refresh()
+	_dk_log.refresh_session()
 	_dk_log.render()
 	_fit_rcol()
 
@@ -1392,11 +1690,13 @@ func _pertap_tip(tv: float, tired: bool) -> String:
 	var extra := tv / (base + inc) if base + inc > 0.0 else 1.0
 	if extra > 1.001:
 		lines.append("Head office and rebirth bonuses: ×%s, so %s a tap." % [_num(extra), Game.money_short(tv)])
+	lines.append("Big taps: a %s%% chance each tap to pay ×%d (%s)." % [_pct(Game.crit_chance()), int(Game.crit_mult()), Game.money_short(tv * Game.crit_mult())])
 	lines.append("Boost ×%d or Frenzy ×%d multiply it (the bigger one), a combo adds up to ×%s." % [
 		int(Game.BOOST_MULT), int(Data.FRENZY_MULT), _num(Data.COMBO_MAX_MULT)])
 	if tired:
 		var rest := tap_excess() / Data.TAP_HEAT_COOL
 		lines.append("Tired hands: taps pay %s%% until you rest (about %s)." % [_pct(Data.TAP_TIRED_MULT), BusinessPage.clk(rest)])
+	lines.append("Click the tower or press Space to tap.")
 	return "\n".join(lines)
 
 
@@ -1419,7 +1719,7 @@ static func level_gain_text(now: float, after: float) -> String:
 func _tick_level(tv: float, best: String) -> void:
 	var lv := Game.level
 	if lv >= Data.MAX_LEVEL:
-		_dk_level.set_state("Top level", 1.0, "Max", "off",
+		_dk_level.set_state("Level %d" % lv, "Max", "The top level", 1.0, "off",
 			"Level %d is the top level. Each tap pays %s." % [lv, Game.money_short(tv)])
 		return
 	var cost := Game.level_cost()
@@ -1433,26 +1733,28 @@ func _tick_level(tv: float, best: String) -> void:
 		var wait := afford(cost)
 		tip += "\nYou have %s: %s to go%s." % [Game.money_short(Game.cash), Game.money_short(cost - Game.cash), (", " + wait) if wait != "" else ""]
 	# What the level adds a tap (from Game.tap_value, so it is the number
-	# paid; before and after are in the tooltip). Not yet:
-	# the line says how much is still to go, so the grey button reads as a
-	# goal, not a dead end.
-	var sub := level_gain_text(tv, nv) if can else ("%s to go" % Game.money_short(maxf(0.0, cost - Game.cash)))
-	_dk_level.set_state(sub,
-		Game.level_progress(), Game.money_short(cost), "main" if best == "level" else ("line" if can else "off"), tip)
+	# paid); not yet, how far your cash is toward it too.
+	var prog := clampf(Game.level_progress(), 0.0, 1.0)
+	var gain := level_gain_text(tv, nv)
+	var sub := gain if can else "%d%% there · %s" % [int(floorf(prog * 100.0)), gain]
+	_dk_level.set_state("Level %d" % (lv + 1), Game.money_short(cost), sub, prog,
+		"main" if best == "level" else ("line" if can else "off"), tip)
 
 
 func _tick_boost(tv: float, best: String) -> void:
 	var bm := Game.BOOST_MULT
 	var tip := "Every tap pays ×%d for %s: %s a tap instead of %s.\nReady again %s after it ends, or after %s of play if that comes first." % [
 		int(bm), _dur(Game.BOOST_LEN_S), Game.money_short(tv * bm), Game.money_short(tv), _span(Game.BOOST_COOLDOWN_S), _span(Game.BOOST_PLAY_S)]
+	var title := "Boost ×%d" % int(bm)
 	if Game.boost_active():
-		_dk_boost.set_state("Taps ×%d · %s left" % [int(bm), BusinessPage.clk(Game.boost_left())],
-			Game.boost_left() / Game.BOOST_LEN_S, "On", "off", tip)
+		_dk_boost.set_state(title, BusinessPage.clk(Game.boost_left()), "On: every tap ×%d" % int(bm),
+			Game.boost_left() / Game.BOOST_LEN_S, "line", tip)
 	elif Game.boost_ready():
-		_dk_boost.set_state("Taps ×%d for %s" % [int(bm), _dur(Game.BOOST_LEN_S)], 1.0, "Start",
+		_dk_boost.set_state(title, "Start", "%s of ×%d taps" % [_dur(Game.BOOST_LEN_S), int(bm)], 1.0,
 			"main" if best == "boost" else "line", tip)
 	else:
-		_dk_boost.set_state("Ready in %s" % BusinessPage.clk(Game.boost_cooldown_left()), Game.boost_wait_progress(), "Wait", "off", tip, UI.SUB)
+		_dk_boost.set_state(title, BusinessPage.clk(Game.boost_cooldown_left()), "Ready again soon",
+			Game.boost_wait_progress(), "off", tip, EarnDesk.sub())
 
 
 func _tick_auto(tv: float, best: String) -> void:
@@ -1469,16 +1771,16 @@ func _tick_auto(tv: float, best: String) -> void:
 	var can := cost > 0.0 and Game.cash >= cost
 	var look := "main" if best == "auto" else ("line" if can else "off")
 	if lv == 0:
-		_dk_auto.set_state("Taps for you", clampf(Game.cash / cost, 0.0, 1.0) if cost > 0.0 else 0.0,
-			"Buy · " + Game.money_short(cost), look, tip)
+		_dk_auto.set_state("Auto clicker", Game.money_short(cost), "Taps for you",
+			clampf(Game.cash / cost, 0.0, 1.0) if cost > 0.0 else 0.0, look, tip)
 		return
-	var state := "running" if Game.auto_running() else "paused"
-	var sub := "Lv %d · %s" % [lv, auto_rate_text(auto_now(), false) if Game.auto_running() else state]
-	var prog := float(lv) / float(Data.AUTO_LEVELS.size())
+	var title := "Auto clicker · Lv %d" % lv
+	var sub := auto_rate_text(auto_now(), true) if Game.auto_running() else "Paused: tap to start it"
 	if cost <= 0.0:
-		_dk_auto.set_state(sub, 1.0, "Max", "off", tip)
+		_dk_auto.set_state(title, "Max", sub, 1.0, "off", tip)
 	else:
-		_dk_auto.set_state(sub, prog, "Up · " + Game.money_short(cost), look, tip, UI.TEXT if Game.auto_running() else UI.SUB)
+		_dk_auto.set_state(title, Game.money_short(cost), sub, clampf(Game.cash / cost, 0.0, 1.0), look, tip,
+			UI.TEXT if Game.auto_running() else EarnDesk.sub())
 
 
 static func _pct(f: float) -> String:
@@ -1719,3 +2021,129 @@ class HeadBtn extends Button:
 	func _draw() -> void:
 		if dot:
 			draw_circle(Vector2(size.x * 0.5 + 14.0, 8.0), 4.0, UI.RED)
+
+
+class StageTile extends Button:
+	## One action in the phone's tray: the whole tile is the button. Upright,
+	## a tile: the glyph, its word (13), its value (15 semibold) and its own
+	## bar at the foot. Sideways, a row: the glyph, the word and the value on
+	## one line, the bar under. The one action worth taking is filled pale
+	## (and needs no bar: it is ready).
+	var row := false
+	var _icon: Icon
+	var _title: Label
+	var _value: Label
+	var _prog := 0.0
+	var _filled := false
+	var _dim := false
+	var _sb_on: StyleBoxFlat
+	var _sb_off: StyleBoxFlat
+	var _sb_down: StyleBoxFlat
+	var _sb_on_down: StyleBoxFlat
+
+	func _init(kind: String, title: String) -> void:
+		focus_mode = Control.FOCUS_NONE
+		flat = true
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+			add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		_sb_off = UI.box(UI.PANEL, 16)
+		_sb_down = UI.box(UI.PANEL.lerp(UI.RAISED, 0.7), 16)
+		_sb_on = UI.box(UI.TEXT, 16)
+		_sb_on_down = UI.box(UI.TEXT.lerp(UI.SUB, 0.3), 16)
+		_icon = Icon.new(kind, UI.TEXT, 22.0)
+		add_child(_icon)
+		_title = UI.label(title, 13, UI.SUB)
+		_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_title.clip_text = true
+		_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		add_child(_title)
+		_value = UI.label("", 15, UI.TEXT, true)
+		_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_value.clip_text = true
+		_value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		add_child(_value)
+		resized.connect(_lay)
+		button_down.connect(queue_redraw)
+		button_up.connect(queue_redraw)
+		Kit.press_fx(self)
+
+	func set_row(on: bool) -> void:
+		if on == row:
+			return
+		row = on
+		_title.add_theme_font_size_override("font_size", 15 if on else 13)
+		_title.add_theme_font_override("font", UI.SEMI if on else UI.REG)
+		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if on else HORIZONTAL_ALIGNMENT_LEFT
+		_paint()
+		_lay()
+
+	func set_title(t: String) -> void:
+		if t != "" and _title.text != t:
+			_title.text = t
+			_lay()
+
+	func set_state(title: String, value: String, prog: float, filled: bool, dim := false) -> void:
+		## Called four times a second: only what changed is redrawn.
+		set_title(title)
+		if _value.text != value:
+			_value.text = value
+			if row:
+				_lay()
+		prog = clampf(prog, 0.0, 1.0)
+		if filled != _filled or dim != _dim:
+			_filled = filled
+			_dim = dim
+			_paint()
+			queue_redraw()
+		if absf(prog - _prog) >= 0.002 or (prog == 1.0) != (_prog == 1.0):
+			_prog = prog
+			queue_redraw()
+
+	func _paint() -> void:
+		var fg: Color = UI.INK if _filled else UI.TEXT
+		_icon.set_style(UI.SUB if _dim and not _filled else fg)
+		_title.add_theme_color_override("font_color", UI.INK if _filled else (UI.TEXT if row else UI.SUB))
+		_value.add_theme_color_override("font_color", UI.SUB if _dim and not _filled else fg)
+
+	func _lay() -> void:
+		pivot_offset = size * 0.5
+		if row:
+			# Sideways: glyph | word ............ value, the bar under the words.
+			_icon.position = Vector2(14.0, roundf((size.y - 22.0) * 0.5) - 2.0)
+			var x := 50.0
+			var vf: Font = _value.get_theme_font("font")
+			var vw := minf(vf.get_string_size(_value.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _value.get_theme_font_size("font_size")).x + 2.0, size.x * 0.55)
+			_value.position = Vector2(size.x - 16.0 - vw, 0.0)
+			_value.size = Vector2(vw, size.y - 4.0)
+			_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_title.position = Vector2(x, 0.0)
+			_title.size = Vector2(maxf(0.0, size.x - 16.0 - vw - 8.0 - x), size.y - 4.0)
+			_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		else:
+			# Upright: the glyph at the top, the word and the value under it.
+			var pad := 14.0
+			var short := size.y < 86.0
+			_icon.position = Vector2(pad, 10.0 if short else 14.0)
+			_title.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			_value.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+			_title.position = Vector2(pad, size.y - (50.0 if short else 54.0))
+			_title.size = Vector2(size.x - pad * 2.0, 18.0)
+			_value.position = Vector2(pad, size.y - (34.0 if short else 36.0))
+			_value.size = Vector2(size.x - pad * 2.0, 20.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		var down := is_pressed() and not disabled
+		var sb: StyleBoxFlat = (_sb_on_down if down else _sb_on) if _filled else (_sb_down if down else _sb_off)
+		if not row or _filled:
+			draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		elif down:
+			draw_style_box(_sb_down, Rect2(Vector2.ZERO, size))
+		if _filled:
+			return   # ready: the fill says it
+		var bx := 50.0 if row else 14.0
+		var bw := size.x - bx - (16.0 if row else 14.0)
+		var by := size.y - (8.0 if row else 12.0)
+		draw_rect(Rect2(bx, by, bw, 3.0), UI.TRACK)
+		if _prog > 0.0:
+			draw_rect(Rect2(bx, by, roundf(bw * _prog), 3.0), UI.SUB if _dim else UI.TEXT)

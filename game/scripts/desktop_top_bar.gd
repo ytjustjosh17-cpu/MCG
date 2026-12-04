@@ -5,6 +5,8 @@ extends Control
 ## beside it), then net worth and level; the FPS counter (Settings >
 ## Graphics) and the next step on the right, which opens where you can do
 ## it. Every figure has a tooltip with the detail and a fixed slot.
+## On Earn the page itself shows cash big and the next step in its column,
+## so the bar hides those two (set_on_earn; main.gd): one cash figure.
 ## Redraws at most 4 times a second.
 
 signal next_pressed(target: String)
@@ -28,6 +30,7 @@ var cash_bank: Icon   # Auto deposit is banking: earnings skip the cash
 const BANK_TIP := "Earnings go to the bank"
 var fps: Label
 var upd: Button   # "Update ready · Restart": quiet, only while an update waits
+var on_earn := false   # Earn's own hero shows the cash: the bar leaves it out
 const CASH_SIZE := 30   # the cash figure (Tanker): the biggest thing on the bar
 
 
@@ -291,6 +294,22 @@ func _on_changed() -> void:
 			refresh())
 
 
+func set_on_earn(on: bool) -> void:
+	## Earn shows the cash as its hero and the next step in its column: the
+	## bar hides its cash block and its Next, so neither shows twice.
+	if on == on_earn:
+		return
+	on_earn = on
+	cash_block.visible = not on
+	_next_key = ""
+	refresh()
+
+
+func cash_shown() -> bool:
+	## The bar's cash is on screen (not on Earn, where the page shows it).
+	return cash_block.visible and is_visible_in_tree()
+
+
 func cash_center() -> Vector2:
 	## Where flying money lands (Kit.cash_target).
 	return cash.val.get_global_rect().get_center()
@@ -343,7 +362,7 @@ func refresh() -> void:
 		var cw := cash.cap.get_theme_font("font").get_string_size(cash.cap.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cash.cap.get_theme_font_size("font_size")).x
 		cash_bank.position = Vector2(ceilf(cw) + 6.0, maxf(0.0, (cash.cap.size.y - 14.0) * 0.5))
 	income.set_value(UI.per_h(Game.income_per_hour))
-	income.tooltip_text = _income_tip()
+	income.tooltip_text = income_tip()
 	worth.set_value(Game.money_short(Game.net_worth()))
 	level.set_value(str(Game.level))
 	_fix_slots()
@@ -361,12 +380,14 @@ func refresh() -> void:
 	var tg := String(st.get("target", ""))
 	if kind == "wait" and is_inf(float(st.get("wait_s", 0.0))):
 		tg = ""
-	var key := "%s|%s|%s|%s" % [txt, tg, kind, cash.val.text.length()]
+	var key := "%s|%s|%s|%s|%s" % [txt, tg, kind, cash.val.text.length(), on_earn]
 	if key == _next_key:
 		return   # nothing to measure again (this runs 4 times a second)
 	_next_key = key
 	_next_target = tg
-	_next.visible = txt != ""
+	if txt.begins_with("Collect"):
+		txt = EarnPage.claim_words(st)   # the game's one word for rewards: Claim
+	_next.visible = txt != "" and not on_earn
 	_next_l.text = txt
 	_next.tooltip_text = txt + ("" if tg == "" else "\nClick to go there")
 	_next.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if tg != "" else Control.CURSOR_ARROW
@@ -375,7 +396,7 @@ func refresh() -> void:
 	_fit()
 
 
-func _income_tip() -> String:
+static func income_tip() -> String:
 	## All your income an hour, and where it comes from (the Business page's
 	## Income is the companies' part only).
 	var t := "%s: companies + dividends + rent" % UI.per_h(Game.income_per_hour)

@@ -231,11 +231,12 @@ func _ready() -> void:
 		_build_desk_frame()
 	get_viewport().size_changed.connect(_apply_safe_area)
 	Kit.layout_changed.connect(func(_l: bool): _apply_safe_area())
-	# Claimed money flies here: the cash pill, or Earn's big number when the pill is hidden.
+	# Claimed money flies here: the cash on show. The status bar's (a
+	# computer, off Earn), the cash pill, or Earn's big number.
 	Kit.cash_target = func() -> Vector2:
-		if topbar != null:
+		if topbar != null and topbar.cash_shown():
 			return topbar.cash_center()
-		if cash_pill.visible:
+		if topbar == null and cash_pill.visible:
 			return cash_pill.get_global_rect().get_center()
 		var big := _pages[0].find_child("CashLabel", true, false) as Control
 		return big.get_global_rect().get_center() if big != null else Vector2(get_viewport_rect().size.x * 0.5, 80.0)
@@ -506,6 +507,7 @@ func show_page(i: int) -> void:
 	var dir := 1.0 if _order_of(i) > _order_of(_current) else -1.0
 	_current = i
 	_sync_invest_tab(i)
+	_sync_fade()
 	_update_cash()
 	if sidebar != null:
 		sidebar.set_active(i)
@@ -665,7 +667,7 @@ func _layout_frame() -> void:
 	var fade := get_node_or_null("BottomFade")
 	if fade != null:
 		fade.visible = not r
-		fade.offset_top = -(120.0 + bottom)
+	_sync_fade()
 	_place_stack(Kit.pane_open)
 	var x0 := left + 12.0 + Kit.RAIL_W if r else 0.0
 	_content.anchor_left = 0.0
@@ -885,7 +887,9 @@ func _update_cash() -> void:
 	if cash_pill == null:
 		return
 	if Kit.desktop:
-		cash_pill.visible = false   # the status bar shows cash on a computer
+		cash_pill.visible = false   # the status bar shows cash on a computer...
+		if topbar != null:
+			topbar.set_on_earn(earn_shown())   # ...except on Earn, whose hero is the cash
 		return
 	cash_pill.visible = _current != 0 or not _stack.is_empty()
 	# Earn doesn't scroll, and the top fade dimmed its level pill and the
@@ -914,12 +918,43 @@ func _update_cash() -> void:
 	cash_pill.offset_bottom = Kit.top_inset + 8.0 + 36.0
 
 
+const FADE_H := 120.0       # the fade over pages that scroll under the tab bar...
+const FADE_PINNED_H := 76.0 # ...and only the bar's own height (its 64 and the 12 under it)
+
+
+func _sync_fade() -> void:
+	## The fade behind the floating tab bar: 120 tall over pages that scroll
+	## under it, solid under the bar itself. A page with its buttons pinned
+	## at its foot (a casino game: Spin, Deal, Draw) never scrolls there, so
+	## the fade stops at the bar's top and never darkens those buttons. Earn's
+	## tray is the same.
+	var fade := get_node_or_null("BottomFade") as Control
+	if fade == null or Kit.desktop:
+		return
+	var top: Control = _stack.back() if not _stack.is_empty() else null
+	# Earn never scrolls either: its tray sits right on the bar.
+	var pinned := (top is CasinoGame and is_instance_valid(top)) or (top == null and _current == 0)
+	fade.offset_top = -((FADE_PINNED_H if pinned else FADE_H) + Kit.bottom_inset)
+
+
+func earn_shown() -> bool:
+	## Earn's page is on screen: its tab, with nothing over it (a page in the
+	## inspector beside it still leaves it in view).
+	if _current != 0:
+		return false
+	for p in _stack:
+		if is_instance_valid(p) and p.get_parent() != _pane:
+			return false
+	return true
+
+
 func _sync_back() -> void:
 	## With a page open, the tab bar makes room for the back button.
 	var open := not _stack.is_empty()
 	if back_btn == null:
 		return
 	back_btn.visible = open and not Kit.desktop
+	_sync_fade()
 	_update_cash()
 	_place_bar()
 
@@ -1301,7 +1336,7 @@ func _ensure_section(i: int) -> bool:
 		SEC_SETTINGS:
 			p = SettingsPage.new()
 		SEC_BANK:
-			p = _bank_section()
+			p = BankPage.desk_section()
 		SEC_ACH:
 			p = AchievementsPage.new()
 		SEC_STATS:
@@ -1309,7 +1344,7 @@ func _ensure_section(i: int) -> bool:
 		SEC_REBIRTH:
 			p = RebirthPage.new()
 		_:
-			p = _invest_section(i - SEC_SHARES)
+			p = InvestPage.desk_section(INVEST_KINDS[i - SEC_SHARES])
 	p.set_meta("desk_section", i)
 	_pages[i] = p
 	p.visible = false
@@ -1319,29 +1354,6 @@ func _ensure_section(i: int) -> bool:
 	_crumb(p, "", "none")
 	_sync_invest_tab(i)
 	return true
-
-
-static func _bank_section() -> Control:
-	## Bank as a section: BankPage.desk_section() when it has one, else a BankPage.
-	var bp: Script = load("res://scripts/bank_page.gd")
-	for m in bp.get_script_method_list():
-		if String(m.get("name", "")) == "desk_section":
-			return bp.call("desk_section")
-	return BankPage.new()
-
-
-static func _invest_section(k: int) -> Control:
-	## Shares (0), Property (1) or Crypto (2) as a section of its own:
-	## InvestPage.desk_section(kind) when it has one; until then an
-	## InvestPage held on that market, its own tabs hidden.
-	var ip: Script = load("res://scripts/invest_page.gd")
-	for m in ip.get_script_method_list():
-		if String(m.get("name", "")) == "desk_section":
-			return ip.call("desk_section", INVEST_KINDS[k])
-	Game.ui["invest_tab"] = k
-	var p: Control = ip.new()
-	p.set_meta("invest_tab", k)
-	return p
 
 
 func _sync_invest_tab(i: int) -> void:
