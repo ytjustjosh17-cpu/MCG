@@ -43,7 +43,7 @@ One flat red disc, cut once on its horizon: the top half slides left, the bottom
 - The name beside it is custom block lettering `SOL` (`wordmark.svg`, the lockups), not a font.
 - In the game it is always `SunMark` (`sun_mark.gd`): `SunMark.paint(canvas, centre, r)` or `SunMark.new(r)` as a Control. Used by the PC sidebar, both casino signs (before SOL CASINO) and the centre of the rebirth tree. Never draw another sun mark by hand. Scene suns in the art (behind buildings) stay whole discs.
 - The phone widget's `sol_widget_sun.xml` is the same paths as a vector.
-- App icons: Android `game/android/icon_*.png` (192 legacy tile; adaptive foreground, background `SKY`, monochrome; the mark inside the 66 dp safe circle), Windows `game/assets/icon.ico` (16 to 256, `tools/windows_icon.py`), project icon `game/icon.svg`. The boot splash (`game/assets/splash.png`, same script) is the mark at 30% of the width on `BG`. `smoke_test` checks the icon sizes, the safe circle and the splash.
+- App icons: Android `game/android/icon_*.png` (192 legacy tile; adaptive foreground, background `SKY`, monochrome; the mark inside the 66 dp safe circle), Windows `game/assets/icon.ico` (16 to 256, `tools/windows_icon.py`), project icon `game/icon.svg`. The boot splash (`game/assets/splash.png`, same script) is the mark at 30% of the image, which fits the short side (30% of a phone's width, about 19% of a 1440 x 900 window), on `BG`; Android 12 and later first show the adaptive icon as their system splash. `smoke_test` checks the icon sizes, the safe circle and the splash.
 - README lockups: `docs/logo/`.
 
 ## Type
