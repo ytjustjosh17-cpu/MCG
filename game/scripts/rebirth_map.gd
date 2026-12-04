@@ -130,7 +130,8 @@ static var OWNED := UI.SUB.lerp(UI.TEXT, 0.4)   # owned: bright but soft on the 
 
 static func look(st: int) -> Array:
 	## [fill, rim, ink] for a node in state st, in the identity's teal tones:
-	## owned bright, can buy a gold rim, open but too dear a soft rim,
+	## owned bright, can buy a bright TEXT rim (amber means a warning and gold
+	## the casino, so neither marks a node), open but too dear a soft rim,
 	## locked dim. Red is the centre's alone (the one sun). Branches differ
 	## by icon and name, not colour. The map, the minimap and both keys read
 	## this, so the key always matches what is drawn.
@@ -138,7 +139,7 @@ static func look(st: int) -> Array:
 		2:
 			return [OWNED, UI.TEXT, UI.INK]
 		1:
-			return [UI.RAISED, UI.GOLD, UI.TEXT]
+			return [UI.RAISED, UI.TEXT, UI.TEXT]
 		0:
 			return [UI.PANEL, Color(UI.SUB, 0.85), UI.SUB]
 	return [UI.WINDOW, UI.DIM, UI.DIM]
@@ -149,7 +150,7 @@ static func link_look(sa: int, sb: int) -> Array:
 	if sa == 2 and sb == 2:
 		return [Color(OWNED, 0.8), 2.5]   # your path
 	if (sa == 2 and sb == 1) or (sb == 2 and sa == 1):
-		return [Color(UI.GOLD, 0.85), 2.0]   # the way on: a node you can buy now
+		return [Color(UI.TEXT, 0.85), 2.0]   # the way on: a node you can buy now
 	if sa == 2 or sb == 2:
 		return [Color(UI.SUB, 0.45), 1.5]
 	return [Color(UI.SUB, 0.16), 1.5]
@@ -159,7 +160,7 @@ static func swatch(ci: CanvasItem, c: Vector2, st: int, r := 6.0) -> void:
 	## A key's mark for state st, drawn as the map draws a node.
 	var lk := look(st)
 	if st == 1:
-		ci.draw_circle(c, r + 3.0, Color(UI.GOLD, 0.18))
+		ci.draw_circle(c, r + 3.0, Color(UI.TEXT, 0.12))
 	ci.draw_circle(c, r, lk[0])
 	if st < 0:
 		for k in 6:   # locked: dashed, as the map draws it
@@ -411,8 +412,8 @@ func flash(id: String) -> void:
 
 func _glide_to(p: Vector2, z: float) -> void:
 	var t := create_tween().set_parallel(true)
-	t.tween_property(self, "pan", _clamped(p, z), Motion.d(0.28)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-	t.tween_property(self, "zoom", z, Motion.d(0.28)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	t.tween_property(self, "pan", _clamped(p, z), Motion.d(Motion.STANDARD)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	t.tween_property(self, "zoom", z, Motion.d(Motion.STANDARD)).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
 func _clamped(p: Vector2, z: float) -> Vector2:
@@ -797,7 +798,7 @@ func _paint_tile(t: Tile) -> void:
 			# Keystones stand out: a soft glow.
 			t.draw_circle(p, r + 12.0 / z, Color(UI.TEXT, 0.12 if st == 2 else 0.05))
 		if st == 1:
-			t.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, p) * (unit[0] as PackedVector2Array), Color(UI.GOLD, 0.18))
+			t.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, p) * (unit[0] as PackedVector2Array), Color(UI.TEXT, 0.12))
 		var xf := Transform2D(0.0, Vector2(r, r), 0.0, p)
 		t.draw_colored_polygon(xf * (unit[0] as PackedVector2Array), look[0])
 		if st >= 0:
@@ -986,7 +987,7 @@ func _names(c: Control, vis: Array, clear: Clear, taken: Array) -> void:
 				continue
 			taken.append(box)
 			var st := _st[i]
-			var col: Color = UI.GOLD if (is_price and st == 1) else (UI.TEXT if st >= 1 else UI.sub())
+			var col: Color = UI.TEXT if st >= 1 else UI.sub()
 			var tp := Vector2(box.position.x, box.end.y - 3.0)
 			c.draw_string_outline(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(UI.WINDOW, 0.95))
 			c.draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
@@ -1055,7 +1056,7 @@ func _paint_mini(c: Control) -> void:
 	for i in _pos.size():
 		var st := _st[i]
 		var q := o + _pos[i] * k
-		var col: Color = UI.RED if i == 0 else (OWNED if st == 2 else (UI.GOLD if st == 1 else Color(UI.SUB, 0.45 if st == 0 else 0.3)))
+		var col: Color = UI.RED if i == 0 else (OWNED if st == 2 else (UI.TEXT if st == 1 else Color(UI.SUB, 0.45 if st == 0 else 0.3)))
 		var r := 2.2 if (_kind[i] == "key" or i == 0) else (1.6 if st >= 1 else 1.1)
 		c.draw_rect(Rect2(q - Vector2(r, r), Vector2(r, r) * 2.0), col)
 	if side > 0.0:
