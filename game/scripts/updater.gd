@@ -67,6 +67,8 @@ var _handed_over := false
 var _told := ""         # the version update_ready was sent for
 var _tries := {}        # release tag -> background downloads started this run
 var _metered := false   # phone: the last check saw a metered connection (mobile data)
+var _backoff_until := 0.0   # unix time: GitHub said "too many" (403/429); background checks wait until then
+const BACKOFF_MIN_S := 3600.0   # at least an hour, whatever the reset header says
 # Seams for tests (and the CI smoke): -1 works it out once; the PC can be
 # told where it runs, how to start a process and how to quit.
 var _self_ok := -1
@@ -222,6 +224,34 @@ static func is_newer(a: String, b: String) -> bool:
 	return false
 
 
+static func valid_tag(tag: String) -> bool:
+	## A release tag Sol uses: "v" and two to four whole numbers ("v1.6.0").
+	## Anything else (it goes into file names and links) is ignored.
+	var re := RegEx.create_from_string("^v\\d{1,6}(\\.\\d{1,6}){1,3}$")
+	return re.search(tag) != null
+
+
+static func backoff_until(code: int, headers: PackedStringArray, now: float) -> float:
+	## GitHub's "too many requests" (403 or 429): when to ask again (unix
+	## time). Its reset time (x-ratelimit-reset) or Retry-After, at least an
+	## hour from now; 0 for any other answer.
+	if code != 403 and code != 429:
+		return 0.0
+	var at := now + BACKOFF_MIN_S
+	for h in headers:
+		var i := h.find(":")
+		if i < 0:
+			continue
+		var k := h.substr(0, i).strip_edges().to_lower()
+		var v := h.substr(i + 1).strip_edges()
+		if k == "x-ratelimit-reset" and v.is_valid_int():
+			at = maxf(at, float(v.to_int()))
+		elif k == "retry-after" and v.is_valid_int():
+			at = maxf(at, now + float(v.to_int()))
+	# A broken clock or header must not stop checks for days.
+	return minf(at, now + 86400.0)
+
+
 func has_update() -> bool:
 	## Only ever a newer version than this one: an older or equal one (a
 	## stale check, a rolled-back release) is never offered.
@@ -298,6 +328,10 @@ func check(force := false) -> void:
 	# hit the network each time); the first check always runs.
 	if not force and _last > 0.0 and Time.get_ticks_msec() / 1000.0 - _last < MIN_GAP_S:
 		return
+	# GitHub refused us for asking too often: wait until its limit resets
+	# (a click still asks).
+	if not force and Time.get_unix_time_from_system() < _backoff_until:
+		return
 	_last = Time.get_ticks_msec() / 1000.0
 	var before := state
 	_set_state(State.CHECKING)
@@ -307,7 +341,16 @@ func check(force := false) -> void:
 		check_finished.emit(false)
 
 
-func _on_checked(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _on_checked(result: int, code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result == HTTPRequest.RESULT_SUCCESS and (code == 403 or code == 429):
+		var until := backoff_until(code, headers, Time.get_unix_time_from_system())
+		if until > _backoff_until + 1.0:
+			# Once per back-off, not every ten minutes.
+			GameLog.warn("update", "Update check refused (HTTP %d); next check in %d min" % [code, ceili((until - Time.get_unix_time_from_system()) / 60.0)])
+		_backoff_until = maxf(_backoff_until, until)
+		_set_state(State.AVAILABLE if latest_version != "" else State.IDLE)
+		check_finished.emit(false)
+		return
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		GameLog.warn("update", "Update check failed (result %d, HTTP %d)" % [result, code])
 		_set_state(State.AVAILABLE if latest_version != "" else State.IDLE)
@@ -317,6 +360,11 @@ func _on_checked(result: int, code: int, _headers: PackedStringArray, body: Pack
 	var tag: String = data.get("tag_name", "") if typeof(data) == TYPE_DICTIONARY else ""
 	# Only a release that carries this build's file counts (an older release
 	# has no Sol.exe for the PC).
+	if tag != "" and not valid_tag(tag):
+		# The tag ends up in a file name (Sol-<version>.exe in Downloads): only
+		# plain version numbers are used.
+		GameLog.warn("update", "Ignoring a release with an odd tag (%d characters)" % tag.length())
+		tag = ""
 	var found := tag != "" and is_newer(tag, current_version()) and release_has(data, asset_name())
 	GameLog.info("update", "Latest %s, this is v%s, update %s" % [tag, current_version(), "available" if found else "not needed"])
 	if found:

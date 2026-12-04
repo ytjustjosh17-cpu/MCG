@@ -93,6 +93,7 @@ func _run() -> void:
 	_ok(up.texts()[1] == "Downloading 42%", "words while downloading")
 	up.state = up.State.READY
 	_ok(up.texts()[1] == ("Show file" if desk else "Install"), "words when downloaded: %s" % str(up.texts()))
+	await _tags_and_backoff(up)
 
 	if not desk:
 		# Phone: a background download (no tap) waits, checked, for one tap.
@@ -170,6 +171,51 @@ func _run() -> void:
 	await _licences()
 	print("Failures: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _tags_and_backoff(up) -> void:
+	## Version numbers compare as numbers, only plain tags are used, and a
+	## "too many requests" answer stops background checks until GitHub's reset.
+	_ok(up.is_newer("1.6.0", "1.5.3") and up.is_newer("v1.6.0", "1.5.3") and not up.is_newer("1.5.3", "1.6.0"),
+		"1.6.0 is newer than 1.5.3, not the other way")
+	_ok(up.is_newer("1.5.10", "1.5.9") and up.is_newer("1.10.0", "1.9.99") and not up.is_newer("1.5.3", "1.5.3"),
+		"each part compares as a number (1.5.10 > 1.5.9), and equal is not newer")
+	for tg in ["v1.6.0", "v1.5", "v1.5.3.2", "v10.20.300"]:
+		_ok(up.valid_tag(tg), "tag %s is used" % tg)
+	for tg in ["1.6.0", "v1", "v1.6.0-beta", "v1.6.0/../x", "v1.6.0.0.0", "v1..6", "vx.y", "", "v1.6.0 "]:
+		_ok(not up.valid_tag(tg), "tag '%s' is refused" % tg)
+	var before_state = up.state
+	var before_ver: String = up.latest_version
+	up.latest_version = ""
+	up._set_state(up.State.CHECKING)
+	var odd := {"tag_name": "v9.9.9/../../Sam", "assets": [{"name": "Sol.apk"}, {"name": "Sol.exe"}]}
+	up._on_checked(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), JSON.stringify(odd).to_utf8_buffer())
+	_ok(up.state == up.State.IDLE and up.latest_version == "", "a release with an odd tag is not an update")
+	# 403 / 429: at least an hour, or GitHub's reset time when later.
+	var now := 1_800_000_000.0
+	_ok(up.backoff_until(200, PackedStringArray(), now) == 0.0, "no back-off on a normal answer")
+	_ok(is_equal_approx(up.backoff_until(403, PackedStringArray(), now), now + 3600.0), "a 403 with no headers waits an hour")
+	_ok(is_equal_approx(up.backoff_until(403, PackedStringArray(["X-RateLimit-Reset: %d" % int(now + 7200.0)]), now), now + 7200.0),
+		"a 403 waits for x-ratelimit-reset when that is later")
+	_ok(is_equal_approx(up.backoff_until(403, PackedStringArray(["x-ratelimit-reset: %d" % int(now + 60.0)]), now), now + 3600.0),
+		"...but never less than an hour")
+	_ok(is_equal_approx(up.backoff_until(429, PackedStringArray(["Retry-After: 5400"]), now), now + 5400.0), "a 429 follows Retry-After")
+	_ok(is_equal_approx(up.backoff_until(429, PackedStringArray(["Retry-After: 99999999"]), now), now + 86400.0), "a silly header waits at most a day")
+	up._backoff_until = 0.0
+	up._set_state(up.State.CHECKING)
+	up._on_checked(HTTPRequest.RESULT_SUCCESS, 403, PackedStringArray(), PackedByteArray())
+	var real_now := Time.get_unix_time_from_system()
+	_ok(up.state == up.State.IDLE and up._backoff_until >= real_now + 3500.0, "a 403 starts the back-off")
+	var held: float = up._backoff_until
+	up._set_state(up.State.CHECKING)
+	up._on_checked(HTTPRequest.RESULT_SUCCESS, 403, PackedStringArray(), PackedByteArray())
+	_ok(absf(up._backoff_until - held) < 5.0, "a second 403 keeps the same back-off (logged once)")
+	up._last = -1e9
+	up.check()
+	_ok(up.state == up.State.IDLE, "a background check waits while backed off (no request)")
+	up._backoff_until = 0.0
+	up.latest_version = before_ver
+	up._set_state(before_state)
 
 
 func _licences() -> void:
