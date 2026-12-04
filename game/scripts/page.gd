@@ -160,7 +160,7 @@ func _fit_column() -> void:
 		header.offset_left = side
 		header.offset_right = -side
 	if _title_label != null and compact_title_land and not Kit.desktop:   # opt-in only: other pages size their own titles
-		_title_label.add_theme_font_size_override("font_size", 28 if Kit.short else 40)
+		_title_label.add_theme_font_size_override("font_size", UI.FS_FIGURE if Kit.short else UI.FS_TITLE)
 	if _left_box != null and _left_box.visible:
 		_left_box.size = Vector2(left_width(), maxf(0.0, size.y - 16.0))
 
@@ -275,7 +275,7 @@ func _build_header() -> void:
 	_back_b.visible = false
 	_back_b.pressed.connect(func(): pop_page.emit())
 	header.add_child(_back_b)
-	_crumb_l = UI.label("", 14, UI.sub())
+	_crumb_l = UI.label("", 14, UI.sub())   # desktop-ok (the PC header)
 	_crumb_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_crumb_l.visible = false
 	header.add_child(_crumb_l)

@@ -3,6 +3,7 @@ extends BoxContainer
 ## The free daily wheel: eight segments from Data.WHEEL. The prize is worked
 ## out and paid by Game.spin_wheel() first; the wheel then spins to it.
 
+const PRIZE_FS := 32   # the prize once the wheel stops (off the scale, named: R19)
 var _view: WheelView
 var _btn: Button
 var _prize: Label
@@ -49,16 +50,16 @@ func _ready() -> void:
 	cap.alignment = BoxContainer.ALIGNMENT_CENTER
 	cap.add_theme_constant_override("separation", 6)
 	cap.add_child(_Key.new(false))
-	cap.add_child(UI.label("Cash", 13, UI.SUB))
+	cap.add_child(UI.label("Cash", UI.FS_CAPTION, UI.SUB))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(10, 0)
 	cap.add_child(gap)
 	cap.add_child(_Key.new(true))
-	cap.add_child(UI.label("Casino chips", 13, UI.SUB))
+	cap.add_child(UI.label("Casino chips", UI.FS_CAPTION, UI.SUB))
 	_cap = cap
 	_right.add_child(cap)
 	# And what a slice is worth, in money: "1 h of income: £321K".
-	_rate = UI.label("", 13, UI.SUB)
+	_rate = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_rate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_rate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_right.add_child(_rate)
@@ -104,7 +105,7 @@ func _show() -> void:
 		UI.paint_off(_btn, 8)
 	if _prize.text == "":
 		_prize.text = "1 free spin a day" if ready else "Come back tomorrow"
-		_prize.add_theme_font_size_override("font_size", 17)   # a quiet line, not a second title
+		_prize.add_theme_font_size_override("font_size", UI.FS_BODY)   # a quiet line, not a second title
 
 
 func _input(e: InputEvent) -> void:
@@ -142,7 +143,7 @@ func _spin() -> void:
 	t.tween_callback(func():
 		_view.win(seg)
 		var what := "in chips" if String(res["kind"]) == "chips" else "cash"
-		_prize.add_theme_font_size_override("font_size", 32)
+		_prize.add_theme_font_size_override("font_size", PRIZE_FS)
 		_prize.text = "+%s %s" % [Game.money_short(float(res["amount"])), what]
 		Kit.haptic("success")
 		Kit.sound("fanfare")

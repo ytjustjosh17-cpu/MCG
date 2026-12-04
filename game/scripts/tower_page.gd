@@ -28,7 +28,7 @@ func play_button() -> Button:
 
 func build_game() -> void:
 	add_results_strip("tower")
-	_hint = UI.label("", 15, UI.TEXT, true)
+	_hint = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	_hint.clip_text = true
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	area.add_child(_hint)

@@ -132,10 +132,10 @@ func _ready() -> void:
 	_bank_ic.visible = false
 	_bank_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_rate_row.add_child(_bank_ic)
-	_rate = UI.label("", 15, UI.TEXT, true)
+	_rate = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	_rate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rate_row.add_child(_rate)
-	_rate2 = UI.label("", 15, UI.SUB)
+	_rate2 = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_rate2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rate_row.add_child(_rate2)
 
@@ -149,11 +149,11 @@ func _ready() -> void:
 	_next.pressed.connect(_on_next)
 	Kit.press_fx(_next)
 	add_child(_next)
-	_next_cap = UI.label("Next", 13, UI.SUB)
+	_next_cap = UI.label("Next", UI.FS_CAPTION, UI.SUB)
 	_next_cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_next_cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_next.add_child(_next_cap)
-	_next_l = UI.label("", 15, UI.TEXT, true)
+	_next_l = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	_next_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_next_l.clip_text = true
 	_next_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1318,7 +1318,7 @@ func _build_desk() -> void:
 	_dk_rate_row.add_theme_constant_override("separation", 8)
 	_dk_rate_row.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(_dk_rate_row)
-	var fig := UI.label("", Kit.fs_body() + 4, UI.TEXT, true)
+	var fig := UI.label("", Kit.fs_body() + 4, UI.TEXT, true)   # desktop-ok (the PC rate figure)
 	fig.name = "Figure"
 	fig.mouse_filter = Control.MOUSE_FILTER_PASS
 	_dk_rate_row.add_child(fig)
@@ -2032,7 +2032,7 @@ class HeadBtn extends Button:
 		size = custom_minimum_size
 		_icon = Icon.new(kind, UI.TEXT, 24.0)
 		add_child(_icon)
-		_l = UI.label(word, 13, UI.SUB)
+		_l = UI.label(word, UI.FS_CAPTION, UI.SUB)
 		_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_l)
@@ -2086,12 +2086,12 @@ class StageTile extends Button:
 		_sb_on_down = UI.box(UI.TEXT.lerp(UI.SUB, 0.3), 16)
 		_icon = Icon.new(kind, UI.TEXT, 22.0)
 		add_child(_icon)
-		_title = UI.label(title, 13, UI.SUB)
+		_title = UI.label(title, UI.FS_CAPTION, UI.SUB)
 		_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_title.clip_text = true
 		_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		add_child(_title)
-		_value = UI.label("", 15, UI.TEXT, true)
+		_value = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 		_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_value.clip_text = true
 		_value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2105,7 +2105,7 @@ class StageTile extends Button:
 		if on == row:
 			return
 		row = on
-		_title.add_theme_font_size_override("font_size", 15 if on else 13)
+		_title.add_theme_font_size_override("font_size", UI.FS_SECONDARY if on else UI.FS_CAPTION)
 		_title.add_theme_font_override("font", UI.SEMI if on else UI.REG)
 		_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if on else HORIZONTAL_ALIGNMENT_LEFT
 		_paint()

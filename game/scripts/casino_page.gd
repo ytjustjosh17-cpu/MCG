@@ -72,7 +72,7 @@ func build() -> void:
 	_sign_card = sc.get_parent() as Control
 	# The shared jackpot rides on the sign, in gold, on the board under the
 	# marquee: the one figure of hope.
-	_jp = UI.label("", 15, UI.GOLD, true)
+	_jp = UI.label("", UI.FS_SECONDARY, UI.GOLD, true)
 	_jp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_jp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_jp.anchor_left = 0.0
@@ -96,7 +96,7 @@ func build() -> void:
 	_locked = VBoxContainer.new()
 	_locked.add_theme_constant_override("separation", 12)
 	body.add_child(_locked)
-	var l := UI.label("Opens in the Rebirth tree.", 15, UI.sub())
+	var l := UI.label("Opens in the Rebirth tree.", UI.FS_SECONDARY, UI.sub())
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_locked.add_child(l)
 	_unlock = UI.pill("", UI.TEXT, UI.INK, 17, 24)
@@ -104,7 +104,7 @@ func build() -> void:
 	_unlock.pressed.connect(_on_unlock)
 	Kit.press_fx(_unlock)
 	_locked.add_child(_unlock)
-	_locked.add_child(UI.label("%d games · free daily wheel" % GAMES.size(), 15, UI.TEXT, true))
+	_locked.add_child(UI.label("%d games · free daily wheel" % GAMES.size(), UI.FS_SECONDARY, UI.TEXT, true))
 	var teaser := _games_block(false)
 	teaser.modulate.a = 0.5
 	_locked.add_child(teaser)
@@ -152,7 +152,7 @@ func build() -> void:
 		push_page.emit(CasinoStatsPage.new()))
 	stc.add_child(_stats)
 	# Continue: the last three games you played, with what's waiting in them.
-	_recent_head = UI.label("Continue", 17, UI.TEXT, true)
+	_recent_head = UI.label("Continue", UI.FS_BODY, UI.TEXT, true)
 	_right.add_child(_recent_head)
 	_recent = HBoxContainer.new()
 	_recent.add_theme_constant_override("separation", 10)
@@ -170,10 +170,10 @@ func build() -> void:
 		var hh := HBoxContainer.new()
 		hh.add_theme_constant_override("separation", 8)
 		gv.add_child(hh)
-		var gl := UI.label(String(grp[0]), 17, UI.TEXT, true)
+		var gl := UI.label(String(grp[0]), UI.FS_BODY, UI.TEXT, true)
 		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hh.add_child(gl)
-		var cap := UI.label("", 13, UI.sub())
+		var cap := UI.label("", UI.FS_CAPTION, UI.sub())
 		cap.size_flags_vertical = Control.SIZE_SHRINK_END
 		hh.add_child(cap)
 		if String(grp[0]) == "High tables":
@@ -345,7 +345,7 @@ func _wallet() -> Control:
 	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(cv)
-	cv.add_child(UI.label("Your chips", 13, UI.sub()))
+	cv.add_child(UI.label("Your chips", UI.FS_CAPTION, UI.sub()))
 	_chips = UI.display("", 24)
 	_chips.clip_text = true
 	_chips.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -464,7 +464,7 @@ func _feature_card(gm: Array) -> Button:
 	tv.add_theme_constant_override("separation", 0)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m.add_child(tv)
-	var nm := UI.label(String(gm[1]), 15, UI.TEXT, true)
+	var nm := UI.label(String(gm[1]), UI.FS_SECONDARY, UI.TEXT, true)
 	nm.clip_text = true
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -474,7 +474,7 @@ func _feature_card(gm: Array) -> Button:
 	h.add_theme_constant_override("separation", 8)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.add_child(h)
-	var sub := UI.label(String(gm[2]), 13, UI.sub())
+	var sub := UI.label(String(gm[2]), UI.FS_CAPTION, UI.sub())
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# A narrow card (a small phone) wraps how it plays onto a second line
 	# rather than cutting it off; it is one line from 390 units up.
@@ -609,7 +609,7 @@ func _refresh_recent() -> void:
 		var art := CasinoArt.new(gid, 36.0)
 		art.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		v.add_child(art)
-		var nm := UI.label(String(gm[1]), 13, UI.TEXT, true)
+		var nm := UI.label(String(gm[1]), UI.FS_CAPTION, UI.TEXT, true)
 		nm.clip_text = true
 		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -617,7 +617,7 @@ func _refresh_recent() -> void:
 		v.add_child(nm)
 		var w := _waiting(gid)
 		if w != "":
-			var wl := UI.label(w, 13, UI.GOLD)
+			var wl := UI.label(w, UI.FS_CAPTION, UI.GOLD)
 			wl.clip_text = true
 			wl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			wl.mouse_filter = Control.MOUSE_FILTER_IGNORE

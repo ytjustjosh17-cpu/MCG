@@ -29,6 +29,7 @@ var _rest_y := NAN
 # A wide card (1.2): the same parts in two columns (what you get on the left,
 # how much on the right) so the button fits a short screen. Parts are
 # moved, never rebuilt, so a turn of the phone keeps the amount.
+const FIELD_FS := 19   # the amount you type on a phone, a step over body (off the scale, named: R19)
 const TWO_COL_W := 560.0  # a card at least this wide (Kit.sheet_width(true)) uses two columns
 var _parts := {}          # name -> Control
 var _order: Array = []    # names in portrait order
@@ -63,7 +64,7 @@ func _ready() -> void:
 		_ready_desk()
 		return
 	add_theme_constant_override("separation", 12)
-	_have = UI.label("", 15, UI.SUB)
+	_have = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_put("have", _have)
 	if mode == "convert":
 		# One drop-down for the coin to convert into (not a 12-tile grid that
@@ -91,11 +92,11 @@ func _ready() -> void:
 		_paint_targets()
 	_big = UI.display("", 40)
 	_put("big", _big)
-	_sub = UI.label("", 15, UI.TEXT)
+	_sub = UI.label("", UI.FS_SECONDARY, UI.TEXT)
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_put("sub", _sub)
 	# What you'll have afterwards, right under the amount (it is the result).
-	_after = UI.label("", 13, UI.SUB)
+	_after = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_after.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_put("after", _after)
 	var wh := HBoxContainer.new()
@@ -106,7 +107,7 @@ func _ready() -> void:
 	var wi := Icon.new("clock", UI.TEXT, 18.0)
 	wi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wh.add_child(wi)
-	_warn_l = UI.label("", 15, UI.TEXT)
+	_warn_l = UI.label("", UI.FS_SECONDARY, UI.TEXT)
 	_warn_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_warn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	wh.add_child(_warn_l)
@@ -143,7 +144,7 @@ func _ready() -> void:
 	var fh := HBoxContainer.new()
 	fh.add_theme_constant_override("separation", 6)
 	fb.add_child(fh)
-	var cur := UI.label(Game.CUR, 17, UI.SUB)
+	var cur := UI.label(Game.CUR, UI.FS_BODY, UI.SUB)
 	cur.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fh.add_child(cur)
 	_field = LineEdit.new()
@@ -153,7 +154,7 @@ func _ready() -> void:
 	_field.custom_minimum_size = Vector2(0, 48)
 	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_field.add_theme_font_override("font", UI.REG)
-	_field.add_theme_font_size_override("font_size", 17)
+	_field.add_theme_font_size_override("font_size", UI.FS_BODY)
 	_field.add_theme_color_override("font_color", UI.TEXT)
 	_field.add_theme_color_override("font_placeholder_color", UI.SUB)
 	for st in ["normal", "focus", "read_only"]:
@@ -167,7 +168,7 @@ func _ready() -> void:
 	_type_btn.focus_mode = Control.FOCUS_NONE
 	_type_btn.custom_minimum_size = Vector2(0, 48)
 	_type_btn.add_theme_font_override("font", UI.REG)
-	_type_btn.add_theme_font_size_override("font_size", 17)
+	_type_btn.add_theme_font_size_override("font_size", UI.FS_BODY)
 	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		_type_btn.add_theme_stylebox_override(st, _field_style())
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
@@ -631,7 +632,7 @@ func _ready_desk() -> void:
 	var fh := HBoxContainer.new()
 	fh.add_theme_constant_override("separation", 6)
 	fb.add_child(fh)
-	var cur := UI.label(Game.CUR, Kit.fs_body() + 2, Plain.sub_col())
+	var cur := UI.label(Game.CUR, (Kit.fs_body() + 2) if Kit.desktop else FIELD_FS, Plain.sub_col())
 	cur.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fh.add_child(cur)
 	_field = LineEdit.new()
@@ -641,7 +642,7 @@ func _ready_desk() -> void:
 	_field.custom_minimum_size = Vector2(0, Kit.primary_h())
 	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_field.add_theme_font_override("font", UI.SEMI)
-	_field.add_theme_font_size_override("font_size", Kit.fs_body() + 2)
+	_field.add_theme_font_size_override("font_size", (Kit.fs_body() + 2) if Kit.desktop else FIELD_FS)
 	_field.add_theme_color_override("font_color", UI.TEXT)
 	_field.add_theme_color_override("font_placeholder_color", Plain.sub_col())
 	for st in ["normal", "focus", "read_only"]:

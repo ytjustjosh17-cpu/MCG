@@ -63,7 +63,7 @@ func build() -> void:
 		_build_desk()
 		return
 	var info := info_line(kind, sym)
-	var il := UI.label(info, 15, UI.SUB)
+	var il := UI.label(info, UI.FS_SECONDARY, UI.SUB)
 	il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(il)
 	# Header: the badge beside the price and how it moved.
@@ -80,7 +80,7 @@ func build() -> void:
 	head.add_child(hv)
 	_price = UI.display("", 40)
 	hv.add_child(_price)
-	_change = UI.label("", 15)
+	_change = UI.label("", UI.FS_SECONDARY)
 	hv.add_child(_change)
 	# Narrow: one column. Wide (Plain.two_cols()): the chart on the left; Buy and
 	# Sell, what you own, locking and news on the right.
@@ -122,7 +122,7 @@ func build() -> void:
 	buy.custom_minimum_size.y = UI.BTN_PRIMARY_H
 	h.add_child(buy)
 	# Shares: what one pays; or why there is nothing to sell yet.
-	_why = UI.label("", 13, UI.SUB)
+	_why = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bv.add_child(_why)
@@ -161,7 +161,7 @@ func build() -> void:
 		_mine_rate = pc[2]
 		_mine_line = pc[2].get_parent()
 
-	_news_title = UI.label("News", 17, UI.TEXT, true)
+	_news_title = UI.label("News", UI.FS_BODY, UI.TEXT, true)
 	rcol.add_child(_news_title)
 	_news_box = card(rcol)
 
@@ -186,8 +186,8 @@ func _cols(c: Control, caps: Array, ratios: Array = []) -> Array:
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.size_flags_stretch_ratio = float(ratios[k]) if k < ratios.size() else 1.0
 		h.add_child(v)
-		v.add_child(UI.label(String(cap), 13, UI.SUB))
-		var l := UI.label("", 17, UI.TEXT, true)
+		v.add_child(UI.label(String(cap), UI.FS_CAPTION, UI.SUB))
+		var l := UI.label("", UI.FS_BODY, UI.TEXT, true)
 		v.add_child(l)
 		out.append(l)
 	return out

@@ -72,7 +72,7 @@ func build_game() -> void:
 	_pay = PayTable.new()
 	_pay.size_flags_vertical = Control.SIZE_EXPAND_FILL   # takes the room left; hides on a short screen
 	fv.add_child(_pay)
-	_result = UI.label("", 17, UI.TEXT, true)
+	_result = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fv.add_child(_result)
 	var row := HBoxContainer.new()
@@ -88,14 +88,14 @@ func build_game() -> void:
 	var under := CenterContainer.new()
 	under.custom_minimum_size = Vector2(0, 48)
 	fv.add_child(under)
-	_tip = UI.label("Jacks or better pays", 13, UI.FELT_LINE)
+	_tip = UI.label("Jacks or better pays", UI.FS_CAPTION, UI.FELT_LINE)
 	under.add_child(_tip)
 	_hint = UI.pill("Suggest holds", Color(UI.INK, 0.35), UI.TEXT, 15, 24)
 	_hint.custom_minimum_size = Vector2(168, 48)
 	_hint.pressed.connect(_on_hint)
 	Kit.press_fx(_hint)
 	under.add_child(_hint)
-	_hold_l = UI.label("", 15, UI.GOLD, true)
+	_hold_l = UI.label("", UI.FS_SECONDARY, UI.GOLD, true)
 	_hold_l.clip_text = true
 	_hold_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hold_l.visible = false
@@ -110,7 +110,7 @@ func build_game() -> void:
 		felt.resized.connect(func(): _fit_cards(felt))
 		_tip.text = ""   # the machine's pay table says it
 		_result.add_theme_font_override("font", UI.DISPLAY)
-		_result.add_theme_font_size_override("font_size", 28)
+		_result.add_theme_font_size_override("font_size", UI.FS_FIGURE)
 		_hint.custom_minimum_size = Vector2(168, 40)
 		under.custom_minimum_size.y = 40
 	_show_idle_line()
@@ -229,7 +229,7 @@ func _fit_cards(felt: Control) -> void:
 	if k != _k:
 		_k = k
 		_set_margins(felt.get_theme_stylebox("panel") as StyleBoxEmpty)
-		_result.add_theme_font_size_override("font_size", 28 if k >= 1.0 else 22)
+		_result.add_theme_font_size_override("font_size", UI.FS_FIGURE if k >= 1.0 else 22)   # desktop-ok: under 1 only on a short computer stage
 		felt.queue_redraw()
 	var w := (felt.size.x - 2.0 * (BEZEL * _k + 18.0) - 4.0 * 12.0) / 5.0 * 0.92
 	# Under the bezel and meters: the pay table (at least 150), the result

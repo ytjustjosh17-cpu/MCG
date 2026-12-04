@@ -63,7 +63,7 @@ func build() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	body.add_child(head)
-	_bonus = UI.label("", 13, UI.SUB)
+	_bonus = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bonus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bonus.size_flags_vertical = Control.SIZE_SHRINK_CENTER

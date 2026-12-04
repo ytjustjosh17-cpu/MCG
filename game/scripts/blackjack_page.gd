@@ -124,7 +124,7 @@ func build_game() -> void:
 	pr.add_child(_deal_b)
 	_hit_b = _btn(quiet("Hit", Callable()), _on_hit)
 	_hit_b.custom_minimum_size.y = PRIMARY_H
-	_hit_b.add_theme_font_size_override("font_size", 17)
+	_hit_b.add_theme_font_size_override("font_size", UI.FS_BODY)
 	pr.add_child(_hit_b)
 	_stand_b = primary("Stand", _on_stand)
 	pr.add_child(_stand_b)

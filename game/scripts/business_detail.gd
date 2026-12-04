@@ -28,6 +28,7 @@ var _model_pill: Button
 var _buy_row: HBoxContainer
 var _buy: Button
 var _qty: Button
+const INCOME_FS := 36   # the company's income, the page's hero figure (off the scale, named: R19)
 const MULTS := [1, 10, 100, 0]   # 0 = Max
 const MULT_TEXT := ["×1", "×10", "×100", "Max"]
 const MULT_TEXT_PHONE := ["Buy ×1", "Buy ×10", "Buy ×100", "Buy max"]   # a bare "×1" said nothing (a3 H2)
@@ -222,11 +223,11 @@ func _build_summary() -> void:
 	ir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(ir)
 	_income = CountLabel.new(Game.money_short)
-	_income.add_theme_font_size_override("font_size", 36)
+	_income.add_theme_font_size_override("font_size", INCOME_FS)
 	_income.add_theme_font_override("font", UI.DISPLAY)
 	_income.add_theme_color_override("font_color", UI.TEXT)
 	ir.add_child(_income)
-	var ph := UI.label("/h", 17, UI.sub())
+	var ph := UI.label("/h", UI.FS_BODY, UI.sub())
 	ph.size_flags_vertical = Control.SIZE_SHRINK_END
 	ir.add_child(ph)
 	# Stage, quieter, at the right: "Stage 3 of 10", its bar, the next medal.
@@ -238,16 +239,16 @@ func _build_summary() -> void:
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 6)
 	st.add_child(sr)
-	_stage_l = UI.label("", 15, UI.TEXT, true)
+	_stage_l = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	sr.add_child(_stage_l)
 	_badge = CompanyBadge.new(18.0)
 	_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sr.add_child(_badge)
 	_stage_bar = _thin_bar(Data.MAX_STAGE)
 	st.add_child(_stage_bar)
-	_stage_cap = UI.label("", 13, UI.sub())
+	_stage_cap = UI.label("", UI.FS_CAPTION, UI.sub())
 	st.add_child(_stage_cap)
-	_boost_note = UI.label("", 13, UI.sub())
+	_boost_note = UI.label("", UI.FS_CAPTION, UI.sub())
 	g.add_child(_boost_note)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)
@@ -267,14 +268,14 @@ func _build_summary() -> void:
 	ch.add_theme_constant_override("separation", 6)
 	ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cl.add_child(ch)
-	_cond_val = UI.label("", 15, UI.TEXT, true)
+	_cond_val = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	ch.add_child(_cond_val)
-	_cond_cap = UI.label("", 15, UI.sub())
+	_cond_cap = UI.label("", UI.FS_SECONDARY, UI.sub())
 	ch.add_child(_cond_cap)
 	ch.add_child(_chev())
 	_cond_bar = _thin_bar(1.0)
 	cl.add_child(_cond_bar)
-	_cond_note = UI.label("", 13, UI.sub())
+	_cond_note = UI.label("", UI.FS_CAPTION, UI.sub())
 	_cond_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cl.add_child(_cond_note)
 	_service_btn = UI.pill("Service", UI.BG, UI.TEXT, 15, 24)
@@ -385,10 +386,10 @@ func _build_units(b: Dictionary) -> void:
 	_units_card = uc
 	var uh := HBoxContainer.new()
 	uh.add_theme_constant_override("separation", 6)
-	_units_title = UI.label("Units", 17, UI.TEXT, true)   # one word everywhere, as goals and buttons say (a3 M14)
+	_units_title = UI.label("Units", UI.FS_BODY, UI.TEXT, true)   # one word everywhere, as goals and buttons say (a3 M14)
 	_units_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	uh.add_child(_units_title)
-	_units_value = UI.label("", 17)
+	_units_value = UI.label("", UI.FS_BODY)
 	uh.add_child(_units_value)
 	_slots = GridContainer.new()
 	_slots.columns = 10
@@ -408,14 +409,14 @@ func _build_units(b: Dictionary) -> void:
 		sq.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # a full row spans the card, like the bars under it
 		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_slots.add_child(sq)
-	_unit_note = UI.label("", 13, UI.sub())
+	_unit_note = UI.label("", UI.FS_CAPTION, UI.sub())
 	_unit_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	up.add_child(_unit_note)
 	# Which model new units are: one drop-down, its sheet shows the numbers.
 	_model_row = HBoxContainer.new()
 	_model_row.add_theme_constant_override("separation", 8)
 	up.add_child(_model_row)
-	var ml := UI.label("New units are", 15, UI.sub())
+	var ml := UI.label("New units are", UI.FS_SECONDARY, UI.sub())
 	ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_model_row.add_child(ml)
@@ -477,9 +478,9 @@ func _build_expand() -> void:
 	## In the units card: filling the units and expanding are one job.
 	separator(_units_card)
 	var ep := padded(_units_card, 16, 10)
-	_exp_title = UI.label("", 17, UI.TEXT, true)
+	_exp_title = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_exp_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_exp_body = UI.label("", 15, UI.sub())
+	_exp_body = UI.label("", UI.FS_SECONDARY, UI.sub())
 	_exp_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var eh := HBoxContainer.new()
 	eh.add_theme_constant_override("separation", 6)
@@ -499,7 +500,7 @@ func _build_expand() -> void:
 	_exp_btn = button("Expand", false, _on_expand)
 	BusinessPage.outline(_exp_btn, UI.TEXT)
 	ep.add_child(_exp_btn)
-	_exp_eta = UI.label("", 13, UI.sub())
+	_exp_eta = UI.label("", UI.FS_CAPTION, UI.sub())
 	_exp_eta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ep.add_child(_exp_eta)
 
@@ -524,21 +525,21 @@ func _build_upgrade() -> void:
 	nh.add_theme_constant_override("separation", 6)
 	nh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tx.add_child(nh)
-	_up_name = UI.label("", 17, UI.TEXT, true)
+	_up_name = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_up_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_up_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nh.add_child(_up_name)
 	nh.add_child(_chev())
-	_up_title = UI.label("", 13, UI.sub())
+	_up_title = UI.label("", UI.FS_CAPTION, UI.sub())
 	_up_title.visible = false   # "Upgrade 1 of 5" is in the sheet: one fact per block
 	tx.add_child(_up_title)
-	_up_line = UI.label("", 13, UI.sub())
+	_up_line = UI.label("", UI.FS_CAPTION, UI.sub())
 	_up_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tx.add_child(_up_line)
-	_up_change = UI.label("", 15, UI.TEXT)
+	_up_change = UI.label("", UI.FS_SECONDARY, UI.TEXT)
 	_up_change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tx.add_child(_up_change)
-	_up_note = UI.label("", 13, UI.sub())
+	_up_note = UI.label("", UI.FS_CAPTION, UI.sub())
 	tx.add_child(_up_note)
 	_up_btn = button("", false, _on_upgrade)
 	_up_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -565,7 +566,7 @@ func _build_extras() -> void:
 	var th := HBoxContainer.new()
 	th.add_theme_constant_override("separation", 8)
 	tp.add_child(th)
-	var tl := UI.label(String(EXTRA_TITLE[id]), 17, UI.TEXT, true)
+	var tl := UI.label(String(EXTRA_TITLE[id]), UI.FS_BODY, UI.TEXT, true)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(tl)
@@ -587,7 +588,7 @@ func _build_extras() -> void:
 				Kit.toast("You can change this again in %s" % BusinessPage.clk(Game.twist_lock_left(id)))
 			refresh())
 		th.add_child(_night)
-	_tw_note = UI.label("", 13, UI.sub())
+	_tw_note = UI.label("", UI.FS_CAPTION, UI.sub())
 	_tw_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tp.add_child(_tw_note)
 	if id == "shop":
@@ -643,7 +644,7 @@ func _edge_stepper() -> HBoxContainer:
 	var down := CasinoGame.icon_quiet("minus", func(): _edge_step(-1))
 	down.name = "EdgeDown"
 	h.add_child(down)
-	_edge_l = UI.label("", 17, UI.TEXT, true)
+	_edge_l = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_edge_l.custom_minimum_size = Vector2(44, 0)   # fits "12%"; a 320 unit page has no room for more
 	_edge_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_edge_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -731,7 +732,7 @@ func _build_rest() -> void:
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 8)
 		_add(box, "left")
-		box.add_child(UI.label("Partners", 17, UI.TEXT, true))   # a tap explains: the sheet says "until you rebirth"
+		box.add_child(UI.label("Partners", UI.FS_BODY, UI.TEXT, true))   # a tap explains: the sheet says "until you rebirth"
 		var sc := card(box)
 		for i in range(syns.size()):
 			if i > 0:

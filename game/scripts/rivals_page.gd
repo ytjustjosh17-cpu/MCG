@@ -29,16 +29,16 @@ func build() -> void:
 	body.add_child(h)
 	_rank = UI.display("", 44, UI.TEXT)
 	h.add_child(_rank)
-	_of = UI.label("", 15, UI.SUB)
+	_of = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_of.size_flags_vertical = Control.SIZE_SHRINK_END
 	h.add_child(_of)
-	_next = UI.label("", 15, UI.SUB)
+	_next = UI.label("", UI.FS_SECONDARY, UI.SUB)
 	_next.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body.add_child(_next)
 	_podium = Podium.new()
 	body.add_child(_podium)
 	# What the big short units mean, once the page shows them (a3 M13).
-	_units_key = UI.label("", 13, UI.sub())
+	_units_key = UI.label("", UI.FS_CAPTION, UI.sub())
 	_units_key.name = "UnitsKey"
 	_units_key.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_units_key.visible = false
@@ -275,12 +275,12 @@ class Podium extends PanelContainer:
 			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			col.add_theme_constant_override("separation", 2)
 			row.add_child(col)
-			var nm := UI.label("", 13, UI.TEXT, true)
+			var nm := UI.label("", UI.FS_CAPTION, UI.TEXT, true)
 			nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			nm.clip_text = true
 			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			col.add_child(nm)
-			var w := UI.label("", 13, UI.SUB)
+			var w := UI.label("", UI.FS_CAPTION, UI.SUB)
 			w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			col.add_child(w)
 			# Names share one baseline; the gap below them takes up the height

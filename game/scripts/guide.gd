@@ -74,10 +74,10 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(v)
-	_count = UI.label("", 13, UI.SUB)
+	_count = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(_count)
-	_text = UI.label("", 17, UI.TEXT, true)
+	_text = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_text)
@@ -315,7 +315,7 @@ func _set_slim(on: bool) -> void:
 	_text.autowrap_mode = TextServer.AUTOWRAP_OFF if on else TextServer.AUTOWRAP_WORD_SMART
 	_text.clip_text = on
 	_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if on else TextServer.OVERRUN_NO_TRIMMING
-	_text.add_theme_font_size_override("font_size", (13 if on else 15) if Kit.desktop else (15 if on else 17))
+	_text.add_theme_font_size_override("font_size", (13 if on else 15) if Kit.desktop else (UI.FS_SECONDARY if on else UI.FS_BODY))
 	_card.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 14 if on else 18, 14 if on else 16, 6 if on else 10))
 
 

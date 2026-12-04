@@ -3,6 +3,7 @@ extends Control
 ## The tap card: headquarters tower against the flat red sun. Scales to any size.
 ## Tap anywhere on the card (outside its buttons) to earn.
 
+const FLOAT_FS := 22   # a "+£" number rising off the tower (off the scale, named: R19)
 const COLS := 4
 const RADIUS := 24.0
 
@@ -638,7 +639,7 @@ func _spawn_crit(pos: Vector2, v: float, banked := false) -> void:
 	Kit.tap_buzz(true)
 	if Motion.reduced():
 		return
-	var l := UI.label("BIG TAP +" + Game.money_short(v), 28, UI.TEXT, true)
+	var l := UI.label("BIG TAP +" + Game.money_short(v), UI.FS_FIGURE, UI.TEXT, true)
 	l.add_theme_font_override("font", UI.DISPLAY)
 	if banked:
 		bank_mark(l, 22.0)
@@ -680,7 +681,7 @@ func _spawn_float(pos: Vector2, v: float, banked := false) -> void:
 		return  # no rising numbers with Reduce motion on
 	if Time.get_ticks_msec() - _crit_ms < 400:
 		return  # the big tap number is showing: don't draw over it
-	var l := UI.label("+" + Game.money_short(v), 22, UI.TEXT, true)
+	var l := UI.label("+" + Game.money_short(v), FLOAT_FS, UI.TEXT, true)
 	# Dark outline: readable over lit windows and the red sun alike.
 	l.add_theme_color_override("font_outline_color", UI.INK)
 	l.add_theme_constant_override("outline_size", 6)

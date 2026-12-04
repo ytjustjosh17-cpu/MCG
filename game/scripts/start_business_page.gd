@@ -23,14 +23,14 @@ func build() -> void:
 		_build_desk()
 		return
 	# Cash is in the pill at the top; this line only shows when nothing is left.
-	_cash = UI.label("You own every kind of company.", 15, UI.SUB)
+	_cash = UI.label("You own every kind of company.", UI.FS_SECONDARY, UI.SUB)
 	body.add_child(_cash)
 	body.resized.connect(_fit_cols)
 	# Two groups with a heading each: what you can open now, then the rest.
-	_can_head = UI.label("Can open", 17, UI.TEXT, true)
+	_can_head = UI.label("Can open", UI.FS_BODY, UI.TEXT, true)
 	body.add_child(_can_head)
 	_grid = _new_grid()
-	_lock_head = UI.label("Not yet", 17, UI.TEXT, true)
+	_lock_head = UI.label("Not yet", UI.FS_BODY, UI.TEXT, true)
 	body.add_child(_lock_head)
 	_grid_lock = _new_grid()
 	for b in Game.businesses():
@@ -50,8 +50,8 @@ func build() -> void:
 		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lk.add_child(Icon.new("lock", UI.TEXT, 16.0))
 		t.add_child(lk)
-		var n := UI.label(b["name"], 17, UI.TEXT, true)
-		var c := UI.label(Game.money_short(float(b["cost"])), 13, UI.SUB)
+		var n := UI.label(b["name"], UI.FS_BODY, UI.TEXT, true)
+		var c := UI.label(Game.money_short(float(b["cost"])), UI.FS_CAPTION, UI.SUB)
 		t.add_child(n)
 		t.add_child(c)
 		t.resized.connect(func():
@@ -76,7 +76,7 @@ func build() -> void:
 	for side in ["left", "right", "bottom"]:
 		om.add_theme_constant_override("margin_" + side, 16)
 	oc.add_child(om)
-	_owned_list = UI.label("", 13, UI.SUB)
+	_owned_list = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_owned_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	om.add_child(_owned_list)
 

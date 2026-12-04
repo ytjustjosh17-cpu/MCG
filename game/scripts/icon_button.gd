@@ -32,10 +32,10 @@ func _init(kind := "bolt", d := 64.0, title := "") -> void:
 	_icon = Icon.new(kind, UI.TEXT, GLYPH)
 	add_child(_icon)
 	if title != "":
-		_title = UI.label(title, 13, UI.SUB)
+		_title = UI.label(title, UI.FS_CAPTION, UI.SUB)
 		_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_title)
-		_value = UI.label("", 15, UI.TEXT, true)
+		_value = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 		_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_value)
 	resized.connect(_layout)

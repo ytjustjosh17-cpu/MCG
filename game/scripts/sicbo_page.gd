@@ -24,6 +24,7 @@ extends CasinoGame
 ## marquee and its bulbs) in the UI casino tokens; on a computer the frame's
 ## room (CasinoGame.Room) gives the vignette and the downlight.
 
+const BAND_TOTAL_FS := 56   # the last roll's total on the band (display art, named: R19)
 const ROW_H := 48.0
 const GAP := 4.0
 const ROW_MAX := 72.0
@@ -109,7 +110,7 @@ func build_game() -> void:
 	_last_dice = DiceRow.new()
 	_last_dice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_top.add_child(_last_dice)
-	_win_l = UI.label("Place your bets", 15, UI.TEXT, true)
+	_win_l = UI.label("Place your bets", UI.FS_SECONDARY, UI.TEXT, true)
 	_win_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_top.add_child(_win_l)
 	var sp := Control.new()
@@ -219,7 +220,7 @@ func _build_band() -> void:
 	_band_cap = UI.label("Last roll", Kit.fs_caption(), ink(0.8), true)
 	_band_cap.visible = false
 	_band_box.add_child(_band_cap)
-	_band_total = UI.label("", 56, UI.IVORY)
+	_band_total = UI.label("", BAND_TOTAL_FS, UI.IVORY)
 	_band_total.add_theme_font_override("font", UI.DISPLAY)
 	_band_box.add_child(_band_total)
 	_band_tags = UI.label("Place your bets", Kit.fs_body(), ink(0.95), true)

@@ -30,7 +30,7 @@ func build() -> void:
 	# A compact hero: one line of label and date, then the number.
 	var hc := card()
 	var hp := padded(hc, 16, 2)
-	_hero_when = UI.label("", 13, UI.SUB)
+	_hero_when = UI.label("", UI.FS_CAPTION, UI.SUB)
 	hp.add_child(_hero_when)
 	_hero_v = UI.display("", 40, UI.TEXT)
 	hp.add_child(_hero_v)
@@ -249,7 +249,7 @@ func _desk_card(caption: String, tip: String, big := false) -> Array:
 	_d_grid.add_child(p)
 	p.body.add_theme_constant_override("separation", 2)
 	p.body.add_child(DeskUI.caption(caption))
-	var v := UI.display("", 32) if big else UI.label("", Kit.fs_figure() - 2, UI.TEXT, true)
+	var v := UI.display("", 32) if big else UI.label("", Kit.fs_figure() - 2, UI.TEXT, true)   # desktop-ok
 	v.clip_text = true
 	v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	p.body.add_child(v)

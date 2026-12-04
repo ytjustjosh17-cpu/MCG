@@ -23,7 +23,7 @@ func build() -> void:
 		return
 	_hero = Stack.new()
 	body.add_child(_hero)
-	var intro := UI.label("Bonuses last until you rebirth.", 15, UI.SUB)
+	var intro := UI.label("Bonuses last until you rebirth.", UI.FS_SECONDARY, UI.SUB)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
 	pin_left(_hero)   # sideways: pictures and intro stand on the left, the list scrolls
@@ -45,13 +45,13 @@ func build() -> void:
 		row.title_l.add_theme_font_override("font", UI.SEMI)
 		# The bonus as plain text after the name; the price is the one value.
 		row.title_l.size_flags_horizontal = Control.SIZE_FILL
-		var chip := UI.label("", 15, UI.SUB, true)
+		var chip := UI.label("", UI.FS_SECONDARY, UI.SUB, true)
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.title_l.get_parent().add_child(chip)
 		var p := padded(c, 16, 6)
 		p.get_parent().add_theme_constant_override("margin_top", 0)
 		# Every company it lifts, by name (the row line only has room for one).
-		var lifts := UI.label(lifts_text(m), 15, UI.SUB)
+		var lifts := UI.label(lifts_text(m), UI.FS_SECONDARY, UI.SUB)
 		lifts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		p.add_child(lifts)
 		var rows: Array = []
@@ -63,18 +63,18 @@ func build() -> void:
 			var tick := Tick.new()
 			tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(tick)
-			var l := UI.label("", 15)
+			var l := UI.label("", UI.FS_SECONDARY)
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(l)
-			var have := UI.label("", 15, UI.SUB)
+			var have := UI.label("", UI.FS_SECONDARY, UI.SUB)
 			have.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			r.add_child(have)
 			rows.append([n, tick, l, have])
 		var btn := button("Merge", true, func(): _merge(id))
 		p.add_child(btn)
 		# Why it can't merge yet, right under the button (never a silent grey).
-		var reason := UI.label("", 15, UI.TEXT)
+		var reason := UI.label("", UI.FS_SECONDARY, UI.TEXT)
 		reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		p.add_child(reason)

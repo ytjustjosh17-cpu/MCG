@@ -15,7 +15,7 @@ static func price(r: Row, text: String, color: Color = UI.TEXT) -> void:
 		l.remove_theme_stylebox_override("normal")
 		l.add_theme_color_override("font_color", color)
 		l.add_theme_font_override("font", UI.SEMI)
-		l.add_theme_font_size_override("font_size", 15)
+		l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 
 
 static func outline(b: Button, radius := 24) -> void:

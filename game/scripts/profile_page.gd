@@ -47,19 +47,19 @@ func build() -> void:
 	var id := VBoxContainer.new()
 	id.add_theme_constant_override("separation", 0)
 	body.add_child(id)
-	id.add_child(UI.label("Net worth", 13, UI.sub()))
+	id.add_child(UI.label("Net worth", UI.FS_CAPTION, UI.sub()))
 	_fortune = CountLabel.new(Game.money_short)
-	_fortune.add_theme_font_size_override("font_size", 40)
+	_fortune.add_theme_font_size_override("font_size", UI.FS_TITLE)
 	_fortune.add_theme_font_override("font", UI.DISPLAY)
 	_fortune.add_theme_color_override("font_color", UI.TEXT)
 	id.add_child(_fortune)
-	_stats = UI.label("", 13, UI.sub())
+	_stats = UI.label("", UI.FS_CAPTION, UI.sub())
 	id.add_child(_stats)
 	# Rank title for your net worth, with a thin bar to the next one.
 	var rk := VBoxContainer.new()
 	rk.add_theme_constant_override("separation", 4)
 	body.add_child(rk)
-	_rank_l = UI.label("", 15, UI.TEXT, true)
+	_rank_l = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	rk.add_child(_rank_l)
 	_rank_bar = ProgressBar.new()
 	_rank_bar.show_percentage = false
@@ -68,7 +68,7 @@ func build() -> void:
 	_rank_bar.add_theme_stylebox_override("background", UI.box(UI.track(), 2))
 	_rank_bar.add_theme_stylebox_override("fill", UI.box(UI.TEXT, 2))
 	rk.add_child(_rank_bar)
-	_rank_next = UI.label("", 13, UI.sub())
+	_rank_next = UI.label("", UI.FS_CAPTION, UI.sub())
 	_rank_next.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_rank_next.clip_text = true
 	rk.add_child(_rank_next)
@@ -92,7 +92,7 @@ func build() -> void:
 	_upd_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_upd_btn.custom_minimum_size = Vector2(0, UI.ROW_H)
 	_upd_btn.add_theme_font_override("font", UI.SEMI)
-	_upd_btn.add_theme_font_size_override("font_size", 17)
+	_upd_btn.add_theme_font_size_override("font_size", UI.FS_BODY)
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		_upd_btn.add_theme_color_override(k, UI.TEXT)
 	var idle := UI.box(Color(0, 0, 0, 0), 16, 16)
@@ -116,7 +116,7 @@ func build() -> void:
 	_upd_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_upd_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	uh.add_child(_upd_dot)
-	_upd_title = UI.label("", 17, UI.TEXT)
+	_upd_title = UI.label("", UI.FS_BODY, UI.TEXT)
 	_upd_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_upd_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_upd_title.clip_text = true
@@ -157,10 +157,10 @@ func build() -> void:
 	var cp := padded(cc, 16, 10)
 	var ch := HBoxContainer.new()
 	cp.add_child(ch)
-	var cl := UI.label("Game done", 17, UI.TEXT, true)
+	var cl := UI.label("Game done", UI.FS_BODY, UI.TEXT, true)
 	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch.add_child(cl)
-	_pct = UI.label("", 17, UI.TEXT, true)
+	_pct = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	ch.add_child(_pct)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
@@ -173,7 +173,7 @@ func build() -> void:
 	# Showcase: four favourite items, picked from what you own.
 	var shh := HBoxContainer.new()
 	body.add_child(shh)
-	var stl := UI.label("Showcase", 17, UI.TEXT, true)
+	var stl := UI.label("Showcase", UI.FS_BODY, UI.TEXT, true)
 	stl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	shh.add_child(stl)
 	var edit := UI.text_btn("Edit")
@@ -209,14 +209,14 @@ func build() -> void:
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		dot.add_theme_stylebox_override("panel", UI.box(MoneyBar.COLS[i], 5))
 		line.add_child(dot)
-		var nl := UI.label(PARTS[i][1], 15, UI.TEXT)
+		var nl := UI.label(PARTS[i][1], UI.FS_SECONDARY, UI.TEXT)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(nl)
-		var vl := UI.label("", 15, UI.TEXT, true)
+		var vl := UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		vl.custom_minimum_size = Vector2(84, 0)   # amounts line up in one column
 		line.add_child(vl)
-		var pl := UI.label("", 13, UI.sub())
+		var pl := UI.label("", UI.FS_CAPTION, UI.sub())
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		pl.custom_minimum_size = Vector2(44, 0)
 		line.add_child(pl)
@@ -958,7 +958,7 @@ func _build_dash() -> void:
 	# Rank and how far through the game you are.
 	var rp := DeskPanel.new("Rank")
 	_dcol_b.add_child(rp)
-	_d_rank = UI.label("", Kit.fs_figure() - 4, UI.TEXT, true)
+	_d_rank = UI.label("", Kit.fs_figure() - 4, UI.TEXT, true)   # desktop-ok
 	rp.body.add_child(_d_rank)
 	_d_rank_bar = Meter.new()
 	rp.body.add_child(_d_rank_bar)

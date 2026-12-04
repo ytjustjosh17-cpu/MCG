@@ -39,10 +39,10 @@ func build() -> void:
 		return
 	var hc := card()
 	var hp := padded(hc, 16, 14)
-	hp.add_child(UI.label("All-time result", 13, UI.sub()))
+	hp.add_child(UI.label("All-time result", UI.FS_CAPTION, UI.sub()))
 	_net = UI.display("", 40, UI.TEXT)
 	hp.add_child(_net)
-	_net_sub = UI.label("", 13, UI.sub())
+	_net_sub = UI.label("", UI.FS_CAPTION, UI.sub())
 	_net_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hp.add_child(_net_sub)
 	var tc := card()
@@ -58,8 +58,8 @@ func build() -> void:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 0)
-		cell.add_child(UI.label(String(s[1]), 13, UI.sub()))
-		var v := UI.label("", 17, UI.TEXT, true)
+		cell.add_child(UI.label(String(s[1]), UI.FS_CAPTION, UI.sub()))
+		var v := UI.label("", UI.FS_BODY, UI.TEXT, true)
 		v.clip_text = true
 		v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		cell.add_child(v)
@@ -218,7 +218,7 @@ func _games_list() -> void:
 		ch.queue_free()
 	if played.is_empty():
 		var m := padded(_games, 16, 0)
-		var l := UI.label("No games played yet.", 15, UI.sub())
+		var l := UI.label("No games played yet.", UI.FS_SECONDARY, UI.sub())
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		m.add_child(l)
 		return

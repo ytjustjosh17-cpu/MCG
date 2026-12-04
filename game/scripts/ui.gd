@@ -248,6 +248,15 @@ static func text_btn(text: String, color: Color = SUB) -> Button:
 
 
 const DESK_TEXT_MIN := 12   # desktop: no text under 12 px (review 1)
+# The phone's type scale (DESIGN.md Type), the same numbers Kit.fs_*() gives a
+# phone. A UI.FS_* size stays the same on a computer (UI.label raises it to 12
+# at least); Kit.fs_*() takes the computer's denser scale. Rule R19.
+const FS_TITLE := 40       # page titles, the display size
+const FS_FIGURE := 28      # a big value
+const FS_BODY := 17        # titles and body text
+const FS_SECONDARY := 15   # secondary text, values beside a title
+const FS_CAPTION := 13     # captions, the smallest a phone shows
+const FS_SHEET_TITLE := 22 # a pop-up card's title (between body and figure; the owner's call)
 
 
 static func label(text: String, size: int, color: Color = TEXT, semibold := false) -> Label:

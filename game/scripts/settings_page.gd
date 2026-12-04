@@ -1026,9 +1026,9 @@ func _preview() -> void:
 		return
 	var now := maxf(0.01, Kit.ui_scale * Kit.text_scale())
 	var k := (_scale_sl.value * _text_sl.value) / now
-	_prev_cap.add_theme_font_size_override("font_size", maxi(12, roundi(Kit.fs_caption() * k)))
-	_prev_fig.add_theme_font_size_override("font_size", maxi(12, roundi(24 * k)))
-	_prev_line.add_theme_font_size_override("font_size", maxi(12, roundi(Kit.fs_body() * k)))
+	_prev_cap.add_theme_font_size_override("font_size", maxi(12, roundi(Kit.fs_caption() * k)))   # size-ok: the preview follows the sliders
+	_prev_fig.add_theme_font_size_override("font_size", maxi(12, roundi(24 * k)))   # size-ok: the preview follows the sliders
+	_prev_line.add_theme_font_size_override("font_size", maxi(12, roundi(Kit.fs_body() * k)))   # size-ok: the preview follows the sliders
 	_scale_v.text = _pct(_scale_sl.value)
 	_text_v.text = _pct(_text_sl.value)
 

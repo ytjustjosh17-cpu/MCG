@@ -77,7 +77,7 @@ func build_game() -> void:
 	_bonus_b.custom_minimum_size = Vector2(72, PRIMARY_H)
 	_bonus_b.size_flags_horizontal = Control.SIZE_FILL
 	_spin_b = primary("SPIN", _on_spin_pressed)
-	_spin_b.add_theme_font_size_override("font_size", 20)
+	_spin_b.add_theme_font_size_override("font_size", GO_FS)
 	dock_row([_auto_b, _spin_b, _bonus_b])
 	_shown_chips = Game.chips()
 	_build_ladder()
@@ -477,7 +477,7 @@ func _pay_row(sym: String, text: String) -> Control:
 	var ic := SymbolIcon.new(sym)
 	ic.custom_minimum_size = Vector2(36, 36)
 	h.add_child(ic)
-	var l := UI.label(text, 13, UI.TEXT)
+	var l := UI.label(text, UI.FS_CAPTION, UI.TEXT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # the scatter's row wraps, never runs off the sheet
 	l.custom_minimum_size.x = 200

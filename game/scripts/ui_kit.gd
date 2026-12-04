@@ -528,32 +528,32 @@ func primary_h() -> int:
 
 func fs_body() -> int:
 	## Body text and row titles: phone 17, desktop 14.
-	return 14 if desktop else 17
+	return 14 if desktop else UI.FS_BODY
 
 
 func fs_secondary() -> int:
 	## Secondary text and values beside a title: phone 15, desktop 13.
-	return 13 if desktop else 15
+	return 13 if desktop else UI.FS_SECONDARY
 
 
 func fs_caption() -> int:
 	## Captions, sub-lines, table headers: phone 13, desktop 12.
-	return 12 if desktop else 13
+	return 12 if desktop else UI.FS_CAPTION
 
 
 func fs_section() -> int:
 	## A section or panel title: phone 17, desktop 15.
-	return 15 if desktop else 17
+	return 15 if desktop else UI.FS_BODY
 
 
 func fs_title() -> int:
 	## A page title (Tanker): phone 40, desktop 28.
-	return 28 if desktop else 40
+	return 28 if desktop else UI.FS_TITLE
 
 
 func fs_figure() -> int:
 	## A big value in a dashboard tile (Tanker or Semibold): phone 28, desktop 24.
-	return 24 if desktop else 28
+	return 24 if desktop else UI.FS_FIGURE
 
 
 func radius() -> int:
@@ -960,7 +960,7 @@ func sheet(title: String, body: String, actions: Array, dismissable := true, ext
 		col.position = Vector2(pad, 22)
 		col.size = Vector2(w - pad * 2, 0)
 	if title != "":
-		var t := UI.label(title, 18 if desktop else 22, UI.TEXT, true)
+		var t := UI.label(title, 18 if desktop else UI.FS_SHEET_TITLE, UI.TEXT, true)
 		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t.custom_minimum_size.x = w - pad * 2
 		col.add_child(t)
@@ -1297,7 +1297,7 @@ func fly_money(from: Vector2, amount: float) -> void:
 	var chip := Label.new()
 	chip.text = "+" + Game.money_short(amount)
 	chip.add_theme_font_override("font", UI.SEMI)
-	chip.add_theme_font_size_override("font_size", 15)
+	chip.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	chip.add_theme_color_override("font_color", UI.INK)
 	chip.add_theme_stylebox_override("normal", UI.box(UI.TEXT, 14, 12, 4))
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1337,13 +1337,13 @@ func alert(title: String, body: String, actions: Array) -> Control:
 	col.position = Vector2(20, 22)
 	# Desktop: words line up on the left and the buttons sit at the right.
 	var align := HORIZONTAL_ALIGNMENT_LEFT if desktop else HORIZONTAL_ALIGNMENT_CENTER
-	var t := UI.label(title, 17 if not desktop else 16, UI.TEXT, true)
+	var t := UI.label(title, UI.FS_BODY if not desktop else 16, UI.TEXT, true)
 	t.horizontal_alignment = align
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	t.custom_minimum_size.x = w - 40
 	col.add_child(t)
 	if body != "":
-		var b := UI.label(body, 14 if desktop else 13, UI.SUB)
+		var b := UI.label(body, 14 if desktop else UI.FS_CAPTION, UI.SUB)
 		b.horizontal_alignment = align
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.custom_minimum_size.x = w - 40
@@ -1453,7 +1453,7 @@ func toast(text: String, red_mark := false) -> void:
 	pill.modulate.a = 0.0
 	pill.position = Vector2(-1000, -1000)
 	add_child(pill)
-	var l := UI.label(text, 14 if desktop else 15, UI.TEXT, true)
+	var l := UI.label(text, 14 if desktop else UI.FS_SECONDARY, UI.TEXT, true)
 	l.position = Vector2(32.0 if red_mark else 20.0, 12)
 	if desktop:
 		l.position.y = 11
@@ -1615,10 +1615,10 @@ func _next_celebration() -> void:
 	var ic := Mark.new(40.0, UI.TEXT, 3.5)   # a bare tick: the confetti carries the colour
 	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(ic)
-	var t := UI.label(item[0], 15, UI.SUB)
+	var t := UI.label(item[0], UI.FS_SECONDARY, UI.SUB)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(t)
-	var l := UI.label(item[1], 17, UI.TEXT, true)
+	var l := UI.label(item[1], UI.FS_BODY, UI.TEXT, true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = w - 40

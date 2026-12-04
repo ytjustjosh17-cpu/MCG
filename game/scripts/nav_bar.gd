@@ -46,7 +46,7 @@ func _ready() -> void:
 		var ic := Icon.new(TABS[i][0], UI.SUB, 26.0)
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		col.add_child(ic)
-		var l := UI.label(TABS[i][1], 13, UI.TEXT, true)
+		var l := UI.label(TABS[i][1], UI.FS_CAPTION, UI.TEXT, true)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.visible = false
 		col.add_child(l)

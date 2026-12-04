@@ -112,7 +112,7 @@ The `smoke_windows` CI job (`.github/workflows/android.yml`, on `windows-latest`
 
 | Check | Command (from `game/` unless noted) | What it covers | Time |
 |---|---|---|---|
-| Rules | `python3 tools/check_rules.py` (repo root) | R1 to R15, R18 and R20 in CLAUDE.md (R16: `check_history.py`, R17: `check_release.py`) | 5 s |
+| Rules | `python3 tools/check_rules.py` (repo root) | R1 to R15 and R18 to R20 in CLAUDE.md (R16: `check_history.py`, R17: `check_release.py`) | 5 s |
 | Smoke | `$G --headless --path . -s res://tests/smoke_test.gd` | Every system, every page builds, saves, migrations, exploits, update flow, storage limits | 15 s |
 | Stress | `$G --headless --path . -s res://tests/stress_test.gd` | Spam buying, odd input, clock going backwards, a year away, huge numbers | 10 s |
 | Touch | see below | Scrolling over buttons, wobbly taps, chart drags, sheets, the trade slider, typing an amount, the Lock sheet | 20 s |

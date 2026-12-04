@@ -56,7 +56,7 @@ One flat red disc, cut once on its horizon: the top half slides left, the bottom
 | Body | Switzer Regular (`UI.REG`) | 15 to 17 |
 | Captions, sub-lines | Switzer Regular | 13 |
 
-The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13 (captions). Nothing is smaller than 13 px; the fit test fails if it is.
+The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13 (captions): `UI.FS_TITLE`, `FS_FIGURE`, `FS_BODY`, `FS_SECONDARY`, `FS_CAPTION`, or `Kit.fs_*()` where a computer takes its denser scale. Sizes are never typed as numbers (rule R19); the few off the scale are named where they live (a pop-up's title 22 `UI.FS_SHEET_TITLE`, a company's income 36, SPIN 20, the filled segment 14, the trade amount 19, the tower's "+£" 22, the wheel's prize 32, Sic Bo's total 56). Nothing is smaller than 13 px; the fit test fails if it is.
 
 - Tanker and Switzer come from Fontshare at build time (licence: allowed in the app, not in the repo). Inter is the fallback if the download fails.
 - Tanker is all caps, so keep display text short. Money suffixes like "Qi" read as "QI" in Tanker; avoid display type for values above £1e18.

@@ -52,7 +52,7 @@ func build_game() -> void:
 	area.add_child(hh)
 	_fs_box = _chip_box(hh)
 	_fs_l = _fs_box.get_child(0) as Label
-	_head = UI.label("", 15, UI.GOLD, true)
+	_head = UI.label("", UI.FS_SECONDARY, UI.GOLD, true)
 	_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_head.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -88,7 +88,7 @@ func build_game() -> void:
 	_auto_b.set_meta("auto", true)   # A on a computer
 	dock_row([_buy_b, _ante_b, _auto_b])   # three equal pills
 	_spin_b = primary("SPIN", _on_spin_pressed)
-	_spin_b.add_theme_font_size_override("font_size", 20)
+	_spin_b.add_theme_font_size_override("font_size", GO_FS)
 	dock.add_child(_spin_b)
 	_shown_chips = Game.chips()
 	_grid.speed = CasinoGame.QUICK_SPEED if CasinoGame.quick_on() else 1.0
@@ -123,7 +123,7 @@ func _chip_box(parent: Control) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 12, 10, 4))
 	pc.custom_minimum_size = Vector2(92, 40)
-	var l := UI.label("", 13, UI.TEXT, true)
+	var l := UI.label("", UI.FS_CAPTION, UI.TEXT, true)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pc.add_child(l)
@@ -541,7 +541,7 @@ func _show_info() -> void:
 	gap.custom_minimum_size.y = 4
 	box.add_child(gap)
 	var b := bet()
-	var head := UI.label("Pays for %d-%d · 10-11 · 12+ anywhere" % [ForgeMath.MIN_PAY, ForgeMath.MIN_PAY + 1], 13, UI.SUB)
+	var head := UI.label("Pays for %d-%d · 10-11 · 12+ anywhere" % [ForgeMath.MIN_PAY, ForgeMath.MIN_PAY + 1], UI.FS_CAPTION, UI.SUB)
 	box.add_child(head)
 	for s in [8, 7, 6, 5, 4, 3, 2, 1, 0]:
 		var p: Array = ForgeMath.PAY[s]
@@ -559,7 +559,7 @@ func _pay_row(sym: int, text: String) -> Control:
 	var ic := SymIcon.new(sym)
 	ic.custom_minimum_size = Vector2(34, 34)
 	h.add_child(ic)
-	var l := UI.label(text, 13, UI.TEXT)
+	var l := UI.label(text, UI.FS_CAPTION, UI.TEXT)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

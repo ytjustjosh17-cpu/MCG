@@ -24,6 +24,7 @@ extends Page
 ## live action (Cash out while climbing) or the winning thing; GOLD for wins.
 ## A computer never fills a button red: the live one is TEXT with a red edge.
 
+const GO_FS := 20   # SPIN on the 56 main button of the reel games (off the scale, named: R19)
 const PRIMARY_H := 56.0
 const CONFETTI_X := 10.0          # a win this many times the stake gets confetti
 
@@ -939,7 +940,7 @@ func _desk_sizes(root: Node) -> void:
 				m.x = DESK_BTN_H + 2.0   # a square icon button stays square
 			b.custom_minimum_size = m
 			if b.has_theme_font_size_override("font_size") and b.get_theme_font_size("font_size") > 15 and b.text.length() > 2:
-				b.add_theme_font_size_override("font_size", 15)
+				b.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 			for st in ["normal", "hover", "pressed", "disabled"]:
 				if b.has_theme_stylebox_override(st):
 					var sbf := b.get_theme_stylebox(st) as StyleBoxFlat
@@ -1280,7 +1281,7 @@ static func trim_line() -> Label:
 	## One quiet line under a board whose printed pays are before the
 	## jackpot's share (Roulette, Plinko, Sic Bo). A computer says it once,
 	## in the rail under the chips, so there this line stays hidden.
-	var l := UI.label(trim_text(), 13, UI.sub())
+	var l := UI.label(trim_text(), UI.FS_CAPTION, UI.sub())
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if Kit.desktop:
@@ -1294,7 +1295,7 @@ static func trim_line() -> Label:
 
 static func note(text: String, color: Color = UI.SUB) -> Label:
 	## A wrapped 13 px line for info sheets.
-	var l := UI.label(text, 13, color)
+	var l := UI.label(text, UI.FS_CAPTION, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 300
 	return l
@@ -1309,7 +1310,7 @@ static func how_to(lines: Array) -> VBoxContainer:
 		var txt := String(t)
 		if Kit.desktop:   # a computer clicks
 			txt = txt.replace("Tap ", "Click ").replace(" tap ", " click ")
-		var l := UI.label(txt, 15, UI.TEXT)
+		var l := UI.label(txt, UI.FS_SECONDARY, UI.TEXT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 300
 		v.add_child(l)
@@ -1320,7 +1321,7 @@ static func details(text: String) -> VBoxContainer:
 	## The small "Details" line: return, limits and caps, apart from the rules.
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
-	v.add_child(UI.label("Details", 13, UI.sub(), true))
+	v.add_child(UI.label("Details", UI.FS_CAPTION, UI.sub(), true))
 	v.add_child(note(text))
 	return v
 
@@ -1328,10 +1329,10 @@ static func details(text: String) -> VBoxContainer:
 static func pay_line(left: String, right: String, lit := false) -> Control:
 	## One row of a pay table: name on the left, pay on the right.
 	var h := HBoxContainer.new()
-	var a := UI.label(left, 15, UI.GOLD if lit else UI.TEXT)
+	var a := UI.label(left, UI.FS_SECONDARY, UI.GOLD if lit else UI.TEXT)
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(a)
-	h.add_child(UI.label(right, 15, UI.GOLD if lit else UI.sub(), true))
+	h.add_child(UI.label(right, UI.FS_SECONDARY, UI.GOLD if lit else UI.sub(), true))
 	return h
 
 
@@ -2035,10 +2036,10 @@ class StatusRow extends HBoxContainer:
 		lm.add_child(lv)
 		chips_l = UI.display("", 22)
 		lv.add_child(chips_l)
-		max_l = UI.label("", 13, UI.sub())   # kept for callers; hidden (max bet is in the "i" sheet)
+		max_l = UI.label("", UI.FS_CAPTION, UI.sub())   # kept for callers; hidden (max bet is in the "i" sheet)
 		max_l.visible = false
 		lv.add_child(max_l)
-		jp_l = UI.label("", 13, UI.GOLD)
+		jp_l = UI.label("", UI.FS_CAPTION, UI.GOLD)
 		jp_l.clip_text = true
 		jp_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lv.add_child(jp_l)
@@ -2049,7 +2050,7 @@ class StatusRow extends HBoxContainer:
 		win_l = UI.display("£0", 22, UI.sub())   # a lone dash read as a stray mark
 		win_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		rv.add_child(win_l)
-		var wc := UI.label("Win", 13, UI.sub())
+		var wc := UI.label("Win", UI.FS_CAPTION, UI.sub())
 		wc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		win_c = wc
 		rv.add_child(wc)
@@ -2166,7 +2167,7 @@ class ResultStrip extends BoxContainer:
 		custom_minimum_size = Vector2(0, 28)
 		add_theme_constant_override("separation", 6)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var t := UI.label("Last", 13, UI.sub())
+		var t := UI.label("Last", UI.FS_CAPTION, UI.sub())
 		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		add_child(t)
 		_paint()
@@ -2208,7 +2209,7 @@ class ResultStrip extends BoxContainer:
 		var list: Array = _all().get(key, [])
 		# Always the same row (never an empty gap): before the first round it says so.
 		if list.is_empty():
-			var e := UI.label("No rounds yet", 13, UI.sub())
+			var e := UI.label("No rounds yet", UI.FS_CAPTION, UI.sub())
 			e.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			e.size_flags_horizontal = end
 			e.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2224,7 +2225,7 @@ class ResultStrip extends BoxContainer:
 				var net := float(v)
 				won = net > 0.004
 				t = ("+" if won else ("−" if net < -0.004 else "")) + Game.money_short(absf(net))
-			var l := UI.label(t, 13, UI.GOLD if won else UI.sub(), won)
+			var l := UI.label(t, UI.FS_CAPTION, UI.GOLD if won else UI.sub(), won)
 			l.add_theme_stylebox_override("normal", UI.box(UI.RAISED, 12, 10, 4))
 			l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			l.size_flags_horizontal = end
@@ -2292,7 +2293,7 @@ class BetBar extends HBoxContainer:
 		_l = UI.display("", 24)
 		_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mid.add_child(_l)
-		_sub = UI.label("", 13, UI.sub())
+		_sub = UI.label("", UI.FS_CAPTION, UI.sub())
 		_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_sub.visible = false
 		mid.add_child(_sub)
@@ -2300,11 +2301,11 @@ class BetBar extends HBoxContainer:
 		plus.pressed.connect(func(): _step(1))
 		add_child(plus)
 		dbl = _b("×2", 48)
-		dbl.add_theme_font_size_override("font_size", 17)
+		dbl.add_theme_font_size_override("font_size", UI.FS_BODY)
 		dbl.pressed.connect(func(): _scale(2.0))
 		add_child(dbl)
 		mx = _b("Max", 56)
-		mx.add_theme_font_size_override("font_size", 15 if not Kit.desktop else 14)
+		mx.add_theme_font_size_override("font_size", UI.FS_SECONDARY if not Kit.desktop else 14)
 		if Kit.desktop:
 			custom_minimum_size.y = CasinoGame.DESK_BTN_H
 			add_theme_constant_override("separation", 4)
@@ -2346,7 +2347,7 @@ class BetBar extends HBoxContainer:
 			# A computer: compact steps, corners of 8, a tooltip each.
 			UI.paint(b, UI.RAISED, UI.TEXT, 8)
 			b.custom_minimum_size = Vector2(maxf(32.0, w - 16.0), CasinoGame.DESK_BTN_H)
-			b.add_theme_font_size_override("font_size", 15)
+			b.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 		Kit.press_fx(b)
 		return b
 

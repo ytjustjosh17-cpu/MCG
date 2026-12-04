@@ -65,13 +65,13 @@ func build_game() -> void:
 	_auto_row = HBoxContainer.new()
 	_auto_row.add_theme_constant_override("separation", 8)
 	dock.add_child(_auto_row)
-	var al := UI.label("Auto stop", 15, UI.TEXT)
+	var al := UI.label("Auto stop", UI.FS_SECONDARY, UI.TEXT)
 	al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_auto_row.add_child(al)
 	var down := icon_quiet("minus", func(): _step_target(-1))
 	_auto_row.add_child(down)
-	_auto_l = UI.label("", 17, UI.TEXT, true)
+	_auto_l = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_auto_l.custom_minimum_size = Vector2(84, 0)
 	_auto_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_auto_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -80,7 +80,7 @@ func build_game() -> void:
 	_auto_row.add_child(up)
 	for b in [down, up]:
 		b.size_flags_horizontal = Control.SIZE_FILL
-	_pays_l = UI.label("", 13, UI.SUB)
+	_pays_l = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_pays_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_pays_l.clip_text = true
 	_pays_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

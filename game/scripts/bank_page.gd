@@ -46,12 +46,12 @@ func build() -> void:
 	body.add_child(ClaimList.new(["term"]))   # ended terms wait here for a tap
 	var sc := card()
 	var sp := padded(sc, 16, 14)
-	sp.add_child(UI.label("Savings", 13, UI.SUB))
+	sp.add_child(UI.label("Savings", UI.FS_CAPTION, UI.SUB))
 	_saved = UI.display("", 40)
 	sp.add_child(_saved)
-	_rate = UI.label("", 15, UI.TEXT)
+	_rate = UI.label("", UI.FS_SECONDARY, UI.TEXT)
 	sp.add_child(_rate)
-	_full = UI.label("", 13, UI.SUB)
+	_full = UI.label("", UI.FS_CAPTION, UI.SUB)
 	sp.add_child(_full)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -78,8 +78,8 @@ func build() -> void:
 	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ab.add_child(av)
-	av.add_child(UI.label("Auto deposit", 15, UI.TEXT))
-	_auto_l = UI.label("", 13, UI.SUB)
+	av.add_child(UI.label("Auto deposit", UI.FS_SECONDARY, UI.TEXT))
+	_auto_l = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_auto_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	av.add_child(_auto_l)
 	_auto_sw = _make_auto_switch()
@@ -89,10 +89,10 @@ func build() -> void:
 	# before you commit.
 	var th := HBoxContainer.new()
 	body.add_child(th)
-	var tl := UI.label("Fixed terms", 17, UI.TEXT, true)
+	var tl := UI.label("Fixed terms", UI.FS_BODY, UI.TEXT, true)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	th.add_child(tl)
-	_room_l = UI.label("", 13, UI.SUB)
+	_room_l = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_room_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(_room_l)
 	var oc := card()
@@ -112,9 +112,9 @@ func build() -> void:
 
 	var lc := card()
 	var lp := padded(lc, 16, 14)
-	_loan_title = UI.label("", 17, UI.TEXT, true)
+	_loan_title = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	lp.add_child(_loan_title)
-	_loan_line = UI.label("", 13, UI.SUB)
+	_loan_line = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_loan_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lp.add_child(_loan_line)
 	# Payments as segments: paid ones lit, the rest a quiet track, with words under.
@@ -127,13 +127,13 @@ func build() -> void:
 		d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_dots.add_child(d)
-	_paid_l = UI.label("", 13, UI.SUB)
+	_paid_l = UI.label("", UI.FS_CAPTION, UI.SUB)
 	lp.add_child(_paid_l)
 	_loan_btn = UI.secondary_btn("")
 	_loan_btn.pressed.connect(_on_loan)
 	Kit.press_fx(_loan_btn)
 	lp.add_child(_loan_btn)
-	_minus = UI.label("", 13, UI.DOWN)
+	_minus = UI.label("", UI.FS_CAPTION, UI.DOWN)
 	_minus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_minus)
 	# Narrow: one column, as built. Wide (Plain.two_cols()): savings and the loan on
@@ -400,7 +400,7 @@ func _open_term_sheet(days: int, rate: float) -> void:
 	box.add_theme_constant_override("separation", 10)
 	var amt := UI.display("", Kit.fs_title() if Kit.desktop else 40)
 	box.add_child(amt)
-	var back := UI.label("", Kit.fs_secondary() if Kit.desktop else 15, UI.SUB)
+	var back := UI.label("", Kit.fs_secondary(), UI.SUB)
 	back.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(back)
 	var chips := HBoxContainer.new()

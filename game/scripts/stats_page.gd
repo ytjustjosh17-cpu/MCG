@@ -77,10 +77,10 @@ func build() -> void:
 	var wp := padded(wc, 16, 6)
 	var wh := HBoxContainer.new()
 	wp.add_child(wh)
-	var wt := UI.label("Net worth", 13, UI.SUB)
+	var wt := UI.label("Net worth", UI.FS_CAPTION, UI.SUB)
 	wt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	wh.add_child(wt)
-	_worth_l = UI.label("", 15, UI.TEXT, true)
+	_worth_l = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	wh.add_child(_worth_l)
 	_worth_chart = StatsChart.new(1)
 	_worth_chart.custom_minimum_size = Vector2(0, 120)
@@ -92,10 +92,10 @@ func build() -> void:
 	var ip := padded(ic, 16, 6)
 	var ih := HBoxContainer.new()
 	ip.add_child(ih)
-	var it := UI.label("Income per hour", 13, UI.SUB)
+	var it := UI.label("Income per hour", UI.FS_CAPTION, UI.SUB)
 	it.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ih.add_child(it)
-	_income_l = UI.label("", 15, UI.TEXT, true)
+	_income_l = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	ih.add_child(_income_l)
 	_income_chart = StatsChart.new(2)
 	_income_chart.custom_minimum_size = Vector2(0, 100)
@@ -104,7 +104,7 @@ func build() -> void:
 	# Where income comes from.
 	var mc := _card_in(charts)
 	var mp := padded(mc, 16, 8)
-	mp.add_child(UI.label("Income from", 13, UI.SUB))
+	mp.add_child(UI.label("Income from", UI.FS_CAPTION, UI.SUB))
 	_mix = IncomeMix.new()
 	mp.add_child(_mix)
 	# Totals, two columns.
@@ -120,8 +120,8 @@ func build() -> void:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 0)
-		var name_l := UI.label(String(s[1]), 13, UI.SUB)
-		var val_l := UI.label("", 17, UI.TEXT, true)
+		var name_l := UI.label(String(s[1]), UI.FS_CAPTION, UI.SUB)
+		var val_l := UI.label("", UI.FS_BODY, UI.TEXT, true)
 		val_l.clip_text = true
 		val_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		cell.add_child(name_l)
@@ -145,10 +145,10 @@ func _axis(parent: Control) -> void:
 	## Where the line starts and ends, in plain words, under a chart.
 	var h := HBoxContainer.new()
 	parent.add_child(h)
-	var a := UI.label("", 13, UI.SUB)
+	var a := UI.label("", UI.FS_CAPTION, UI.SUB)
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(a)
-	h.add_child(UI.label("Now", 13, UI.SUB))
+	h.add_child(UI.label("Now", UI.FS_CAPTION, UI.SUB))
 	_starts.append(a)
 
 

@@ -90,7 +90,7 @@ func build_game() -> void:
 	top.add_theme_constant_override("separation", 8)
 	top.custom_minimum_size = Vector2(0, 30)
 	area.add_child(top)
-	_win_l = UI.label("Place your bets", 15, UI.TEXT, true)
+	_win_l = UI.label("Place your bets", UI.FS_SECONDARY, UI.TEXT, true)
 	_win_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_win_l)
 	var sp := Control.new()
@@ -1130,7 +1130,7 @@ func _draw_history() -> void:
 		var p := PanelContainer.new()
 		p.custom_minimum_size = Vector2(32, 28) if i == 0 else Vector2(26, 22)
 		p.add_theme_stylebox_override("panel", UI.box(_pocket_col(n), 12))
-		var l := UI.label(str(n), 13, UI.TEXT, true)
+		var l := UI.label(str(n), UI.FS_CAPTION, UI.TEXT, true)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		p.add_child(l)

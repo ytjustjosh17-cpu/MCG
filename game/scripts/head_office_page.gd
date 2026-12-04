@@ -26,7 +26,7 @@ func build() -> void:
 		_dv = DeskView.new()
 		body.add_child(_dv)
 		return
-	var hint := UI.label("Lasts until you rebirth.", 15, UI.SUB)
+	var hint := UI.label("Lasts until you rebirth.", UI.FS_SECONDARY, UI.SUB)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(hint)
 	# Each group (heading and card) is one block; blocks go one under another

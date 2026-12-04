@@ -66,11 +66,11 @@ func build() -> void:
 	_income_row.add_theme_constant_override("separation", 6)
 	_income_box.add_child(_income_row)
 	_income = CountLabel.new(Game.money_short)
-	_income.add_theme_font_size_override("font_size", 28)   # 28, so it doesn't fight the cash pill
+	_income.add_theme_font_size_override("font_size", UI.FS_FIGURE)   # 28, so it doesn't fight the cash pill
 	_income.add_theme_font_override("font", UI.DISPLAY)
 	_income.add_theme_color_override("font_color", UI.TEXT)
 	_income_row.add_child(_income)
-	var ph := UI.label("/h", 15, UI.sub())
+	var ph := UI.label("/h", UI.FS_SECONDARY, UI.sub())
 	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_income_row.add_child(ph)
 	var c := card()
@@ -85,7 +85,7 @@ func build() -> void:
 	body.add_child(_actions)
 	_actions.add_child(button("+ New", true, func(): push_page.emit(StartBusinessPage.new())))
 	_more = Kit.drop_pill("More")
-	_more.add_theme_font_size_override("font_size", 17)
+	_more.add_theme_font_size_override("font_size", UI.FS_BODY)
 	_more.custom_minimum_size = Vector2(0, 48)
 	outline(_more, UI.TEXT)   # one filled button here: + New
 	_more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -295,7 +295,7 @@ static func price_pill(r: Row, text: String, can: bool) -> void:
 		l.add_theme_stylebox_override("normal", UI.box(UI.TEXT if can else UI.RAISED, 16, 14, 6))
 		l.add_theme_color_override("font_color", UI.INK if can else UI.TEXT)
 		l.add_theme_font_override("font", UI.SEMI)
-		l.add_theme_font_size_override("font_size", 15)
+		l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 
 
 static func outline(b: Button, fg: Color) -> void:
@@ -325,7 +325,7 @@ static func plain_value(r: Row, text: String, color: Color = UI.SUB) -> void:
 		l.remove_theme_stylebox_override("normal")
 		l.add_theme_color_override("font_color", color)
 		l.add_theme_font_override("font", UI.REG)
-		l.add_theme_font_size_override("font_size", 15)
+		l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 		if Kit.desktop:
 			l.add_theme_font_size_override("font_size", Kit.fs_secondary())
 
@@ -1422,13 +1422,13 @@ class BizCard extends Button:
 		_scene.seed_id = id
 		_scene.muted = true
 		add_child(_scene)
-		_name = UI.label("", 17, UI.TEXT, true)
+		_name = UI.label("", UI.FS_BODY, UI.TEXT, true)
 		_name.clip_text = true
 		_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_status = UI.label("", 13, UI.sub())
-		_income = UI.label("", 17, UI.TEXT, true)
+		_status = UI.label("", UI.FS_CAPTION, UI.sub())
+		_income = UI.label("", UI.FS_BODY, UI.TEXT, true)
 		_income.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_hint = UI.label("", 13, UI.TEXT, true)
+		_hint = UI.label("", UI.FS_CAPTION, UI.TEXT, true)
 		_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_track = ColorRect.new()
 		_track.color = UI.TRACK

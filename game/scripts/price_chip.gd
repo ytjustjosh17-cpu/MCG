@@ -59,7 +59,7 @@ static func make(text := "") -> Button:
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", UI.SEMI)
-	b.add_theme_font_size_override("font_size", Kit.fs_secondary() if Kit.desktop else 15)
+	b.add_theme_font_size_override("font_size", Kit.fs_secondary())
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.custom_minimum_size = Vector2(0, Kit.ctrl_h() if Kit.desktop else TAP_H)
 	paint(b, READY, false)
@@ -121,7 +121,7 @@ static func row(r: Row, text: String, st: int) -> void:
 		l.add_theme_stylebox_override("normal", box(st, -1, 5 if Kit.desktop else 8))
 	l.add_theme_color_override("font_color", colors(st)[1])
 	l.add_theme_font_override("font", UI.SEMI)
-	l.add_theme_font_size_override("font_size", Kit.fs_secondary() if Kit.desktop else 15)
+	l.add_theme_font_size_override("font_size", Kit.fs_secondary())
 
 
 static func wait_text(price: String, cost: float) -> String:

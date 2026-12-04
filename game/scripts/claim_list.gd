@@ -30,10 +30,10 @@ func _ready() -> void:
 		return
 	var head := HBoxContainer.new()
 	add_child(head)
-	_title = UI.label("To claim", 17, UI.TEXT, true)
+	_title = UI.label("To claim", UI.FS_BODY, UI.TEXT, true)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title)
-	_count = UI.label("", 13, UI.SUB)
+	_count = UI.label("", UI.FS_CAPTION, UI.SUB)
 	head.add_child(_count)
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", UI.box(UI.PANEL, 16))
@@ -216,7 +216,7 @@ func _row(r: Dictionary) -> Control:
 	pill.add_theme_stylebox_override("panel", claim_pill_box())
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var pl := UI.label("Claim", Kit.fs_caption() if Kit.desktop else 13, UI.TEXT, true)
+	var pl := UI.label("Claim", Kit.fs_caption(), UI.TEXT, true)
 	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pl.custom_minimum_size = Vector2(0, 26 if Kit.desktop else PriceChip.SHAPE_H)   # the chip shape (the edge adds no height)
 	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

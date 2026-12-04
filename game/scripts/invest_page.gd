@@ -301,9 +301,9 @@ func _head(parent: Control, text: String) -> Label:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	parent.add_child(h)
-	var l := UI.label(text, 17, UI.TEXT, true)
+	var l := UI.label(text, UI.FS_BODY, UI.TEXT, true)
 	h.add_child(l)
-	var n := UI.label("", 13, UI.SUB)
+	var n := UI.label("", UI.FS_CAPTION, UI.SUB)
 	n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(n)
 	_counts[l] = n
@@ -335,26 +335,26 @@ func _summary_card(parent: Control) -> void:
 	left.add_theme_constant_override("separation", 2)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(left)
-	_sum_sub = UI.label("", 13, UI.SUB)
+	_sum_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
 	left.add_child(_sum_sub)
 	_sum_value = UI.display("", 28)
 	left.add_child(_sum_value)
-	_sum_line2 = UI.label("", 13, UI.SUB)
+	_sum_line2 = UI.label("", UI.FS_CAPTION, UI.SUB)
 	left.add_child(_sum_line2)
-	_sum_line3 = UI.label("", 13, UI.SUB)
+	_sum_line3 = UI.label("", UI.FS_CAPTION, UI.SUB)
 	left.add_child(_sum_line3)
-	_sum_paid = UI.label("", 13, UI.SUB)   # shares: dividends paid so far
+	_sum_paid = UI.label("", UI.FS_CAPTION, UI.SUB)   # shares: dividends paid so far
 	left.add_child(_sum_paid)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 2)
 	h.add_child(right)
-	_sum_right_sub = UI.label("", 13, UI.SUB)
+	_sum_right_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_sum_right_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.add_child(_sum_right_sub)
-	_sum_right = UI.label("", 17, UI.TEXT, true)
+	_sum_right = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_sum_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.add_child(_sum_right)
-	_sum_right_note = UI.label("", 13, UI.SUB)
+	_sum_right_note = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_sum_right_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	right.add_child(_sum_right_note)
 	# Shares only (1.3): dividends can buy more of the same share instead.
@@ -366,8 +366,8 @@ func _summary_card(parent: Control) -> void:
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_reinvest_box.add_child(rv)
-	rv.add_child(UI.label("Reinvest dividends", 15, UI.TEXT))
-	var rsub := UI.label("Buys more shares with each payout", 13, UI.SUB)
+	rv.add_child(UI.label("Reinvest dividends", UI.FS_SECONDARY, UI.TEXT))
+	var rsub := UI.label("Buys more shares with each payout", UI.FS_CAPTION, UI.SUB)
 	rsub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rv.add_child(rsub)
 	_reinvest_sw = Switch.new(Game.div_reinvest)
@@ -378,7 +378,7 @@ func _summary_card(parent: Control) -> void:
 		Kit.toast("Dividends now buy more shares" if on else "Dividends now pay cash"))
 	_reinvest_box.add_child(_reinvest_sw)
 	# For someone who owns nothing yet: what this tab is for, in one line.
-	_hint = UI.label("", 13, UI.SUB)
+	_hint = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.add_child(_hint)
 	# Crypto only: market mood as a word and a thin bar with one marker.
@@ -386,17 +386,17 @@ func _summary_card(parent: Control) -> void:
 	mb.add_theme_constant_override("separation", 12)
 	sp.add_child(mb)
 	_mood_box = mb
-	_mood_label = UI.label("", 13, UI.SUB)
+	_mood_label = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_mood_label.custom_minimum_size.x = 96
 	mb.add_child(_mood_label)
-	mb.add_child(UI.label("Fear", 13, UI.SUB))
+	mb.add_child(UI.label("Fear", UI.FS_CAPTION, UI.SUB))
 	_mood_bar = Control.new()
 	_mood_bar.custom_minimum_size = Vector2(0, 16)
 	_mood_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mood_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mood_bar.draw.connect(_draw_mood)
 	mb.add_child(_mood_bar)
-	mb.add_child(UI.label("Greed", 13, UI.SUB))
+	mb.add_child(UI.label("Greed", UI.FS_CAPTION, UI.SUB))
 
 
 func _news_card() -> Control:
@@ -406,11 +406,11 @@ func _news_card() -> Control:
 	pc.mouse_filter = Control.MOUSE_FILTER_PASS
 	var r := Row.new()
 	r.caption_on_top()
-	r.title_l.add_theme_font_size_override("font_size", 15)
+	r.title_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	# A long headline wraps to a second line rather than being cut off.
 	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.title_l.max_lines_visible = 2
-	r.value_l.add_theme_font_size_override("font_size", 15)
+	r.value_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	r.align_top(10)
 	r.pressed.connect(func():
 		Kit.tick()
@@ -841,10 +841,10 @@ func _mining_section() -> Control:
 	box.add_theme_constant_override("separation", 8)
 	var hh := HBoxContainer.new()
 	box.add_child(hh)
-	var hl := UI.label("Crypto miners", 17, UI.TEXT, true)
+	var hl := UI.label("Crypto miners", UI.FS_BODY, UI.TEXT, true)
 	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(hl)
-	_mine_count = UI.label("", 13, UI.SUB)
+	_mine_count = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_mine_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hh.add_child(_mine_count)
 	var mc := card(box)
@@ -864,11 +864,11 @@ func _mining_section() -> Control:
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(tv)
-	_mine_title = UI.label("", 17, UI.TEXT, true)
+	_mine_title = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_mine_title.clip_text = true
 	_mine_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tv.add_child(_mine_title)
-	_mine_sub = UI.label("", 13, UI.SUB)
+	_mine_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_mine_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps rather than widening the whole page
 	tv.add_child(_mine_sub)
 	var chg := Kit.drop_pill("Change")
@@ -882,11 +882,11 @@ func _mining_section() -> Control:
 	_rig_btn.pressed.connect(_on_buy_rig)
 	Kit.press_fx(_rig_btn)
 	sp.add_child(_rig_btn)
-	_mine_note = UI.label("", 13, UI.SUB)
+	_mine_note = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_mine_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.add_child(_mine_note)
 	# Miner upgrades (1.2): faster chips and better cooling.
-	var uh := UI.label("Miner upgrades", 17, UI.TEXT, true)
+	var uh := UI.label("Miner upgrades", UI.FS_BODY, UI.TEXT, true)
 	box.add_child(uh)
 	var uc := card(box)
 	var first := true

@@ -211,7 +211,7 @@ func _ready() -> void:
 	cash_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cash_pill.anchor_left = 1.0
 	cash_pill.anchor_right = 1.0
-	_cash_l = UI.label("", 15, UI.TEXT, true)
+	_cash_l = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	_cash_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cash_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cash_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -835,7 +835,7 @@ func _build_top_strip() -> void:
 	_strip.color = UI.BG
 	_strip.mouse_filter = Control.MOUSE_FILTER_STOP   # a tap here never reaches a hidden control
 	_strip.visible = false
-	_strip_l = UI.label("", 17, UI.TEXT, true)
+	_strip_l = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	_strip_l.name = "TopStripTitle"
 	_strip_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_strip_l.clip_text = true
@@ -1163,10 +1163,10 @@ func _build_away_cue() -> void:
 	col.add_theme_constant_override("separation", 2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(col)
-	var t := UI.label("Click to continue", 15, UI.TEXT, true)
+	var t := UI.label("Click to continue", UI.FS_SECONDARY, UI.TEXT, true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(t)
-	var sub := UI.label("Time away is paid when you're back", 13, UI.SUB)
+	var sub := UI.label("Time away is paid when you're back", UI.FS_CAPTION, UI.SUB)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(sub)
 	add_child(_away_cue)

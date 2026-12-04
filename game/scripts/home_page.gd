@@ -24,7 +24,7 @@ func build() -> void:
 	if Kit.desktop:
 		_d_build()
 		return
-	_sub = UI.label("", 13, UI.SUB)
+	_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
 	body.add_child(_sub)
 	var c := card()
 	_room = Room.new()
@@ -40,7 +40,7 @@ func build() -> void:
 	_grid.columns = 1
 	_grid.add_theme_constant_override("v_separation", 0)
 	pad.add_child(_grid)
-	_shown = UI.label("Nothing yet", 15, UI.SUB)
+	_shown = UI.label("Nothing yet", UI.FS_SECONDARY, UI.SUB)
 	_shown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_shown)
 	_two = TwoColMove.new(body, [_sub, c.get_parent()], [_shown_head, _shown_card, _shown], 0.56)
@@ -85,13 +85,13 @@ func refresh() -> void:
 			var art := ItemArt.new(pt[0], maxi(0, HomePage.best_item(pt[0])), 28.0)
 			art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			cell.add_child(art)
-			var nm := UI.label(pt[1], 15)
+			var nm := UI.label(pt[1], UI.FS_SECONDARY)
 			nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			nm.clip_text = true
 			nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			cell.add_child(nm)
-			var cnt := UI.label("%d of %d" % [pt[2], Game.collection(String(pt[0]))["items"].size()], 15, UI.SUB)
+			var cnt := UI.label("%d of %d" % [pt[2], Game.collection(String(pt[0]))["items"].size()], UI.FS_SECONDARY, UI.SUB)
 			cnt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			cell.add_child(cnt)
 			_grid.add_child(cell)

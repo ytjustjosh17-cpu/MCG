@@ -76,13 +76,13 @@ func build() -> void:
 	var sc := card()
 	var sp := padded(sc, 16, 14)
 	sp.add_theme_constant_override("separation", 4)
-	sp.add_child(UI.label("Items bonus · Sells back %d%%" % int(round(Data.ITEM_RESALE * 100.0)), 13, UI.SUB))
+	sp.add_child(UI.label("Items bonus · Sells back %d%%" % int(round(Data.ITEM_RESALE * 100.0)), UI.FS_CAPTION, UI.SUB))
 	var sh := HBoxContainer.new()
 	sp.add_child(sh)
 	_sum_pct = UI.display("+0%", 28)
 	_sum_pct.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(_sum_pct)
-	_sum_cash = UI.label("", 15, UI.TEXT, true)
+	_sum_cash = UI.label("", UI.FS_SECONDARY, UI.TEXT, true)
 	_sum_cash.size_flags_vertical = Control.SIZE_SHRINK_END   # sits on the big number's baseline
 	sh.add_child(_sum_cash)
 
@@ -112,9 +112,9 @@ func build() -> void:
 	nv.add_theme_constant_override("separation", 2)
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nh.add_child(nv)
-	_home_name = UI.label("", 17, UI.TEXT, true)
+	_home_name = UI.label("", UI.FS_BODY, UI.TEXT, true)
 	nv.add_child(_home_name)
-	_home_sub = UI.label("", 13, UI.SUB)
+	_home_sub = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_home_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # one line on phones; two on a fold's cover
 	nv.add_child(_home_sub)
 	var inside := UI.pill("Look inside", UI.RAISED, UI.TEXT, 15, 24)
@@ -137,7 +137,7 @@ func build() -> void:
 		sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lad.add_child(sq)
 		_ladder.append(sq)
-	_steps = UI.label("", 13, UI.SUB)
+	_steps = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_steps.custom_minimum_size = Vector2(40, 0)
 	_steps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lad.add_child(_steps)
@@ -145,7 +145,7 @@ func build() -> void:
 	# wait inside it when you can't (never a big greyed-out call to action).
 	_move = button("", true, _on_move)
 	hp.add_child(_move)
-	_next = UI.label("", 13, UI.SUB)
+	_next = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # one line on phones; two on a fold's cover
 	hp.add_child(_next)
@@ -305,10 +305,10 @@ class CollectionPage extends Page:
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		top.add_child(tv)
-		tv.add_child(UI.label("Full set bonus", 13, UI.SUB))
+		tv.add_child(UI.label("Full set bonus", UI.FS_CAPTION, UI.SUB))
 		_bonus = UI.display("", 28)
 		tv.add_child(_bonus)
-		_gain = UI.label("", 13, UI.SUB)
+		_gain = UI.label("", UI.FS_CAPTION, UI.SUB)
 		tv.add_child(_gain)
 		# How far through the set you are, and what's left to pay.
 		_bar = ProgressBar.new()
@@ -321,10 +321,10 @@ class CollectionPage extends Page:
 		hp.add_child(_bar)
 		var lh := HBoxContainer.new()
 		hp.add_child(lh)
-		_have = UI.label("", 13, UI.SUB)
+		_have = UI.label("", UI.FS_CAPTION, UI.SUB)
 		_have.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lh.add_child(_have)
-		_left = UI.label("", 13, UI.SUB)
+		_left = UI.label("", UI.FS_CAPTION, UI.SUB)
 		lh.add_child(_left)
 		var list := card()
 		for i in range(col["items"].size()):

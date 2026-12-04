@@ -77,10 +77,10 @@ func build() -> void:
 	sh.add_theme_constant_override("separation", 6)
 	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.add_child(sh)
-	_season_title = UI.label("Season", 17, UI.TEXT, true)
+	_season_title = UI.label("Season", UI.FS_BODY, UI.TEXT, true)
 	_season_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(_season_title)
-	_season_note = UI.label("", 13, UI.SUB)
+	_season_note = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_season_note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sh.add_child(_season_note)
 	var chev := Icon.new("chevron", UI.sub(), 16.0)
@@ -89,7 +89,7 @@ func build() -> void:
 	_season_bar = SeasonBar.new()
 	_season_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sp.add_child(_season_bar)
-	_season_hint = UI.label("", 13, UI.SUB)
+	_season_hint = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_season_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sp.add_child(_season_hint)
 	_build_calendar()
@@ -155,14 +155,14 @@ func _header(parent: Control) -> Array:
 	parent.add_child(v)
 	var top := HBoxContainer.new()
 	v.add_child(top)
-	var t := UI.label("", 17, UI.TEXT, true)
+	var t := UI.label("", UI.FS_BODY, UI.TEXT, true)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(t)
-	var right := UI.label("", 13, UI.SUB)
+	var right := UI.label("", UI.FS_CAPTION, UI.SUB)
 	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	right.visible = false
 	top.add_child(right)
-	var n := UI.label("", 13, UI.SUB)
+	var n := UI.label("", UI.FS_CAPTION, UI.SUB)
 	v.add_child(n)
 	return [t, n, right]
 
@@ -188,19 +188,19 @@ func _build_calendar() -> void:
 		strip.add_child(col)
 		var bx := CalBox.new()
 		col.add_child(bx)
-		var amt := UI.label("", 13, UI.SUB)
+		var amt := UI.label("", UI.FS_CAPTION, UI.SUB)
 		amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		amt.clip_text = true   # never widens the strip: _fit_amounts shows it only when it fits whole
 		col.add_child(amt)
 		_cal_cols.append([bx, amt])
-	_cal_line = UI.label("", 13, UI.SUB)
+	_cal_line = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_cal_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cal_line.visible = false
 	p.add_child(_cal_line)
 	_cal_claim = button("Claim", false, _claim_calendar)
 	_cal_claim.custom_minimum_size.y = UI.BTN_H
 	p.add_child(_cal_claim)
-	_cal_next = UI.label("", 13, UI.SUB)
+	_cal_next = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_cal_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.add_child(_cal_next)
 
@@ -420,7 +420,7 @@ func _fill(box: VBoxContainer, tasks: Array) -> void:
 		ic.set_style(UI.TEXT, true)
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		h.add_child(ic)
-		var l := UI.label("", 15, UI.TEXT)
+		var l := UI.label("", UI.FS_SECONDARY, UI.TEXT)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -946,14 +946,14 @@ class GoalRow extends Button:
 		ic.position = Vector2(16, 17 if done else 14)
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(ic)
-		var l := UI.label(String(t["text"]), 15, UI.TEXT if not done else UI.SUB)
+		var l := UI.label(String(t["text"]), UI.FS_SECONDARY, UI.TEXT if not done else UI.SUB)
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.position = Vector2(52, 17 if done else 12)
 		add_child(l)
 		var g := float(t["goal"])
 		var p := minf(float(t["progress"]), g)
 		var money: bool = t.get("money", false)
-		var cnt := UI.label("Done" if done else "%s/%s" % [_n(p, money), _n(g, money)], 13, UI.SUB)
+		var cnt := UI.label("Done" if done else "%s/%s" % [_n(p, money), _n(g, money)], UI.FS_CAPTION, UI.SUB)
 		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		cnt.name = "Count"
 		if waiting:

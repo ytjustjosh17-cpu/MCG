@@ -13,6 +13,7 @@ extends PanelContainer
 
 signal changed(index: int)
 
+const FILL_FS := 14   # words in a filled segment (off the scale, named: R19)
 const BAR_H := 2.0
 
 var _buttons: Array = []
@@ -42,13 +43,13 @@ func _init(labels: Array, style := "fill") -> void:
 		match look:
 			"fill":
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				b.add_theme_font_size_override("font_size", 14)
+				b.add_theme_font_size_override("font_size", FILL_FS)
 			"tabs":
 				b.custom_minimum_size.x = 48   # a short word ("All") still gets a full target
-				b.add_theme_font_size_override("font_size", 17)
+				b.add_theme_font_size_override("font_size", UI.FS_BODY)
 			_:
 				b.custom_minimum_size.x = 48
-				b.add_theme_font_size_override("font_size", 15)
+				b.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 		b.pressed.connect(func():
 			if i != index:   # the chosen one again (a double tap) changes nothing
 				select(i, true))

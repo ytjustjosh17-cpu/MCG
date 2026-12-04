@@ -52,7 +52,7 @@ func build() -> void:
 	_head.add_child(hv)
 	_rbp = UI.display("", 28)
 	hv.add_child(_rbp)
-	_sub = UI.label("", 13, UI.sub())
+	_sub = UI.label("", UI.FS_CAPTION, UI.sub())
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # wraps instead of widening the page
 	_sub.custom_minimum_size.x = 96
 	hv.add_child(_sub)
@@ -68,7 +68,7 @@ func build() -> void:
 	info.pressed.connect(_explain)
 	Kit.press_fx(info)
 	_head.add_child(info)
-	_wait = UI.label("", 13, UI.sub())
+	_wait = UI.label("", UI.FS_CAPTION, UI.sub())
 	_wait.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_wait.visible = false
 	_head_v.add_child(_wait)
@@ -264,8 +264,8 @@ static func lose_keep() -> Control:
 		v.add_theme_constant_override("separation", 0)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(v)
-		v.add_child(UI.label(String(spec[1]), 15, UI.TEXT, true))
-		var l := UI.label(String(spec[2]), 15, UI.sub())
+		v.add_child(UI.label(String(spec[1]), UI.FS_SECONDARY, UI.TEXT, true))
+		var l := UI.label(String(spec[2]), UI.FS_SECONDARY, UI.sub())
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
 	var more := UI.text_btn("Full list")
@@ -602,7 +602,7 @@ func _build_desk() -> void:
 	var np := DeskPanel.new("")
 	_d_side.add_child(np)
 	_d_node = np.body
-	_d_title = UI.label("", Kit.fs_section() + 3, UI.TEXT, true)
+	_d_title = UI.label("", Kit.fs_section() + 3, UI.TEXT, true)   # desktop-ok
 	_d_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_d_node.add_child(_d_title)
 	_d_kind = DeskUI.caption("")

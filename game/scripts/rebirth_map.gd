@@ -653,7 +653,7 @@ func _build_search() -> void:
 	_search.clear_button_enabled = true
 	_search.tooltip_text = "Name or effect (Ctrl+F)"
 	_search.add_theme_font_override("font", UI.REG)
-	_search.add_theme_font_size_override("font_size", 14)
+	_search.add_theme_font_size_override("font_size", 14)   # desktop-ok (search is PC only)
 	_search.add_theme_color_override("font_color", UI.TEXT)
 	_search.add_theme_color_override("font_placeholder_color", UI.sub())
 	_search.add_theme_color_override("caret_color", UI.TEXT)
@@ -730,7 +730,7 @@ func _find() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_filter = Control.MOUSE_FILTER_STOP
 		b.add_theme_font_override("font", UI.REG)
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", UI.FS_CAPTION)
 		b.add_theme_color_override("font_color", UI.TEXT if st >= 1 else UI.sub())
 		b.add_theme_color_override("font_hover_color", UI.TEXT)
 		for s in ["normal", "hover", "pressed"]:

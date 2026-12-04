@@ -372,6 +372,97 @@ for p in ALL_GD:
         if re.search(r"get_meta\([^()]*,\s*null\s*\)", code_part(l)):
             fail("R18", p, i, "get_meta(..., null) logs an error when the key is missing; use has_meta() or a real default")
 
+# R19 Text sizes come from the type scale, never typed as numbers: the size
+#     given to UI.label() or a "font_size" override is Kit.fs_*(), a UI.FS_*
+#     constant (the phone scale: 40, 28, 17, 15, 13) or another named
+#     constant. Desktop-only sizes are fine: in desktop_*.gd and *_desk.gd
+#     files, inside an `if Kit.desktop:` block, on a "# desktop-ok" line or
+#     as the desktop side of `a if Kit.desktop else b`. "# size-ok" marks a
+#     real exception (a preview that scales with a slider).
+DESK_TERN = [re.compile(r"^(.*?)\s+if\s+not\s+(?:Kit\.)?desktop\s+else\s+(.*)$", re.S),
+             re.compile(r"^(.*?)\s+if\s+(?:Kit\.)?desktop\s+else\s+(.*)$", re.S)]
+SIZE_CALL = re.compile(r"\bUI\.label\(|font_size_override\(\s*\"font_size\"\s*,")
+
+
+def call_args(s, start):
+    """Top-level arguments of the call whose "(" ends just before start."""
+    depth, cur, out, q = 0, "", [], None
+    i = start
+    while i < len(s):
+        ch = s[i]
+        if q:
+            cur += ch
+            if ch == "\\":
+                cur += s[i + 1]
+                i += 2
+                continue
+            if ch == q:
+                q = None
+        elif ch in "\"'":
+            q = ch
+            cur += ch
+        elif ch in "([{":
+            depth += 1
+            cur += ch
+        elif ch in ")]}":
+            if depth == 0:
+                out.append(cur.strip())
+                return out
+            depth -= 1
+            cur += ch
+        elif ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        elif ch == "#" and depth >= 0:
+            while i < len(s) and s[i] != "\n":
+                i += 1
+            continue
+        else:
+            cur += ch
+        i += 1
+    return out
+
+
+def phone_side(expr):
+    """The size a phone gets: the desktop branch of a ternary dropped."""
+    e = expr.strip()
+    m = DESK_TERN[0].match(e)
+    if m:
+        return m.group(1)
+    m = DESK_TERN[1].match(e)
+    if m:
+        return m.group(2)
+    return e
+
+
+for p in SCRIPTS + sorted(glob.glob(os.path.join(GAME, "scripts", "*", "*.gd"))):
+    base = os.path.basename(p)
+    if base.startswith("desktop_") or base.endswith("_desk.gd"):
+        continue
+    src = read(p)
+    lines = src.split("\n")
+    desk_lines = set()
+    desk_indent = -1
+    for i, l in enumerate(lines, 1):
+        code = code_part(l)
+        if code.strip():
+            if desk_indent >= 0 and indent_of(l) <= desk_indent:
+                desk_indent = -1
+            if DESK_IF.match(code) and desk_indent < 0:
+                desk_indent = indent_of(l)
+            elif desk_indent >= 0:
+                desk_lines.add(i)
+    for m in SIZE_CALL.finditer(src):
+        ln = src.count("\n", 0, m.start()) + 1
+        line = lines[ln - 1]
+        if line.lstrip().startswith("#") or "size-ok" in line or "desktop-ok" in line or ln in desk_lines:
+            continue
+        a = call_args(src, m.end())
+        size = a[1] if m.group(0).startswith("UI") and len(a) > 1 else (a[0] if a and not m.group(0).startswith("UI") else "")
+        side = re.sub(r"\"[^\"]*\"", "", phone_side(size))
+        if re.search(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.])", side):
+            fail("R19", p, ln, "text size %s typed as a number; use Kit.fs_*() or UI.FS_* (the type scale, DESIGN.md Type)" % size)
+
 # R20 No has_method() on the autoloads (Game, Kit, GameLog, Updater): they are
 #     ours, so the answer is always the same; a check that is always true
 #     hides dead fallback code, and a typo in the name silently skips the call.
@@ -388,4 +479,4 @@ if problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15, R18, R20; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18 to R20; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))

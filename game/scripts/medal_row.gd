@@ -18,7 +18,7 @@ func _init(group: Dictionary, icon: String) -> void:
 	custom_minimum_size.y = 68
 	_badge = Badge.new(icon)
 	set_lead(_badge)
-	value_l.add_theme_font_size_override("font_size", 13)
+	value_l.add_theme_font_size_override("font_size", UI.FS_CAPTION)
 	value_l.add_theme_color_override("font_color", UI.SUB)
 	# "Claim" pill, shown while a tier waits (the whole row is the button).
 	_pill = PanelContainer.new()
@@ -30,7 +30,7 @@ func _init(group: Dictionary, icon: String) -> void:
 	pm.add_theme_constant_override("margin_right", 12)
 	pm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pill.add_child(pm)
-	var pl := UI.label("Claim", 13, UI.TEXT, true)
+	var pl := UI.label("Claim", UI.FS_CAPTION, UI.TEXT, true)
 	pl.custom_minimum_size = Vector2(0, 32)
 	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE

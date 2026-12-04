@@ -35,7 +35,7 @@ func build_game() -> void:
 	_track.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_track.finished.connect(_on_finished)
 	area.add_child(_track)
-	_result = UI.label("Pick a car", 15, UI.SUB, true)
+	_result = UI.label("Pick a car", UI.FS_SECONDARY, UI.SUB, true)
 	_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	area.add_child(_result)
 	# The odds board. A computer: a lit tote board in a brass frame.

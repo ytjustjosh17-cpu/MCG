@@ -49,7 +49,7 @@ func refresh() -> void:
 		m.add_theme_constant_override("margin_left", 16)
 		m.custom_minimum_size = Vector2(0, 56)
 		_list.add_child(m)
-		var l := UI.label("No news yet" if _filter == 0 else ("No share news yet" if _filter == 1 else "No crypto news yet"), 15, UI.SUB)
+		var l := UI.label("No news yet" if _filter == 0 else ("No share news yet" if _filter == 1 else "No crypto news yet"), UI.FS_SECONDARY, UI.SUB)
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		m.add_child(l)
 		return
@@ -86,8 +86,8 @@ static func news_row(item: Dictionary, chevron: bool, keep_gap := false) -> Row:
 	var r := Row.new("", "", chevron)
 	r.title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r.title_l.add_theme_font_size_override("font_size", 15)
-	r.value_l.add_theme_font_size_override("font_size", 15)
+	r.title_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
+	r.value_l.add_theme_font_size_override("font_size", UI.FS_SECONDARY)
 	r.align_top(10)
 	var move := AssetDetail.change_text(pct)
 	if item.has("mine"):

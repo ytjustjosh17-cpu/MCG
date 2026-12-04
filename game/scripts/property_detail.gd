@@ -22,7 +22,7 @@ func build() -> void:
 		_build_desk()
 		return
 	var p: Array = Data.property(index)
-	_place = UI.label(p[1], 15, UI.SUB)
+	_place = UI.label(p[1], UI.FS_SECONDARY, UI.SUB)
 	body.add_child(_place)
 	var tc := TwoCol.new(0.45, 0.55)
 	body.add_child(tc)
@@ -36,14 +36,14 @@ func build() -> void:
 	tc.left.add_child(row)
 	_rent = UI.display("", 28)
 	row.add_child(_rent)
-	var ph := UI.label("rent /h", 15, UI.SUB)
+	var ph := UI.label("rent /h", UI.FS_SECONDARY, UI.SUB)
 	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ph)
 	# 1.4: how the tenants have settled (rent and worth grow after you buy).
-	_tenant = UI.label("", 13, UI.SUB)
+	_tenant = UI.label("", UI.FS_CAPTION, UI.SUB)
 	_tenant.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tc.left.add_child(_tenant)
-	var uh := UI.label("Upgrades", 17, UI.TEXT, true)
+	var uh := UI.label("Upgrades", UI.FS_BODY, UI.TEXT, true)
 	tc.right.add_child(uh)
 	var c := card(tc.right)
 	for k in range(Data.IMPROVEMENTS.size()):
