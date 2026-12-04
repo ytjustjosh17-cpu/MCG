@@ -88,16 +88,15 @@ func build() -> void:
 	_upd_row = _row(hc, "update", true)
 	_upd_row.pressed.connect(_check_updates)
 	separator(hc, 50)
-	if Updater.has_method("set_auto"):
-		# On: a new version downloads by itself (W6's Updater setting).
-		_switch_row(hc, "download", "Update automatically", bool(Updater.call("auto_on")), func(on: bool):
-			Updater.call("set_auto", on))
-		separator(hc, 50)
+	# On: a new version downloads by itself.
+	_switch_row(hc, "download", "Update automatically", Updater.auto_on(), func(on: bool):
+		Updater.set_auto(on))
+	separator(hc, 50)
 	_report_row = _row(hc, "bug", true)
 	_report_row.pressed.connect(_on_report)
 	separator(hc, 50)
-	if _licences_row(hc) != null:
-		separator(hc, 50)
+	_licences_row(hc)
+	separator(hc, 50)
 	var bk := _row(hc, "copy", true)
 	_backup_row = bk
 	bk.set_texts("Backup")
@@ -107,14 +106,7 @@ func build() -> void:
 	gd.set_texts("Replay guide")
 	gd.pressed.connect(func():
 		Kit.tick()
-		Guide.replay()
-		# Back to Earn, where the guide starts.
-		var m: Node = self
-		while m != null and m.get("_pages") == null:
-			m = m.get_parent()
-		if m != null:
-			m.show_page(0)
-			Guide.maybe_start(m))
+		_start_guide())
 	_storage = GameLog.bytes(GameLog.storage_used())
 	Updater.state_changed.connect(_on_update_state)
 	Updater.check_finished.connect(_on_check_finished)
@@ -123,19 +115,14 @@ func build() -> void:
 	_reset_row(card())
 
 
-const LICENCES := "res://scripts/licences_page.gd"
-
-
 func _licences_row(parent: Control) -> Row:
-	## Licences (W6's LicencesPage), once that page is in the game.
-	if not ResourceLoader.exists(LICENCES):
-		return null
+	## Licences: the fonts' and the engine's licence texts.
 	var lic := _row(parent, "info", true)
 	lic.name = "Licences"
 	lic.set_texts("Licences")
 	lic.pressed.connect(func():
 		Kit.tick()
-		push_page.emit(load(LICENCES).new()))
+		push_page.emit(LicencesPage.new()))
 	return lic
 
 
@@ -432,8 +419,20 @@ func _on_reset() -> void:
 		{"text": "Keep", "style": "primary"},
 		{"text": "Reset", "style": "secondary", "call": func():
 			Game.reset_game()
-			Kit.toast("Fresh start")},
+			Kit.toast("Fresh start")
+			_start_guide()},   # a fresh start gets the first-time guide again
 	])
+
+
+func _start_guide() -> void:
+	## Shows the guide from its first step, on Earn (where it starts).
+	Guide.replay()
+	var m: Node = self
+	while m != null and m.get("_pages") == null:
+		m = m.get_parent()
+	if m != null:
+		m.show_page(0)
+		Guide.maybe_start(m)
 
 
 # ---- desktop (Kit.desktop) -----------------------------------------------------
@@ -599,13 +598,7 @@ func _build_desk() -> void:
 	gd.set_texts("Replay guide")
 	gd.pressed.connect(func():
 		Kit.tick()
-		Guide.replay()
-		var m: Node = self
-		while m != null and m.get("_pages") == null:
-			m = m.get_parent()
-		if m != null:
-			m.show_page(0)
-			Guide.maybe_start(m))
+		_start_guide())
 	# Smart spend: what the Spend smart button on Earn may buy.
 	var ssp := DeskPanel.new("Smart spend", true)
 	ssp.name = "SmartSpend"
@@ -645,11 +638,8 @@ func _build_desk() -> void:
 	_upd_row = _row(upd.body, "update", true)
 	_upd_row.pressed.connect(_check_updates)
 	# On: a new version downloads by itself; goes in on Restart.
-	_auto_upd = _switch_row(upd.body, "download", "Update automatically", _auto_now(), func(on: bool):
-		if Kit.window != null:
-			Kit.window.set_auto_update(on)
-		if Updater.has_method("set_auto"):
-			Updater.call("set_auto", on))
+	_auto_upd = _switch_row(upd.body, "download", "Update automatically", Updater.auto_on(), func(on: bool):
+		Updater.set_auto(on))   # PC: it tells the window (window.cfg)
 	_auto_upd.name = "AutoUpdate"
 	_report_row = _row(upd.body, "bug", true)
 	_report_row.pressed.connect(_on_report)
@@ -836,12 +826,21 @@ static func newest_backup(dir: String) -> String:
 	return best
 
 
+const BACKUP_MAX_BYTES := 5 * 1024 * 1024
+
+
 func load_backup_from(path: String) -> void:
 	## Reads a backup file and asks before it replaces the game.
 	var code := ""
 	if path != "" and FileAccess.file_exists(path):
 		var f := FileAccess.open(path, FileAccess.READ)
 		if f != null:
+			# A backup code is a few hundred KB: a bigger file is not one, and
+			# reading it whole could stall or run a phone out of memory.
+			if f.get_length() > BACKUP_MAX_BYTES:
+				f.close()
+				Kit.toast("That file is too big to be a backup")
+				return
 			code = f.get_as_text().strip_edges()
 			f.close()
 	_ask_restore(code, "No backup in that file. A backup starts with SOL1." if path != "" else "No backup file found in Downloads.")
@@ -953,13 +952,6 @@ static func _scale_pref() -> float:
 	return Kit.window.scale_pref() if Kit.window != null else 1.0
 
 
-static func _auto_now() -> bool:
-	## Update automatically: the Updater's own setting once it has one.
-	if Updater.has_method("auto_on"):
-		return bool(Updater.call("auto_on"))
-	return _win_bool("auto_update", true)
-
-
 static func _win_bool(key: String, fallback: bool) -> bool:
 	if Kit.window == null:
 		return fallback
@@ -1002,7 +994,7 @@ func _refresh_desk() -> void:
 		_fx_row.set_texts("Effects", "", String(DeskWindow.FX_NAMES[Kit.window.fx()]))
 		_sync(_vsync_sw, Kit.window.vsync())
 		_sync(_showfps_sw, Kit.window.show_fps())
-		_sync(_auto_upd, _auto_now())
+		_sync(_auto_upd, Updater.auto_on())
 		if _stay_sw != null:
 			_sync(_stay_sw, Kit.window.stay_on())
 		var scr: Array = Kit.window.screen_sizes()

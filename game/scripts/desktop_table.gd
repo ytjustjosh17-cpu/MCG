@@ -289,7 +289,7 @@ func _new_row() -> Button:
 		slot.visible = not _hidden.has(str(c.get("key", "")))
 		h.add_child(slot)
 	b.pressed.connect(func():
-		var id = b.get_meta("id", null)
+		var id = _row_id(b)
 		if selectable:
 			select(id)
 		row_clicked.emit(id))
@@ -300,17 +300,24 @@ func _new_row() -> Button:
 		if kk != null and kk.pressed and not kk.echo and (kk.keycode == KEY_MENU or (kk.keycode == KEY_F10 and kk.shift_pressed)):
 			b.accept_event()
 			var r := b.get_global_rect()
-			row_context.emit(b.get_meta("id", null), r.position + Vector2(minf(r.size.x * 0.5, 160.0), r.size.y * 0.5))
+			row_context.emit(_row_id(b), r.position + Vector2(minf(r.size.x * 0.5, 160.0), r.size.y * 0.5))
 			return
 		var mb := e as InputEventMouseButton
 		if mb == null or not mb.pressed:
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
-			row_double_clicked.emit(b.get_meta("id", null))
+			row_double_clicked.emit(_row_id(b))
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			row_context.emit(b.get_meta("id", null), mb.global_position))
+			row_context.emit(_row_id(b), mb.global_position))
 	_rows_box.add_child(b)
 	return b
+
+
+static func _row_id(b: Node) -> Variant:
+	## The id a row shows, or null. set_meta("id", null) removes the meta, and
+	## get_meta(key, null) then logs an error each call (null counts as "no
+	## default"), so ask has_meta first.
+	return b.get_meta("id") if b.has_meta("id") else null
 
 
 func _style_row(b: Button, on: bool) -> void:
@@ -371,7 +378,7 @@ func select(id) -> void:
 	selected = id
 	for b in _pool:
 		if (b as Button).visible:
-			_style_row(b, selectable and id != null and b.get_meta("id", null) == id)
+			_style_row(b, selectable and id != null and _row_id(b) == id)
 
 
 func set_column_visible(key: String, on: bool) -> void:
@@ -403,6 +410,6 @@ func row_count() -> int:
 func row_button(id) -> Button:
 	## The row showing this id (for tests and for pointing at it), or null.
 	for b in _pool:
-		if (b as Button).visible and b.get_meta("id", null) == id:
+		if (b as Button).visible and _row_id(b) == id:
 			return b
 	return null

@@ -980,7 +980,7 @@ func _d_act(id: String, nb: Dictionary, can: bool):
 	var t := "Buy" if what == "unit" else "Expand"
 	if btn.text != t:
 		btn.text = t
-	if btn.get_meta("can", null) != can:
+	if not btn.has_meta("can") or bool(btn.get_meta("can")) != can:
 		btn.set_meta("can", can)
 		if can:
 			UI.paint_outline(btn, UI.TEXT, 8)
@@ -1314,6 +1314,8 @@ func _d_buy_unit(id: String) -> bool:
 	if Game.milestone_mult(id) > m0 + 0.0001:
 		Kit.sound("fanfare")
 		Kit.toast("%s · Income ×%s" % [String(Game.biz[id]["name"]), str(snappedf(Game.milestone_mult(id) / m0, 0.01))], true)
+	else:
+		Kit.sound("buy")
 	Game.flush_changes()
 	return true
 
@@ -1399,23 +1401,6 @@ func _d_on_more() -> void:
 	])
 	var r := _d_more.get_global_rect()
 	ContextMenu.open(Vector2(r.end.x - 250.0, r.end.y + 4.0), items, 250.0)
-
-
-func _fit_column() -> void:
-	## Desktop: the page starts at the shared left edge (the Kit gutter after
-	## the sidebar) and fills the room up to Kit.content_max(), no centring, so its
-	## title sits where every section's does. (The shell's Page rule does the
-	## same; this override goes once that lands.)
-	super()
-	if not Kit.desktop or _margin == null or scroll == null or Kit.has_method("desk_sides"):
-		return   # the shell's own rule (Kit.desk_sides) has set the margins
-	var left := Kit.margin()
-	var right := maxf(Kit.margin(), _scroll_room() - Kit.content_max() - left)
-	_margin.add_theme_constant_override("margin_left", int(left))
-	_margin.add_theme_constant_override("margin_right", int(right))
-	if header != null:
-		header.offset_left = left
-		header.offset_right = -right
 
 
 class BizCard extends Button:

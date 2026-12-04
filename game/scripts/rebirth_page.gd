@@ -88,6 +88,14 @@ func build() -> void:
 	resized.connect(func(): _fit_map.call_deferred())   # a resized window gives the map its new room
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		# The wide layout's columns are only in the tree when wide: free them
+		# with the page when they aren't, or they stay behind (+2 per open).
+		if _split != null and is_instance_valid(_split) and _split.get_parent() == null:
+			_split.free()
+
+
 const LEFT_MIN := 250.0   # the hero column beside the map (wider on big screens)
 const LEFT_MAX := 320.0
 
@@ -189,13 +197,8 @@ func refresh() -> void:
 
 
 static func tree_complete() -> bool:
-	## Every node owned (the game's own check when it has one).
-	if Game.has_method("tree_complete"):
-		return bool(Game.call("tree_complete"))
-	for n in RebirthTree.nodes():
-		if not Game.node_owned(String(n["id"])):
-			return false
-	return true
+	## Every node owned.
+	return Game.tree_complete()
 
 
 static func later_line() -> String:

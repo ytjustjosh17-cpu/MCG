@@ -363,10 +363,36 @@ if not use_custom:
 if re.search(r"custom_user_dir_name", ep) and not re.search(r'custom_user_dir_name[^\n]*"%s"' % R15_DIR, ep):
     fail("R15", os.path.join(GAME, "export_presets.cfg"), 0, 'an export preset changes the save folder from "%s"' % R15_DIR)
 
+# R18 No get_meta(key, null): Godot treats a null default as "no default", so
+#     a missing key (set_meta(key, null) removes it) logs an error on every
+#     call. Ask has_meta() first, or give a real default.
+ALL_GD = sorted(glob.glob(os.path.join(GAME, "scripts", "**", "*.gd"), recursive=True)) + TESTS
+for p in ALL_GD:
+    for i, l in enumerate(read(p).split("\n"), 1):
+        if re.search(r"get_meta\([^()]*,\s*null\s*\)", code_part(l)):
+            fail("R18", p, i, "get_meta(..., null) logs an error when the key is missing; use has_meta() or a real default")
+
+# R20 No has_method() on the autoloads (Game, Kit, GameLog, Updater): they are
+#     ours, so the answer is always the same; a check that is always true
+#     hides dead fallback code, and a typo in the name silently skips the call.
+R20_AUTOLOADS = re.findall(r'^(\w+)="\*?res://', re.search(r"\[autoload\](.*?)\n\[", read(os.path.join(GAME, "project.godot")) + "\n[", re.S).group(1), re.M)
+# Files still waiting for their owner's clean-up (1.6 split by file owner);
+# each is removed from here once its has_method checks are gone.
+R20_PENDING = {"items_page.gd", "desktop_bank.gd", "asset_detail.gd", "start_business_page.gd", "earn_page.gd",
+               "property_detail.gd", "casino_game.gd", "business_detail.gd", "invest_page.gd", "bank_page.gd",
+               "achievements_page.gd"}
+for p in ALL_GD:
+    if os.path.basename(p) in R20_PENDING:
+        continue
+    for i, l in enumerate(read(p).split("\n"), 1):
+        m = re.search(r"\b(%s)\.has_method\(" % "|".join(R20_AUTOLOADS), code_part(l))
+        if m:
+            fail("R20", p, i, "%s.has_method(): %s is an autoload, so this is always the same answer; call it directly" % (m.group(1), m.group(1)))
+
 if problems:
     print("Project rules broken:\n")
     for x in problems:
         print("  " + x)
     print(f"\n{len(problems)} problem(s). See CLAUDE.md for what each rule means.")
     sys.exit(1)
-print("All project rules pass (R1-R15; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
+print("All project rules pass (R1-R15, R18, R20; R16 and R17 are check_history.py and check_release.py)" + (f"; R14 warns {len(r14)} times (tools/check_rules.py -v lists them)." if r14 and not R14_FAIL else "."))
