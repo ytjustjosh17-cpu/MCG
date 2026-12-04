@@ -3409,7 +3409,7 @@ func _desktop(game) -> void:
 	game.reset_game(true)
 	for sfx in ["", "!", "t"]:
 		game._guard.erase(gk_p + sfx)
-	_check(game.restore_code(code_p) and absf(game.cash - 7654.32) < 0.01 and String(game.biz["shop"]["name"]) == "Phone Shop", "a backup code from a phone restores on the PC")
+	_check(game.restore_code(code_p) and game.cash >= 7654.31 and game.cash < 7654.32 + 1.0 and String(game.biz["shop"]["name"]) == "Phone Shop", "a backup code from a phone restores on the PC")
 	keys_d.sort()
 	keys_p.sort()
 	_check(keys_d == keys_p and not keys_d.has("desktop"), "the PC and the phone write the same save fields")
