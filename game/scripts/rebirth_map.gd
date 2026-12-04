@@ -160,14 +160,14 @@ static func swatch(ci: CanvasItem, c: Vector2, st: int, r := 6.0) -> void:
 	## A key's mark for state st, drawn as the map draws a node.
 	var lk := look(st)
 	if st == 1:
-		ci.draw_circle(c, r + 3.0, Color(UI.TEXT, 0.12))
+		ci.draw_circle(c, r + 3.5, Color(UI.TEXT, 0.22))   # can buy: a halo and a heavy rim (weight, not colour)
 	ci.draw_circle(c, r, lk[0])
 	if st < 0:
 		for k in 6:   # locked: dashed, as the map draws it
 			var a := TAU * float(k) / 6.0
 			ci.draw_arc(c, r, a, a + TAU / 12.0, 4, lk[1], 1.5, true)
 	else:
-		ci.draw_arc(c, r, 0.0, TAU, 24, lk[1], 1.5, true)
+		ci.draw_arc(c, r, 0.0, TAU, 24, lk[1], 2.5 if st == 1 else 1.5, true)
 
 
 static func dashes(pts: PackedVector2Array) -> PackedVector2Array:
@@ -798,11 +798,11 @@ func _paint_tile(t: Tile) -> void:
 			# Keystones stand out: a soft glow.
 			t.draw_circle(p, r + 12.0 / z, Color(UI.TEXT, 0.12 if st == 2 else 0.05))
 		if st == 1:
-			t.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, p) * (unit[0] as PackedVector2Array), Color(UI.TEXT, 0.12))
+			t.draw_colored_polygon(Transform2D(0.0, Vector2(r + 5.0 / z, r + 5.0 / z), 0.0, p) * (unit[0] as PackedVector2Array), Color(UI.TEXT, 0.2))
 		var xf := Transform2D(0.0, Vector2(r, r), 0.0, p)
 		t.draw_colored_polygon(xf * (unit[0] as PackedVector2Array), look[0])
 		if st >= 0:
-			t.draw_polyline(xf * (unit[1] as PackedVector2Array), look[1], 2.0 / z, true)
+			t.draw_polyline(xf * (unit[1] as PackedVector2Array), look[1], (3.0 if st == 1 else 2.0) / z, true)   # can buy: a heavier rim
 		else:
 			t.draw_multiline(dashes(xf * (unit[1] as PackedVector2Array)), look[1], 1.2 / z, true)   # locked: a dashed rim, not only a dimmer one (a3 M8)
 		if kind == "unlock":
@@ -1056,7 +1056,7 @@ func _paint_mini(c: Control) -> void:
 	for i in _pos.size():
 		var st := _st[i]
 		var q := o + _pos[i] * k
-		var col: Color = UI.RED if i == 0 else (OWNED if st == 2 else (UI.TEXT if st == 1 else Color(UI.SUB, 0.45 if st == 0 else 0.3)))
+		var col: Color = UI.RED if i == 0 else (OWNED if st == 2 else (Color(UI.TEXT, 0.55) if st == 1 else Color(UI.SUB, 0.45 if st == 0 else 0.3)))
 		var r := 2.2 if (_kind[i] == "key" or i == 0) else (1.6 if st >= 1 else 1.1)
 		c.draw_rect(Rect2(q - Vector2(r, r), Vector2(r, r) * 2.0), col)
 	if side > 0.0:

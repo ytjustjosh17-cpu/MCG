@@ -218,7 +218,7 @@ func _row(r: Dictionary) -> Control:
 	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var pl := UI.label("Claim", Kit.fs_caption() if Kit.desktop else 13, UI.TEXT, true)
 	pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pl.custom_minimum_size = Vector2(0, 26 if Kit.desktop else PriceChip.SHAPE_H - 2.0)   # 36 with the edge
+	pl.custom_minimum_size = Vector2(0, 26 if Kit.desktop else PriceChip.SHAPE_H)   # the chip shape (the edge adds no height)
 	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var pm := MarginContainer.new()
 	pm.add_theme_constant_override("margin_left", 12)

@@ -55,7 +55,7 @@ static func pop(c: Control, amount := 1.08) -> void:
 		return
 	c.pivot_offset = c.size / 2.0
 	var t := tween(c, "pop")
-	t.tween_property(c, "scale", Vector2(amount, amount), QUICK * 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(c, "scale", Vector2(amount, amount), QUICK).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	t.tween_property(c, "scale", Vector2.ONE, STANDARD).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 

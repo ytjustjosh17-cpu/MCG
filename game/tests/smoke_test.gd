@@ -4559,4 +4559,21 @@ func _price_chips(game, main) -> void:
 		_check(fills <= 1 and (fills == 0 or cash > 0.0), "Company page at %s: at most one filled pay button, none with no cash (%s)" % [game.money_short(cash), ",".join(which)])
 		main.pop()
 		await create_timer(0.5).timeout
+	# The upgrade as the pick: a full company whose next step costs less than
+	# its expansion, with cash for the step alone. Only the step is filled;
+	# +1 can't buy and Expand is out of reach.
+	game.biz["shop"]["stage"] = 2
+	game.biz["shop"]["units"] = game.capacity("shop")
+	var nx: Dictionary = game.biz_up_next("shop")
+	var ec: float = game.expansion_cost("shop")
+	_check(not nx.is_empty() and bool(nx["ready"]) and float(nx["cost"]) < ec, "PriceChip: a company whose next upgrade is in reach before its expansion (%s vs %s)" % [game.money_short(float(nx.get("cost", 0.0))), game.money_short(ec)])
+	game.cash = float(nx.get("cost", 0.0))
+	var bu = BusinessDetail.new("shop")
+	main.push(bu)
+	await create_timer(0.5).timeout
+	bu.refresh()
+	var all_fills := _chip_fills(bu._syn_rows.values(), [bu._buy, bu._exp_btn, bu._up_btn, bu._service_btn, bu._tw_btn])
+	_check(bu._pick == "step" and all_fills == 1 and _chip_fills([], [bu._up_btn]) == 1 and _chip_fills([], [bu._exp_btn]) == 0, "Company page: the upgrade is the one filled chip when it is the best buy (pick %s, %d fills)" % [bu._pick, all_fills])
+	main.pop()
+	await create_timer(0.5).timeout
 	game.reset_game()
