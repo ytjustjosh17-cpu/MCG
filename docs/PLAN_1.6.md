@@ -86,8 +86,7 @@ One rate style everywhere: "£X/h". One word: "Claim".
 ## 4. Speed
 - PC Shares ran at about 5 fps on a late save. The dividend number is now cached.
 - Hidden PC pages stop refreshing.
-- The save file is about half the size: price history is rounded.
-- The casino saves once per round, not on every bet.
+- The save file is smaller: price history is rounded.
 
 ## 5. Design system
 - **PriceChip:** one look for every "buy" or "claim" button. A fill means "best next buy" and nothing else.
