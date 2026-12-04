@@ -2040,6 +2040,7 @@ class StageTile extends Button:
 	var _prog := 0.0
 	var _filled := false
 	var _dim := false
+	var _full := ""   # the whole title; a narrow row drops what follows " · "
 	var _sb_on: StyleBoxFlat
 	var _sb_off: StyleBoxFlat
 	var _sb_down: StyleBoxFlat
@@ -2082,7 +2083,8 @@ class StageTile extends Button:
 		_lay()
 
 	func set_title(t: String) -> void:
-		if t != "" and _title.text != t:
+		if t != "" and _full != t:
+			_full = t
 			_title.text = t
 			_lay()
 
@@ -2122,8 +2124,16 @@ class StageTile extends Button:
 			_value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			_title.position = Vector2(x, 0.0)
 			_title.size = Vector2(maxf(0.0, size.x - 16.0 - vw - 8.0 - x), size.y - 4.0)
+			# A narrow row keeps the word and drops the extra ("Boost ×3 · 1 min").
+			var tf: Font = _title.get_theme_font("font")
+			var tw := tf.get_string_size(_full, HORIZONTAL_ALIGNMENT_LEFT, -1, _title.get_theme_font_size("font_size")).x + 2.0
+			var t := _full if tw <= _title.size.x or not _full.contains(" · ") else _full.get_slice(" · ", 0)
+			if _title.text != t:
+				_title.text = t
 			_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		else:
+			if _full != "" and _title.text != _full:
+				_title.text = _full
 			# Upright: the glyph at the top, the word and the value under it.
 			var pad := 14.0
 			var short := size.y < 86.0
