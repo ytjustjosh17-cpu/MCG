@@ -548,7 +548,7 @@ func _layout_land() -> void:
 	# of the height, instead of a hole down the middle of it. Phones held
 	# sideways have no spare room, so nothing moves there.
 	var spare := h - bottom - strip_h - ytop
-	if spare > LAND_GAP * 2.0:
+	if h >= 560.0 and spare > LAND_GAP * 2.0:   # tablets only (a phone sideways is under 560 tall)
 		var dy := roundf((spare - LAND_GAP) * 0.5)
 		var moved: Array = [_tasks, _spend, _service, _worth, _rate_row]
 		for n in [_next, _away]:

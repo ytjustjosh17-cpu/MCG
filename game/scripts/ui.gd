@@ -256,7 +256,7 @@ const FS_FIGURE := 28      # a big value
 const FS_BODY := 17        # titles and body text
 const FS_SECONDARY := 15   # secondary text, values beside a title
 const FS_CAPTION := 13     # captions, the smallest a phone shows
-const FS_SHEET_TITLE := 22 # a pop-up card's title (between body and figure; the owner's call)
+const FS_SHEET_TITLE := 22 # a pop-up card's title (off the scale, kept as it was)
 
 
 static func label(text: String, size: int, color: Color = TEXT, semibold := false) -> Label:
