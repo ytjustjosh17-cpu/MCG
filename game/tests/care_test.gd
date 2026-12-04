@@ -10,6 +10,9 @@ extends SceneTree
 ## - Rivals (phone): a real tap on "Show N richer" rebuilds the list after
 ##   the tap, not during it (the tap's input walked up from a freed row:
 ##   "!is_inside_tree" errors, which check_all fails on).
+## - A celebration a dialog sends away (it shows again later) leaves no
+##   timer behind to fire on its freed card ("Lambda capture was freed",
+##   which check_all fails on), and comes back once the dialog closes.
 ## - Words and sounds: "1 round" (not "1 rounds"); buying a unit plays the
 ##   buy sound, not just the tap.
 
@@ -64,6 +67,7 @@ func _run() -> void:
 	while kit.close_top():
 		await _wait(0.3)
 	_words()
+	await _celebration_aside()
 	await _buy_sound()
 	await _settings_checks()
 	if not desk:
@@ -244,3 +248,15 @@ func _rivals_toggle() -> void:
 		_ok(after != "", "a tap on '%s' opens the group (%s)" % [before, after])
 	main.pop()
 	await _wait(0.6)
+
+
+func _celebration_aside() -> void:
+	kit.celebrate("Goal done", "Sam's test goal", "+£1")
+	await _wait(0.6)
+	kit.sheet("Sam's sheet", "A dialog over the celebration", [{"text": "OK", "style": "primary"}])
+	await _wait(0.5)
+	kit.close_top()
+	await _wait(4.5)   # past the first card's 3.2 s, and the card shown again after the dialog
+	_ok(kit._cele_queue.is_empty(), "the celebration came back after the dialog and is done")
+	await _wait(3.5)
+	_ok(not kit._cele_open, "no celebration left open")

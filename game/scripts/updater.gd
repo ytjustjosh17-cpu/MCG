@@ -226,8 +226,9 @@ static func is_newer(a: String, b: String) -> bool:
 
 static func valid_tag(tag: String) -> bool:
 	## A release tag Sol uses: "v" and two to four whole numbers ("v1.6.0").
-	## Anything else (it goes into file names and links) is ignored.
-	var re := RegEx.create_from_string("^v\\d{1,6}(\\.\\d{1,6}){1,3}$")
+	## Anything else (it goes into file names and links) is ignored. Ends at \z, not
+	## $: "$" would also pass a tag ending in a newline.
+	var re := RegEx.create_from_string("^v\\d+(\\.\\d+){1,3}\\z")
 	return re.search(tag) != null
 
 

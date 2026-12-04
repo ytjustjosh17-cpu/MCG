@@ -182,7 +182,7 @@ func _tags_and_backoff(up) -> void:
 		"each part compares as a number (1.5.10 > 1.5.9), and equal is not newer")
 	for tg in ["v1.6.0", "v1.5", "v1.5.3.2", "v10.20.300"]:
 		_ok(up.valid_tag(tg), "tag %s is used" % tg)
-	for tg in ["1.6.0", "v1", "v1.6.0-beta", "v1.6.0/../x", "v1.6.0.0.0", "v1..6", "vx.y", "", "v1.6.0 "]:
+	for tg in ["1.6.0", "v1", "v1.6.0-beta", "v1.6.0/../x", "v1.6.0.0.0", "v1..6", "vx.y", "", "v1.6.0 ", "v1.6.0\n"]:
 		_ok(not up.valid_tag(tg), "tag '%s' is refused" % tg)
 	var before_state = up.state
 	var before_ver: String = up.latest_version

@@ -285,8 +285,7 @@ func report() -> String:
 		var g = get_node("/root/Game")
 		lines.append("Game: level %d, cash %s, net worth %s, income %s/h, %d companies, %d properties, %.1f%% complete" % [
 			g.level, g.money(g.cash), g.money(g.net_worth()), g.money(g.income_per_hour), g.biz.size(), g.props.size(), g.completion() * 100.0])
-		if g.has_method("play_summary"):
-			lines.append_array(String(g.play_summary()).split("\n"))
+		lines.append_array(String(g.play_summary()).split("\n"))
 	lines.append("")
 	lines.append("--- game log (newest last) ---")
 	lines.append_array(_lines.slice(maxi(0, _lines.size() - 300)))
