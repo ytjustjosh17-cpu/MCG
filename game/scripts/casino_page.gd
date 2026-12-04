@@ -413,6 +413,8 @@ func _games_block(live: bool, ids: Array = []) -> VBoxContainer:
 	if big.get_child_count() > 0:
 		box.add_child(big)
 		box.move_child(big, 0)
+	else:
+		big.free()   # a group with no featured game: never added, so it would stay behind
 	return box
 
 

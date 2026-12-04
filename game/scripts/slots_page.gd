@@ -1245,6 +1245,8 @@ class SlotMachine extends Control:
 		## from the top left: a soft shadow down-right, highlights up-left.
 		var c := r.get_center()
 		var u := minf(r.size.x, r.size.y)
+		if u < 2.0:
+			return   # a reel not laid out yet (or squeezed shut): its font sizes would be 0 or less
 		var col: Color = UI.SLOT_COL.get(sym, UI.TEXT)
 		if Kit.desktop:
 			# A computer: the 7 in the sun's own red, so the reels read as

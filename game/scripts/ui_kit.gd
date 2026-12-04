@@ -617,10 +617,16 @@ func _desk_hook(b: BaseButton) -> void:
 	## its own (UI.paint, Row and flat buttons do) lifts a little under the
 	## mouse, so everything clickable answers before the click.
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.mouse_entered.connect(func():
-		if not b.has_meta("own_hover") and not b.disabled:
-			b.self_modulate = Color(1.12, 1.12, 1.12))
-	b.mouse_exited.connect(func(): b.self_modulate = Color.WHITE)
+	# No lambdas holding the button: a button freed under the mouse (a table
+	# re-sorted, a page closed) gets mouse_exited while it is being freed,
+	# and a lambda then finds its button gone ("Lambda capture was freed").
+	b.mouse_entered.connect(_desk_hover_in.bind(b))
+	b.mouse_exited.connect(b.set_self_modulate.bind(Color.WHITE))
+
+
+static func _desk_hover_in(b: BaseButton) -> void:
+	if is_instance_valid(b) and not b.has_meta("own_hover") and not b.disabled:
+		b.self_modulate = Color(1.12, 1.12, 1.12)
 
 
 func _input(e: InputEvent) -> void:
@@ -1654,7 +1660,14 @@ func _next_celebration() -> void:
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for n in card.find_children("*", "Control", true, false):
 		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	get_tree().create_timer(3.2).timeout.connect(func():
+	# The wait belongs to the card: a tree timer outlived a card a dialog had
+	# already sent away (its nodes freed), and then cleared the next card's
+	# step-aside. A tween on the root dies with it.
+	var life := root.create_tween()
+	life.tween_interval(3.2)
+	life.tween_callback(func():
+		if closing[0]:
+			return
 		_cele_aside = Callable()
 		close.call())
 

@@ -197,6 +197,11 @@ func refresh() -> void:
 	_games_list()
 
 
+static func rounds_text(n: int) -> String:
+	## "1 round", "2 rounds", "1,204 rounds".
+	return "%s round%s" % [Game.group(n), "" if n == 1 else "s"]
+
+
 func _games_list() -> void:
 	## One row per game played, most played first. Rebuilt only when it changes.
 	var played: Array = []
@@ -229,7 +234,7 @@ func _games_list() -> void:
 		var r := Row.new("", "", false)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.set_lead(CasinoPage.CasinoArt.new(String(gm[0]), 40.0))
-		var sub := "%s rounds" % Game.group(int(rounds))
+		var sub := rounds_text(int(rounds))
 		if float(st.get("jackpots", 0.0)) > 0.0:
 			sub += " · %d jackpot%s" % [int(st["jackpots"]), "" if int(st["jackpots"]) == 1 else "s"]
 		var best := ("Biggest win " + Game.money_short(float(st["best"]))) if float(st.get("best", 0.0)) > 0.0 else ""

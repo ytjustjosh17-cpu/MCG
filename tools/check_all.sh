@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One command for every check before a commit or release.
-#   tools/check_all.sh          rules + all 21 test suites, 25 runs (5 lanes in parallel)
+#   tools/check_all.sh          rules + all 23 test suites, 29 runs (5 lanes in parallel)
 #   tools/check_all.sh --quick  rules + smoke + touch test (while iterating)
 #   tools/check_all.sh --lane b one lane only (CI runs the five lanes at once)
 # Prints one line per suite and the failing checks. Exit code 0 = all pass.
@@ -75,8 +75,8 @@ if [ $QUICK = 1 ]; then
 	LANES=("a|0|smoke_test" "b|1|scroll_test")
 else
 	LANES=("a|0|smoke_test market_test:20 fit_test:land landscape_test devices_test:--only=phone,fold+--text=1.3" "b|0|stress_test casino_test forge_test fit_test rebirth_test pacing_sim:check" \
-		"c|1|scroll_test tables_ui_test bank_ui_test" "d|1|slots_ui_test forge_ui_test casino12_test" \
-		"e|0|devices_test desktop_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop fastclick_test fastclick_test:--desktop casino_decor_test")
+		"c|1|scroll_test tables_ui_test bank_ui_test leak_test" "d|1|slots_ui_test forge_ui_test casino12_test leak_test:--desktop" \
+		"e|0|devices_test desktop_test:--desktop casino_desk_test:--desktop updater_test updater_test:--desktop fastclick_test fastclick_test:--desktop casino_decor_test care_test care_test:--desktop")
 fi
 
 if [ -n "$ONLY" ]; then
@@ -112,6 +112,7 @@ for l in "${LANES[@]}"; do
 done
 wait
 
+ENGINE_ERRORS="Lambda capture at index|does not have any 'meta' values|\"!is_inside_tree\(\)\" is true|\"p_size <= 0\" is true"
 for l in "${LANES[@]}"; do
 	IFS='|' read -r n tch su <<<"$l"
 	for s in $su; do
@@ -125,11 +126,16 @@ for l in "${LANES[@]}"; do
 		# (autoloads such as Kit can't be named yet) are only noise.
 		serr=$(grep -E "SCRIPT ERROR" "$WORK/$t.log" | grep -cv "Compile Error")
 		[ "$serr" != 0 ] && res="$res, $serr script errors"
+		# Engine errors a script can't see but a player's log fills with: a
+		# lambda whose nodes were freed, get_meta with no default, a node
+		# used outside the tree, a font size of 0. They fail the suite too.
+		eerr=$(grep -cE "$ENGINE_ERRORS" "$WORK/$t.log")
+		[ "$eerr" != 0 ] && res="$res, $eerr engine errors"
 		if [ "$code" != 0 ] || [ -z "$res" ] || [ "$res" != "Failures: 0" ]; then
 			FAIL=1
 			echo "FAIL $t ($res, exit $code)"
 			# Each FAIL line with the detail lines printed just above it (indented), so a flake says why.
-			grep -E -B6 "^FAIL|SCRIPT ERROR" "$WORK/$t.log" | grep -E "^FAIL|SCRIPT ERROR|^  " | grep -v -E "Compile Error|^ +at: " | head -16 | sed 's/^/    /'
+			grep -E -B6 "^FAIL|SCRIPT ERROR|$ENGINE_ERRORS" "$WORK/$t.log" | grep -E "^FAIL|SCRIPT ERROR|$ENGINE_ERRORS|^  " | grep -v -E "Compile Error|^ +at: " | head -16 | sed 's/^/    /'
 		else
 			echo "ok   $t"
 		fi

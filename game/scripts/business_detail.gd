@@ -1250,6 +1250,8 @@ func _on_buy() -> void:
 	var m0 := Game.milestone_mult(id)
 	var got := Game.buy_units(id, want)
 	if got > 0:
+		if Game.milestone_mult(id) <= m0 + 0.0001:
+			Kit.sound("buy")   # a milestone plays its fanfare instead
 		_milestone_check(m0)
 		Kit.haptic("light" if got == 1 else "success")
 		Motion.pop(_units_value, 1.15)
