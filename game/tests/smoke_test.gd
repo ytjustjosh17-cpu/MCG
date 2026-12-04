@@ -1666,6 +1666,7 @@ func _run() -> void:
 		await process_frame
 	_check(true, "every tab opens with the old save")
 	_savefiles(game)
+	await _price_chips(game, main)
 	game.reset_game()
 	print("Failures: ", _fails)
 	quit(1 if _fails > 0 else 0)
@@ -4483,3 +4484,79 @@ func _logo_checks() -> void:
 	for q in top + bottom:
 		reach = maxf(reach, q.length())
 	_check(absf(reach - SunMark.REACH) < 0.01 and top[0].y < 0.0 and bottom[0].y > 0.0 and SunMark.box(8.0).y == 18.0, "SunMark matches geometry.txt (reach %.3f r)" % reach)
+
+func _chip_fills(rows: Array, buttons: Array) -> int:
+	## How many PriceChip fills (TEXT) a page shows: Row value labels and buttons.
+	var n := 0
+	for r in rows:
+		if r == null or not (r as Control).is_visible_in_tree():
+			continue
+		var sb = (r as Row).value_l.get_theme_stylebox("normal")
+		if sb is StyleBoxFlat and (sb as StyleBoxFlat).bg_color == UI.TEXT:
+			n += 1
+	for b in buttons:
+		if b == null or not (b as Control).is_visible_in_tree():
+			continue
+		var sb = (b as Button).get_theme_stylebox("normal")
+		if sb is StyleBoxFlat and (sb as StyleBoxFlat).bg_color == UI.TEXT:
+			n += 1
+	return n
+
+
+func _price_chips(game, main) -> void:
+	## 1.6 PriceChip: one look for every pay or claim chip, and a fill means
+	## the one best next buy on the screen, never more than one, never one
+	## you can't pay for.
+	game.reset_game()
+	_check(PriceChip.state(false, true) == PriceChip.WAIT and PriceChip.state(true, true) == PriceChip.PICK and PriceChip.state(true) == PriceChip.READY, "PriceChip: a pick you can't pay is a wait, not a fill")
+	var b := PriceChip.make("£1K")
+	root.add_child(b)
+	await process_frame
+	var sb := b.get_theme_stylebox("normal") as StyleBoxFlat
+	var shape := b.size.y + sb.expand_margin_top + sb.expand_margin_bottom
+	_check(b.size.y >= 48.0 and absf(shape - PriceChip.SHAPE_H) < 0.5 and sb.bg_color.a == 0.0 and sb.border_color == UI.DIM and sb.border_width_top == 1, "PriceChip: a 36 px ready shape (1 px DIM edge) in a 48 px tap target (%d in %d)" % [int(shape), int(b.size.y)])
+	PriceChip.paint(b, PriceChip.WAIT)
+	sb = b.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(sb.bg_color.a == 0.0 and sb.border_width_top == 0 and b.get_theme_color("font_color") == UI.SUB and bool(b.get_meta("blocked", false)), "PriceChip: wait is SUB words with no edge, and a tap says not yet")
+	PriceChip.paint(b, PriceChip.PICK)
+	sb = b.get_theme_stylebox("normal") as StyleBoxFlat
+	_check(sb.bg_color == UI.TEXT and b.get_theme_color("font_color") == UI.INK and not bool(b.get_meta("blocked", true)), "PriceChip: the pick is the TEXT fill")
+	b.queue_free()
+	_check(ClaimList.claim_pill_box().bg_color.a == 0.0 and ClaimList.claim_pill_box().border_color == UI.DIM, "Claim pills use the PriceChip ready look")
+	_check(PriceChip.short_eta(1e30) == "" and PriceChip.wait_text("£5", 1e30) == "£5", "PriceChip: a wait months away shows just the price")
+	# Head office: with cash for several upgrades, exactly one fill, on the cheapest.
+	game.cash = 2.5e6
+	var ho = HeadOfficePage.new()
+	main.push(ho)
+	await create_timer(0.5).timeout
+	ho.refresh()
+	var pid := HeadOfficePage.pick_id()
+	var pick_cost := INF
+	for u in Data.UPGRADES:
+		if String(u[0]) == pid:
+			pick_cost = float(u[3])
+	_check(pid != "" and pick_cost <= game.cash and _chip_fills(ho._rows.values() + [ho._away], []) == 1, "Head office: one filled chip, on a buy you can pay (%s)" % pid)
+	game.cash = 0.0
+	ho.refresh()
+	_check(HeadOfficePage.pick_id() == "" and _chip_fills(ho._rows.values() + [ho._away], []) == 0, "Head office: no fill when nothing is in reach")
+	main.pop()
+	await create_timer(0.5).timeout
+	# A company page: at most one fill across +1, Expand, the upgrade and partners.
+	game.cash = 1e9
+	_check(game.open_business("shop", "Chip Test") and game.biz.has("shop"), "PriceChip: a company to look at")
+	game.buy_units("shop", 3)
+	for cash in [0.0, 5e3, 5e5, 5e7]:
+		game.cash = cash
+		var bd = BusinessDetail.new("shop")
+		main.push(bd)
+		await create_timer(0.5).timeout
+		bd.refresh()
+		var fills := _chip_fills(bd._syn_rows.values(), [bd._buy, bd._exp_btn, bd._up_btn, bd._service_btn, bd._tw_btn])
+		var which: Array = []
+		for k in ["_buy", "_exp_btn", "_up_btn", "_service_btn", "_tw_btn"]:
+			if bd.get(k) != null and _chip_fills([], [bd.get(k)]) > 0:
+				which.append(k)
+		_check(fills <= 1 and (fills == 0 or cash > 0.0), "Company page at %s: at most one filled pay button, none with no cash (%s)" % [game.money_short(cash), ",".join(which)])
+		main.pop()
+		await create_timer(0.5).timeout
+	game.reset_game()
