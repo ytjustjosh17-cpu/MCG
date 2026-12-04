@@ -496,6 +496,7 @@ func _build_desk() -> void:
 	_col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	body.add_child(_col)
 	body.resized.connect(_fit_col)
+	resized.connect(_fit_col)
 	_tab_boxes = []
 	_parts = []
 	_one_order = {}
@@ -741,7 +742,9 @@ func _fit_col() -> void:
 	## one content rule).
 	if _col == null:
 		return
-	var w := body.size.x
+	# The page's own room, never the body's size: the body is never narrower
+	# than the columns it holds, so a smaller window would keep it wide.
+	var w := desk_content_width()
 	var two := w >= COL_MIN * 2.0 + COL_GAP
 	var cw := minf(DESK_COL, floorf((w - COL_GAP) * 0.5)) if two else minf(DESK_COL, w)
 	if two != _two or not _placed:

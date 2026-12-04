@@ -578,9 +578,9 @@ func _build_next_up() -> void:
 	_next_p.name = "NextUp"
 	_side.add_child(_next_p)
 	_next_t = DeskTable.new([
-		{"key": "name", "title": "Rival", "min": 96, "semibold": true},
-		{"key": "prog", "title": "", "min": 48},
-		{"key": "gap", "title": "", "width": 72, "align": "right", "sortable": false},
+		{"key": "name", "title": "Rival", "min": 150, "semibold": true},   # names stay whole
+		{"key": "prog", "title": "", "min": 24, "ratio": 0.5},
+		{"key": "gap", "title": "", "width": 64, "align": "right", "sortable": false},
 	])
 	_next_t.selectable = false
 	_next_t.set_header_visible(false)
