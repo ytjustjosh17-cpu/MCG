@@ -2402,6 +2402,8 @@ func _earn_hero() -> void:
 	_ok(hero != null and hero.is_visible_in_tree() and hero.text.begins_with(String(g.CUR)) and same == 1 and hs > biggest and hs >= 46,
 		"Earn: the cash is the hero, once on screen (%s; %d figures; %d against %d)" % [hero.text if hero != null else "none", same, hs, biggest])
 	_ok(tb != null and not tb.cash_shown() and not (tb.get("cash_block") as Control).is_visible_in_tree(), "Earn: the status bar leaves its cash to the page")
+	var aim = kit.cash_target.call() if kit.cash_target.is_valid() else null
+	_ok(aim is Vector2 and hero.get_global_rect().grow(4.0).has_point(aim), "Earn: claimed money flies to Earn's own cash (%s)" % str(aim))
 	main.tab_request(1)
 	await _settle(0.3)
 	_ok(tb != null and tb.cash_shown() and (tb.get("cash_block") as Control).is_visible_in_tree(), "another section: the status bar shows the cash again")

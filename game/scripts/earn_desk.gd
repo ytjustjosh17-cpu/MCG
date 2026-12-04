@@ -72,6 +72,7 @@ class Tile extends Button:
 	var sub_l: Label
 	var bar: Bar
 	var _look := ""
+	var _wants_glyph := true
 
 	func _init(kind: String, title: String) -> void:
 		focus_mode = Control.FOCUS_NONE   # Space taps the tower, never a tile that kept focus
@@ -134,9 +135,18 @@ class Tile extends Button:
 		var need := f.get_string_size(title_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x \
 			+ f.get_string_size(value_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 8.0 + 2.0
 		var room := size.x - 32.0
-		var show := need + 22.0 + 12.0 <= room
-		if glyph.visible != show:
-			glyph.visible = show
+		var want := need + 22.0 + 12.0 <= room
+		if want != _wants_glyph:
+			_wants_glyph = want
+		# The row of tiles keeps or drops its glyphs together.
+		var all := true
+		var sibs: Array = get_parent().get_children() if get_parent() != null else [self]
+		for t in sibs:
+			if t is Tile and not (t as Tile)._wants_glyph:
+				all = false
+		for t in sibs:
+			if t is Tile and (t as Tile).glyph.visible != all:
+				(t as Tile).glyph.visible = all
 
 	func _paint(look: String) -> void:
 		if look == _look:

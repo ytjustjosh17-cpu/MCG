@@ -295,8 +295,8 @@ the API are in [LAYOUT.md](LAYOUT.md) "Desktop".
   shadow, lines 32 high with the hover wash (`ContextMenu.open`). They offer
   what a click already can, faster; nothing lives only there.
 - **Earn ("One Earn")**: the cash is the page's hero at the top left (Tanker
-  76 at 1080 high, 60 at 768, 46 under 740 units), with "+£X/h income an
-  hour" under it (or the bank glyph and "£X in bank" with auto deposit). The
+  76 at 1080 high, 60 at 768, 46 under 740 units), with "+£X/h income"
+  under it (or the bank glyph and "£X in bank" with auto deposit). The
   status bar hides its own cash on Earn only, so the cash is never shown
   twice. Keys, Service, Spend smart and its gear sit at the top right. Under
   the tower a row of three tiles (`EarnDesk.Tile`: Level, Boost, Auto clicker),

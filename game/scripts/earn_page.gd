@@ -965,7 +965,7 @@ static func smart_why(res = null) -> String:
 	## carries one.
 	if res is Dictionary and String((res as Dictionary).get("why", "")) != "":
 		return String((res as Dictionary).get("why", ""))
-	return String(Game.get("smart_why")) if Game.get("smart_why") != null else ""
+	return Game.smart_why
 
 
 var _hold_fired := false   # a long press opened the settings: ignore its release
@@ -1043,19 +1043,13 @@ static func afford(cost: float) -> String:
 	## there is one, else the income-only estimate.
 	if Kit.desktop:
 		return BusinessPage.eta(cost)   # the same plan, the one computer time style
-	if Game.has_method("afford_text"):
-		return String(Game.call("afford_text", cost))
-	return BusinessPage.eta(cost)
+	return Game.afford_text(cost)
 
 
 static func tap_excess() -> float:
 	## How far tap "heat" is over the tired line (0 = not tired). Heat cools
 	## Data.TAP_HEAT_COOL a second; past TAP_HEAT_MAX taps pay a tenth.
-	## Read from Game's own fields until it offers an accessor (see report).
-	if Game.has_method("tap_heat_excess"):
-		return float(Game.call("tap_heat_excess"))
-	var heat := maxf(0.0, Game._tap_heat - float(Time.get_ticks_msec() - Game._heat_ms) / 1000.0 * Data.TAP_HEAT_COOL)
-	return maxf(0.0, heat - Data.TAP_HEAT_MAX)
+	return Game.tap_heat_excess()
 
 
 func _tick() -> void:
@@ -1130,6 +1124,24 @@ func _tick_chips(shown: float, tired: bool) -> void:
 		_rush.text = "×2 companies, rent · %s" % BusinessPage.clk(Game.rush_until - Game.now())
 		(_rush.get_parent() as Control).tooltip_text = "Rush: " + GoalsPage.rush_text()
 	_buff_row.visible = Game.frenzy_active() or Game.rush_active()
+	_wrap_buffs()
+
+
+func _wrap_buffs() -> void:
+	## Frenzy and Rush share a line on the art; where that line would run
+	## past the art (a narrow phone), Rush takes a line of its own.
+	var rc := _rush.get_parent() as Control
+	var room := _card.size.x - 24.0
+	var row_w := 0.0
+	for c in _buff_row.get_children():
+		if (c as Control).visible and c != rc:
+			row_w += (c as Control).get_combined_minimum_size().x + 6.0
+	var own := rc.visible and row_w > 0.0 and row_w + rc.get_combined_minimum_size().x > room
+	if own and rc.get_parent() == _buff_row:
+		rc.reparent(_chips, false)
+		_chips.move_child(rc, _buff_row.get_index() + 1)
+	elif not own and rc.get_parent() == _chips:
+		rc.reparent(_buff_row, false)
 
 
 func _show_tasks() -> void:
@@ -1166,7 +1178,7 @@ static func share_text(share: float) -> String:
 
 static func auto_now() -> float:
 	## The auto clicker's live rate (W2: it can slow while taps run hot).
-	return float(Game.call("auto_rate_now")) if Game.has_method("auto_rate_now") else Game.auto_rate()
+	return Game.auto_rate_now()
 
 
 static func auto_name() -> String:
@@ -1293,7 +1305,7 @@ func _build_desk() -> void:
 	fig.name = "Figure"
 	fig.mouse_filter = Control.MOUSE_FILTER_PASS
 	_dk_rate_row.add_child(fig)
-	_dk_rate_sub = UI.label("income an hour", Kit.fs_body(), EarnDesk.sub())
+	_dk_rate_sub = UI.label("income", Kit.fs_body(), EarnDesk.sub())
 	_dk_rate_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dk_rate_row.add_child(_dk_rate_sub)
 	_bank_ic.reparent(_dk_rate_row)
@@ -1421,7 +1433,7 @@ func _dk_cash_size(h: float) -> int:
 	## 768, 46 on a short window.
 	if h >= 900.0:
 		return 76
-	if h >= 660.0:
+	if h >= 740.0:
 		return 60
 	return 46
 
@@ -1541,7 +1553,7 @@ func _refresh_desk() -> void:
 
 
 func _refresh_rate_desk() -> void:
-	## "+£307K/h income an hour"; with Auto deposit also "[bank] £512K in
+	## "+£307K/h income"; with Auto deposit also "[bank] £512K in
 	## bank, cash stays put" (a click opens the Bank).
 	var fig := _dk_rate_row.get_node("Figure") as Label
 	var t := UI.per_h(Game.income_per_hour, true) if Game.income_per_hour > 0.0 else UI.per_h(0.0)
@@ -1551,7 +1563,7 @@ func _refresh_rate_desk() -> void:
 	var bk := Game.banking()
 	_bank_ic.visible = bk
 	_dk_bank_l.visible = bk
-	_dk_rate_sub.text = "income an hour" if not bk else "an hour,"
+	_dk_rate_sub.text = "income" if not bk else "income,"
 	if bk:
 		var bt := "%s in bank, cash stays put" % Game.money_short(Game.savings())
 		if _dk_bank_l.text != bt:
