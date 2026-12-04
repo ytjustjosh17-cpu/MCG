@@ -184,7 +184,7 @@ static func span_text(s: float) -> String:
 static func value_text(v: float, kind: String) -> String:
 	match kind:
 		"rate":
-			return StatsPage.per_h(v)
+			return UI.per_h(v)
 		"days":
 			return "%d day%s" % [int(v), "" if int(v) == 1 else "s"]
 		"count":

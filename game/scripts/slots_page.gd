@@ -111,15 +111,7 @@ func is_busy() -> bool:
 
 func _build_ladder() -> void:
 	## Line bets in 1-2-5 steps; the total (x20 lines) never passes the max bet.
-	var cap := Game.casino_max_bet()
-	_ladder = []
-	for e in range(-2, 16):
-		for m in [1.0, 2.0, 5.0]:
-			var v: float = m * pow(10.0, e)
-			if math.total_bet(v) <= cap + 0.0001:
-				_ladder.append(v)
-	if _ladder.is_empty():
-		_ladder = [0.01]
+	_ladder = bet_ladder(math.total_bet)
 	_bet_i = clampi(_bet_i, 0, _ladder.size() - 1)
 
 
@@ -134,16 +126,7 @@ func game_id() -> String:
 func _default_bet() -> int:
 	## The line bet you used last time on this machine, if the table still
 	## allows it; else about 1% of your chips, within the limits.
-	var keep := CasinoGame.saved_bet(game_id())
-	for i in range(_ladder.size()):
-		if keep > 0.0 and absf(float(_ladder[i]) - keep) <= keep * 0.001:
-			return i
-	var want := maxf(Game.chips() * 0.01, 0.2)
-	var best := 0
-	for i in range(_ladder.size()):
-		if math.total_bet(float(_ladder[i])) <= want:
-			best = i
-	return best
+	return ladder_start(_ladder, game_id(), math.total_bet)
 
 
 func line_bet() -> float:

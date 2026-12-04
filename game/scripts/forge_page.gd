@@ -135,15 +135,7 @@ func _chip_box(parent: Control) -> PanelContainer:
 
 func _build_ladder() -> void:
 	## Bets in 1-2-5 steps; the stake (with the ante, if on) never passes the max.
-	var cap := Game.casino_max_bet()
-	_ladder = []
-	for e in range(-2, 16):
-		for m in [1.0, 2.0, 5.0]:
-			var v: float = m * pow(10.0, e)
-			if math.stake(v, ante) <= cap + 0.0001:
-				_ladder.append(v)
-	if _ladder.is_empty():
-		_ladder = [0.01]
+	_ladder = bet_ladder(func(v: float) -> float: return math.stake(v, ante))
 	_bet_i = clampi(_bet_i, 0, _ladder.size() - 1)
 
 
@@ -158,16 +150,7 @@ func game_id() -> String:
 func _default_bet() -> int:
 	## The bet you used last time, if the table still allows it; else about
 	## 1% of your chips, within the limits.
-	var keep := CasinoGame.saved_bet(game_id())
-	for i in range(_ladder.size()):
-		if keep > 0.0 and absf(float(_ladder[i]) - keep) <= keep * 0.001:
-			return i
-	var want := maxf(Game.chips() * 0.01, 0.2)
-	var best := 0
-	for i in range(_ladder.size()):
-		if float(_ladder[i]) <= want:
-			best = i
-	return best
+	return ladder_start(_ladder, game_id(), func(v: float) -> float: return v)
 
 
 func bet() -> float:

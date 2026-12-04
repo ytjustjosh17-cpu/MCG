@@ -74,13 +74,6 @@ static func desk_width(most := -1.0) -> float:
 	return Kit.main_width() - DESK_SIDE - _desk_right(most)
 
 
-static func per_h(v: float, plus := false) -> String:
-	## A money rate an hour. On a computer one form everywhere, "£9K/h" (no
-	## space); phones keep their own "£9K /h". (The shell's UI.per_h, once it
-	## lands, gives the same text.)
-	return UI.per_h(v, plus)
-
-
 static func dur(s: float) -> String:
 	## A length of time: UI.dur ("1d 18h", "3h 5m", "45m") on a computer,
 	## Game.clock on phones (as they always were).

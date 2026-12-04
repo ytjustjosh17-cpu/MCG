@@ -167,7 +167,7 @@ func refresh() -> void:
 	_worth_chart.queue_redraw()
 	_income_chart.queue_redraw()
 	_worth_l.text = Game.money_short(Game.net_worth())
-	_income_l.text = per_h(Game.income_per_hour)
+	_income_l.text = UI.per_h(Game.income_per_hour)
 	_income_box.visible = HistoryChart.has_income()
 	if _mix != null:
 		_mix.queue_redraw()
@@ -181,7 +181,7 @@ func refresh() -> void:
 		"taps": Game.group(Game.taps),
 		"earned": _money(Game.total_earned),
 		"played": _played(float(c.get("play_s", 0.0))),
-		"best": per_h(float(c.get("best_income", Game.income_per_hour))),
+		"best": UI.per_h(float(c.get("best_income", Game.income_per_hour))),
 		"crits": Game.group(int(c.get("crits", 0))),
 		"suns": Game.group(int(c.get("suns", 0))),
 		"units": Game.group(int(c.get("units_bought", 0))),
@@ -213,12 +213,6 @@ func refresh() -> void:
 		(_cells[k] as Label).text = String(vals[k])
 	if Kit.desktop:
 		_refresh_desk()
-
-
-static func per_h(v: float) -> String:
-	## A rate: "£9K/h" on a computer (UI.per_h, the one desktop format), the
-	## phone's "£9K /h" as before.
-	return UI.per_h(v) if Kit.desktop else Game.money_short(v) + " /h"
 
 
 static func _money(v: float) -> String:
@@ -580,8 +574,8 @@ func _refresh_desk() -> void:
 	for i in range(parts.size()):
 		var pt: Array = parts[i]
 		var v := maxf(0.0, float(pt[1]))
-		rows.append({"id": "m%d" % i, "lead": _mix_dot(i, dcols[i]), "dim": v <= 0.0,
-			"cells": {"src": String(pt[0]), "rate": per_h(v) if v > 0.0 else "None", "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
+		rows.append({"id": "m%d" % i, "lead": key_dot(_dots, i, dcols[i]), "dim": v <= 0.0,
+			"cells": {"src": String(pt[0]), "rate": UI.per_h(v) if v > 0.0 else "None", "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
 			"sort": {"src": i, "rate": v, "share": v}})
 	_d_mix.set_rows(rows)
 
@@ -589,15 +583,17 @@ func _refresh_desk() -> void:
 var _dots := {}
 
 
-func _mix_dot(i: int, c: Color) -> Control:
-	if not _dots.has(i):
+static func key_dot(dots: Dictionary, i: int, c: Color) -> Control:
+	## The colour key before each kind of money in a table (Stats, Profile):
+	## made once per place `i` and kept in `dots`, its shade set to `c`.
+	if not dots.has(i):
 		var holder := CenterContainer.new()
 		var dot := Panel.new()
 		dot.custom_minimum_size = Vector2(10, 10)
 		holder.add_child(dot)
-		_dots[i] = holder
-	var d := (_dots[i] as Control).get_child(0) as Panel
+		dots[i] = holder
+	var d := (dots[i] as Control).get_child(0) as Panel
 	if d.get_meta("c", Color.TRANSPARENT) != c:
 		d.set_meta("c", c)
 		d.add_theme_stylebox_override("panel", UI.box(c, 5))
-	return _dots[i]
+	return dots[i]

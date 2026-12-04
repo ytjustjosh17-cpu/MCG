@@ -1618,7 +1618,7 @@ func _dk_refresh_shares() -> void:
 	_dk_stat(0, "My shares", Game.money(v), "What all your shares are worth at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %s." % UI.dur(Game.next_dividend_in()))
+	_dk_stat(3, "Dividends", UI.per_h(dph), "Paid on the hour. Next in %s." % UI.dur(Game.next_dividend_in()))
 	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Game.CUR + "0", "Every dividend your shares have paid")
 	_dk_reinvest.visible = dph > 0.0
 	var rows: Array = []
@@ -1664,12 +1664,12 @@ func _dk_mine_row(sym: String, held: float, book: Dictionary, tip: String) -> Di
 func _dk_refresh_props() -> void:
 	_dk_stat(0, "My property", Game.money(Game.props_value()), "What your homes and offices are worth now")
 	_dk_stat(1, "Owned", "%d of %d" % [Game.props_owned(), Game.property_count()], "Island estates join the list once the Rebirth tree opens them")
-	_dk_stat(2, "Rent", Plain.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income")
+	_dk_stat(2, "Rent", UI.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income")
 	var best := -1
 	for i in range(Game.property_count()):
 		if not Game.prop_owned(i) and Game.cash >= Game.prop_price(i) and (best < 0 or Game.prop_price(i) > Game.prop_price(best)):
 			best = i
-	_dk_stat(3, "Best you can buy", String(Data.property(best)[0]) if best >= 0 else "-", ("%s for %s rent" % [Plain.money(Game.prop_price(best)), Plain.per_h(Game.rent_quote(best))]) if best >= 0 else "Nothing in reach yet")
+	_dk_stat(3, "Best you can buy", String(Data.property(best)[0]) if best >= 0 else "-", ("%s for %s rent" % [Plain.money(Game.prop_price(best)), UI.per_h(Game.rent_quote(best))]) if best >= 0 else "Nothing in reach yet")
 	(_dk_stats[4] as Control).visible = false
 	var rows: Array = []
 	var mine: Array = []
@@ -1681,7 +1681,7 @@ func _dk_refresh_props() -> void:
 		var can := Game.cash >= Game.prop_price(i)
 		var back_h := Game.prop_price(i) / maxf(rent, 0.0001)
 		var state := "Owned" if own else ("Can buy" if can else Plain.money(Game.prop_price(i) - Game.cash) + " to go")
-		var tip := "%s · %s\n%s for %s rent: pays for itself in about %s" % [p[0], p[1], Plain.money(Game.prop_price(i)), Plain.per_h(rent), Plain.dur(back_h * 3600.0)]
+		var tip := "%s · %s\n%s for %s rent: pays for itself in about %s" % [p[0], p[1], Plain.money(Game.prop_price(i)), UI.per_h(rent), Plain.dur(back_h * 3600.0)]
 		if not own:
 			var wait := Plain.wait_fix(ItemsPage.wait_text(Game.prop_price(i)))
 			if not can and wait != "":
@@ -1750,7 +1750,7 @@ func _dk_refresh_pups() -> void:
 			var imp: Array = Data.IMPROVEMENTS[int(u["k"])]
 			var cost: float = u["cost"]
 			var can := Game.cash >= cost
-			var tip := "%s at %s: %s for %s rent\nPays for itself in about %s. Click to open %s." % [imp[0], home, Plain.money(cost), Plain.per_h(float(u["gain"]), true), Plain.dur(cost / maxf(float(u["gain"]), 0.0001) * 3600.0), home]
+			var tip := "%s at %s: %s for %s rent\nPays for itself in about %s. Click to open %s." % [imp[0], home, Plain.money(cost), UI.per_h(float(u["gain"]), true), Plain.dur(cost / maxf(float(u["gain"]), 0.0001) * 3600.0), home]
 			if not can:
 				var wait := Plain.wait_fix(ItemsPage.wait_text(cost))
 				tip += "\nNeed %s more" % Plain.money(cost - Game.cash) + (" · Afford in " + wait if wait != "" else "")
@@ -1781,7 +1781,7 @@ func _dk_refresh_coins() -> void:
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Earns", Plain.per_h(sph + mph), "Locks %s · Miners %s" % [Plain.per_h(sph), Plain.per_h(mph)])
+	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s · Miners %s" % [UI.per_h(sph), UI.per_h(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
 	var rows: Array = []
 	var mine: Array = []

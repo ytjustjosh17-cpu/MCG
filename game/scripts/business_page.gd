@@ -335,7 +335,7 @@ static func plain_value(r: Row, text: String, color: Color = UI.SUB) -> void:
 static func change_text(before: float, after: float, unit := " /h", pct := true) -> String:
 	## "£2.4K → £3.5K /h (+45%)": what a purchase changes, short enough for a
 	## row's sub-line on a phone. Only presentation: the numbers come from the game.
-	## A computer writes rates without the space ("/h", see per_h()).
+	## A computer writes rates without the space ("/h", see UI.per_h()).
 	if Kit.desktop and unit == " /h":
 		unit = "/h"
 	var s := "%s → %s%s" % [Game.money_short(before), Game.money_short(after), unit]
@@ -343,12 +343,6 @@ static func change_text(before: float, after: float, unit := " /h", pct := true)
 		var p := (after - before) / before * 100.0
 		s += " (%s%d%%)" % ["+" if p >= 0.0 else "−", int(round(absf(p)))]
 	return s
-
-
-static func per_h(v: float) -> String:
-	## A money rate the one desktop way: "£9K/h" (no space). Same output as
-	## the shell's UI.per_h(); this file's own copy until that lands.
-	return Game.money_short(v) + "/h"
 
 
 static func clk(s: float) -> String:
@@ -801,7 +795,7 @@ func _d_refresh() -> void:
 	# Strip.
 	_d_strip_panel.visible = has
 	var per_hour := Game.business_per_hour()
-	_d_income.set_value(per_h(per_hour))
+	_d_income.set_value(UI.per_h(per_hour))
 	var away := int(Game.away_steps()["hours_now"])
 	_d_income.tooltip_text = "Every company together, an hour, every bonus in\n%s a day · Earns for up to %s while you're away\n\n%s" % [Game.money_short(per_hour * 24.0), UI.dur(away * 3600.0), _d_income_parts()]
 	var building := 0
@@ -897,13 +891,13 @@ func _d_row(id: String) -> Dictionary:
 			next_t = Game.money_short(float(nb["cost"]))
 			next_sort = float(nb["cost"])
 			pay_t = payback_text(float(nb["cost"]), float(nb["gain"]))
-			tip_next = "Next unit %s adds %s" % [Game.money_short(float(nb["cost"])), per_h(float(nb["gain"]))]
+			tip_next = "Next unit %s adds %s" % [Game.money_short(float(nb["cost"])), UI.per_h(float(nb["gain"]))]
 		"expand":
 			can = Game.cash >= float(nb["cost"])
 			next_t = "Expand · " + Game.money_short(float(nb["cost"]))
 			next_sort = float(nb["cost"])
 			pay_t = payback_text(float(nb["cost"]), float(nb["gain"]))
-			tip_next = "Expand to stage %d for %s: +%s at once" % [stage + 1, Game.money_short(float(nb["cost"])), per_h(float(nb["gain"]))]
+			tip_next = "Expand to stage %d for %s: +%s at once" % [stage + 1, Game.money_short(float(nb["cost"])), UI.per_h(float(nb["gain"]))]
 		"building":
 			units_t = "Building"
 			next_t = clk(float(nb["left"]))
@@ -942,7 +936,7 @@ func _d_row(id: String) -> Dictionary:
 	var all := Game.business_per_hour()
 	var share_t := (" (%d%% of company income)" % int(round(inc / all * 100.0))) if all > 0.0 else ""
 	var tip := "%s (%s) · Stage %d of %d%s · %d/%d %s\n%s%s · %s\n%s" % [String(s["name"]), String(b["name"]), stage, Data.MAX_STAGE, medal_t, units, cap, unit_word,
-		per_h(inc), share_t, cond_line, tip_next]
+		UI.per_h(inc), share_t, cond_line, tip_next]
 	if not notes.is_empty():
 		tip += "\n" + " · ".join(notes)
 	tip += "\nRight-click to buy, service or expand"
@@ -982,8 +976,8 @@ func _d_act(id: String, nb: Dictionary, can: bool):
 		btn.text = t
 	PriceChip.paint(btn, PriceChip.state(can), false)   # one chip look for Buy and Expand alike
 	var cost := float(nb["cost"])
-	var does := ("Buy 1 %s for %s: +%s" % ["unit", Game.money_short(cost), per_h(float(nb["gain"]))]) if what == "unit" \
-		else ("Expand to stage %d for %s: +%s once built" % [int(Game.biz[id]["stage"]) + 1, Game.money_short(cost), per_h(float(nb["gain"]))])
+	var does := ("Buy 1 %s for %s: +%s" % ["unit", Game.money_short(cost), UI.per_h(float(nb["gain"]))]) if what == "unit" \
+		else ("Expand to stage %d for %s: +%s once built" % [int(Game.biz[id]["stage"]) + 1, Game.money_short(cost), UI.per_h(float(nb["gain"]))])
 	btn.tooltip_text = does + ("" if can else "\n" + _need_text(cost))
 	return btn
 
@@ -992,12 +986,12 @@ func _d_income_parts() -> String:
 	## How company income sits in all income (the status bar's figure):
 	## companies + share dividends + property rent, from the game's own sums.
 	var parts: Dictionary = Game._income_parts
-	var lines: Array = ["Companies %s" % per_h(float(parts.get("biz", 0.0)))]
+	var lines: Array = ["Companies %s" % UI.per_h(float(parts.get("biz", 0.0)))]
 	if float(parts.get("div", 0.0)) > 0.0:
-		lines.append("Share dividends %s" % per_h(float(parts.get("div", 0.0))))
+		lines.append("Share dividends %s" % UI.per_h(float(parts.get("div", 0.0))))
 	if float(parts.get("rent", 0.0)) > 0.0:
-		lines.append("Property rent %s" % per_h(float(parts.get("rent", 0.0))))
-	lines.append("All income %s (the status bar)" % per_h(Game.income_per_hour))
+		lines.append("Property rent %s" % UI.per_h(float(parts.get("rent", 0.0))))
+	lines.append("All income %s (the status bar)" % UI.per_h(Game.income_per_hour))
 	return "\n".join(lines)
 
 
@@ -1141,7 +1135,7 @@ func _d_refresh_split() -> void:
 	if rest > 0.0 and all > 0.0:
 		segs.append([rest / all, split_col(SPLIT_N)])
 	_d_split_bar.set_parts(segs)
-	_d_split_cap.text = per_h(all)
+	_d_split_cap.text = UI.per_h(all)
 	var lines := n + (1 if rest > 0.0 else 0)
 	while _d_split_rows.get_child_count() < lines:
 		_d_split_rows.add_child(SplitRow.new())
@@ -1154,9 +1148,9 @@ func _d_refresh_split() -> void:
 			var id: String = parts[i][1]
 			var v := float(parts[i][0])
 			r.fill(split_col(i), String(Game.biz[id]["name"]), String(Data.business(id)["name"]),
-				"%d%%" % int(round(v / all * 100.0)) if all > 0.0 else "0%", per_h(v))
+				"%d%%" % int(round(v / all * 100.0)) if all > 0.0 else "0%", UI.per_h(v))
 		else:
-			r.fill(split_col(SPLIT_N), "%d more" % (parts.size() - n), "", "%d%%" % int(round(rest / all * 100.0)), per_h(rest))
+			r.fill(split_col(SPLIT_N), "%d more" % (parts.size() - n), "", "%d%%" % int(round(rest / all * 100.0)), UI.per_h(rest))
 	_d_split_panel.tooltip_text = "How company income splits between your companies, every bonus in"
 
 
@@ -1191,7 +1185,7 @@ func _d_refresh_next(picks: Array) -> void:
 	if _d_next_btn.text != t:
 		_d_next_btn.text = t
 	Plain.desk_enabled(_d_next_btn, can, true)
-	_d_next_btn.tooltip_text = "Best next step · %s: +%s%s" % [String(Game.biz[id]["name"]), per_h(float(nb["gain"])), "" if can else "\n" + _need_text(cost)]
+	_d_next_btn.tooltip_text = "Best next step · %s: +%s%s" % [String(Game.biz[id]["name"]), UI.per_h(float(nb["gain"])), "" if can else "\n" + _need_text(cost)]
 
 
 func _d_buy_next(id: String) -> void:

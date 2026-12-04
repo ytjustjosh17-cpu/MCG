@@ -1635,6 +1635,113 @@ static func denoms(max_bet: float) -> Array:
 	return out
 
 
+# ---- chip tables (roulette and sic bo) ---------------------------------------
+
+static func fill_chip_row(row: HBoxContainer, denoms: Array, chip: float, save_key: String, sound: String, on_pick: Callable) -> float:
+	## The chip buttons under a chip table: one per value in `denoms`, the
+	## chosen one lit. Returns the chip in use: `chip` while it is still a
+	## value, else the one you used last time, else the second smallest.
+	## A tap plays `sound` ("" for none), saves the chip under `save_key` and
+	## calls on_pick(value).
+	for ch in row.get_children():
+		ch.queue_free()
+	if not denoms.has(chip):
+		var keep := saved_bet(save_key)
+		chip = keep if denoms.has(keep) else (denoms[1] if denoms.size() > 1 else denoms[0])
+	for i in range(denoms.size()):
+		var v: float = denoms[i]
+		var cb := ChipButton.new(v, i)
+		if not Kit.desktop:
+			cb.custom_minimum_size = Vector2(48, 52)   # five chips and Clear in one row
+		cb.selected = is_equal_approx(v, chip)
+		cb.pressed.connect(func():
+			Kit.haptic("selection")
+			if sound != "":
+				Kit.sound(sound)
+			save_bet(save_key, v)
+			on_pick.call(v)
+			for o in row.get_children():
+				if o is ChipButton:
+					(o as ChipButton).selected = is_equal_approx((o as ChipButton).value, v)
+					o.queue_redraw())
+		row.add_child(cb)
+	return chip
+
+
+static func bets_total(bets: Dictionary) -> float:
+	## Everything on a chip table: {key: {type, arg, amount}}.
+	var t := 0.0
+	for k in bets.keys():
+		t += float(bets[k]["amount"])
+	return t
+
+
+static func again_bets(bets: Dictionary, last_bets: Dictionary, again_b: Control) -> Dictionary:
+	## Rebet or ×2 on a chip table: the last round's bets on an empty table,
+	## or what's there doubled. {} (with a shake and a word why) when they
+	## can't go down: nothing to rebet, over the table limit or the chips.
+	var next := {}
+	if bets.is_empty():
+		if last_bets.is_empty():
+			Motion.shake(again_b)
+			return {}
+		next = last_bets.duplicate(true)
+	else:
+		next = bets.duplicate(true)
+		for k in next.keys():
+			next[k]["amount"] = float(next[k]["amount"]) * 2.0
+	var t := bets_total(next)
+	if t > Game.casino_max_bet() + 0.001:
+		Kit.toast("Table limit %s" % Game.money_short(Game.casino_max_bet()))
+		Motion.shake(again_b)
+		return {}
+	if t > Game.chips() + 0.001:
+		Kit.toast("Not enough chips · tap Buy")
+		Motion.shake(again_b)
+		return {}
+	return next
+
+
+static func rebet_total(bets: Dictionary, last_bets: Dictionary, busy: bool) -> float:
+	## A computer with an empty table: what the last round's bets cost again,
+	## if they can go down now (else 0). The main button then rebets and plays.
+	if not Kit.desktop or busy or not bets.is_empty() or last_bets.is_empty():
+		return 0.0
+	var t := bets_total(last_bets)
+	if t > Game.casino_max_bet() + 0.001 or t > Game.chips() + 0.001:
+		return 0.0
+	return t
+
+
+static func bet_ladder(cost: Callable) -> Array:
+	## Bets in 1-2-5 steps (forge, slots) whose cost(bet) stays within the
+	## table limit; [0.01] when none does.
+	var cap := Game.casino_max_bet()
+	var out: Array = []
+	for e in range(-2, 16):
+		for m in [1.0, 2.0, 5.0]:
+			var v: float = m * pow(10.0, e)
+			if float(cost.call(v)) <= cap + 0.0001:
+				out.append(v)
+	return out if not out.is_empty() else [0.01]
+
+
+static func ladder_start(ladder: Array, key: String, cost: Callable) -> int:
+	## Where a bet ladder starts: the bet you used last time (saved under
+	## `key`), if the table still allows it; else the biggest whose cost(bet)
+	## is about 1% of your chips (at least 0.2).
+	var keep := saved_bet(key)
+	for i in range(ladder.size()):
+		if keep > 0.0 and absf(float(ladder[i]) - keep) <= keep * 0.001:
+			return i
+	var want := maxf(Game.chips() * 0.01, 0.2)
+	var best := 0
+	for i in range(ladder.size()):
+		if float(cost.call(float(ladder[i]))) <= want:
+			best = i
+	return best
+
+
 static func default_bet(max_bet: float) -> float:
 	## A game's first bet: about 2% of the table limit, as a round amount.
 	return minf(nice(max_bet * 0.02), max_bet)

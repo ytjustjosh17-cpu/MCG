@@ -317,8 +317,8 @@ static func wood_rail(ci: CanvasItem, rect: Rect2, radius := 20.0, width := 14.0
 				b = a + Vector2(0, run_y * span)
 		ci.draw_line(a, b, gc, 1.0, true)
 	# Varnish: a bright line on the outer top edge and a soft sheen on the crown.
-	ci.draw_polyline(_top_arc(rect.grow(-1.5), maxf(1.0, radius - 1.5)), Color(UI.BRASS_GLINT, 0.3), 1.2, true)
-	ci.draw_polyline(_top_arc(rect.grow(-width * 0.35), maxf(1.0, radius - width * 0.35)), Color(UI.BRASS_GLINT, 0.12), maxf(1.0, width * 0.18), true)
+	ci.draw_polyline(CasinoGame._top_edge(rect.grow(-1.5), maxf(1.0, radius - 1.5)), Color(UI.BRASS_GLINT, 0.3), 1.2, true)
+	ci.draw_polyline(CasinoGame._top_edge(rect.grow(-width * 0.35), maxf(1.0, radius - width * 0.35)), Color(UI.BRASS_GLINT, 0.12), maxf(1.0, width * 0.18), true)
 	var inner := rect.grow(-width)
 	if _ok(inner, maxf(0.0, radius - width)):
 		ci.draw_polyline(closed(UI.rounded_rect_poly(inner.grow(0.5), maxf(0.0, radius - width + 0.5))), UI.WALNUT_DARK.darkened(0.5), 1.5, true)
@@ -338,7 +338,7 @@ static func leather_rail(ci: CanvasItem, rect: Rect2, radius := 20.0, width := 1
 		var col := UI.LEATHER.darkened(0.35).lerp(UI.LEATHER.lerp(UI.STITCH, 0.4), prof)
 		ci.draw_polyline(closed(UI.rounded_rect_poly(rect.grow(-g - 0.5), maxf(1.0, radius - g - 0.5))), col, 1.6, true)
 	var mid := rect.grow(-width * 0.5)
-	ci.draw_polyline(_top_arc(rect.grow(-width * 0.3), maxf(1.0, radius - width * 0.3)), Color(UI.STITCH.lightened(0.3), 0.25), maxf(1.0, width * 0.2), true)
+	ci.draw_polyline(CasinoGame._top_edge(rect.grow(-width * 0.3), maxf(1.0, radius - width * 0.3)), Color(UI.STITCH.lightened(0.3), 0.25), maxf(1.0, width * 0.2), true)
 	var pts := closed(UI.rounded_rect_poly(mid, maxf(1.0, radius - width * 0.5), 10))
 	_dashes(ci, pts, 4.0, 3.0, Color(UI.STITCH, 0.9), 1.0)
 	var inner := rect.grow(-width)
@@ -385,7 +385,7 @@ static func brass_rect(ci: CanvasItem, rect: Rect2, radius := 12.0, width := 3.0
 		var ca := UI.BRASS_LO.lerp(UI.BRASS_HI, 0.5 + 0.5 * cos(angles[i] - LIGHT_ANGLE))
 		var cb := UI.BRASS_LO.lerp(UI.BRASS_HI, 0.5 + 0.5 * cos(angles[j] - LIGHT_ANGLE))
 		ci.draw_polygon(PackedVector2Array([outer[i], outer[j], inner[j], inner[i]]), PackedColorArray([ca, cb, cb, ca]))
-	ci.draw_polyline(_top_arc(rect.grow(-width * 0.5), maxf(1.0, radius - width * 0.5)), Color(UI.BRASS_GLINT, 0.35), maxf(1.0, width * 0.3), true)
+	ci.draw_polyline(CasinoGame._top_edge(rect.grow(-width * 0.5), maxf(1.0, radius - width * 0.5)), Color(UI.BRASS_GLINT, 0.35), maxf(1.0, width * 0.3), true)
 
 
 # ---- light: neon, bulbs, room ---------------------------------------------------------
@@ -538,19 +538,6 @@ static func closed(pts: PackedVector2Array) -> PackedVector2Array:
 	if p.size() > 0:
 		p.append(p[0])
 	return p
-
-
-static func _top_arc(r: Rect2, radius: float) -> PackedVector2Array:
-	## The upper part of a rounded rect: down the left corner, along the top,
-	## round the right corner (where the light from above lands).
-	var pts := PackedVector2Array()
-	for i in 7:
-		var a := PI + PI * 0.5 * float(i) / 6.0
-		pts.append(Vector2(r.position.x + radius, r.position.y + radius) + Vector2(cos(a), sin(a)) * radius)
-	for i in 7:
-		var a := PI * 1.5 + PI * 0.5 * float(i) / 6.0
-		pts.append(Vector2(r.end.x - radius, r.position.y + radius) + Vector2(cos(a), sin(a)) * radius)
-	return pts
 
 
 static func _dashes(ci: CanvasItem, pts: PackedVector2Array, dash: float, gap: float, col: Color, w: float) -> void:

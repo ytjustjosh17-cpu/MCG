@@ -296,7 +296,7 @@ func _d_refresh() -> void:
 		var can := Game.cash >= cost
 		var pay := BusinessPage.payback_text(cost, inc)
 		var wait := BusinessPage.eta(cost)
-		var tip := "%s · 1 unit · %s once open" % [String(b["name"]), BusinessPage.per_h(inc)]
+		var tip := "%s · 1 unit · %s once open" % [String(b["name"]), UI.per_h(inc)]
 		if pay != "":
 			tip += "\nPays back its %s in %s" % [Game.money_short(cost), pay]
 		tip += ("\nClick to open it" if can else "\nNeed %s more" % Game.money_short(cost - Game.cash) + ("" if wait == "" else " · " + wait))

@@ -260,7 +260,7 @@ func _refresh_desk() -> void:
 	if not own:
 		var rent := Game.rent_quote(index)
 		_dk_stats[0].cap.text = "Rent"
-		_dk_stats[0].set_value(Plain.per_h(rent))
+		_dk_stats[0].set_value(UI.per_h(rent))
 		_dk_stats[1].cap.text = "Price"
 		_dk_stats[1].set_value(Game.money_short(price))
 		_dk_stats[2].set_value(Plain.dur(Game.prop_payback_h(index) * 3600.0))
@@ -276,7 +276,7 @@ func _refresh_desk() -> void:
 		return
 	var rent_now := Game.prop_rent(index)
 	_dk_stats[0].cap.text = "Rent"
-	_dk_stats[0].set_value(Plain.per_h(rent_now))
+	_dk_stats[0].set_value(UI.per_h(rent_now))
 	_dk_stats[0].tooltip_text = "Rent an hour with the upgrades done"
 	_dk_stats[1].cap.text = "Worth"
 	_dk_stats[1].set_value(Game.money_short(Game.prop_value(index)))

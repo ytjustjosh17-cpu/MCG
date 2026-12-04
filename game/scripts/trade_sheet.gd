@@ -365,7 +365,7 @@ func _update() -> void:
 		# What the savings would really earn an hour afterwards (after the cap).
 		var left_saved := Game.savings() + (amount if dep else -amount)
 		var full := BankPage.full_rate_up_to()
-		_sub.text = "Then earns %s" % Plain.per_h(BankPage.saved_earns(left_saved))
+		_sub.text = "Then earns %s" % UI.per_h(BankPage.saved_earns(left_saved))
 		if dep and left_saved > full * 1.001:
 			_sub.text += " (only the first %s earns)" % Game.money_short(full)
 		_after.text = "After: %s saved · %s cash" % [Game.money_short(Game.savings() + (amount if dep else -amount)), Game.money_short(Game.cash + (-amount if dep else amount))]
@@ -405,7 +405,7 @@ func _update() -> void:
 			# The real rate once these are locked (after the limit on all locks).
 			var la := AssetDetail.lock_after(sym, units)
 			# "8.6% a day · £354 /h": the rate and the £ an hour of the whole lock after this.
-			_sub.text = "%s a day" % AssetDetail.pct_text(float(la["day"])) + ((" · " + Plain.per_h(float(la["hour"]))) if float(la["hour"]) >= 0.01 else "")
+			_sub.text = "%s a day" % AssetDetail.pct_text(float(la["day"])) + ((" · " + UI.per_h(float(la["hour"]))) if float(la["hour"]) >= 0.01 else "")
 			# Lock earnings left: what more locks can still earn an hour, for all
 			# coins together. Past it, the extra coins earn nothing more.
 			var room := Game.stake_room_left()
@@ -417,7 +417,7 @@ func _update() -> void:
 				_sub.text += "\n" + AssetDetail.lock_limit_text()
 			var warns: Array = []
 			if over:
-				warns.append(("Only %s of this %s earns (lock cap)." % [Plain.per_h(room), Plain.per_h(adds)]) if room > 0.0 else "Lock cap reached: this adds nothing.")
+				warns.append(("Only %s of this %s earns (lock cap)." % [UI.per_h(room), UI.per_h(adds)]) if room > 0.0 else "Lock cap reached: this adds nothing.")
 			warns.append(("Restarts %s lock" if Game.staked(sym) > 0.0 else "Locked for %s") % Plain.hours(Data.STAKE_LOCK_H))
 			_warn.visible = not warns.is_empty()
 			_warn_l.text = "\n".join(warns)

@@ -474,9 +474,9 @@ class CollectionPage extends Page:
 		_bonus.text = _bonus_text()
 		var g := ItemsPage.gain_h(b)
 		if done:
-			_gain.text = "Until you rebirth" + ((" · " + Plain.per_h(g, true)) if g >= 1.0 else "")
+			_gain.text = "Until you rebirth" + ((" · " + UI.per_h(g, true)) if g >= 1.0 else "")
 		else:
-			_gain.text = (Plain.per_h(g, true) + " now") if g >= 1.0 else "Adds to all income"
+			_gain.text = (UI.per_h(g, true) + " now") if g >= 1.0 else "Adds to all income"
 		_bar.value = have
 		_have.text = "%d/%d" % [have, total]
 		var cost_left := 0.0
@@ -849,12 +849,12 @@ static func full_rows(n: int, most: int) -> int:
 func _dk_refresh() -> void:
 	var now := bonus_now()
 	_dk_stats[0].set_value(pct(now))
-	_dk_stats[1].set_value(Plain.per_h(gain_h(now), true) if now > 0.0 and Game.base_income() > 0.0 else "-")
+	_dk_stats[1].set_value(UI.per_h(gain_h(now), true) if now > 0.0 and Game.base_income() > 0.0 else "-")
 	# Name the base: the bonus is a % of income before every bonus (gain_h).
 	var before := gain_h(1.0)
 	var based := now > 0.0 and before > 0.0
-	_dk_stats[1].tooltip_text = ("%s of %s (income before bonuses)" % [pct(now), Plain.per_h(before)]) if based else "Per hour, at your income now"
-	var ht := ("%s of %s (income before bonuses)\n" % [pct(now), Plain.per_h(before)] if based else "") + "Items sell back for %d%%" % int(round(Data.ITEM_RESALE * 100.0))
+	_dk_stats[1].tooltip_text = ("%s of %s (income before bonuses)" % [pct(now), UI.per_h(before)]) if based else "Per hour, at your income now"
+	var ht := ("%s of %s (income before bonuses)\n" % [pct(now), UI.per_h(before)] if based else "") + "Items sell back for %d%%" % int(round(Data.ITEM_RESALE * 100.0))
 	if _dk_how.text != ht:
 		_dk_how.text = ht
 		_dk_stats[0].tooltip_text = "Sets and home, until you rebirth\n" + ht
@@ -884,7 +884,7 @@ func _dk_refresh() -> void:
 			_move.text = t
 		Plain.desk_enabled(_move, can, true)
 		var g := gain_h(Data.HOME_BONUS)
-		_next.text = "Next: %s +%d%%" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" · " + Plain.per_h(g, true)) if g >= 1.0 else "")
+		_next.text = "Next: %s +%d%%" % [String(Data.HOMES[Game.home + 1][0]), step] + ((" · " + UI.per_h(g, true)) if g >= 1.0 else "")
 	else:
 		_next.text = "Top home"
 	# Casino.
@@ -914,7 +914,7 @@ func _dk_refresh() -> void:
 		var tip := "%s: %s income" % [String(col["name"]), pct(b)]
 		var g := gain_h(b)
 		if g >= 1.0:
-			tip += " (%s now)" % Plain.per_h(g)
+			tip += " (%s now)" % UI.per_h(g)
 		tip += "\n"
 		var left := 0.0
 		for i in total:

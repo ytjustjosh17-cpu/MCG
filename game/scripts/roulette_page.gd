@@ -834,10 +834,7 @@ func _draw_dolly(r: Rect2) -> void:
 
 
 func _table_total() -> float:
-	var t := 0.0
-	for k in _bets.keys():
-		t += float(_bets[k]["amount"])
-	return t
+	return bets_total(_bets)
 
 
 func _bets_list() -> Array:
@@ -968,26 +965,8 @@ func _on_again() -> void:
 	## Rebet turns into ×2 under the finger: a double tap only rebets.
 	if _spinning or Time.get_ticks_msec() < _again_until:
 		return
-	var next := {}
-	if _bets.is_empty():
-		if _last_bets.is_empty():
-			Motion.shake(_again_b)
-			return
-		next = _last_bets.duplicate(true)
-	else:
-		next = _bets.duplicate(true)
-		for k in next.keys():
-			next[k]["amount"] = float(next[k]["amount"]) * 2.0
-	var t := 0.0
-	for k in next.keys():
-		t += float(next[k]["amount"])
-	if t > Game.casino_max_bet() + 0.001:
-		Kit.toast("Table limit %s" % Game.money_short(Game.casino_max_bet()))
-		Motion.shake(_again_b)
-		return
-	if t > Game.chips() + 0.001:
-		Kit.toast("Not enough chips · tap Buy")
-		Motion.shake(_again_b)
+	var next := again_bets(_bets, _last_bets, _again_b)
+	if next.is_empty():
 		return
 	Kit.tick()
 	_again_until = Time.get_ticks_msec() + TAP_HOLD_MS   # its own hold: Spin right after stays quick
@@ -1005,16 +984,8 @@ func is_busy() -> bool:
 
 
 func _rebet_total() -> float:
-	## A computer with an empty table: what the last spin's bets cost again,
-	## if they can go down now (else 0). The main button then rebets and spins.
-	if not Kit.desktop or _spinning or not _bets.is_empty() or _last_bets.is_empty():
-		return 0.0
-	var t := 0.0
-	for k in _last_bets.keys():
-		t += float(_last_bets[k]["amount"])
-	if t > Game.casino_max_bet() + 0.001 or t > Game.chips() + 0.001:
-		return 0.0
-	return t
+	## A computer with an empty table: the last spin's bets again, if they can go down now.
+	return rebet_total(_bets, _last_bets, _spinning)
 
 
 func _on_spin() -> void:
@@ -1246,28 +1217,9 @@ func _rebuild_chips() -> void:
 	if d == _denoms:
 		return
 	_denoms = d
-	for ch in _chip_row.get_children():
-		ch.queue_free()
-	if not _denoms.has(_chip):
-		# The chip you used last time, else the second smallest.
-		var keep := CasinoGame.saved_bet("roulette_chip")
-		_chip = keep if _denoms.has(keep) else (_denoms[1] if _denoms.size() > 1 else _denoms[0])
-	for i in range(_denoms.size()):
-		var v: float = _denoms[i]
-		var cb := ChipButton.new(v, i)
-		if not Kit.desktop:
-			cb.custom_minimum_size = Vector2(48, 52)   # five chips and Clear in one row
-		cb.selected = is_equal_approx(v, _chip)
-		cb.pressed.connect(func():
-			Kit.haptic("selection")
-			_chip = v
-			CasinoGame.save_bet("roulette_chip", v)
-			_tip_cells()
-			for o in _chip_row.get_children():
-				if o is ChipButton:
-					(o as ChipButton).selected = is_equal_approx((o as ChipButton).value, v)
-					o.queue_redraw())
-		_chip_row.add_child(cb)
+	_chip = fill_chip_row(_chip_row, _denoms, _chip, "roulette_chip", "", func(v: float):
+		_chip = v
+		_tip_cells())
 
 
 func refresh() -> void:

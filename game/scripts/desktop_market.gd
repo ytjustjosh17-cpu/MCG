@@ -633,7 +633,7 @@ func _refresh_share_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(0, "My shares", Game.money(v), "What all your shares are worth at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your shares moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Prices only: dividends are counted apart." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Dividends", Plain.per_h(dph), "Paid on the hour. Next in %s.%s" % [UI.dur(Game.next_dividend_in()), ("\n" + div_cap_note()) if div_capped() else ""])
+	_dk_stat(3, "Dividends", UI.per_h(dph), "Paid on the hour. Next in %s.%s" % [UI.dur(Game.next_dividend_in()), ("\n" + div_cap_note()) if div_capped() else ""])
 	_dk_stat(4, "Paid so far", "+" + Plain.money(paid_out) if paid_out >= 0.01 else Game.CUR + "0", "Every dividend your shares have paid")
 	_dk_reinvest.visible = dph > 0.0
 	# The bonus rules sit in the Sector bonus and Best hold bonus tooltips;
@@ -650,7 +650,7 @@ func _refresh_coin_sum(v: float, cost: float, today: float) -> void:
 	_dk_stat(0, "My crypto", Game.money(v), "Free and locked coins at today's prices")
 	_dk_stat(1, "Today", _dk_move(v, today), "How your coins moved in the last day: %s%s" % ["+" if today >= 0.0 else "−", Plain.money(absf(today))], UI.change_color(today) if v > 0.0 else Plain.sub_col())
 	_dk_stat(2, "Profit", _dk_gain(v, cost), "Worth %s, paid %s. Mined coins cost nothing." % [Plain.money(v), Plain.money(cost)], UI.change_color(v - cost) if v > 0.0 and gain_moved(v, cost) else UI.TEXT)
-	_dk_stat(3, "Earns", Plain.per_h(sph + mph), "Locks %s, miners %s" % [Plain.per_h(sph), Plain.per_h(mph)])
+	_dk_stat(3, "Earns", UI.per_h(sph + mph), "Locks %s, miners %s" % [UI.per_h(sph), UI.per_h(mph)])
 	_dk_stat(4, "Mood", "%s · %d" % [mood_name(_mood_value), int(round(_mood_value))], "The whole market's mood, from 0 (panic) to 100 (frenzy)")
 	_dk_hint.text = "Prices swing. Lock coins or buy miners to earn."
 	_dk_hint.visible = Game.coins.is_empty() and Game.rigs_total() == 0
@@ -673,7 +673,7 @@ func _extra_stats() -> Array:
 		out.append(["Best hold bonus", AssetDetail.bonus_text(best), "Hold bonus: %s (full after %s)." % [AssetDetail.hold_rule(), UI.dur(Data.SHARE_HOLD_DAYS * 86400.0)]])
 	elif _coins():
 		var room := Game.stake_room_left()
-		out.append([AssetDetail.LOCK_LEFT, Plain.per_h(room) if room > 0.0 else "None left", AssetDetail.lock_left_tip()])
+		out.append([AssetDetail.LOCK_LEFT, UI.per_h(room) if room > 0.0 else "None left", AssetDetail.lock_left_tip()])
 	return out
 
 
@@ -906,12 +906,12 @@ func _refresh_stakes() -> void:
 						Game.flush_changes())
 				_unlock_btns[sym] = b
 			open_cell = b
-		rows.append({"id": sym, "lead": _dk_lead("s", sym), "tip": "%s %s locked, worth %s. Earns %s, opens %s.\nEarns its value again in coins in about %s (price moves aside)." % [qty_short(q), sym, Plain.money(q * Game.price(sym)), Plain.per_h(earn), ("in " + UI.dur(left)) if left > 0.0 else "now", UI.dur(Game.stake_payback_days(sym) * 86400.0) if Game.stake_payback_days(sym) != INF else "never"],
-			"cells": {"name": c[1], "amt": Plain.money(q * Game.price(sym)), "rate": AssetDetail.pct_text(Game.stake_rate_day(sym)), "earn": Plain.per_h(earn), "open": open_cell},
+		rows.append({"id": sym, "lead": _dk_lead("s", sym), "tip": "%s %s locked, worth %s. Earns %s, opens %s.\nEarns its value again in coins in about %s (price moves aside)." % [qty_short(q), sym, Plain.money(q * Game.price(sym)), UI.per_h(earn), ("in " + UI.dur(left)) if left > 0.0 else "now", UI.dur(Game.stake_payback_days(sym) * 86400.0) if Game.stake_payback_days(sym) != INF else "never"],
+			"cells": {"name": c[1], "amt": Plain.money(q * Game.price(sym)), "rate": AssetDetail.pct_text(Game.stake_rate_day(sym)), "earn": UI.per_h(earn), "open": open_cell},
 			"colors": {"earn": UI.TEXT, "open": Plain.sub_col()}})
 	_stake_t.set_rows(rows)
 	var sph := Game.staking_per_hour()
-	_stake_p.set_title("Locked to earn · %s" % Plain.per_h(sph) if sph > 0.0 else "Locked to earn")
+	_stake_p.set_title("Locked to earn · %s" % UI.per_h(sph) if sph > 0.0 else "Locked to earn")
 	var room := Game.stake_room_left()
 	# Room left sits in the summary; here only the cap, or nothing left.
 	var note := "Locks pay at most %d%% of company and rent income" % int(round(Data.STAKE_CAP * 100.0)) if room > 0.0 else "Cap reached: more locks add nothing"
@@ -929,7 +929,7 @@ func _refresh_miners() -> void:
 	_dk_refresh_ups()
 	var n := Game.rigs_total()
 	_mine_figs[0].set_value("%d of %d" % [n, Data.RIG_MAX])
-	_mine_figs[1].set_value(Plain.per_h(Game.mining_value_per_hour()))
+	_mine_figs[1].set_value(UI.per_h(Game.mining_value_per_hour()))
 	if n >= Data.RIG_MAX:
 		_mine_figs[2].set_value("-")
 		_mine_figs[3].set_value("-")
@@ -938,7 +938,7 @@ func _refresh_miners() -> void:
 		var pb := Game.miner_payback_h()
 		_mine_figs[2].set_value(Plain.money(Game.rig_price()), Plain.afford_col(Game.cash >= Game.rig_price()))
 		_mine_figs[3].set_value(UI.dur(pb * 3600.0) if pb != INF else "At the limit", UI.TEXT if pb != INF else UI.WARN)
-		_mine_figs[3].tooltip_text = "%s for %s more an hour" % [Plain.money(Game.rig_price()), Plain.per_h(gain)] if gain >= 0.01 else "A new miner adds nothing until Better cooling raises the limit"
+		_mine_figs[3].tooltip_text = "%s for %s more an hour" % [Plain.money(Game.rig_price()), UI.per_h(gain)] if gain >= 0.01 else "A new miner adds nothing until Better cooling raises the limit"
 		if Game.cash >= Game.rig_price() and not _rig_btn.get_meta("blocked", false):
 			Page.set_enabled(_rig_btn, true, false)
 	_mine_note.visible = false   # the figures say it

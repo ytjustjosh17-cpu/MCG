@@ -341,9 +341,9 @@ func refresh() -> void:
 			todo += Data.IMPROVEMENTS.size() - upgrades_done(i)
 			todo_gain += float(nu["gain"])
 	_dk_stat(0, "My property", Game.money(Game.props_value()), "What your homes and offices are worth now")
-	_dk_stat(1, "Rent", Plain.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income")
+	_dk_stat(1, "Rent", UI.per_h(Game.rent_per_hour()), "Paid every hour, as part of your income")
 	_dk_stat(2, "Owned", "%d of %d" % [Game.props_owned(), Game.property_count()], "Island estates join the list once the Rebirth tree opens them")
-	_dk_stat(3, "Upgrades to do", str(todo) if Game.props_owned() > 0 else "-", ("The cheapest on each home adds %s rent together" % Plain.per_h(todo_gain, true)) if todo > 0 else "Every upgrade is done")
+	_dk_stat(3, "Upgrades to do", str(todo) if Game.props_owned() > 0 else "-", ("The cheapest on each home adds %s rent together" % UI.per_h(todo_gain, true)) if todo > 0 else "Every upgrade is done")
 	var sell_all := 0.0
 	for i in range(Game.property_count()):
 		if Game.prop_owned(i):
@@ -362,7 +362,7 @@ func _extra_stats() -> Array:
 	var out: Array = []
 	if Game.props_owned() > 0:
 		var g := Game.props_value_growth()
-		out.append(["Value growth", Plain.per_h(g, true) if g > 0.0 else "Fully grown", "What your homes gain in worth an hour: +%d%% a day for %s after you buy, up to +%d%%" % [int(round(Data.PROP_VALUE_GROW * 100.0)), UI.dur(Data.PROP_GROW_DAYS * 86400.0), int(round(Data.PROP_VALUE_GROW * Data.PROP_GROW_DAYS * 100.0))]])
+		out.append(["Value growth", UI.per_h(g, true) if g > 0.0 else "Fully grown", "What your homes gain in worth an hour: +%d%% a day for %s after you buy, up to +%d%%" % [int(round(Data.PROP_VALUE_GROW * 100.0)), UI.dur(Data.PROP_GROW_DAYS * 86400.0), int(round(Data.PROP_VALUE_GROW * Data.PROP_GROW_DAYS * 100.0))]])
 		var growing := 0
 		for i in range(Game.property_count()):
 			if Game.prop_owned(i) and Game.property_rent_growth(i) < Data.PROP_RENT_GROW * Data.PROP_GROW_DAYS - 0.0001:
@@ -437,7 +437,7 @@ func _refresh_next() -> void:
 	var rent := Game.rent_quote(_n_i)
 	var can := Game.cash >= price
 	_n_figs[0].set_value(Plain.money(price), Plain.afford_col(can))
-	_n_figs[1].set_value(Plain.per_h(rent))
+	_n_figs[1].set_value(UI.per_h(rent))
 	_n_figs[2].set_value(UI.dur(Game.prop_payback_h(_n_i) * 3600.0))
 	var bt := ("Buy · " + Plain.money(price)) if can else ("Need " + Plain.money(price - Game.cash))
 	if _n_buy.text != bt:
@@ -468,7 +468,7 @@ func _refresh_list() -> void:
 			continue
 		var back_h := Game.prop_payback_h(i)
 		var state := "Owned" if own else ("Can buy" if can else Plain.money(Game.prop_price(i) - Game.cash) + " to go")
-		var tip := "%s, %s\n%s for %s rent: pays for itself in about %s" % [p[0], p[1], Plain.money(Game.prop_price(i)), Plain.per_h(rent), UI.dur(back_h * 3600.0)]
+		var tip := "%s, %s\n%s for %s rent: pays for itself in about %s" % [p[0], p[1], Plain.money(Game.prop_price(i)), UI.per_h(rent), UI.dur(back_h * 3600.0)]
 		tip += "\nClick to open it" if own else "\nClick to show it above, double click for its page"
 		rows.append({"id": "p%d" % i, "tip": tip,
 			"cells": {"name": p[0], "place": p[1], "price": Plain.money(price), "rent": Plain.money(rent), "back": UI.dur(back_h * 3600.0), "state": state},
@@ -609,7 +609,7 @@ class HomeCard extends PanelContainer:
 	func update(extra: String) -> void:
 		if not Game.prop_owned(index):
 			return
-		_rent.text = Plain.per_h(Game.prop_rent(index))
+		_rent.text = UI.per_h(Game.prop_rent(index))
 		_worth.text = Plain.money(Game.prop_value(index))
 		var done := DeskProperty.upgrades_done(index)
 		if done != _done:
@@ -638,7 +638,7 @@ class HomeCard extends PanelContainer:
 			_btn.text = t
 		var can := Game.cash >= float(nu["cost"])
 		Plain.desk_enabled(_btn, can)
-		_btn.tooltip_text = "%s: %s rent for %s. Pays for itself in about %s." % [nu["name"], Plain.per_h(float(nu["gain"]), true), Plain.money(float(nu["cost"])), UI.dur(float(nu["cost"]) / maxf(float(nu["gain"]), 0.0001) * 3600.0)]
+		_btn.tooltip_text = "%s: %s rent for %s. Pays for itself in about %s." % [nu["name"], UI.per_h(float(nu["gain"]), true), Plain.money(float(nu["cost"])), UI.dur(float(nu["cost"]) / maxf(float(nu["gain"]), 0.0001) * 3600.0)]
 		if not can:
 			_btn.tooltip_text += "\nNeed %s more" % Plain.money(float(nu["cost"]) - Game.cash)
 

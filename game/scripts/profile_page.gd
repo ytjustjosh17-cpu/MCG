@@ -1106,7 +1106,7 @@ func _refresh_desk() -> void:
 		var key := String(PARTS[i][0])
 		var v := float(vals[key])
 		var share := maxf(0.0, v) / total if total > 0.0 else 0.0
-		rows.append({"id": key, "lead": _money_dot(i, dcols[i]),
+		rows.append({"id": key, "lead": StatsPage.key_dot(_dots, i, dcols[i]),
 			"cells": {"kind": String(PARTS[i][1]), "value": Game.money_short(v), "share": "%d%%" % roundi(share * 100.0)},
 			"sort": {"kind": i, "value": v, "share": share}, "tip": String(tips[key])})
 	_d_money.set_rows(rows)
@@ -1132,41 +1132,13 @@ func _refresh_income() -> void:
 	var rows: Array = []
 	for i in range(parts.size()):
 		var v: float = vals[i]
-		if not _inc_dots.has(i):
-			var holder := CenterContainer.new()
-			holder.custom_minimum_size = Vector2(10, 0)
-			var dot := Panel.new()
-			dot.custom_minimum_size = Vector2(10, 10)
-			holder.add_child(dot)
-			_inc_dots[i] = holder
-		var d := (_inc_dots[i] as Control).get_child(0) as Panel
-		if d.get_meta("c", Color.TRANSPARENT) != dcols[i]:
-			d.set_meta("c", dcols[i])
-			d.add_theme_stylebox_override("panel", UI.box(dcols[i], 5))
-		rows.append({"id": "i%d" % i, "lead": _inc_dots[i], "dim": v <= 0.0,
-			"cells": {"src": String(parts[i][0]), "rate": StatsPage.per_h(v), "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
+		rows.append({"id": "i%d" % i, "lead": StatsPage.key_dot(_inc_dots, i, dcols[i]), "dim": v <= 0.0,
+			"cells": {"src": String(parts[i][0]), "rate": UI.per_h(v), "share": "%d%%" % roundi(v / total * 100.0) if total > 0.0 else "0%"},
 			"sort": {"src": i, "rate": v, "share": v}})
 	_d_inc.set_rows(rows)
 
 
 var _dots := {}
-
-
-func _money_dot(i: int, c: Color) -> Control:
-	## The colour key before each kind (made once, reused by the table; its
-	## shade follows the part's place in the ramp).
-	if not _dots.has(i):
-		var holder := CenterContainer.new()
-		holder.custom_minimum_size = Vector2(10, 0)
-		var dot := Panel.new()
-		dot.custom_minimum_size = Vector2(10, 10)
-		holder.add_child(dot)
-		_dots[i] = holder
-	var d := (_dots[i] as Control).get_child(0) as Panel
-	if d.get_meta("c", Color.TRANSPARENT) != c:
-		d.set_meta("c", c)
-		d.add_theme_stylebox_override("panel", UI.box(c, 5))
-	return _dots[i]
 
 
 func _refresh_side() -> void:

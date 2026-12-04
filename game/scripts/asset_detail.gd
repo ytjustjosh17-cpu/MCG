@@ -270,7 +270,7 @@ static func lock_earn_text(la: Dictionary, who := "Earns") -> String:
 	## the whole lock, so a preview names it (who: "All your locked XRP then earns").
 	var t := "%s %s a day" % [who, pct_text(float(la["day"]))]
 	if float(la["hour"]) >= 0.01:
-		t += " (%s)" % Plain.per_h(float(la["hour"]))
+		t += " (%s)" % UI.per_h(float(la["hour"]))
 	return t + "."
 
 
@@ -331,7 +331,7 @@ static func qty_pair(base: float, add: float) -> String:
 static func lock_limit_text() -> String:
 	## Why a lock can pay less than the coin's own rate, in plain words.
 	## 1.4: measured against company income and rent (Game.cap_income()).
-	return "All locks pay at most %d%% of company and rent income (%s now)." % [int(round(Data.STAKE_CAP * 100.0)), Plain.per_h(maxf(Game.cap_income(), 200.0) * Data.STAKE_CAP)]
+	return "All locks pay at most %d%% of company and rent income (%s now)." % [int(round(Data.STAKE_CAP * 100.0)), UI.per_h(maxf(Game.cap_income(), 200.0) * Data.STAKE_CAP)]
 
 
 static func change_text(pct: float) -> String:
@@ -779,7 +779,7 @@ func _refresh_desk() -> void:
 	var earn := free * Game.dividend_rate(sym) if kind == "share" else Game.stake_earn_per_hour(sym) + Game.mine_per_hour(sym) * p
 	_own_qty.text = qty_sum([free, locked])
 	_own_val.text = Game.money_short(worth)
-	_own_earn.text = Plain.per_h(earn, true) if earn > 0.0 else Plain.per_h(0.0)
+	_own_earn.text = UI.per_h(earn, true) if earn > 0.0 else UI.per_h(0.0)
 	var gain := worth - paid
 	var pct := gain / paid * 100.0 if paid > 0.0 else 0.0
 	_profit.text = "%s%s" % ["+" if gain >= 0 else "−", Game.money_short(absf(gain))]

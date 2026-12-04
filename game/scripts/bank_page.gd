@@ -839,13 +839,13 @@ func _dk_refresh_more() -> void:
 	var got := float(Game.counters.get("interest_earned", 0.0))
 	_dk_interest.text = ("Paid " + Plain.money(got)) if got >= 0.01 else ""
 	var per_h := Game.savings_per_hour()
-	_rate.text = ("Earns %s" % Plain.per_h(per_h)) if Game.savings() >= 0.01 else "Earns %s%%/h" % _pct(Data.BANK_RATE_H)
+	_rate.text = ("Earns %s" % UI.per_h(per_h)) if Game.savings() >= 0.01 else "Earns %s%%/h" % _pct(Data.BANK_RATE_H)
 	_full.text = ("Only the first %s earns" if Game.savings() > full * 1.001 else "Earns on up to %s") % Plain.money(full)
 	if paused():
 		_rate.text = PAUSED
 		_full.text = "Resumes when the loan is paid"
 	_dk_growth_cap.text = PAUSED if paused() else "Next 7 days"
-	_dk_get[1].set_value(Plain.per_h(per_h) if per_h >= 0.01 else Game.CUR + "0/h")
+	_dk_get[1].set_value(UI.per_h(per_h) if per_h >= 0.01 else Game.CUR + "0/h")
 	_dk_get[1].tooltip_text = PAUSED if paused() else "Earned an hour now"
 	var week := _dk_growth.gain(7 * 24)
 	_dk_get[2].set_value("+" + Plain.money(week) if week >= 0.01 else Game.CUR + "0", UI.UP if week >= 0.01 else UI.TEXT)
