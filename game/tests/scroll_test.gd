@@ -157,6 +157,35 @@ func _run() -> void:
 		_ok(back.visible and back.get_global_rect().position.x > 300.0, "back button sits bottom right")
 		await _wobble_tap(back.get_global_rect().get_center())
 		_ok(main._stack.size() == 0 and not back.visible, "wobbly tap on the back button goes back")
+		# A fast double tap on Back: the second tap lands where Profile slides
+		# in once Back has gone, and must not open it.
+		await _wobble_tap(newb.get_global_rect().get_center())
+		var bc := back.get_global_rect().get_center()
+		for k in 2:
+			_ev_button(bc, true)
+			await process_frame
+			_ev_button(bc, false)
+			await process_frame
+		await create_timer(0.7).timeout
+		_ok(main._stack.size() == 0 and main._current == 1, "a fast double tap on Back goes back once and stays on Business (tab %d)" % main._current)
+		# A page pushed and popped within a frame or two, again and again,
+		# by code and by Back: no crash, nothing left on the stack.
+		for gap in [0, 1, 2, 0, 1, 2]:
+			main.set("_last_push_ms", -100000)
+			main.push(StartBusinessPage.new())
+			for f in gap:
+				await process_frame
+			if gap == 1:
+				_ev_button(back.get_global_rect().get_center(), true)
+				_ev_button(back.get_global_rect().get_center(), false)
+			else:
+				main.pop()
+			await process_frame
+			main.pop()
+			for f in 3:
+				await process_frame
+		await create_timer(0.7).timeout
+		_ok(main._stack.is_empty() and main._current == 1, "pushing and popping a page within a frame or two, six times, leaves the tab as it was")
 	# Items tab: wobbly tap on Move, then on the sheet's Move button.
 	g.counters["rivals"] = float(Data.RIVALS.size())  # no "rival beaten" pop-ups mid-test
 	g.cash = 1.0e6

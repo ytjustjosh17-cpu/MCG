@@ -182,7 +182,7 @@ func _ready() -> void:
 	add_child(top_fade)
 	_build_top_strip()
 	add_child(_nav)
-	_nav.tab_selected.connect(tab_request)
+	_nav.tab_selected.connect(_on_nav_tab)
 	# Back sits next to the tab bar on the right, where the thumb rests.
 	back_btn = UI.flat_button()
 	back_btn.name = "BackButton"
@@ -382,6 +382,8 @@ func pop() -> void:
 		return
 	var p: Control = _stack.pop_back()
 	_stop_push(p)
+	if back_btn != null and back_btn.visible:
+		_last_back_ms = Time.get_ticks_msec()   # Back leaves the bar now (_on_nav_tab)
 	_sync_back()
 	if p.get_parent() == _pane:
 		_pop_pane(p)
@@ -449,6 +451,18 @@ func _clear_stack() -> void:
 
 
 const TAB_DEBOUNCE_MS := 350
+const BACK_GUARD_MS := 400   # a tab tap this soon after Back is Back's own second tap
+var _last_back_ms := -100000
+
+
+func _on_nav_tab(i: int) -> void:
+	## A tap on the tab bar. Back sits in the bar while a page is open and
+	## the tabs slide over when it goes, so a fast double tap on Back used to
+	## land its second tap on Profile: a tap that soon after Back is dropped.
+	if Time.get_ticks_msec() - _last_back_ms < BACK_GUARD_MS:
+		return
+	tab_request(i)
+
 
 
 func tab_request(i: int) -> void:
