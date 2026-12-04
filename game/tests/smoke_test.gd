@@ -3473,6 +3473,7 @@ func _rbfix(game) -> void:
 	spent_ok = game.run_gain() < Data.REBIRTH_MIN and game.rebirth_pending() == 0
 	_check(spent_ok, "rbfix: buying everything with the start cash gives no rebirth (gain %s, %d companies, %d properties)" % [game.money_short(game.run_gain()), game.biz.size(), game.props.size()])
 	game.cash = start
+	game.rewards.clear()   # goals the buys above finished would count too (a rebirth claims them)
 	game.cash += Data.REBIRTH_MIN * 0.99 - game.run_gain()
 	game.recalc()
 	_check(game.rebirth_pending() == 0, "rbfix: just under £10B earned still gives nothing")
@@ -4299,7 +4300,9 @@ func _v16(game) -> void:
 	var why_ok := false
 	for b in Data.BUSINESSES:
 		why_ok = why_ok or game.smart_why.begins_with("Saving for %s, " % String(b["name"]))
-	_check(none.is_empty() and why_ok, "p6 F3: a press that buys nothing names the company buy it waits for (%s)" % game.smart_why)
+	for sy in Data.SYNERGIES:
+		why_ok = why_ok or game.smart_why.begins_with("Saving for %s, " % String(sy[1]))
+	_check(none.is_empty() and why_ok, "p6 F3: a press that buys nothing names the company buy or synergy it waits for (%s)" % game.smart_why)
 	_eco14_setup(game)
 	for id in game.biz.keys():
 		game.biz[id]["units"] = game.capacity(id)
@@ -4334,6 +4337,14 @@ func _v16(game) -> void:
 	game.casino_pay(game.casino_max_win() * 3.0)
 	_check(not small_cut and game.casino_capped, "p6 F1: only a win past the limit counts as capped (the jackpot cut doesn't)")
 	# p2 H1: a clock run ahead and pulled back brings the day markers back; once per 30 days played.
+	# Coordinator: a swap of mined coins (cost 0) books no crypto profit, and the
+	# new coins carry the old cost basis.
+	_eco14_setup(game)
+	game.coins["BTC"] = {"qty": 2.0, "cost": 0.0}
+	var cp0: float = float(game.counters.get("crypto_profit", 0.0))
+	var sw: float = game.convert_coin("BTC", "ETH", 1.0)
+	_check(sw > 0.0 and float(game.counters.get("crypto_profit", 0.0)) == cp0 and float(game.coins["ETH"]["cost"]) < 0.01,
+		"a coin swap books no crypto profit; the new coins keep the old cost (%s)" % game.money_short(float(game.coins["ETH"]["cost"])))
 	game.reset_game(true)
 	var t0: float = game.now()
 	var today: int = game._today()
@@ -4342,9 +4353,11 @@ func _v16(game) -> void:
 	game.daily = {"day": today + 30, "tasks": []}
 	game.weekly = {"week": game._week() + 4, "tasks": []}
 	game.calendar["day"] = today + 30
+	game.casino["wheel_day"] = today + 30
+	game.season = {"week": game._week() + 4, "pts": 0.0, "got": []}
 	game._see_clock(t0)
-	_check(game.streak_day == today and int(game.daily["day"]) == today and int(game.weekly["week"]) == game._week() and int(game.calendar["day"]) == today and game.clock_behind_s() <= Data.CLOCK_TRUST_S + 1.0,
-		"p2 H1: a pull-back brings daily, weekly, calendar and streak back to today")
+	_check(game.streak_day == today and int(game.daily["day"]) == today and int(game.weekly["week"]) == game._week() and int(game.calendar["day"]) == today and int(game.casino["wheel_day"]) == today and int(game.season["week"]) == game._week() and game.clock_behind_s() <= Data.CLOCK_TRUST_S + 1.0,
+		"p2 H1: a pull-back brings daily, weekly, calendar, streak, season and wheel back to today")
 	game.counters["clock_seen"] = t0 + 30.0 * 86400.0
 	game._see_clock(t0)
 	var held_back: bool = game.clock_behind_s() > 20.0 * 86400.0
@@ -4384,6 +4397,8 @@ func _v16(game) -> void:
 	d26["monthly"] = {"month": game._month(), "tasks": [{"id": "suns", "text": "Catch 12 golden suns", "goal": 12.0, "progress": 3.0, "done": false}]}
 	d26["counters"]["rigs_bought"] = 4.0
 	d26["counters"]["auto_bought"] = 2.0
+	d26["counters"]["clock_pulls"] = 1.0
+	d26["payouts"] = [{"amount": 1300.0, "at": game.now() + 1800.0}]
 	d26["history"] = [[1700000000.123, 123456789.123456, 4567.891234]]
 	var f26 := FileAccess.open(game.SAVE_PATH, FileAccess.WRITE)
 	f26.store_string(JSON.stringify(d26))
@@ -4391,6 +4406,6 @@ func _v16(game) -> void:
 	game.load_game()
 	var mt: Dictionary = game.monthly["tasks"][0]
 	game.catch_sun()
-	_check(String(mt["id"]) == "sun" and float(mt["progress"]) == 4.0 and not game.counters.has("rigs_bought") and not game.counters.has("auto_bought") and float(game.history[0][1]) == 123457000.0 and int(game.to_dict()["version"]) == game.SAVE_VERSION,
+	_check(String(mt["id"]) == "sun" and float(mt["progress"]) == 4.0 and not game.counters.has("rigs_bought") and not game.counters.has("auto_bought") and float(game.history[0][1]) == 123457000.0 and int(game.to_dict()["version"]) == game.SAVE_VERSION and game.next_payout().size() == 2 and game.next_payout("shop").is_empty() and game._clock_pull_ok() == (float(game.counters.get("days_played", 0.0)) >= Data.CLOCK_PULL_DAYS),
 		"v26 save loads: the monthly sun goal is moved over and counts, old counters go, history is rounded")
 	game.reset_game(true)

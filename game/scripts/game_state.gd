@@ -2879,7 +2879,12 @@ func buy_asset(kind: String, sym: String, amount_cash: float, count_task := true
 	return true
 
 
-func sell_asset(kind: String, sym: String, fraction: float) -> float:
+var _sold_cost := 0.0   # the cost basis the last sell_asset took off (a swap carries it over)
+
+
+func sell_asset(kind: String, sym: String, fraction: float, swap := false) -> float:
+	## swap: part of a coin swap: no profit or loss is booked (the cost basis
+	## moves to the new coin), so a swap can't win the crypto profit medals.
 	_save_soon = true   # a money action: save within a second (closing the app can't undo it)
 	var book: Dictionary = shares if kind == "share" else coins
 	if not book.has(sym) or not is_finite(fraction):
@@ -2890,9 +2895,11 @@ func sell_asset(kind: String, sym: String, fraction: float) -> float:
 	var cost := float(book[sym]["cost"]) * (qty / total if total > 0.0 else 0.0)
 	var got := qty * price(sym) * (1.0 - Data.SELL_SPREAD)
 	cash += got
-	if kind == "coin":
-		_bump("crypto_profit", got - cost)  # losses count too
-	_record("best_trade", got - cost)
+	_sold_cost = cost
+	if not swap:
+		if kind == "coin":
+			_bump("crypto_profit", got - cost)  # losses count too
+		_record("best_trade", got - cost)
 	book[sym]["qty"] = float(book[sym]["qty"]) - qty
 	book[sym]["cost"] = float(book[sym]["cost"]) - cost
 	if float(book[sym]["qty"]) <= 1e-9 and float(book[sym].get("staked", 0.0)) <= 1e-9:
@@ -2909,10 +2916,14 @@ func convert_coin(from: String, to: String, fraction: float) -> float:
 	if from == to or _coin(to).is_empty() or holding(coins, from) <= 0.0:
 		return 0.0
 	var before := holding(coins, to)
-	var got := sell_asset("coin", from, fraction)
+	var got := sell_asset("coin", from, fraction, true)
 	if got <= 0.0:
 		return 0.0
-	buy_asset("coin", to, got)
+	var basis := _sold_cost
+	if buy_asset("coin", to, got) and coins.has(to):
+		# The new coins carry what the old ones cost (mined coins cost
+		# nothing), so profit is only booked on a real sale.
+		coins[to]["cost"] = maxf(0.0, float(coins[to]["cost"]) - got + basis)
 	GameLog.info("invest", "Converted %s to %s (%s)" % [from, to, money(got)])
 	return holding(coins, to) - before
 
@@ -6107,6 +6118,10 @@ func _days_to_today(t: float) -> void:
 		daily["day"] = today
 	if int(weekly.get("week", -1)) > week:
 		weekly["week"] = week
+	if int(season.get("week", -1)) > week:
+		season["week"] = week
+	if int(casino.get("wheel_day", -1)) > today:
+		casino["wheel_day"] = today   # today's spin stays used; tomorrow's comes on time
 	if int(monthly.get("month", -1)) > month:
 		monthly["month"] = month
 	if int(calendar.get("day", -1)) > today:
