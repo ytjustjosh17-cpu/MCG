@@ -679,12 +679,8 @@ static func risk_name(kind: String, sym: String) -> String:
 	# Coins: from the real typical day's move (Game.coin_day_swing), so the
 	# word never promises less than it moves. Every coin swings a lot: "Low"
 	# means calmer than the others, and the % goes with it (risk_swing).
-	if Game.has_method("coin_day_swing"):
-		var sw := float(Game.call("coin_day_swing", sym))
-		return "Low" if sw <= 21.0 else ("Medium" if sw <= 35.0 else "High")
-	var c := Data.coin(sym)
-	var cv := float(c[3]) if c.size() > 3 else 0.02
-	return "Low" if cv <= 0.012 else ("Medium" if cv <= 0.02 else "High")
+	var sw := Game.coin_day_swing(sym)
+	return "Low" if sw <= 21.0 else ("Medium" if sw <= 35.0 else "High")
 
 
 static func _span(s: float) -> String:
@@ -1022,28 +1018,17 @@ static func miner_capped() -> bool:
 	## page blocks the buy, so a capped miner is never a trap.
 	## Never a dead end: while Better cooling waits for more miners, buying
 	## is the way to it, so it stays open (the note says so).
-	if Game.has_method("miner_block_reason"):
-		return block_reason() != ""   # the game's own rule (buy_miner refuses the same)
-	if Game.rigs_total() >= Data.RIG_MAX or cool_waits():
-		return false
-	return _adds_nothing()
+	return block_reason() != ""   # the game's own rule (buy_miner refuses the same)
 
 
 static func block_reason() -> String:
 	## Why a miner can't be bought now ("" when it can): the game's words.
-	if Game.has_method("miner_block_reason"):
-		return String(Game.call("miner_block_reason"))
-	return "Capped: a new miner adds nothing. Upgrade cooling first." if miner_capped() else ""
+	return Game.miner_block_reason()
 
 
 static func _adds_nothing() -> bool:
 	var gain := Game.miner_gain()
 	return gain < 0.01 or Game.rig_price() / maxf(gain, 0.001) > 24.0 * 365.0
-
-
-static func cool_waits() -> bool:
-	## Better cooling isn't maxed and needs more miners than you have.
-	return Game.miner_up_level("cool") < Game.miner_up_max("cool") and Game.rigs_total() < Game.miner_up_need("cool")
 
 
 func _on_buy_rig() -> void:
@@ -1599,14 +1584,14 @@ static func _dk_move(v: float, today: float) -> String:
 
 static func div_capped() -> bool:
 	## All dividends together have reached the cap (Game.dividends_capped()).
-	return Game.has_method("dividends_capped") and bool(Game.call("dividends_capped"))
+	return Game.dividends_capped()
 
 
 static func div_cap_note() -> String:
 	## One plain line for when dividends are capped, with the part still paid.
 	if not div_capped():
 		return ""
-	var sc := float(Game.call("dividend_cap_scale")) if Game.has_method("dividend_cap_scale") else 1.0
+	var sc := Game.dividend_cap_scale()
 	return "Dividends capped by company income: %d%% paid now." % int(round(sc * 100.0))
 
 

@@ -46,10 +46,10 @@ static func bonus_now() -> float:
 
 static func wait_text(cost: float) -> String:
 	## Roughly how long until you can afford it. Game.afford_text() counts
-	## tapping too (day 1: "a few minutes of tapping"); older games: income only.
-	if Kit.desktop and Game.has_method("afford_plan"):
+	## tapping too (day 1: "a few minutes of tapping").
+	if Kit.desktop:
 		# A computer: the one duration style (UI.dur), "1d 5h", "45m of tapping".
-		var plan: Dictionary = Game.call("afford_plan", cost)
+		var plan: Dictionary = Game.afford_plan(cost)
 		var s := float(plan.get("s", 0.0))
 		if s <= 0.0 or s == INF:
 			return ""
@@ -61,9 +61,7 @@ static func wait_text(cost: float) -> String:
 		if s > 60.0 * 86400.0:
 			return Plain.long_wait(s)   # "4.5 years", not "1636d"
 		return UI.dur(s) + (" of tapping" if bool(plan.get("tap", false)) else "")
-	if Game.has_method("afford_text"):
-		return String(Game.call("afford_text", cost))
-	return Game.eta(cost)
+	return Game.afford_text(cost)
 
 
 static func pct(v: float) -> String:

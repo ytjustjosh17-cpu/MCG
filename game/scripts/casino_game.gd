@@ -520,9 +520,7 @@ static func rad(phone: int) -> int:
 
 static func desk_content_max() -> float:
 	## The widest a section's content gets on a computer (the shell's number).
-	if Kit.has_method("content_max"):
-		return float(Kit.call("content_max"))
-	return 1600.0
+	return Kit.content_max()
 
 
 func desk_board_max() -> Vector2:

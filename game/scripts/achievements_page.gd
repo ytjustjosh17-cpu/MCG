@@ -166,13 +166,8 @@ static func _progress(a: Dictionary) -> String:
 
 static func how(metric: String) -> String:
 	## One plain line on how to earn this kind of medal ("" when its name says it).
-	if Game.has_method("medal_how"):
-		var s := String(Game.call("medal_how", metric))
-		if s != "":
-			return s
-	if metric == "suns":
-		return "Catch golden suns, up to %d a day" % Game.sun_per_day()
-	return String(HOW_SHORT.get(metric, ""))
+	var s := Game.medal_how(metric)
+	return s if s != "" else String(HOW_SHORT.get(metric, ""))
 
 
 static func suns_today() -> int:

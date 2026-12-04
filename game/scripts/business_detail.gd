@@ -699,10 +699,9 @@ func _refresh_edge() -> void:
 		lines.append("More coming back")
 	_tw_note.text = " · ".join(lines)
 	# How the last edit went, once the game can say (W2): "12% earned more".
-	if Game.has_method("house_compare"):
-		var hc = Game.call("house_compare")
-		if hc is Dictionary and not (hc as Dictionary).is_empty():
-			_tw_note.text += "\n%d%% earned %s" % [int(hc["edge"]), String(hc["word"])]
+	var hc := Game.house_compare()
+	if not hc.is_empty():
+		_tw_note.text += "\n%d%% earned %s" % [int(hc["edge"]), String(hc["word"])]
 	_tw_note.visible = true
 
 

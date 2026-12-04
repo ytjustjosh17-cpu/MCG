@@ -376,14 +376,7 @@ for p in ALL_GD:
 #     ours, so the answer is always the same; a check that is always true
 #     hides dead fallback code, and a typo in the name silently skips the call.
 R20_AUTOLOADS = re.findall(r'^(\w+)="\*?res://', re.search(r"\[autoload\](.*?)\n\[", read(os.path.join(GAME, "project.godot")) + "\n[", re.S).group(1), re.M)
-# Files still waiting for their owner's clean-up (1.6 split by file owner);
-# each is removed from here once its has_method checks are gone.
-R20_PENDING = {"items_page.gd", "desktop_bank.gd", "asset_detail.gd", "start_business_page.gd", "earn_page.gd",
-               "property_detail.gd", "casino_game.gd", "business_detail.gd", "invest_page.gd", "bank_page.gd",
-               "achievements_page.gd"}
 for p in ALL_GD:
-    if os.path.basename(p) in R20_PENDING:
-        continue
     for i, l in enumerate(read(p).split("\n"), 1):
         m = re.search(r"\b(%s)\.has_method\(" % "|".join(R20_AUTOLOADS), code_part(l))
         if m:

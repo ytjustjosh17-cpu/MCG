@@ -320,9 +320,7 @@ static func saved_earns(saved: float) -> float:
 
 static func full_rate_up_to() -> float:
 	## Savings above this earn nothing more: the most an hour can pay, at the full rate.
-	if Game.has_method("savings_rate_now"):
-		return float((Game.call("savings_rate_now") as Dictionary).get("full_rate_up_to", 0.0))
-	return saved_earns(1.0e30) / Data.BANK_RATE_H
+	return float(Game.savings_rate_now().get("full_rate_up_to", 0.0))
 
 
 static func back_pct() -> String:
@@ -446,7 +444,7 @@ func _open_term_sheet(days: int, rate: float) -> void:
 			Kit.close_top()
 		else:
 			Kit.haptic("error")
-			var why := String(Game.call("term_block_reason")) if Game.has_method("term_block_reason") else ""
+			var why := Game.term_block_reason()
 			Kit.toast(why if why != "" else "Couldn't lock that"))
 	Kit.press_fx(go)
 

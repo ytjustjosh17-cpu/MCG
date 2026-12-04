@@ -252,9 +252,7 @@ static func pct_text(v: float) -> String:
 
 static func lock_after(s: String, extra: float) -> Dictionary:
 	## What a coin's lock really pays once `extra` more coins are locked, after
-	## the limit on all locks together. Uses Game.stake_rate_day() when the game
-	## has it; else asks stake_earn_per_hour() with the new amount for a moment,
-	## then puts it back, so nothing changes.
+	## the limit on all locks together (Game.stake_rate_day()).
 	## {day: % a day, hour: money an hour, capped: paid less than the coin's full rate}
 	var full := Game.stake_rate(s) * 24.0 * 100.0
 	var p := Game.price(s)
@@ -262,20 +260,8 @@ static func lock_after(s: String, extra: float) -> Dictionary:
 		return {"day": full, "hour": 0.0, "capped": false}
 	var keep := Game.staked(s)
 	var amt := keep + maxf(0.0, extra)
-	var day := 0.0
-	if Game.has_method("stake_rate_day"):
-		# The game's own preview (a % a day, after the shared limit).
-		day = float(Game.call("stake_rate_day", s, maxf(0.0, extra)))
-	else:
-		var c: Dictionary = Game.coins[s]
-		var had := c.has("staked")
-		c["staked"] = amt if amt > 0.0 else 1.0e-6   # nothing yet: the rate the first coin would get
-		var ph := Game.stake_earn_per_hour(s)
-		day = ph * 24.0 / (float(c["staked"]) * p) * 100.0
-		if had:
-			c["staked"] = keep
-		else:
-			c.erase("staked")
+	# The game's own preview (a % a day, after the shared limit).
+	var day := Game.stake_rate_day(s, maxf(0.0, extra))
 	return {"day": day, "hour": amt * p * day / 100.0 / 24.0, "capped": day < full * 0.999}
 
 

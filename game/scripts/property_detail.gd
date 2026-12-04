@@ -106,11 +106,9 @@ func _tenant_short() -> String:
 	## The phone's tenant line, short enough to sit on one line at 320 units
 	## beside the payback ("Rent +4%, rises 23 more days"); the full sentence is in
 	## Game.prop_tenant_text() (the tooltip on a computer).
-	if not (Game.has_method("prop_held_days") and Game.has_method("property_rent_growth")):
-		return Game.prop_tenant_text(index)
 	var days := int(Data.PROP_GROW_DAYS)
-	var d := float(Game.call("prop_held_days", index))
-	var g := int(round(float(Game.call("property_rent_growth", index)) * 100.0))
+	var d := Game.prop_held_days(index)
+	var g := int(round(Game.property_rent_growth(index) * 100.0))
 	if d >= Data.PROP_GROW_DAYS - 0.001:
 		return "Rent +%d%%, at its top" % g
 	var left := days - int(d)

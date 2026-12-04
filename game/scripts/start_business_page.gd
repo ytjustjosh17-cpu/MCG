@@ -170,20 +170,8 @@ func _pick(id: String) -> void:
 
 static func open_income(id: String) -> float:
 	## What a new company pays an hour the moment it opens: the game's own
-	## number. Without Game.open_income_preview(), it opens the company for a
-	## moment on the game's numbers (the same entry open_business makes),
-	## reads its income and puts everything back.
-	if Game.has_method("open_income_preview"):
-		return float(Game.call("open_income_preview", id))
-	if Game.biz.has(id):
-		return Game.biz_income(id)
-	var b := Data.business(id)
-	if b.is_empty():
-		return 0.0
-	Game.biz[id] = {"name": "", "stage": 1, "units": 1, "exp_until": 0.0, "invested": float(b["cost"]), "cond": Data.SERVICE_AT}
-	var v := Game.biz_income(id)
-	Game.biz.erase(id)
-	return v
+	## number (Game.open_income_preview()).
+	return Game.open_income_preview(id)
 
 
 func _open(id: String, nm: String) -> void:

@@ -3,38 +3,20 @@ extends RefCounted
 ## The Bank's pictures on a computer (BankPage, Kit.desktop): the savings
 ## growth chart, a fixed term's bar on the term ladder and the loan's
 ## payments on a timeline. Every figure comes from the game's own sums:
-## savings grow by Game.savings_per_hour() (asked through
-## BankPage.saved_earns()), a term pays its Data rate, a loan its payments.
-##
-## E1 (economy, 1.4) slots: project() uses Game.savings_projection(start,
-## hours) and loan_quote() Game.loan_quote(amount) when the game has them;
-## term_payout() reads the payout Game.terms() reports.
+## project() is Game.savings_projection(start, hours), loan_quote() is
+## Game.loan_quote(amount) and term_payout() reads the payout Game.terms() reports.
 
 
 static func project(start: float, hours: int) -> Array:
 	## Savings hour by hour for `hours` hours from `start`, interest left in
 	## (as the game pays it): the game's own rate and its cap.
-	if Game.has_method("savings_projection"):
-		var got = Game.call("savings_projection", start, hours)
-		if got is Array and (got as Array).size() == hours + 1:
-			return got
-	var out: Array = [start]
-	var b := start
-	for h in hours:
-		b += BankPage.saved_earns(b)
-		out.append(b)
-	return out
+	return Game.savings_projection(start, hours)
 
 
 static func loan_quote(amount: float) -> Dictionary:
 	## {payment, count, every_h, total} for a loan of `amount` (the same sums
 	## Game.take_loan uses).
-	if Game.has_method("loan_quote"):
-		var q = Game.call("loan_quote", amount)
-		if q is Dictionary and (q as Dictionary).has("payment"):
-			return q
-	var total := Game.loan_total(amount)
-	return {"payment": total / float(Data.LOAN_PAYMENTS), "count": Data.LOAN_PAYMENTS, "every_h": Data.LOAN_EVERY_H, "total": total}
+	return Game.loan_quote(amount)
 
 
 static func project_unpaused(start: float, hours: int, full: float) -> Array:
