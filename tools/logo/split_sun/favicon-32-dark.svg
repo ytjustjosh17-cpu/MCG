@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="t">
+  <title id="t">Sol</title>
+  <path fill="#D8E6E3" d="M3 15L29 15L29 17L3 17Z"/>
+  <path fill="#FF1A0F" d="M21 15L3 15C3 10.03 7.03 6 12 6C16.97 6 21 10.03 21 15ZM29 17C29 21.97 24.97 26 20 26C15.03 26 11 21.97 11 17Z"/>
+</svg>

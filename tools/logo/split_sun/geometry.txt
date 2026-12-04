@@ -1,0 +1,24 @@
+Sol mark (round 3, B split sun): geometry normalised to disc radius r = 1.
+Source grid: 240 x 240, centre (120,120), r = 74. Godot coordinates: x right, y DOWN.
+
+Top half  = upper semicircle (y <= its centre) of a disc r 1, centre (-0.4324, -0.0811)
+Bottom half = lower semicircle (y >= its centre) of a disc r 1, centre (0.4324, 0.0811)
+  centre spread (x) = 0.8649 r ; each half offset +-0.4324 r ; vertical step = gap
+Horizon gap / bar thickness = 0.1622 r (bar y from -0.0811 to 0.0811)
+Bar x from -1.4324 to 1.4324 (= halves' outer edges, no overhang); half-length 1.4324
+Bounding box 2.8649 x 2.1622 r, centred on the origin
+Farthest point from origin 1.4400 r (use for fit-in-circle)
+
+Colours (ui.gd): halves RED #FF1A0F; bar TEXT #D8E6E3 in every colour version.
+Mono and every light-background version: no bar, gap stays open (pale bar is ~1.2:1 on light).
+Small sizes: if mark height < ~40 px keep bar >= 2 px; at 16 px no bar, 1 px gap
+  (16 master: r 5, centres (6,7) and (10,8) in px, gap row y 7..8).
+  (32 master: r 9, centres (12,15) and (20,17), bar x 3..29, y 15..17.)
+
+GDScript sketch (inside a Control, c = centre, R = radius in px):
+  var dx := 0.4324 * R; var h := 0.0811 * R
+  draw_arc-free fill: draw_colored_polygon of a semicircle, e.g.
+  func half(cx, cy, R, up): pts from angle PI..TAU (up) or 0..PI (down), N=48
+  half(c.x - dx, c.y - h, R, true)   # RED
+  half(c.x + dx, c.y + h, R, false)  # RED
+  draw_rect(Rect2(c.x - dx - R, c.y - h, 2*(dx + R), 2*h), TEXT)

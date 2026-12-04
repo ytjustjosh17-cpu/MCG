@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Sol logo concepts. Every mark is built from exact primitives with real
-booleans (skia-pathops via the logo skill's geom.py). Colour roles, not hex:
-  ink    = the concrete (dark on light, pale on dark)
+"""Sol logo, round 2: the two finalists and the shared wordmark.
+Exact primitives with real booleans (logo skill geom.py). Colour roles:
+  ink    = concrete (pale on dark, dark on light)
   accent = the one red sun
-Run: python3 build.py   -> concepts/*.svg (black), plus colour masters later.
+  light  = a thin horizon in the ink colour (colour versions only; mono leaves the gap open)
 """
 import glob
 import os
@@ -13,127 +13,73 @@ sys.path.insert(0, glob.glob("/root/.claude/skills/synced/*/logo/scripts")[0])
 from geom import *  # noqa
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-W = 240           # canvas, unit 8
+W = 240
 C = 120
 
 # Sol tokens (game/scripts/ui.gd)
-RED, BG, TEXT, SKY, PANEL = "#FF1A0F", "#001414", "#D8E6E3", "#012B2A", "#092225"
-
-
-# ---------------------------------------------------------------- concepts
-def tower_sun():
-    """A. One slab tower in front of one sun (the Earn screen in two shapes).
-    Sun c(136,104) r76; tower x 56..112 from y 64 to the floor 208; gap 10."""
-    sun = circle(128, 100, 80)
-    tower = rect(86, 84, 42, 132)
-    return {"accent": sun - tower.offset(10), "ink": tower}
-
-
-def aperture():
-    """B. A brutalist wall with one round window; the sun fills it.
-    Block 40..200 x 32..216 (heavier base); hole r56 at (120,104); sun r44."""
-    block = rect(40, 28, 160, 184)
-    hole = circle(120, 100, 52)
-    sun = circle(120, 100, 40)
-    return {"ink": block - hole, "accent": sun}
-
-
-def split_s():
-    """C. Split sun S: a disc cut on its horizon; the top half slides left, the
-    bottom half slides right. An S, a sun setting, a ledger moving."""
-    r, gap, sh = 76, 14, 26
-    top = circle(C, C - gap / 2, r) & rect(0, 0, W, C - gap / 2)
-    bot = circle(C, C + gap / 2, r) & rect(0, C + gap / 2, W, W)
-    return {"accent": top.translate(-sh, 0) | bot.translate(sh, 0)}
-
-
-def horizon():
-    """D0 (refinement of today's SunMark): the disc with ONE hard horizon cut,
-    not two sunset stripes. Lower part kept as a thin sliver of ground."""
-    sun = circle(C, 112, 88)
-    cut = rect(0, 150, W, 12)
-    return {"accent": sun - cut}
-
-
-def letters(x, y, h, stem):
-    """Custom block capitals S O L (Sol's own lettering, not a font): one stem,
-    one outer radius, square inner corners like poured concrete."""
-    w = round(h * 0.6)
-    ov = h * 0.015              # round letters overshoot the flat L
-    ro = stem * 1.1             # outer corner radius, shared by S and O
-    h1 = (h + stem) / 2         # each S bowl, overlapping on the spine
-    top = rect(x, y - ov, w, h1 + ov, r=ro) - rect(x + stem, y + stem, w - 2 * stem, h1 - 2 * stem)
-    top = top - rect(x + w - stem - 1, y + h1 * 0.52, stem + 2, h1)          # open lower right
-    bot = rect(x, y + h - h1, w, h1 + ov, r=ro) - rect(x + stem, y + h - h1 + stem, w - 2 * stem, h1 - 2 * stem)
-    bot = bot - rect(x - 1, y + h - h1 - 1, stem + 2, h1 * 0.48 + 1)          # open upper left
-    s = top | bot
-    gap = stem * 0.55
-    ox = x + w + gap
-    o = rect(ox, y - ov, w, h + 2 * ov, r=ro) - rect(ox + stem, y + stem, w - 2 * stem, h - 2 * stem)
-    lx = ox + w + gap
-    lw = round(w * 0.86)
-    l_ = rect(lx, y, stem, h) | rect(lx, y + h - stem, lw, stem)
-    return s | o | l_, lx + lw - x
-
-
-def seal_letters(x, y, h, stem):
-    return letters(x, y, h, stem)
-
-
-def seal():
-    """E. The company chop of Red Sun Holdings: a red disc stamp, SOL reversed out."""
-    disc = circle(C, C, 100)
-    lt, lw = seal_letters(0, 0, 64, 15)
-    lt = lt.translate(C - lw / 2, C - 32)
-    return {"accent": disc - lt}
+RED, BG, TEXT, SKY = "#FF1A0F", "#001414", "#D8E6E3", "#012B2A"
 
 
 def corner():
-    """F. The L of SOL as a building corner holding the sun in its crook."""
-    l_ = rect(40, 40, 52, 168) | rect(40, 156, 160, 52)
-    sun = circle(152, 96, 48)
-    return {"ink": l_, "accent": sun}
+    """P. A building corner holding the sun. Stem 44, ground slab 60 (thicker:
+    it reads as ground, not a letter). Sun r46 tops out level with the stem;
+    gap to the stem 24, to the ground 16 (both >= 16 at 432 scale)."""
+    stem = rect(40, 40, 44, 168)
+    ground = rect(40, 148, 160, 60)
+    sun = circle(154, 86, 46)
+    return {"ink": stem | ground, "accent": sun}
 
 
-def window():
-    """G. A slab with one lit red window high up (the game's lit windows)."""
-    slab = rect(64, 24, 112, 196)
-    win = rect(132, 52, 28, 22)
-    return {"ink": slab - win.offset(6), "accent": win}
+SPLIT_R, SPLIT_DX, SPLIT_GAP = 74, 32, 12   # 240 grid: centres (88,114) and (152,126)
 
 
-def eclipse_tower():
-    """H. Tower cut INTO the sun as negative space only (one colour)."""
-    sun = circle(C, 112, 92)
-    tower = rect(78, 60, 40, 200)
-    return {"accent": sun - tower}
+def split():
+    """Round 3. One sun cut on its horizon; the halves step apart 64 (0.865 r)
+    so the cut reads as an S and as sun + reflection. One pale bar fills the
+    cut and ends level with the halves' outer edges (14..226)."""
+    r, dx, g = SPLIT_R, SPLIT_DX, SPLIT_GAP
+    top = circle(C - dx, C - g / 2, r) & rect(0, 0, W, C - g / 2)
+    bot = circle(C + dx, C + g / 2, r) & rect(0, C + g / 2, W, W)
+    bar = rect(C - dx - r, C - g / 2, 2 * (r + dx), g)
+    return {"accent": top | bot, "light": bar}
 
 
-CONCEPTS = {
-    "A_tower_sun": tower_sun, "B_aperture": aperture, "C_split_s": split_s,
-    "D0_horizon_refine": horizon, "E_seal": seal, "F_corner": corner,
-    "G_window": window, "H_eclipse_tower": eclipse_tower,
-}
+STEM, CAP = 24, 120
 
 
-def layers(parts, ink, accent):
-    out = []
-    if "ink" in parts:
-        out.append((parts["ink"], ink))
-    if "accent" in parts:
-        out.append((parts["accent"], accent))
-    return out
+def letters(x, y, h, stem):
+    """Block capitals S O L. One stem, one outer radius on every outer corner,
+    square inner corners and square terminals. O counter = w - 2*stem = 24."""
+    w = round(h * 0.6)
+    ov = h * 0.015
+    ro = stem * 1.1
+    h1 = (h + stem) / 2
+    top = rect(x, y - ov, w, h1 + ov, r=ro) - rect(x + stem, y + stem, w - 2 * stem, h1 - 2 * stem)
+    top = top - rect(x + w - stem - 1, y + h1 * 0.52, stem + 2, h1)
+    bot = rect(x, y + h - h1, w, h1 + ov, r=ro) - rect(x + stem, y + h - h1 + stem, w - 2 * stem, h1 - 2 * stem)
+    bot = bot - rect(x - 1, y + h - h1 - 1, stem + 2, h1 * 0.48 + 1)
+    s = top | bot
+    gap = stem * 0.6
+    ox = x + w + gap
+    o = rect(ox, y - ov, w, h + 2 * ov, r=ro) - rect(ox + stem, y + stem, w - 2 * stem, h - 2 * stem)
+    lx = ox + w + 11          # O-L tighter than S-O: the L's open side adds air
+    lw = 66
+    # L: rounded outer corner (same ro as S and O), square terminals
+    body = rect(lx, y, lw, h + ov, r=ro) - rect(lx + stem, y - 1, lw, h - stem + 1)
+    l_ = body | rect(lx, y, stem, ro)      # square top terminal; bottom-right keeps ro
+    return s | o | l_, lx + lw - x
 
 
-if __name__ == "__main__":
-    os.makedirs(os.path.join(HERE, "concepts"), exist_ok=True)
-    for name, fn in CONCEPTS.items():
-        p = fn()
-        write_svg(os.path.join(HERE, "concepts", name + ".svg"), layers(p, "#111111", "#111111"),
-                  (0, 0, W, W), "Sol concept " + name)
-    print("ok")
-
-
-def wordmark():
-    lt, lw = letters(0, 0, 120, 28)
-    return lt, lw
+def small(name, n):
+    """Hand-drawn 16 and 32 px masters on whole pixels."""
+    if name == "corner":
+        if n == 16:   # stem 3, ground 4; sun top level with stem; gaps 2 / 1
+            return {"ink": rect(2, 2, 3, 12) | rect(2, 10, 12, 4), "accent": circle(10.5, 5.5, 3.5)}
+        return {"ink": rect(4, 4, 6, 24) | rect(4, 20, 24, 8), "accent": circle(21, 11, 7)}
+    if n == 16:       # no bar: two half discs, 1 px gap on row 7
+        top = circle(6, 7, 5) & rect(0, 0, 16, 7)     # x 1..11, y 2..7
+        bot = circle(10, 8, 5) & rect(0, 8, 16, 16)   # x 5..15, y 8..13
+        return {"accent": top | bot}
+    top = circle(12, 15, 9) & rect(0, 0, 32, 15)     # x 3..21, y 6..15
+    bot = circle(20, 17, 9) & rect(0, 17, 32, 32)    # x 11..29, y 17..26
+    return {"accent": top | bot, "light": rect(3, 15, 26, 2)}
