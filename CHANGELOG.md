@@ -1,5 +1,21 @@
 # Changelog
 
+## Sol 1.6: the full review
+
+- A new Earn screen on phone and PC. Your cash is big and in the middle; on PC the top bar no longer repeats it on Earn.
+- A new logo, the split sun: app icon, Windows icon, a start-up screen, the PC sidebar, the casino signs and the rebirth map.
+- One price chip for every buy button (ready, pick, wait). Only the best next buy is filled.
+- Flat share logos, calmer casino chips, rounder pills, and no bounce on things you tap again and again.
+- PC: Settings (two columns, Sound with a Casino sound switch), Goals, Stats and Rivals use the whole screen under a skyline whose sun rises as you finish the game.
+- Smart spend can open your next company and buy synergies, and says why when it buys nothing. It still spends only cash.
+- The daily wheel and monthly golden suns goals now finish. The wheel can't be pulled earlier than its shortest wait.
+- A gain shown on a button is the gain paid. Order payouts count in net worth; rebirth pays out orders and claims rewards.
+- Stats shows all six ways you earn, with totals. The widget shows your away rate.
+- Very large money is shown in scientific form. Rebirth points are capped. The save is smaller (rounded price history).
+- If your clock goes back, Sol pulls it back at most once every 30 days played.
+- A fast double tap on Back no longer opens Profile.
+- Fixes: error spam and leaks on PC, a calmer update check (it backs off when GitHub says wait), Reset keeps your display settings, and a quicker start.
+
 ## Fixes from the full review
 
 Released as v1.5.2.

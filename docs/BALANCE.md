@@ -80,6 +80,20 @@ Leave one out (seeds 1 / 2: one habit off, the other three on):
 - Whole tree (`SIM_FULL=1`, `rate`, seed 1): 82.8 against 79.8. The rate rule now rebirths on day 20.8 for 80 RBP (was day 43.8 for 1,176), the robot artefact noted under "Casino company (house edge)"; later runs then catch up. The old robot on unchanged code gives 79.8 on seed 1 where the table said 78.8; not explained (the table may predate a later 1.5.x change).
 - About a day sooner on two of four seeds and the same on the other two: the thorough player reaches 75%, 90%, all mergers and all companies up to 1.4 days before the old robot, and seed 1 lands under four target ranges. Nothing in the game changed; the old robot was leaving money on the table.
 
+## 1.6 final tree (robot after every 1.6 change)
+
+Thorough robot, seeds 1 / 2 / 3, 40 days, on the tree released as 1.6.0:
+
+| Milestone | 1.6 baseline | 1.6.0 |
+|---|---|---|
+| 25% complete | 6.8 / 6.9 / 6.9 | 7.9 / 6.5 / 6.8 |
+| 50% complete | 11.8 / 10.5 / 10.9 | 11.9 / 11.3 / 10.5 |
+| 75% complete | 16.3 / 17.3 / 17.3 | 16.8 / 17.3 / 17.8 |
+| All companies | 17.9 / 19.3 / 18.8 | 18.8 / 19.5 / 19.3 |
+| 90% complete | 19.5 / 20.8 / 20.5 | 19.9 / 20.8 / 21.3 |
+
+No milestone is reached sooner on average: 90% is the same or later on every seed. The game did not get easier.
+
 ## 1.5.x full review: economy fixes (robot before and after)
 
 Every change below, measured together (40 days; £10B day / 90% day). "Before" is 1.5.0 as released.

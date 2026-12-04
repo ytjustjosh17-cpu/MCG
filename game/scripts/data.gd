@@ -756,17 +756,16 @@ static func edge_pay(edge: float, sweet: float, level: float) -> float:
 
 
 # ---- what's new (shown from Profile) -------------------------------------
-const RELEASE := "1.5"
+const RELEASE := "1.6"
 const WHATS_NEW := [   # one change a line, in plain sentences
-	"Clearer charts. Keyboard on PC. Safer saves.",
-	"Taps a little weaker. The Rebirth tree is much cheaper.",
-	"Casino on PC: a lit casino floor and real tables.",
-	"Real casino sounds. Tap the speaker (or M) to mute.",
-	"New table game: Sic Bo.",
-	"New company: your own casino. Set the house edge.",
-	"Smart spend: choose what it buys, then one press.",
-	"Auto deposit: every pound earned goes to the bank.",
-	"Much less to read on every screen.",
+	"A new Earn screen. Your cash is big and in the middle.",
+	"A new logo: the split sun.",
+	"One look for every buy button. The best next buy is filled.",
+	"PC: Settings, Goals, Stats and Rivals use the whole screen.",
+	"Smart spend can open your next company and says why it waits.",
+	"The daily wheel and golden suns goals now finish.",
+	"Stats shows all six ways you earn.",
+	"Lots of fixes for speed, saves and very big numbers.",
 ]
 # Lines about something only a phone has (the home screen widget): a
 # computer leaves them out of What's new. Matched as words in the line.
