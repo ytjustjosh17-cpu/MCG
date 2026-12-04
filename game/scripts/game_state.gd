@@ -2924,6 +2924,7 @@ func convert_coin(from: String, to: String, fraction: float) -> float:
 		# The new coins carry what the old ones cost (mined coins cost
 		# nothing), so profit is only booked on a real sale.
 		coins[to]["cost"] = maxf(0.0, float(coins[to]["cost"]) - got + basis)
+	_bump("conversions")   # the pacing robot's habit check reads it
 	GameLog.info("invest", "Converted %s to %s (%s)" % [from, to, money(got)])
 	return holding(coins, to) - before
 
@@ -6966,7 +6967,7 @@ func _migrate(d: Dictionary, live_prices: Dictionary = {}) -> Dictionary:
 	return d
 
 
-const OLD_COUNTERS := ["auto_bought", "nodes_bought", "conversions", "rigs_bought", "companies_sold"]
+const OLD_COUNTERS := ["auto_bought", "nodes_bought", "rigs_bought", "companies_sold"]
 
 
 static func _migrate_v27(d: Dictionary) -> void:
@@ -7242,8 +7243,6 @@ func _drop_unknown(d: Dictionary) -> void:
 
 
 func load_game() -> void:
-	if _cas_save_queued:
-		_casino_save_now()   # a casino round waiting for its end-of-frame save is written first
 	_reset_state()
 	load_notice = ""
 	save_blocked = false
@@ -7448,6 +7447,12 @@ func path_cost(id: String) -> int:
 	return int(best.get(id, 0))
 
 
+func wheel_hour() -> float:
+	## One hour of income as the daily wheel counts it, with its floor
+	## (WHEEL_MIN_H); the wheel sheet shows the same figure.
+	return maxf(reward_income(), Data.WHEEL_MIN_H)
+
+
 func reward_income() -> float:
 	## What rewards are sized by (goals, medals, calendar, season, days
 	## played, the wheel): plain company income plus rent, without dividends
@@ -7525,7 +7530,7 @@ func spin_wheel() -> Dictionary:
 			idx = i
 			break
 	var seg: Array = Data.WHEEL[idx]
-	var amount := maxf(reward_income(), Data.WHEEL_MIN_H) * float(seg[1]) / 60.0
+	var amount := wheel_hour() * float(seg[1]) / 60.0
 	if String(seg[0]) == "chips":
 		casino["chips"] = chips() + amount
 	else:
@@ -7561,24 +7566,13 @@ func casino_stake(amount: float, limit_mult := 1.0, jackpot := true, extra := fa
 
 
 var casino_capped := false   # the last casino_pay hit the round limit (not just the jackpot cut)
-var _cas_save_queued := false
 
 
 func _casino_save() -> void:
-	## p2 S5: a bet and its payout are saved together, once, at the end of the
-	## frame they happen in: still before any result is shown, so closing the
-	## app can't undo a loss, but one write a round instead of two.
+	## Every bet and every payout is on disk the moment it happens, so closing
+	## the app can't undo a loss (the UI suites read the file straight after).
 	if sim_time >= 0.0:
 		return
-	if not _cas_save_queued:
-		_cas_save_queued = true
-		_casino_save_now.call_deferred()
-
-
-func _casino_save_now() -> void:
-	if not _cas_save_queued:
-		return   # already written (a load wrote it first)
-	_cas_save_queued = false
 	save_game()
 
 

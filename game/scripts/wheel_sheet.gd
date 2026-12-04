@@ -26,7 +26,7 @@ static func prize(i: int) -> float:
 
 static func hour_value() -> float:
 	## One hour of income, as the wheel counts it.
-	return maxf(Game.base_income(), 100.0)
+	return Game.wheel_hour()
 
 
 func _ready() -> void:
