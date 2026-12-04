@@ -789,16 +789,18 @@ func _check_habits() -> int:
 	## habit calls the same Game method as its button, and did its job.
 	var fails := 0
 	var sim := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
+	# The calls are kept here without their "g." / "Game." prefix, so this
+	# table can't match itself: the robot's own line must be there.
 	var pairs := [
-		["wheel", "g.spin_wheel()", "res://scripts/wheel_sheet.gd", "Game.spin_wheel()"],
-		["cash out", "g.cash_out(g.chips())", "res://scripts/trade_sheet.gd", "Game.cash_out("],
-		["restock", "g.restock(\"shop\")", "res://scripts/business_detail.gd", "Game.restock(id)"],
-		["convert", "g.convert_coin(", "res://scripts/trade_sheet.gd", "Game.convert_coin("],
-		["reinvest", "g.div_reinvest = true", "res://scripts/invest_page.gd", "Game.div_reinvest = on"],
-		["claims", "g.claim_all()", "res://scripts/earn_page.gd", "Game.claim_all()"],
+		["wheel", "spin_wheel()", "res://scripts/wheel_sheet.gd", "spin_wheel()"],
+		["cash out", "cash_out(g.chips())", "res://scripts/trade_sheet.gd", "cash_out("],
+		["restock", "restock(\"shop\")", "res://scripts/business_detail.gd", "restock(id)"],
+		["convert", "convert_coin(", "res://scripts/trade_sheet.gd", "convert_coin("],
+		["reinvest", "div_reinvest = true", "res://scripts/invest_page.gd", "div_reinvest = on"],
+		["claims", "claim_all()", "res://scripts/earn_page.gd", "claim_all()"],
 	]
 	for p in pairs:
-		var ok: bool = sim.contains(String(p[1])) and FileAccess.get_file_as_string(String(p[2])).contains(String(p[3]))
+		var ok: bool = sim.contains("g." + String(p[1])) and FileAccess.get_file_as_string(String(p[2])).contains("Game." + String(p[3]))
 		print("%s  habit %s: the robot calls %s, like the button (%s)" % ["PASS" if ok else "FAIL", p[0], p[1], String(p[2]).get_file()])
 		fails += 0 if ok else 1
 	# What the week must show for the habits a first run can use (the wheel
@@ -808,6 +810,7 @@ func _check_habits() -> int:
 		["a calendar box filled every day", int(g.calendar.get("box", 0)) + 7 * int(g.calendar.get("week", 0)) >= CHECK_DAYS],
 		["the shop on Gadgets and restocked", int(habit_log["restock"]) > 0 and g.twist_mode("shop") == "gadgets"],
 		["dividends reinvested by the game", g.div_reinvest and float(g.counters.get("div_reinvested", 0.0)) > 0.0],
+		["every coin swap counted by the game", int(habit_log["convert"]) > 0 and int(g.counters.get("conversions", 0)) == int(habit_log["convert"])],
 	]
 	for sh in shows:
 		print("%s  habit: %s" % ["PASS" if bool(sh[1]) else "FAIL", sh[0]])
@@ -1097,7 +1100,8 @@ func _thorough() -> void:
 			habit_log["wheel"] += 1
 		if g.chips() > 0.0 and OS.get_environment("SIM_GAMBLE") != "1":
 			g.cash_out(g.chips())
-	if _habit("convert") and g._stake_scale() >= 1.0:
+	# Only for a player who locks coins (not SIM_OLDECO, not the greedy miner who sells them).
+	if _habit("convert") and smart_eco and OS.get_environment("SIM_GREEDY") != "1" and g._stake_scale() >= 1.0:
 		var best := ""
 		for c in Data.COINS:
 			if best == "" or g.stake_rate(c[0]) > g.stake_rate(best):

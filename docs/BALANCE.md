@@ -46,10 +46,10 @@ Before any 1.6 money change (plan16 M7: the robot never used several daily butto
 - **Wheel:** `spin_wheel()` once a day when `wheel_ready()` (needs the Sol Casino node, so a first run never spins); chip prizes go back to cash with `cash_out()`.
 - **Gadgets:** the shop is set to Gadgets (unless `SIM_TWIST=1`, which picks Snacks) and `restock("shop")` runs whenever half the day's stock has gone, as the Restock button allows.
 - **Reinvest dividends:** the Invest switch (`div_reinvest`) is on from the start; a setting, so it stays through rebirths.
-- **Convert coins:** before locking, free coins go into the coin with the best lock rate (`convert_coin`), only while locks are under their cap (so the swap can pay) and only for coins with a lock rate under 80% of the best.
+- **Convert coins:** before locking, free coins go into the coin with the best lock rate (`convert_coin`), only while locks are under their cap (so the swap can pay) and only for coins with a lock rate under 80% of the best. Only for a player who locks coins: not `SIM_OLDECO=1` and not the greedy miner (who sells what it digs).
 - **Claims (no change):** the robot already claimed every daily, weekly and monthly goal, calendar gift and season reward: `claim_all()` (the Earn page's call) runs twice a visit and the calendar fills through `_check_streak()`. The check now proves it: no reward is left waiting after a visit's claim.
 
-`SIM_PLAIN=1` plays as before (its output matches the old robot byte for byte on seeds 1, 2 and 3); `SIM_SKIP=wheel,restock,reinvest,convert` turns single habits off. The `check` week also checks that each habit calls the same `Game` method as its button (wheel_sheet, trade_sheet, business_detail, invest_page, earn_page) and that the week claimed everything, filled a calendar box a day, restocked on Gadgets and reinvested dividends. It runs in about 4 s, as before.
+`SIM_PLAIN=1` plays as before (its output matches the old robot byte for byte on seeds 1, 2 and 3); `SIM_SKIP=wheel,restock,reinvest,convert` turns single habits off. The `check` week also checks that each habit calls the same `Game` method as its button (wheel_sheet, trade_sheet, business_detail, invest_page, earn_page) and that the week claimed everything, filled a calendar box a day, restocked on Gadgets, reinvested dividends and had every coin swap counted by the game (`conversions`). It runs in about 4 s, as before.
 
 Before (`SIM_PLAIN=1`) and after, 40 days, £10B day / 90% day:
 
@@ -59,12 +59,13 @@ Before (`SIM_PLAIN=1`) and after, 40 days, £10B day / 90% day:
 | Normal, seed 2 | 13.52 / 21.9 | 12.52 / 20.8 |
 | Normal, seed 3 | 12.52 / 20.8 | 12.52 / 20.5 |
 | Normal, seed 4 | 12.34 / 20.3 | 12.34 / 20.5 |
-| Greedy miner (`SIM_GREEDY=1`), seed 1 | 13.94 / 21.5 | 12.94 / 20.5 |
+| Greedy miner (`SIM_GREEDY=1`), seed 1 | 13.94 / 21.5 | 13.34 / 20.9 |
+| Greedy miner, seed 2 | 14.34 / 21.8 | 13.94 / 20.9 |
 | Smart spend (`SIM_SMART=1`), seed 1 | 13.94 / 25.3 | 12.94 / 21.5 |
 | Twists and jobs (`SIM_TWIST=1`), seed 1 | 12.52 / 20.8 | 12.34 / 20.3 |
 | Check week (seed 1234): net worth after 7 days | £120M | £148M |
 
-Each habit alone (seeds 1 / 2, the other three on):
+Leave one out (seeds 1 / 2: one habit off, the other three on):
 
 | Habit off | £10B | 90% |
 |---|---|---|
@@ -74,8 +75,9 @@ Each habit alone (seeds 1 / 2, the other three on):
 | Reinvest | 12.75 / 12.52 | 20.5 / 20.5 |
 
 - The wheel, measured with the casino open from day 0 (`SIM_CASINO=1`, wheel only against `SIM_PLAIN=1`): seed 1 12.94 / 21.5 to 12.34 / 20.8, seed 2 13.52 / 22.3 to 13.34 / 21.3. The spin uses the game's shared random numbers, so part of that is the market moving differently.
-- Converting is worth most, and mostly through completion: the robot used to hold every mined coin, so it never won the three crypto profit medals (£1K, £1M, £1B). A swap sells mined coins (bought for nothing) at their full price, so it counts as crypto profit. Worth a look in 1.6: a swap is not really a profit.
-- Whole tree (`SIM_FULL=1`, `rate`, seed 1): 82.8 against 79.8. The rate rule now rebirths on day 20.8 for 80 RBP (was day 43.8 for 1,176), the robot artefact noted under "Casino company"; later runs then catch up.
+- Converting is the one habit clearly above seed noise: it moves £10B by 0.6 and 0.8 days and 90% by 1.3 and 0.5. Two ways: more lock income (the best-rate coin; locked coins earn £2.66M in the check week against £944K), and three more medals: the robot used to hold every mined coin, so it never won the crypto profit medals (£1K, £1M, £1B). A swap sells mined coins (bought for nothing) at their full price, so it counts as crypto profit. Worth a look in 1.6: a swap is not really a profit.
+- Restock and reinvest are within a seed's noise: with restock off, seed 2 reaches 90% sooner (20.5 against 20.8), and seed 4 is 0.2 days later with every habit on.
+- Whole tree (`SIM_FULL=1`, `rate`, seed 1): 82.8 against 79.8. The rate rule now rebirths on day 20.8 for 80 RBP (was day 43.8 for 1,176), the robot artefact noted under "Casino company (house edge)"; later runs then catch up. The old robot on unchanged code gives 79.8 on seed 1 where the table said 78.8; not explained (the table may predate a later 1.5.x change).
 - About a day sooner on two of four seeds and the same on the other two: the thorough player reaches 75%, 90%, all mergers and all companies up to 1.4 days before the old robot, and seed 1 lands under four target ranges. Nothing in the game changed; the old robot was leaving money on the table.
 
 ## 1.5.x full review: economy fixes (robot before and after)
