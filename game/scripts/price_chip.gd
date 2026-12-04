@@ -16,6 +16,7 @@ enum { READY, PICK, WAIT }
 
 const SHAPE_H := 36.0   # the drawn pill on a phone
 const TAP_H := 48.0     # the tap target around it (Android's 48 dp)
+const LONG_S := 30.0 * 86400.0   # a wait longer than this isn't shown
 
 
 static func state(can: bool, pick := false) -> int:
@@ -132,11 +133,11 @@ static func wait_text(price: String, cost: float) -> String:
 static func short_eta(cost: float) -> String:
 	## The wait in two words at most, so a chip fits a 320 wide row: "2 min",
 	## "3 h", "2 d" ("45m", "3h 20m" on a computer, UI.dur). From the same
-	## plan as Game.eta (taps early on, income later); "" when you can pay
-	## or there is no way to say.
+	## plan as Game.eta (taps early on, income later); "" when you can pay,
+	## there is no way to say, or it is over a month away.
 	var s := float(Game.afford_plan(cost)["s"])
-	if s <= 0.0 or s == INF:
-		return ""
+	if s <= 0.0 or s == INF or s > LONG_S:
+		return ""   # weeks away says nothing useful: the price alone
 	if Kit.desktop:
 		return UI.dur(s)
 	if s < 3600.0:
