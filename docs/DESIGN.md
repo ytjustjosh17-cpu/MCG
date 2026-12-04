@@ -31,6 +31,7 @@ Rules:
 - Red is rare. The sun, lit windows, the active tab and at most one call to action per screen. "Owned" and "done" marks are `TEXT`, not red.
 - Up and down always come with ▲ or ▼ and a + or −, never colour alone.
 - Accents are tonal and muted. No bright saturated pops, no gradients between hues, no purple.
+- Colour roles (1.6): `WARN` (amber) means a warning and nothing else; `GOLD` is the casino's (and gold as a material in item art). A "can buy" mark, a done bar or the bank glyph is `TEXT`, never amber or gold. Sector tones (`SECTOR_COL`) colour share marks only.
 
 ## Logo: the Split sun
 
@@ -68,13 +69,13 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 - Phone held sideways: the tab bar is a 64 px rail on the left with Back under it; pages are a centred column up to 600 px; two-column layouts where the page area is 600+ wide. Pop-ups are at most 420 px wide (720 for trade sheets) and scroll when taller than the screen.
 - Tablets and unfolded phones: two or three columns, the rail from 840 wide, and pages pushed from a tab open in a pane beside it (list and detail). Pop-ups are a centred 520 card (720 wide).
 - Turning, folding or resizing re-lays out live and never rebuilds. Settings > Auto-rotate turns rotation off on phones; Settings > Text size makes everything bigger or smaller.
-- Cards: `PANEL`, radius 16, 12 px between cards. Rows 56 px (60 with a sub-line), dividers inset to the text.
+- Cards: `PANEL`, radius 16 (10 on a computer), 12 px between cards. Every pill is half its height (24 for a 48 button, the `UI.pill` default; 18 for a chip); small controls on a computer 8. No other radii. Rows 56 px (60 with a sub-line), dividers inset to the text.
 - Buttons and controls are at least 48 px each way (Android's 48 dp touch target): primary 52, secondary 48, segmented 48, drop-downs 48; the casino's main button is 56.
 - The tab bar floats over content. Pages keep 104 px of bottom space, and a fade sits behind the bar that is solid under the bar itself, so no text reads through the glass.
 - Every pushed page gets the back button in the bottom bar, on the right where the thumb rests. It never scrolls away (rule R10, `main.gd`).
 - Cash you can spend is always shown: big on Earn, and as a small glass pill at the top right on every other screen (`main.gd`), fixed while you scroll. Once a page scrolls past its title, a solid strip with the page name slides under the pill (`TopStrip`): the pill never covers a control and you always know where you are. It takes taps, so nothing hidden under it can be pressed.
 - Rows are 56 px, or 60 px with a sub-line. `Row` sets this itself; pages don't set their own row heights.
-- Buttons: `UI.primary_btn()` (52 px, one per screen), `UI.secondary_btn()` (48 px, no fill, a 1 px `DIM` edge: `UI.paint_outline()`; one filled shape per screen), `UI.text_btn()` for quiet actions (Close, Not now, Sell company). On/off settings use `Switch` (`switch.gd`); chevrons are only for rows that open something.
+- Buttons: `UI.primary_btn()` (52 px, one per screen), `UI.secondary_btn()` (48 px, no fill, a 1 px `DIM` edge: `UI.paint_outline()`; one filled shape per screen), `UI.text_btn()` for quiet actions (Close, Not now, Sell company). Anything that pays or claims is a `PriceChip` (below). On/off settings use `Switch` (`switch.gd`); chevrons are only for rows that open something.
 - Every pressable thing is at least 48 x 48 px. The touch test measures what is on screen on each tab and the main detail pages.
 
 ## Components (use these, don't rebuild them)
@@ -83,8 +84,9 @@ The scale is 40 (display), 28 (big value), 17 (titles, body), 15 (secondary), 13
 |---|---|
 | A page | `Page` (`page.gd`): `card()`, `padded()`, `section()`, `separator()`, `button()` |
 | A list row | `Row` (`row.gd`), with `set_texts()`, `set_texts_change()`, `set_lead()` |
+| Anything you pay for or claim | `PriceChip` (`price_chip.gd`), one look on every page and both builds. **Ready**: a 1 px `DIM` edge, `TEXT` words (you can pay or claim now). **Pick**: a `TEXT` fill, `INK` words: the one best next buy on the screen, only ever one you can pay (Head office: the cheapest in reach; Property: the most rent for its price; Items: the next piece; a company page: its best payback of +1, Expand and the next upgrade, `Game._smart_biz_opts`; the phone's big +1 and Expand keep their 52 px shape and are filled only when they are that pick). **Wait**: `SUB` words and the time ("£300K · 2 h"; no time past a month), no edge, and a tap shakes and says why. A 36 px shape in a 48 px tap target on a phone; `Kit.ctrl_h()` with corners 8 on a computer. On a Row it is the value label (`PriceChip.row`), and the whole row stays the button. Claim pills (`ClaimList.claim_pill_box()`) are the ready look. A fill means "best next buy" and nothing else |
 | Personal item picture | `ItemArt` (`item_art.gd`): every watch, painting, car, jet, yacht and island drawn with its own details; shown in quiet greys of its own picture until owned |
-| Company or coin mark | `AssetTile` (`asset_tile.gd`): coins show their real logo (`assets/coins`, CC0); shares their company's own made-up logo (`assets/logos`); anything else a plain letter disc |
+| Company or coin mark | `AssetTile` (`asset_tile.gd`): coins show their real logo (`assets/coins`, CC0); shares their company's own made-up mark (`assets/logos`): a bare flat shape in its sector's tone, no tile, gradient or gloss behind it; anything else a plain letter disc |
 | Tabs inside a page | `Segmented.new(labels, "tabs")` (underlined words); chart ranges use `"bare"`; the filled look only for choices inside a game or sheet |
 | Pop-up card (centred, floats in the middle, 14 px from the sides), alert, toast | `Kit.sheet()`, `Kit.alert()`, `Kit.toast()`. Toasts queue (never replace each other), stay 2.6 to 4.5 s by length, and drop repeats |
 | Buy / sell / convert / lock amounts | `TradeSheet` (`trade_sheet.gd`): what you own, a big live amount, a thick slider with quarter snaps, 25/50/75/Max chips, an £ amount box, "After:" line, one confirm button |
@@ -101,7 +103,8 @@ No icon or logo inside a coloured tile or circle. Icons are Phosphor, drawn bare
 
 ## Motion
 
-- Tokens in `motion.gd`: `QUICK` 0.14 s, `STANDARD` 0.28 s, `SLOW` 0.45 s.
+- Tokens in `motion.gd`: `Motion.QUICK` 0.14 s, `Motion.STANDARD` 0.28 s, `Motion.SLOW` 0.45 s. Use them, not typed durations (the shake's steps and stagger gaps are the only small fixed numbers).
+- Quint out to arrive, quad in to leave. No bounce on anything you do again and again: `Motion.pop` (+1 unit, Boost) scales up and settles back with no overshoot, and tab icons settle on quint. `TRANS_BACK` only where momentum earns it: a drag's release and a sheet's snap-back.
 - Every slide or scale goes through `Motion.d()`, so Reduce motion can switch it off (rule R3). Fades may stay.
 - Pages slide in from the right and leave to the right. Sheets rise from the bottom and leave downwards.
 - Press feedback starts on finger-down (`Kit.press_fx`). Buttons never jump on hover.
@@ -188,8 +191,8 @@ One word per idea, everywhere: "units" (not outlets, cars, lines or lorries; com
 
 ## Not templated (from the AI-look review)
 
-- Prices, tags and streaks are plain text, not chips. A filled pill only for
-  the one action you can take now.
+- Tags and streaks are plain text, not chips. A price you can act on is a
+  `PriceChip`, filled only for the one best next buy on the screen.
 - Summaries sit on the page (big number, quiet label beside it), not in a
   card. Groups are 28 px apart, cards in a group 12.
 - Earn's tray tiles are flat `PANEL` boxes with a bare glyph, the title, one value and a 3 px bar; only the one action worth taking is filled (pale).
@@ -216,7 +219,8 @@ the colours are the `UI` casino tokens.
   bulbs (`BULB_ON`, `BULB_OFF`, 10 to 15 fps, all lit and still with Less
   motion) belong to slot cabinets, signs and big wins only. The red sun stays
   the one strong red; no red button fills.
-- **Chips**: one colour per value (`CHIP_COL`), six cream edge spots (ink on
+- **Chips**: one calm colour per value (`CHIP_COL`: ivory, oxblood, slate
+  blue, bottle green, black, brass; no purple), six cream edge spots (ink on
   the white chip), a raised inlay a step lighter, the value in Tanker, a brass
   ring on the top two values. Readable at an 18 px radius.
 - **Motion**: cards are dealt and flipped, chips slide in and drop the last
