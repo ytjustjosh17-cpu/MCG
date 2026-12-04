@@ -5,7 +5,8 @@ extends SceneTree
 ## "check" (tools/check_all.sh, lane b, so CI too): one seeded week, then the
 ## pace must sit in wide ranges (CHECK_RANGES). It catches a change that makes
 ## the game far faster or slower by accident; the full runs in BALANCE.md
-## are still the real measure.
+## are still the real measure. It also checks the thorough habits use the
+## buttons' own Game calls (_check_habits).
 
 var g
 var log_lines: Array = []
@@ -23,9 +24,9 @@ var check_mode := false
 const CHECK_DAYS := 7
 # [milestone key, earliest day, latest day] for the seeded check week. Wide on
 # purpose: the aim is to catch a pace that is several times off, not to pin
-# today's numbers (seed 1234 on 1.5.1: £1M day 2.8, £10M day 4.3).
+# today's numbers (seed 1234, thorough robot, 1.5.3: £1M day 2.9, £10M day 4.9).
 const CHECK_RANGES := [["biz1", 0.0, 1.0], ["biz3", 0.2, 3.0], ["nw6", 1.0, 6.0], ["nw7", 2.0, 7.0]]
-const CHECK_WORTH := [2.0e7, 5.0e9]   # net worth after the week (1.5.1: about £282M)
+const CHECK_WORTH := [2.0e7, 5.0e9]   # net worth after the week (1.5.3: £148M; SIM_PLAIN=1 £120M)
 var run := 1
 var run_start := 0.0
 var best_rate := 0.0
@@ -239,11 +240,14 @@ func _session(active_s: float) -> void:
 	_v13()
 	if OS.get_environment("SIM_FULL") == "1":
 		_full_mopup()
+	_thorough()
 	_eco_start()
+	_restock()
 	var cash_pre: float = g.cash
 	var d1: Dictionary = _snap() if diary else {}
 	_spend()
 	g.claim_all()
+	left_waiting = maxi(left_waiting, g.unclaimed())   # every reward claimed, as a player taps Claim all
 	_eco_end()
 	g._check_achievements()
 	g.daily_tasks()
@@ -606,6 +610,8 @@ func _run() -> void:
 	g._tap_rng.seed = int(OS.get_environment("SIM_SEED")) if OS.get_environment("SIM_SEED") != "" else 1234
 	g._news_rng.seed = g._tap_rng.seed + 1
 	g.reset_game(true)
+	if _habit("reinvest"):
+		g.div_reinvest = true   # the Invest page's Reinvest dividends switch (a setting: it stays through rebirths)
 	g.house_seed = maxi(1, hash("robot:%d" % g._tap_rng.seed) & 0x7fffffff)   # each seed its own sweet spot
 	print("Casino sweet spot %d%%" % int(round(g.house_sweet() * 100.0)))
 	g.sim_time = 1.7e9
@@ -747,6 +753,10 @@ func _run() -> void:
 		print("Spend smart time: slowest %.1f ms, mean %.2f ms over %d calls; most re-ranks in one press %d" % [smart_ms_max, smart_ms_sum / maxf(1.0, float(smart_calls)), smart_calls, smart_rank_max])
 	if trader in ["news", "dip", "hold"]:
 		print("Trader (%s) profit from news trades: %s" % [trader, g.money_short(trade_profit)])
+	if not plain:
+		print("Thorough: %d wheel spins, %d restocks, %d coin converts, dividends reinvested %s, %d goals done, %d calendar weeks, most rewards left unclaimed after a visit %d" % [
+			int(habit_log["wheel"]), int(habit_log["restock"]), int(habit_log["convert"]), g.money_short(float(g.counters.get("div_reinvested", 0.0))),
+			int(g.counters.get("goals_done", 0)), int(g.counters.get("cal_weeks", 0)), left_waiting])
 	if check_mode:
 		_check_ranges()
 		return
@@ -768,8 +778,41 @@ func _check_ranges() -> void:
 		g.money_short(float(CHECK_WORTH[0])), g.money_short(float(CHECK_WORTH[1]))])
 	if not ok_nw:
 		fails += 1
+	if not plain:
+		fails += _check_habits()
 	print("Failures: %d" % fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _check_habits() -> int:
+	## A robot shortcut needs a matching check against the real code: each
+	## habit calls the same Game method as its button, and did its job.
+	var fails := 0
+	var sim := FileAccess.get_file_as_string("res://tests/pacing_sim.gd")
+	var pairs := [
+		["wheel", "g.spin_wheel()", "res://scripts/wheel_sheet.gd", "Game.spin_wheel()"],
+		["cash out", "g.cash_out(g.chips())", "res://scripts/trade_sheet.gd", "Game.cash_out("],
+		["restock", "g.restock(\"shop\")", "res://scripts/business_detail.gd", "Game.restock(id)"],
+		["convert", "g.convert_coin(", "res://scripts/trade_sheet.gd", "Game.convert_coin("],
+		["reinvest", "g.div_reinvest = true", "res://scripts/invest_page.gd", "Game.div_reinvest = on"],
+		["claims", "g.claim_all()", "res://scripts/earn_page.gd", "Game.claim_all()"],
+	]
+	for p in pairs:
+		var ok: bool = sim.contains(String(p[1])) and FileAccess.get_file_as_string(String(p[2])).contains(String(p[3]))
+		print("%s  habit %s: the robot calls %s, like the button (%s)" % ["PASS" if ok else "FAIL", p[0], p[1], String(p[2]).get_file()])
+		fails += 0 if ok else 1
+	# What the week must show for the habits a first run can use (the wheel
+	# needs the Sol Casino node, so only rebirth runs spin it).
+	var shows := [
+		["every goal and calendar gift claimed after each visit", left_waiting == 0],
+		["a calendar box filled every day", int(g.calendar.get("box", 0)) + 7 * int(g.calendar.get("week", 0)) >= CHECK_DAYS],
+		["the shop on Gadgets and restocked", int(habit_log["restock"]) > 0 and g.twist_mode("shop") == "gadgets"],
+		["dividends reinvested by the game", g.div_reinvest and float(g.counters.get("div_reinvested", 0.0)) > 0.0],
+	]
+	for sh in shows:
+		print("%s  habit: %s" % ["PASS" if bool(sh[1]) else "FAIL", sh[0]])
+		fails += 0 if bool(sh[1]) else 1
+	return fails
 
 
 func _unreachable() -> Array:
@@ -1026,3 +1069,52 @@ func _eco_line(day: int) -> void:
 		best_y * 100.0, float(g._income_parts.get("div", 0.0)) / inc * 100.0,
 		float(g._income_parts.get("rent", 0.0)) / inc * 100.0, next_prop, miner,
 		g.mining_value_per_hour() / inc * 100.0, g.staking_per_hour() / inc * 100.0, Data.STAKE_CAP * 100.0, g.cash / inc])
+
+
+# ---- the thorough daily player (the default since the 1.6 baseline) ---------
+# Plays like someone who opens Sol a few times a day and uses every button:
+# spins the free wheel when it is ready (chip prizes cashed out at the cage),
+# keeps the shop on Gadgets and restocks it, reinvests dividends (the Invest
+# switch), and swaps spare coins into the coin with the best lock rate before
+# locking (only while locks are under their cap, so the swap can pay). Goals,
+# monthly goals and calendar gifts were already claimed before: claim_all()
+# takes every waiting reward each visit. SIM_PLAIN=1 plays as before (no
+# habits); SIM_SKIP=wheel,restock,reinvest,convert turns single habits off.
+var plain := OS.get_environment("SIM_PLAIN") == "1"
+var skip: PackedStringArray = OS.get_environment("SIM_SKIP").split(",", false)
+var habit_log := {"wheel": 0, "restock": 0, "convert": 0}
+var left_waiting := 0
+
+
+func _habit(k: String) -> bool:
+	return not plain and not skip.has(k)
+
+
+func _thorough() -> void:
+	## Start of a visit, before savings come out and coins are locked.
+	if _habit("wheel") and g.wheel_ready():
+		if not g.spin_wheel().is_empty():
+			habit_log["wheel"] += 1
+		if g.chips() > 0.0 and OS.get_environment("SIM_GAMBLE") != "1":
+			g.cash_out(g.chips())
+	if _habit("convert") and g._stake_scale() >= 1.0:
+		var best := ""
+		for c in Data.COINS:
+			if best == "" or g.stake_rate(c[0]) > g.stake_rate(best):
+				best = c[0]
+		for sym in g.coins.keys():
+			if sym != best and g.stake_rate(sym) < g.stake_rate(best) * 0.8 \
+					and g.holding(g.coins, sym) * g.price(sym) > maxf(100.0, g.base_income() * 0.01):
+				if g.convert_coin(sym, best, 1.0) > 0.0:
+					habit_log["convert"] += 1
+
+
+func _restock() -> void:
+	## The shop's Restock button (shown on Gadgets), once more than half the
+	## day's stock has gone, as the button allows. SIM_TWIST picks Snacks.
+	if not _habit("restock") or not g.biz.has("shop"):
+		return
+	if OS.get_environment("SIM_TWIST") != "1" and g.twist_mode("shop") == "auto":
+		g.set_twist("shop", "gadgets")
+	if g.twist_mode("shop") == "gadgets" and g.restock_left("shop") <= Data.RESTOCK_S * 0.5 and g.restock("shop"):
+		habit_log["restock"] += 1
