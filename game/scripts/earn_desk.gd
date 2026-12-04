@@ -124,6 +124,19 @@ class Tile extends Button:
 		bar = Bar.new()
 		v.add_child(bar)
 		_paint("line")
+		resized.connect(_fit)
+
+	func _fit() -> void:
+		## On a narrow window the glyph steps aside before the title would
+		## be cut short.
+		var f := title_l.get_theme_font("font")
+		var fs := title_l.get_theme_font_size("font_size")
+		var need := f.get_string_size(title_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x \
+			+ f.get_string_size(value_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 8.0 + 2.0
+		var room := size.x - 32.0
+		var show := need + 22.0 + 12.0 <= room
+		if glyph.visible != show:
+			glyph.visible = show
 
 	func _paint(look: String) -> void:
 		if look == _look:
@@ -151,10 +164,10 @@ class Tile extends Button:
 
 	func set_state(title: String, value: String, sub: String, prog: float, look: String, tip: String, bar_col: Color = UI.TEXT) -> void:
 		## Cheap to call four times a second: only what changed is set.
-		if title_l.text != title:
+		if title_l.text != title or value_l.text != value:
 			title_l.text = title
-		if value_l.text != value:
 			value_l.text = value
+			_fit()
 		if sub_l.text != sub:
 			sub_l.text = sub
 		_paint(look)

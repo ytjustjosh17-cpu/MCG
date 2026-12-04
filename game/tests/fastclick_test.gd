@@ -63,13 +63,18 @@ func _floaters(card) -> int:
 
 
 func _cash_label() -> Label:
-	if kit.desktop:
-		return main.topbar.cash.val
+	## The cash on show while clicking the tower: Earn's own big figure (1.6:
+	## on a computer too, where the status bar leaves its cash out on Earn).
 	return main._pages[0]._worth
 
 
+func _income_line() -> Control:
+	## Income an hour under the cash (a computer: Earn's rate line).
+	return main._pages[0].find_child("RateLine", true, false) as Control
+
+
 func _cash_text(v: float) -> String:
-	return DeskTopBar.bar_cash(v) if kit.desktop else g.cash_text(v)
+	return g.cash_text(v)
 
 
 func _num(t: String) -> float:
@@ -163,7 +168,9 @@ func _run() -> void:
 	card.draw.connect(func(): redraws[0] += 1)
 	var lab := _cash_label()
 	var lab_x := lab.get_global_rect().position.x
-	var inc_x := (main.topbar.income as Control).get_global_rect().position.x if kit.desktop else 0.0
+	var inc_x := _income_line().get_global_rect().position.x if kit.desktop else 0.0
+	var lab_len := lab.text.length()
+	var lab_len0 := lab_len
 
 	var sent := 0
 	var frames := 0
@@ -208,9 +215,17 @@ func _run() -> void:
 		if shown > g.cash + 0.006:
 			ahead += 1
 		last = shown
-		if absf(lab.get_global_rect().position.x - lab_x) > 0.5:
+		# The phone centres its cash: it may step over when it gains a digit,
+		# never while the digits count up. A computer's sits at the left edge.
+		var lx := lab.get_global_rect().position.x
+		# The step can land a frame after the new digit, so the length must
+		# have held for two samples.
+		if absf(lx - lab_x) > 0.5 and (kit.desktop or (lab.text.length() == lab_len and lab_len == lab_len0)):
 			moved += 1
-		if kit.desktop and absf((main.topbar.income as Control).get_global_rect().position.x - inc_x) > 0.5:
+		lab_x = lx if not kit.desktop else lab_x
+		lab_len0 = lab_len
+		lab_len = lab.text.length()
+		if kit.desktop and absf(_income_line().get_global_rect().position.x - inc_x) > 0.5:
 			moved += 1
 	var secs := float(Time.get_ticks_usec() - t0) / 1e6
 	var combo_end: int = card._combo
@@ -251,7 +266,7 @@ func _run() -> void:
 	_ok(get_processed_tweens().size() <= tweens0 + 2, "%s: tweens are back afterwards (%d, was %d)" % [tag, get_processed_tweens().size(), tweens0])
 	# The money counter.
 	_ok(back == 0 and ahead == 0, "%s: the cash figure never ran backwards or ahead of the cash (%d back, %d ahead)" % [tag, back, ahead])
-	_ok(moved == 0, "%s: %s still on the line (%d moves)" % [tag, "the cash figure and Income hold" if kit.desktop else "the cash figure holds", moved])
+	_ok(moved == 0, "%s: %s still on the line (%d moves)" % [tag, "the cash figure and its income line hold" if kit.desktop else "the cash figure holds (but for a new digit)", moved])
 	_ok(lab.text == _cash_text(g.cash), "%s: idle, the cash figure is the cash (%s, %s)" % [tag, lab.text, _cash_text(g.cash)])
 	# An idle second more: still exact, nothing left gliding.
 	g.cash += 123.45

@@ -530,6 +530,7 @@ func _run() -> void:
 	await _casino_edge(g, main)
 	await _top_strip(g, main)
 	await _guide_on_pages(g, main)
+	await _guide_rings(g, main)
 	await _capped_miner(g, main)
 	await _double_tap_checks(main, g)
 	print("Failures: ", fails)
@@ -600,6 +601,55 @@ func _guide_on_pages(g, main) -> void:
 	await create_timer(0.5).timeout
 	g.ui["guide_done"] = keep_done
 	g.biz = keep_biz
+	g.recalc()
+
+
+func _guide_rings(g, main) -> void:
+	## 1.6: in the pick list the guide rings the cheapest company you can
+	## open; short of a unit's price it says how much to tap for and rings
+	## the tower (Earn) or the Earn tab.
+	await _settle(main)
+	var keep_biz: Dictionary = g.biz.duplicate(true)
+	var keep_cash: float = g.cash
+	var keep_done = g.ui.get("guide_done", true)
+	g.biz = {}
+	g.cash = 1.0e6
+	g.recalc()
+	g.ui["guide_done"] = false
+	g.ui["guide_step"] = 2   # "Open your first company"
+	var gd := Guide.new()
+	gd.main = main
+	main.add_child(gd)
+	main.show_page(1)
+	await create_timer(0.4).timeout
+	var sp := StartBusinessPage.new()
+	main.push(sp)
+	await create_timer(0.9).timeout
+	var pick := Guide._cheapest_pick()
+	var tile: Control = sp._tiles[pick][0] if pick != "" and sp._tiles.has(pick) else null
+	var tr := Rect2(tile.get_global_rect().position - gd.global_position, tile.size) if tile != null else Rect2()
+	_ok(tile != null and gd._ring.size != Vector2.ZERO and gd._ring.grow(2.0).intersects(tr) and gd._ring.get_center().distance_to(tr.get_center()) < 4.0,
+		"guide: in the pick list it rings the cheapest company (%s, ring %s)" % [pick, str(gd._ring)])
+	main.pop()
+	await create_timer(0.5).timeout
+	g.open_business("shop", "Guide Test")
+	g.biz["shop"]["units"] = 1
+	g.biz["shop"]["stage"] = 1
+	g.cash = 0.0
+	g.recalc()
+	gd._step = 3
+	gd._show_step()
+	main.show_page(0)
+	await create_timer(0.6).timeout
+	var unit: float = Guide._first_unit_cost()
+	var tower: Rect2 = Rect2(main._pages[0]._card.get_global_rect().position - gd.global_position, main._pages[0]._card.size)
+	_ok(gd._text.text == "Tap to %s, then buy units" % g.money_short(unit) and gd._ring.size != Vector2.ZERO and tower.encloses(gd._ring),
+		"guide: short of a unit it says \"%s\" and rings the tower" % gd._text.text)
+	gd.finish()
+	await create_timer(0.5).timeout
+	g.ui["guide_done"] = keep_done
+	g.biz = keep_biz
+	g.cash = keep_cash
 	g.recalc()
 
 

@@ -2373,6 +2373,144 @@ func _cash_first() -> void:
 	_ok(first and cs > biggest and cs >= 28 and cash.get_global_rect().position.x < inc.get_global_rect().position.x, "cash comes first on the status bar, biggest (%d against %d), income beside it" % [cs, biggest])
 
 
+func _earn_hero() -> void:
+	## 1.6 Earn: the cash is the page's hero and the only cash on screen
+	## there (the status bar shows it on every other section); a click on
+	## the per-tap chip over the art still taps the tower; Next words
+	## rewards "Claim" and points at the daily gift, never Goals.
+	await _close_all()
+	await _set_size(_dev("desk-1366"))
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(0)
+	await _settle(1.6)   # the figure glides to the cash first
+	var tb = _status_bar()
+	var ep: Control = main._pages[0]
+	var hero: Label = ep.get("_worth")
+	var want: String = g.cash_text(g.cash)
+	var same := 0
+	var biggest := 0
+	for r in _roots():
+		for n in (r as Node).find_children("*", "Label", true, false):
+			var l := n as Label
+			if not l.is_visible_in_tree():
+				continue
+			if l != hero:
+				biggest = maxi(biggest, l.get_theme_font_size("font_size"))
+			if l.text == want or l.text == DeskTopBar.bar_cash(g.cash) or (hero != null and l.text == hero.text):
+				same += 1
+	var hs: int = hero.get_theme_font_size("font_size") if hero != null else 0
+	_ok(hero != null and hero.is_visible_in_tree() and hero.text.begins_with(String(g.CUR)) and same == 1 and hs > biggest and hs >= 46,
+		"Earn: the cash is the hero, once on screen (%s; %d figures; %d against %d)" % [hero.text if hero != null else "none", same, hs, biggest])
+	_ok(tb != null and not tb.cash_shown() and not (tb.get("cash_block") as Control).is_visible_in_tree(), "Earn: the status bar leaves its cash to the page")
+	main.tab_request(1)
+	await _settle(0.3)
+	_ok(tb != null and tb.cash_shown() and (tb.get("cash_block") as Control).is_visible_in_tree(), "another section: the status bar shows the cash again")
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(0)
+	await _settle(0.3)
+	main.push(AssetDetail.new("coin", "AVAX"))
+	await _settle(0.5)
+	_ok(tb != null and tb.cash_shown() == not main.earn_shown(), "a page opened from Earn: the bar shows the cash exactly when Earn's own is out of sight (%s, %s)" % [str(tb.cash_shown()), str(main.earn_shown())])
+	await _close_all()
+	main.show_page(0)
+	await _settle(0.3)
+	# The chip over the art passes a click through to the tower.
+	var chip: Control = (ep.get("_per_tap") as Control).get_parent()
+	var t0: int = g.taps
+	if chip != null and chip.is_visible_in_tree():
+		await _click(chip.get_global_rect().get_center())
+		await _settle(0.2)
+	_ok(chip != null and chip.mouse_filter == Control.MOUSE_FILTER_PASS and g.taps > t0, "Earn: a click on the per-tap chip taps the tower (%d taps, was %d)" % [g.taps, t0])
+	# Next: only the gift waits, so it says so and points at the gift.
+	var keep: Array = g.rewards.duplicate(true)
+	g.rewards.clear()
+	g.add_reward("cal:test", "cal", "Day 1", 76500.0)
+	ep.call("_refresh_next_desk")
+	var nx: Control = ep.get("_dk_next")
+	var words: String = EarnPage.claim_words(g.next_step())
+	var tg := String(ep.get("_dk_next_target"))
+	_ok(words.begins_with("Claim today's gift") and tg == "gift", "Next: only the gift waits, \"%s\" points at the gift (%s)" % [words, tg])
+	g.add_reward("ach:test", "ach", "100 taps", 1000.0)
+	ep.call("_refresh_next_desk")
+	words = EarnPage.claim_words(g.next_step())
+	tg = String(ep.get("_dk_next_target"))
+	_ok((not words.begins_with("Collect")) and tg != "goals", "Next: rewards are claimed, never collected, and never sent to Goals (\"%s\", %s)" % [words, tg])
+	if nx != null and nx.is_visible_in_tree() and tg == "gift":
+		await _click(nx.get_global_rect().get_center())
+		await _settle(0.2)
+	_ok(main._current == 0 and main._stack.is_empty(), "Next: a click stays on Earn")
+	g.rewards = keep
+	await _settle(0.8)
+
+
+func _guide_ring(gd: Guide, c: Control) -> bool:
+	## The guide's ring is on screen and around this control.
+	if c == null or not c.is_visible_in_tree() or gd._ring.size == Vector2.ZERO:
+		return false
+	var r := Rect2(c.get_global_rect().position - gd.global_position, c.size)
+	return gd._ring.grow(2.0).encloses(r)
+
+
+func _guide_rings_desk() -> void:
+	## 1.6: the guide rings the thing to click on a computer too: "Choose a
+	## company" (no company yet), the cheapest company in the pick list, a
+	## company's row (buy units) and Goals in the sidebar wherever you are.
+	await _close_all()
+	await _set_size(_dev("desk-1366"))
+	var keep_biz: Dictionary = g.biz.duplicate(true)
+	var keep_cash: float = g.cash
+	var keep_done = g.ui.get("guide_done", true)
+	g.biz = {}
+	g.cash = 1.0e6
+	g.recalc()
+	g.ui["guide_done"] = false
+	g.ui["guide_step"] = 2   # "Open your first company"
+	var gd := Guide.new()
+	gd.main = main
+	main.add_child(gd)
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(1)
+	await _settle(0.6)
+	var bp = main._pages[1]
+	_ok(_guide_ring(gd, bp.get("_d_first_btn")), "guide on a computer: no company yet, it rings Choose a company (%s)" % str(gd._ring))
+	main.push(StartBusinessPage.new())
+	await _settle(0.8)
+	var sp = main._stack.back()
+	var pick := Guide._cheapest_pick()
+	var row: Control = (sp._d_table as DeskTable).row_button(pick) if sp.get("_d_table") != null and pick != "" else null
+	_ok(_guide_ring(gd, row), "guide on a computer: in the pick list it rings the cheapest company (%s)" % pick)
+	await _close_all()
+	g.open_business("shop", "Guide Desk")
+	g.biz["shop"]["units"] = 1
+	g.biz["shop"]["stage"] = 1
+	g.recalc()
+	gd._step = 3   # "Buy units, expand when full"
+	gd._show_step()
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(1)
+	await _settle(0.8)
+	bp.refresh()
+	await _settle(0.6)
+	_ok(_guide_ring(gd, (bp._d_table as DeskTable).row_button("shop")), "guide on a computer: buy units rings the company's row (%s)" % str(gd._ring))
+	g.cash = 0.0   # read at once: the company earns fast this late in the test
+	_ok(gd._step_text().contains("then buy units") and gd._step_text().contains(g.money_short(Guide._first_unit_cost())), "guide: short of a unit, it says how much to click for (%s; cash %s, unit %s)" % [gd._step_text(), str(g.cash), str(Guide._first_unit_cost())])
+	gd._step = 7   # Goals
+	gd._show_step()
+	await _settle(0.4)
+	_ok(_guide_ring(gd, main.nav_button(5)), "guide on a computer: Goals rings the sidebar's Goals away from Earn")
+	main.set("_last_tab_ms", -100000)
+	main.tab_request(0)
+	await _settle(0.6)
+	_ok(_guide_ring(gd, main.nav_button(5)), "guide on a computer: and on Earn, where the Goals panel can be hidden")
+	gd.finish()
+	await _settle(0.5)
+	g.ui["guide_done"] = keep_done
+	g.biz = keep_biz
+	g.cash = keep_cash
+	g.recalc()
+	await _close_all()
+
+
 func _fix_14() -> void:
 	## 1.4 fix round: the status bar's one cash rule; a coin opened from Earn
 	## names Crypto in its crumb; pages in the inspector end at one right
@@ -2898,6 +3036,8 @@ func _run() -> void:
 	await _switch_crisp()
 	await _settings_14()
 	_cash_first()
+	await _earn_hero()
+	await _guide_rings_desk()
 	await _fix_14()
 	await _orphans()
 	await _casino_edge_desk()

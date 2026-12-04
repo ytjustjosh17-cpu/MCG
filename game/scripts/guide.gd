@@ -106,6 +106,10 @@ func _step_text() -> String:
 			var first := _first_company_cost()
 			if Game.biz.is_empty() and first > 0.0 and Game.cash < first:
 				return "%s to %s" % [tap, Game.money_short(first)]
+		"units":
+			var unit := _first_unit_cost()
+			if unit > 0.0 and Game.cash < unit:
+				return "%s to %s, then buy units" % [tap, Game.money_short(unit)]
 	return String(STEPS[_step][1])
 
 
@@ -120,14 +124,45 @@ func _step_target() -> String:
 			return "tower"
 		if main != null and main._current == 1 and main._stack.is_empty():
 			return "new"
+		if main != null and main._current == 1 and main._stack.back() is StartBusinessPage:
+			return "pick"
+	if key == "units":
+		# Not yet a unit's price: tap for it first, as the words say.
+		var unit := _first_unit_cost()
+		if unit > 0.0 and Game.cash < unit:
+			return "tower" if main != null and main._current == 0 else "tab0"
 	if key == "units" and main != null and main._current == 1:
 		if not main._stack.is_empty() and main._stack.back() is BusinessDetail:
 			return "buy"
 		if main._stack.is_empty():
 			return "first_biz"
-	if key == "goals" and main != null and main._current != 0:
-		return "tab0"
+	if key == "goals" and main != null and main._current != 0 and not Kit.desktop:
+		return "tab0"   # a computer has Goals in the sidebar wherever you are
 	return String(STEPS[_step][2])
+
+
+static func _first_unit_cost() -> float:
+	## The cheapest next unit among the companies you own (0 with none).
+	var best := 0.0
+	for id in Game.biz.keys():
+		var p: float = Game.unit_price(String(id))
+		if p > 0.0 and (best <= 0.0 or p < best):
+			best = p
+	return best
+
+
+static func _cheapest_pick() -> String:
+	## The cheapest company you can open now (what the pick list offers).
+	var best := ""
+	var cost := -1.0
+	for b in Game.businesses():
+		if Game.biz.has(b["id"]) or b in Data.FRONTIER:
+			continue
+		var c := float(b["cost"])
+		if c <= Game.cash and (cost < 0.0 or c < cost):
+			cost = c
+			best = String(b["id"])
+	return best
 
 
 static func _first_company_cost() -> float:
@@ -195,21 +230,34 @@ func _target_rect(t: String) -> Rect2:
 				c = e2._level_btn
 		"goals":
 			var e3 = main._pages[0]
-			if main._current == 0 and main._stack.is_empty() and e3.get("_tasks") != null:
+			if Kit.desktop and main.has_method("nav_button"):
+				c = main.nav_button(5)   # Earn's own Goals panel can be hidden; the sidebar never is
+			elif main._current == 0 and main._stack.is_empty() and e3.get("_tasks") != null:
 				c = e3._tasks
-			elif Kit.desktop and main.has_method("nav_button"):
-				c = main.nav_button(5)
 		"new":
 			# "Open a company" while you have none, then "+ New".
 			var bp = main._pages[1]
-			if bp.get("_empty") != null and (bp._empty as Control).is_visible_in_tree():
+			if Kit.desktop and bp.get("_d_first_btn") != null:
+				var empty: Control = bp.get("_d_empty")
+				c = bp._d_first_btn if empty != null and empty.is_visible_in_tree() else bp.get("_d_new")
+			elif bp.get("_empty") != null and (bp._empty as Control).is_visible_in_tree():
 				c = bp._empty
 			elif bp.get("_actions") != null and (bp._actions as Control).get_child_count() > 0:
 				c = (bp._actions as Control).get_child(0)
 		"first_biz":
 			var bp2 = main._pages[1]
-			if bp2.get("_cards") != null and not (bp2._cards as Dictionary).is_empty():
+			if Kit.desktop and bp2.get("_d_table") != null and not Game.biz.is_empty():
+				c = (bp2._d_table as DeskTable).row_button(Game.biz.keys()[0])
+			elif bp2.get("_cards") != null and not (bp2._cards as Dictionary).is_empty():
 				c = (bp2._cards as Dictionary).values()[0]
+		"pick":
+			var sp = main._stack.back()
+			var id := _cheapest_pick()
+			if id != "":
+				if Kit.desktop and sp.get("_d_table") != null:
+					c = (sp._d_table as DeskTable).row_button(id)
+				elif sp.get("_tiles") != null and (sp._tiles as Dictionary).has(id):
+					c = sp._tiles[id][0]
 		"buy":
 			var bd = main._stack.back()
 			if bd.get("_buy") != null and (bd._buy as Control).is_visible_in_tree():
@@ -334,7 +382,7 @@ func _place_card() -> void:
 		w = sr.size.x
 	_card.size = Vector2(w, 0)
 	_card.size = Vector2(w, _card.get_combined_minimum_size().y)
-	var foot := size.y - (16.0 if Kit.rail else 92.0) - 72.0 - 12.0   # EarnPage _bottom(), STRIP_H, gap
+	var foot := size.y - (16.0 if Kit.rail else 92.0) - float(EarnPage.STRIP_H) - 12.0   # EarnPage _bottom(), the tray, gap
 	if beside:
 		foot = art.get_global_rect().end.y - global_position.y
 	elif strip != null:
