@@ -6,7 +6,9 @@ extends RefCounted
 ## Built from the LottieFiles motion-design skill, design-motion-principles
 ## and Apple's Human Interface Guidelines on motion.
 
-const STANDARD := 0.28
+const QUICK := 0.14      # presses, pops, small state changes
+const STANDARD := 0.28   # most moves: tabs, icons, the tree's re-centre
+const SLOW := 0.45       # big arrivals (a sheet, a page settling)
 
 
 static func reduced() -> bool:
@@ -45,13 +47,16 @@ static func shake(c: Control) -> void:
 
 
 static func pop(c: Control, amount := 1.08) -> void:
-	## "Yes": a quick scale pop with a small, controlled overshoot.
+	## "Yes": a quick scale up and a calm settle back, with no overshoot.
+	## It runs on things you do again and again (+1 unit, Boost), so it never
+	## bounces (TRANS_BACK is kept for a drag's release and a sheet's
+	## snap-back, where momentum earns it).
 	if reduced():
 		return
 	c.pivot_offset = c.size / 2.0
 	var t := tween(c, "pop")
-	t.tween_property(c, "scale", Vector2(amount, amount), 0.1).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	t.tween_property(c, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(c, "scale", Vector2(amount, amount), QUICK * 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(c, "scale", Vector2.ONE, STANDARD).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
 static func enter_stagger(items: Array, offset := 10.0) -> void:
@@ -66,7 +71,7 @@ static func enter_stagger(items: Array, offset := 10.0) -> void:
 		c.modulate.a = 0.0
 		var t := tween(c, "enter")
 		t.tween_interval(0.03 * n)
-		t.tween_property(c, "modulate:a", 1.0, 0.24)
+		t.tween_property(c, "modulate:a", 1.0, STANDARD)
 		n += 1
 		if c is Control:
 			var ctl := c as Control
@@ -75,4 +80,4 @@ static func enter_stagger(items: Array, offset := 10.0) -> void:
 			ctl.scale = Vector2(0.985, 0.985)
 			var s := tween(ctl, "enter_scale")
 			s.tween_interval(0.03 * (n - 1))
-			s.tween_property(ctl, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+			s.tween_property(ctl, "scale", Vector2.ONE, STANDARD).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
