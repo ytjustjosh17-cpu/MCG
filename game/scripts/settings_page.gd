@@ -36,6 +36,7 @@ func build() -> void:
 	_build_blocked()
 	if Kit.desktop:
 		_build_desk()
+		HorizonBand.attach(self)
 		return
 	# On/off settings use switches; rows with a chevron open a choice.
 	section("Play")
@@ -446,6 +447,12 @@ func _start_guide() -> void:
 const MODE_NAMES := {"windowed": "Windowed", "borderless": "Borderless full screen", "fullscreen": "Full screen"}
 const TABS := ["Display", "Graphics", "Sound", "Game", "Keys"]
 const DESK_COL := 760.0   # desktop-ok: the widest a settings column gets
+const COL_MIN := 520.0    # desktop-ok: two columns from 2 x 520 + the gap
+const COL_GAP := 24.0
+var _two := false          # two columns now
+var _placed := false
+var _parts: Array = []     # per tab: [node, "L" / "R" / "W"], in two-column order
+var _one_order := {}       # tab -> nodes in one-column order, where it differs
 static var _last_tab := 0  # the tab shown last (this run)
 
 var _auto_sw: Switch
@@ -490,23 +497,32 @@ func _build_desk() -> void:
 	body.add_child(_col)
 	body.resized.connect(_fit_col)
 	_tab_boxes = []
+	_parts = []
+	_one_order = {}
 	for t in TABS:
 		var box := VBoxContainer.new()
 		box.name = "Tab" + String(t)
 		box.add_theme_constant_override("separation", 16)
 		_col.add_child(box)
 		_tab_boxes.append(box)
-	var tab_disp: Control = _tab_boxes[0]
-	var tab_gfx: Control = _tab_boxes[1]
-	var tab_snd: Control = _tab_boxes[2]
-	var tab_game: Control = _tab_boxes[3]
-	var tab_keys: Control = _tab_boxes[4]
+		# Two columns side by side when there is room (see _fit_col()).
+		var cols := HBoxContainer.new()
+		cols.name = "Cols"
+		cols.add_theme_constant_override("separation", int(COL_GAP))
+		box.add_child(cols)
+		for side in ["Left", "Right"]:
+			var c := VBoxContainer.new()
+			c.name = side
+			c.add_theme_constant_override("separation", 16)
+			c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			cols.add_child(c)
+		_parts.append([])
 
 	# Display: which screen (only with two or more), the resolution, the sizes.
 	var disp := DeskPanel.new("Display", true)
 	disp.name = "Display"
 	disp.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
-	tab_disp.add_child(disp)
+	_put(0, disp, "L")
 	_screen_row = _drop_row(disp.body, "copy", "Monitor", _on_screen)   # two screens
 	_res_row = _drop_row(disp.body, "corners-out", "Resolution", _on_resolution)
 	_auto_sw = _switch_row(disp.body, "magnifying-glass-plus", "Automatic interface size", _scale_pref() <= 0.0, func(on: bool):
@@ -530,7 +546,7 @@ func _build_desk() -> void:
 	var look := DeskPanel.new("Look", true)
 	look.name = "Look"
 	look.body.add_theme_constant_override("separation", 0)
-	tab_disp.add_child(look)
+	_put(0, look, "R")
 	_motion = _switch_row(look.body, "sparkle", "Less motion", Game.reduce_motion, func(on: bool):
 		Game.reduce_motion = on)
 	_sci = _switch_row(look.body, "hash", "Scientific numbers", Game.sci, func(on: bool):
@@ -542,7 +558,7 @@ func _build_desk() -> void:
 	var gfx := DeskPanel.new("Graphics", true)
 	gfx.name = "Graphics"
 	gfx.body.add_theme_constant_override("separation", 0)
-	tab_gfx.add_child(gfx)
+	_put(1, gfx, "L")
 	_mode_row = _drop_row(gfx.body, "corners-out", "WindowMode", _on_mode)
 	_fps_row = _drop_row(gfx.body, "gauge", "FrameRate", _on_fps)
 	_vsync_sw = _switch_row(gfx.body, "cpu", "VSync", _win_bool("vsync", true), func(on: bool):
@@ -552,7 +568,7 @@ func _build_desk() -> void:
 	_showfps_sw = _switch_row(gfx.body, "stats", "Show FPS", _win_bool("show_fps", false), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_show_fps(on))
-	tab_gfx.add_child(_note("Effects sets how much moves and glows. Low is lightest. F11 or Alt+Enter switches full screen."))
+	_put(1, _note("Effects sets how much moves and glows. Low is lightest. F11 or Alt+Enter switches full screen."), "L")
 	Kit.graphics_changed.connect(func():
 		if is_inside_tree():
 			refresh())
@@ -561,7 +577,7 @@ func _build_desk() -> void:
 	var snd := DeskPanel.new("Sound", true)
 	snd.name = "Sound"
 	snd.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
-	tab_snd.add_child(snd)
+	_put(2, snd, "L")
 	_vol_sl = {}
 	for v in VOL_SLIDERS:
 		var key := String(v[0])
@@ -575,13 +591,13 @@ func _build_desk() -> void:
 			Kit.sound(String(v[3]))
 			refresh())
 		_vol_sl[key] = [sl, vl]
-	tab_snd.add_child(_note("The casino's speaker (or M in a game) mutes the casino alone."))
+	_put(2, _note("The casino's speaker (or M in a game) mutes the casino alone."), "L")
 
 	# Game: how it plays, then the save, updates and help.
 	var play := DeskPanel.new("Play", true)
 	play.name = "Play"
 	play.body.add_theme_constant_override("separation", 0)
-	tab_game.add_child(play)
+	_put(3, play, "L")
 	# News only ever comes as a small note in the corner, never a window
 	# that stops play: say so in its name.
 	_news = _switch_row(play.body, "news", "News toasts", not bool(Game.ui.get("news_quiet", false)), func(on: bool):
@@ -603,14 +619,14 @@ func _build_desk() -> void:
 	var ssp := DeskPanel.new("Smart spend", true)
 	ssp.name = "SmartSpend"
 	ssp.body.add_theme_constant_override("separation", 0)
-	tab_game.add_child(ssp)
+	_put(3, ssp, "R")
 	_smart = SmartSpendForm.new(Game.smart_spend, true, true)
 	ssp.body.add_child(_smart)
 
 	var data := DeskPanel.new("Your save", true)
 	data.name = "GameData"
 	data.body.add_theme_constant_override("separation", 0)   # rows 44 apart, one rhythm
-	tab_game.add_child(data)
+	_put(3, data, "L")
 	var sv := _row(data.body, "download", true)
 	sv.name = "SaveFile"
 	sv.set_texts("Save a backup file")
@@ -634,7 +650,7 @@ func _build_desk() -> void:
 	var upd := DeskPanel.new("Updates and help", true)
 	upd.name = "Updates"
 	upd.body.add_theme_constant_override("separation", 0)
-	tab_game.add_child(upd)
+	_put(3, upd, "R")
 	_upd_row = _row(upd.body, "update", true)
 	_upd_row.pressed.connect(_check_updates)
 	# On: a new version downloads by itself; goes in on Restart.
@@ -652,7 +668,7 @@ func _build_desk() -> void:
 	# the game takes.
 	var about := DeskPanel.new("About")
 	about.name = "About"
-	tab_game.add_child(about)
+	_put(3, about, "L")
 	_about_l = {}
 	var ag := _pairs([["Version", "v" + Updater.current_version()], ["Your save", "In the Sol folder, on this computer."],
 		["Space used", ""], ["A new Sol.exe", "Windows may warn you the first time it starts. Choose More info, then Run anyway."]])
@@ -661,18 +677,23 @@ func _build_desk() -> void:
 	_about_l["room"] = ag.get_child(5)
 	var rp := DeskPanel.new("", true)
 	rp.name = "ResetPanel"
-	tab_game.add_child(rp)
+	_put(3, rp, "L")
 	_reset_row(rp.body)
 
 	# Keys: every key, from the one list (DeskKeys).
 	var keys := DeskPanel.new("Keys")
 	keys.name = "Keys"
-	tab_keys.add_child(keys)
-	keys.body.add_child(DeskKeys.build_list(1))
-	tab_keys.add_child(_note("F1 or ? shows this list anywhere. Each casino game shows its own keys under its main button."))
+	_put(4, keys, "W")
+	keys.body.add_child(DeskKeys.build_list(2))
+	_put(4, _note("F1 or ? shows this list anywhere. Each casino game shows its own keys under its main button."), "W")
 
-	# The save and updates first; Smart spend's long list after them.
-	tab_game.move_child(ssp, upd.get_index())
+	# One column (a small window): the save, then Smart spend, then updates,
+	# as before. Two: what you do on the left, updates and Smart spend on the right.
+	_one_order[3] = [play, data, ssp, upd, about, rp]
+	# Two columns: Updates above Smart spend on the right.
+	var gp: Array = _parts[3]
+	gp.sort_custom(func(a, b): return [play, data, about, rp, upd, ssp].find(a[0]) < [play, data, about, rp, upd, ssp].find(b[0]))
+	_fit_col()
 	tabs.changed.connect(show_tab)
 	show_tab(_last_tab)
 
@@ -696,11 +717,66 @@ func tab_of(node_name: String) -> int:
 	return -1
 
 
+func _put(tab: int, n: Control, side: String) -> void:
+	## A panel (or note) in a tab: "L" the left column, "R" the right one
+	## (under the left when there is room for only one), "W" across both.
+	(_parts[tab] as Array).append([n, side])
+	_place_part(tab, n, side)
+
+
+func _place_part(tab: int, n: Control, side: String) -> void:
+	var box := _tab_boxes[tab] as Control
+	var to: Control = box
+	if side != "W":
+		to = box.get_node("Cols/Right" if side == "R" and _two else "Cols/Left")
+	if n.get_parent() != to:
+		if n.get_parent() != null:
+			n.get_parent().remove_child(n)
+		to.add_child(n)
+
+
 func _fit_col() -> void:
-	## The column is at most DESK_COL wide, left-aligned (the one content rule).
-	var w := minf(DESK_COL, body.size.x)
-	if absf(_col.custom_minimum_size.x - w) > 0.5:
-		_col.custom_minimum_size.x = w
+	## Two columns of COL_MIN to DESK_COL when the page has the room (1366
+	## and up), one column of at most DESK_COL when not; left-aligned (the
+	## one content rule).
+	if _col == null:
+		return
+	var w := body.size.x
+	var two := w >= COL_MIN * 2.0 + COL_GAP
+	var cw := minf(DESK_COL, floorf((w - COL_GAP) * 0.5)) if two else minf(DESK_COL, w)
+	if two != _two or not _placed:
+		_two = two
+		_placed = true
+		for t in _parts.size():
+			var order: Array = []
+			if not two and _one_order.has(t):
+				for n in _one_order[t]:
+					for it in _parts[t]:
+						if it[0] == n:
+							order.append(it)
+			else:
+				order = _parts[t]
+			for it in order:
+				var n: Control = it[0]
+				if n.get_parent() != null:
+					n.get_parent().remove_child(n)
+			for it in order:
+				_place_part(t, it[0], String(it[1]))
+	var full := cw * 2.0 + COL_GAP if two else cw
+	for t in _tab_boxes.size():
+		var box := _tab_boxes[t] as Control
+		var left := box.get_node("Cols/Left") as Control
+		var right := box.get_node("Cols/Right") as Control
+		left.custom_minimum_size.x = cw
+		right.custom_minimum_size.x = cw
+		right.visible = two and right.get_child_count() > 0
+		(box.get_node("Cols") as Control).visible = left.get_child_count() > 0
+		for it in _parts[t]:
+			if String(it[1]) == "W":
+				(it[0] as Control).custom_minimum_size.x = full
+	var cw2 := full if _two else cw
+	if absf(_col.custom_minimum_size.x - cw2) > 0.5:
+		_col.custom_minimum_size.x = cw2
 
 
 func _note(text: String) -> Label:

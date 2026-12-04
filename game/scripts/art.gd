@@ -1137,6 +1137,62 @@ static func backdrop(ci: CanvasItem, rect: Rect2, clip: PackedVector2Array, sun_
 		_wire(ci, t + Vector2(-w * 0.5, -h * 0.01), t, h * 0.05, clip, UI.INK, maxf(1.0, h * 0.006))
 
 
+static func horizon_roof(rect: Rect2) -> float:
+	## The horizon band's tallest roof.
+	return minf(28.0, rect.size.y * 0.6)
+
+
+static func horizon_sun(rect: Rect2, sun_x: float, rise: float, r := 20.0) -> Vector2:
+	## The horizon band's sun centre: at rise 0 its top just over the
+	## roofs, at 1 clear of them.
+	var base := rect.end.y
+	var sky_h := horizon_roof(rect)
+	var low := base - sky_h * 0.45
+	var high := base - sky_h - r - 4.0
+	return Vector2(clampf(sun_x, rect.position.x + r, rect.end.x - r), lerpf(low, high, clampf(rise, 0.0, 1.0)))
+
+
+static func horizon(ci: CanvasItem, rect: Rect2, sun_x: float, rise: float, sun_r := 20.0, seed_v := 16) -> void:
+	## The horizon band (computer section headers, HorizonBand): a low,
+	## flat skyline along the bottom of `rect` with the one red sun behind
+	## it. `rise` 0..1 lifts the sun from a sliver over the roofs to clear
+	## of them (Game.completion()). Flat tokens only, no glow, no motion.
+	## Its own seeded RNG, so the scene pictures never change because of it.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var base := rect.end.y
+	var sky_h := horizon_roof(rect)
+	var r := sun_r
+	var c := horizon_sun(rect, sun_x, rise, r)
+	# Only what is above the horizon shows.
+	var above := UI.rect_poly(Rect2(rect.position.x, c.y - r - 2.0, rect.size.x, maxf(0.0, base - (c.y - r - 2.0))))
+	for piece in Geometry2D.intersect_polygons(UI.circle_poly(c, r, 72), above):
+		ci.draw_colored_polygon(piece, UI.RED)
+	# One unbroken row of roofs, a step lighter than the page and solid, so
+	# the sun shows only above it. Now and then a mast, a roof box or one lit
+	# window in the sun's red.
+	var x := rect.position.x
+	var prev := 0.0
+	while x < rect.end.x:
+		var bw := rng.randf_range(18.0, 64.0)
+		var bh := rng.randf_range(0.3, 1.0) * sky_h
+		if absf(bh - prev) < sky_h * 0.12:
+			bh = clampf(bh + sky_h * 0.25 * (1.0 if bh < sky_h * 0.6 else -1.0), sky_h * 0.3, sky_h)   # no two roofs alike side by side
+		prev = bh
+		var right := minf(x + bw, rect.end.x)
+		ci.draw_rect(Rect2(x, base - bh, right - x, bh), UI.PANEL, true)
+		var roll := rng.randf()
+		if roll < 0.12 and bh > sky_h * 0.6 and x + bw * 0.5 + 1.0 < rect.end.x:
+			ci.draw_rect(Rect2(x + bw * 0.5, base - bh - 7.0, 1.0, 7.0), UI.PANEL, true)   # a mast
+		elif roll < 0.3 and right - x > 20.0:
+			ci.draw_rect(Rect2(x + bw * 0.2, base - bh - 3.0, minf(bw * 0.3, right - x - bw * 0.2), 3.0), UI.PANEL, true)   # a roof box
+		var wx := x + floorf(bw * rng.randf_range(0.25, 0.6))
+		if bh > 12.0 and rng.randf() < 0.12 and wx + 4.0 < right:
+			ci.draw_rect(Rect2(wx, base - bh + 5.0, 3.0, 2.0), UI.RED, true)
+		x += bw
+	ci.draw_rect(Rect2(rect.position.x, base - 1.0, rect.size.x, 1.0), UI.DESK_LINE, true)
+
+
 static func draw_scene(ci: CanvasItem, rect: Rect2, kind: String, radius := 16.0, sun_r := 0.0, lit := 2, seed_key := "", muted := false) -> void:
 	## The kind's own backdrop and its silhouette, clipped to a rounded rect.
 	## Muted: a quieter sun and windows for small list pictures, so a list of

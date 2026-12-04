@@ -960,6 +960,59 @@ func _resize() -> void:
 	await _close_all()
 
 
+func _horizon_band() -> void:
+	## 1.6: the horizon band behind the section headers of Goals, Stats,
+	## Settings and Profile (title 40, the sun rising with the game done),
+	## none on a page hosted in Profile; and those pages end near the
+	## window's foot at 1920 x 1080 instead of leaving half of it empty.
+	await _close_all()
+	await _set_size(_dev("desk-1920"))
+	var missing: Array = []
+	for i in [5, 13, 7, 4]:   # Goals, Stats, Settings, Profile
+		main.set("_last_tab_ms", -100000)
+		main.tab_request(i)
+		await _settle(0.3)
+		var p = main._pages[i]
+		var band: HorizonBand = (p as Node).get_node_or_null("HorizonBand") as HorizonBand
+		var title_ok: bool = p._title_label != null and p._title_label.get_theme_font_size("font_size") == HorizonBand.TITLE_SIZE
+		if band == null or not band.is_visible_in_tree() or not title_ok or not band.line.text.begins_with("%d%%" % int(floor(clampf(g.completion(), 0.0, 1.0) * 100.0))):
+			missing.append(main._tab_name(i))
+	_ok(missing.is_empty(), "Goals, Stats, Settings and Profile have the horizon band, a 40 title and the game done line %s" % str(missing))
+	main._open_profile_view("rivals")
+	await _settle(0.3)
+	var rp = main._pages[4].get("_hosted")
+	_ok(rp is RivalsPage and (rp as Node).get_node_or_null("HorizonBand") == null, "a page hosted in Profile has no band of its own")
+	var strip := Rect2(0, 60, 1000, 52)
+	var s0 := Art.horizon_sun(strip, 600.0, 0.0, HorizonBand.SUN_R)
+	var s1 := Art.horizon_sun(strip, 600.0, 1.0, HorizonBand.SUN_R)
+	var roof := strip.end.y - Art.horizon_roof(strip)
+	_ok(s0.y - HorizonBand.SUN_R < roof and s0.y > s1.y and s1.y + HorizonBand.SUN_R < roof,
+		"the band's sun shows over the roofs at 0%% and rises clear of them by 100%% (%d, %d, roofs %d)" % [int(s0.y), int(s1.y), int(roof)])
+	# The pages use the height: their content ends in the lower part of the window.
+	var short: Array = []
+	for it in [[5, null], [13, null], [7, 3], [4, "rivals"]]:
+		await _close_all()
+		main.set("_last_tab_ms", -100000)
+		main.tab_request(int(it[0]))
+		await _settle(0.3)
+		var pg: Control = main._pages[int(it[0])]
+		if it[1] is int:
+			pg.call("show_tab", int(it[1]))
+		elif it[1] is String:
+			main._open_profile_view(String(it[1]))
+		await _settle(0.4)
+		var low := 0.0
+		for n in pg.find_children("*", "PanelContainer", true, false):
+			if (n as Control).is_visible_in_tree():
+				low = maxf(low, (n as Control).get_global_rect().end.y)
+		if low < _view().y * 0.8:
+			short.append("%s ends at %d" % [main._tab_name(int(it[0])) if it[1] == null else str(it[1]), int(low)])
+	(main._pages[7] as Control).call("show_tab", 0)
+	main._open_profile_view("overview")
+	_ok(short.is_empty(), "1920x1080: Goals, Stats, Settings > Game and Rivals end in the lower fifth, not halfway %s" % str(short))
+	await _close_all()
+
+
 func _not_a_port() -> void:
 	await _close_all()
 	# A typical game, not the rich one: owning every share and coin leaves
@@ -2072,7 +2125,7 @@ func _desk_words() -> void:
 		rp._all_b.pressed.emit()
 		await _settle(0.2)
 		var all_n: int = rp._dt.row_count()
-		_ok(me_near and rp._dt.row_button("me") != null and near <= RivalsPage.NEAR_ABOVE + RivalsPage.NEAR_BELOW + 1 and all_n == Data.RIVALS.size() + 1,
+		_ok(me_near and rp._dt.row_button("me") != null and near <= RivalsPage.NEAR_MAX and all_n == Data.RIVALS.size() + 1,
 			"Rivals shows the ones near you with your row, Show all every one (%d, then %d)" % [near, all_n])
 		RivalsPage.desk_all = keep_all
 		rp.refresh()
@@ -3023,6 +3076,7 @@ func _run() -> void:
 	await _resize()
 	await _not_a_port()
 	await _one_edge()
+	await _horizon_band()
 	await _steady_bar()
 	await _update_chip()
 	await _tree_labels()

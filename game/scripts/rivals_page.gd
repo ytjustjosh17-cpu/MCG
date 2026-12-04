@@ -377,6 +377,8 @@ static var desk_sort := ["rank", true]
 static var desk_all := false   # Show all rivals, not just the ones near you
 const NEAR_ABOVE := 5           # rivals shown above you (the podium has the top three)
 const NEAR_BELOW := 3           # and below you
+const NEAR_MAX := 17            # a tall window shows more of them, up to this many rows
+const NEXT_UP := 3              # rivals in "Next up" (the ones you pass next)
 
 var _dt: DeskTable
 var _dbox: BoxContainer
@@ -431,6 +433,7 @@ func _build_desk() -> void:
 		(c[2] as Label).text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		(c[2] as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pp.body.add_child(_podium)
+	_build_next_up()
 	var tp := DeskPanel.new("Near you", true)
 	tp.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_dbox.add_child(tp)
@@ -471,6 +474,8 @@ func _desk_fit() -> void:
 	# A middle width (a small window): standing and podium side by side over the table.
 	_side.vertical = not narrow or size.x < 700.0
 	var tiny := size.x > 0.0 and size.x < 560.0   # the inspector on a small window
+	if _dt != null and near_rows() != _shown_n and is_inside_tree():
+		refresh.call_deferred()   # a taller or shorter window: more or fewer rows
 	if _dt != null and narrow == _narrow and tiny == _tiny:
 		return
 	_narrow = narrow
@@ -519,8 +524,17 @@ func _refresh_desk() -> void:
 	else:
 		_s_next.text = "Richest of all"
 		_s_gap.set_value("None", UI.SUB)
+	_refresh_next_up(rows, me, nw)
 	var lo := 0 if desk_all else maxi(0, me - NEAR_ABOVE)
 	var hi := rows.size() if desk_all else mini(rows.size(), me + NEAR_BELOW + 1)
+	var n := near_rows()
+	_shown_n = n
+	if not desk_all and n > NEAR_ABOVE + NEAR_BELOW + 1:
+		# A tall window: fill the table's height, about two above you for each below.
+		var below := maxi(NEAR_BELOW, int((n - 1) / 3.0))
+		hi = mini(rows.size(), me + below + 1)
+		lo = maxi(0, hi - n)
+		hi = mini(rows.size(), lo + n)
 	_tpanel.title_l.text = "All rivals" if desk_all else "Near you"
 	_all_b.text = "Near you" if desk_all else "Show all %d" % rows.size()
 	_all_b.visible = hi - lo < rows.size() or desk_all
@@ -540,6 +554,61 @@ func _refresh_desk() -> void:
 	if not _scrolled and (_tiny or desk_all):
 		_scrolled = true
 		_scroll_to_me.call_deferred()
+
+
+func near_rows() -> int:
+	## How many rows "Near you" shows: 9, or more on a tall window (side by
+	## side only), so the table runs down the page instead of stopping halfway.
+	if _narrow or size.y <= 0.0:
+		return NEAR_ABOVE + NEAR_BELOW + 1
+	var fit := int((size.y - 110.0) / float(Kit.row_h()))
+	return clampi(fit, NEAR_ABOVE + NEAR_BELOW + 1, NEAR_MAX)
+
+
+var _next_p: DeskPanel
+var _shown_n := 0
+var _next_t: DeskTable
+var _next_bars := {}
+
+
+func _build_next_up() -> void:
+	## The next few rivals to pass, each with how far your net worth has
+	## come towards theirs: the climb ahead, beside the table.
+	_next_p = DeskPanel.new("Next up", true)
+	_next_p.name = "NextUp"
+	_side.add_child(_next_p)
+	_next_t = DeskTable.new([
+		{"key": "name", "title": "Rival", "min": 96, "semibold": true},
+		{"key": "prog", "title": "", "min": 48},
+		{"key": "gap", "title": "", "width": 72, "align": "right", "sortable": false},
+	])
+	_next_t.selectable = false
+	_next_t.set_header_visible(false)
+	_next_p.body.add_child(_next_t)
+
+
+func _refresh_next_up(rows: Array, me: int, nw: float) -> void:
+	if _next_t == null:
+		return
+	var out: Array = []
+	for k in range(1, NEXT_UP + 1):
+		var i := me - k
+		if i < 0:
+			break
+		var it: Dictionary = rows[i]
+		var w := float(it["worth"])
+		var frac := clampf(nw / w, 0.0, 1.0) if w > 0.0 else 1.0
+		var nm := String(it["name"])
+		if not _next_bars.has(nm) or not is_instance_valid(_next_bars[nm]):
+			var b := EarnDesk.Bar.new()
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_next_bars[nm] = b
+		(_next_bars[nm] as EarnDesk.Bar).set_value(frac, UI.TEXT)
+		out.append({"id": nm, "cells": {"name": nm, "prog": _next_bars[nm], "gap": Game.money_short(w - nw)},
+			"sort": {"name": k}, "tip": "%s\nYou have %d%% of their net worth: %s to go." % [nm, int(floor(frac * 100.0)), long_worth(w - nw)]})
+	_next_t.set_rows(out)
+	_next_p.visible = not out.is_empty()
 
 
 func _scroll_to_me() -> void:

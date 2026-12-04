@@ -688,7 +688,7 @@ func _build_desk() -> void:
 	var root := HBoxContainer.new()
 	root.name = "DeskProfile"
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.offset_top = HEADER_H
+	root.offset_top = HorizonBand.H if HorizonBand.attach(self) != null else HEADER_H   # the band behind the header
 	root.add_theme_constant_override("separation", 0)
 	add_child(root)
 	# The views as tabs in the header (a4 #16: no second sidebar), then

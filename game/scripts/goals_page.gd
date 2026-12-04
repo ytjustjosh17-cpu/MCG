@@ -47,6 +47,7 @@ var _month_grp: VBoxContainer
 func build() -> void:
 	if Kit.desktop:
 		_build_desk()   # a dashboard (see the desktop part below)
+		HorizonBand.attach(self)
 		return
 	wide = true   # two columns get up to 1040 (Page centres it); a phone held sideways the full width
 	compact_title_land = true
@@ -496,11 +497,81 @@ func _build_desk() -> void:
 	_dk_left.add_child(_dk_month)
 	_month_note = _dk_month.header_right.get_child(0)
 	_month_box = _dk_month.body   # where tests and the shots look for this month
+	_build_desk_medals()
 	_dk_claims = GoalsClaims.new(["goal", "streak", "season", "days", "term"])
 	_dk_right.add_child(_dk_claims)
 	_build_desk_calendar()
 	_build_desk_season()
 	_build_desk_record()
+
+
+const NEAR_MEDALS := 4   # rows in "Close to a medal"
+var _dk_medals: DeskPanel
+var _dk_medal_note: Label
+
+
+func _build_desk_medals() -> void:
+	## The medals nearest to done, one per kind, under this month: what to
+	## aim for next, so the left column carries on rather than stopping.
+	_dk_medals = DeskPanel.new("Close to a medal", true)
+	_dk_medals.name = "MedalsPanel"
+	_dk_medal_note = DeskUI.caption("")
+	_dk_medals.header_right.add_child(_dk_medal_note)
+	var t := DeskTable.new([
+		{"key": "goal", "title": "Medal", "min": 150, "ratio": 1.6},
+		{"key": "prog", "title": "Progress", "min": 56},
+		{"key": "count", "title": "", "width": 112, "align": "right", "sortable": false},
+	])
+	t.selectable = false
+	t.set_header_visible(false)
+	t.row_clicked.connect(func(_id):
+		Kit.tick()
+		push_page.emit(AchievementsPage.new()))   # opens the Achievements section
+	_dk_medals.body.add_child(t)
+	_dk_tables["medals"] = t
+	_dk_left.add_child(_dk_medals)
+
+
+static func near_medals(n: int) -> Array:
+	## The `n` locked achievements closest to done, at most one of each kind:
+	## [{id, title, m, p (0..1)}], nearest first.
+	var vals := {}
+	var best := {}
+	for a in Game.achievements():
+		if Game.achieved.has(a["id"]):
+			continue
+		var m := String(a["m"])
+		if not vals.has(m):
+			vals[m] = Game.metric(m)
+		var p := clampf(float(vals[m]) / maxf(float(a["goal"]), 0.000001), 0.0, 0.999)
+		if not best.has(m) or p > float(best[m]["p"]):
+			best[m] = {"id": String(a["id"]), "title": String(a["title"]), "m": m, "p": p}
+	var out: Array = best.values()
+	out.sort_custom(func(x, y): return float(x["p"]) > float(y["p"]))
+	return out.slice(0, n)
+
+
+func _refresh_desk_medals() -> void:
+	_dk_medal_note.text = "%d of %d medals" % [Game.achieved.size(), Game.achievements().size()]
+	var rows: Array = []
+	for it in near_medals(NEAR_MEDALS):
+		var id := String(it["id"])
+		var frac := float(it["p"])
+		var bar := _desk_cell("medals:%s:bar" % id, func():
+			var b := EarnDesk.Bar.new()
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			return b) as EarnDesk.Bar
+		bar.set_value(frac, UI.TEXT)
+		var lead := _desk_cell("medals:%s:lead" % id, func():
+			var ic := Icon.new("trophy", UI.SUB, 18.0)
+			ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			return ic)
+		var how := Game.ach_how(String(it["m"]))
+		rows.append({"id": id, "cells": {"goal": String(it["title"]), "prog": bar, "count": "%d%%" % int(floor(frac * 100.0))},
+			"sort": {"goal": String(it["title"]), "prog": frac}, "lead": lead,
+			"tip": "%s: %d%% there.%s Click for every medal." % [String(it["title"]), int(floor(frac * 100.0)), (" " + how) if how != "" else ""]})
+	(_dk_tables["medals"] as DeskTable).set_rows(rows)
 
 
 func _build_desk_season() -> void:
@@ -735,6 +806,7 @@ func _refresh_desk() -> void:
 		_cal_next.text = ""
 		_cal_next.visible = true
 	_refresh_desk_record()
+	_refresh_desk_medals()
 	var left := 86400.0 - fmod(Game.now(), 86400.0)
 	_day_note.text = "+%s each · new in %s" % [Game.money_short(Game.daily_reward()), BusinessPage.clk(left)]
 	_week_note.text = "+%s each · new in %s" % [Game.money_short(Game.weekly_reward()), BusinessPage.clk(Game.week_left())]

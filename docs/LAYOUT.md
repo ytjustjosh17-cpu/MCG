@@ -226,8 +226,12 @@ here runs, so phones and tablets look exactly as before.
   help: Updates, Update automatically, Report a problem, Licences; Smart
   spend; About; Reset) and Keys (`DeskKeys`). While the save on disk came
   from a newer Sol (`Game.save_blocked`), a lasting amber line sits above the
-  tabs (phones: above Play). One column, at most 760 wide, left-aligned,
-  so a name and its value stay close. Short choices (Monitor, Resolution,
+  tabs (phones: above Play). Two columns of 520 to 760 when the page has
+  the room (1366 x 768 and up), left-aligned, so a name and its value stay
+  close: Display beside Look; on Game, Play, Your save, About and Reset on
+  the left, Updates and help over Smart spend on the right; Keys across both
+  (its list in two columns). A smaller window (1093 x 614 units) gets one
+  column of at most 760 in the old order (`SettingsPage._put()`, `_fit_col()`). Short choices (Monitor, Resolution,
   Window, Frame rate limit, Effects) open a drop-down (`ContextMenu`) under
   their row with the chosen one ticked; no pick window. A backup file is
   the backup code in a text file ("Sol backup 2026-12-02.txt"), saved and
@@ -415,7 +419,7 @@ Read these instead of typing sizes, so one page reads right on both.
 | `fs_secondary()` | 15 | 13 |
 | `fs_caption()` | 13 | 12 |
 | `fs_section()` | 17 | 15 |
-| `fs_title()` | 40 | 28 |
+| `fs_title()` | 40 | 28 (40 on a page with the horizon band) |
 | `fs_figure()` | 28 | 24 |
 | `radius()` | 16 | 10 |
 
@@ -473,6 +477,20 @@ a real exception):
 - **`Page.header`**: the fixed header. `header_right` (an HBox) takes the
   page's actions (a primary button, drop-downs). `set_crumb(from, back)` is
   called by main.gd; `set_title(t)` changes the title on both layouts.
+- **`HorizonBand.attach(page)`** (`horizon_band.gd`, drawn by
+  `Art.horizon()`): the horizon band behind a section page's header, called
+  at the end of the desktop `build()`. The title grows to 40 (Tanker), a
+  caption under it says how much of the game is done ("9% of the game done.
+  The sun climbs as you go."), and under that a low, unbroken skyline (PANEL
+  roofs, a mast or roof box now and then, one lit red window here and
+  there) runs the content's width over a hairline horizon, with the one red
+  sun behind the roofs. The sun rises with `Game.completion()`: at 0% only
+  its top shows over the roofs, at 100% it is clear of them. It sits about
+  two thirds along, left of the header's own actions. No motion; it redraws
+  only when the completion moves. The band is 120 high
+  (`HorizonBand.H`): the page's scroll starts under it. None on phones, on
+  a hosted page (Profile's views share Profile's band) or without a header.
+  Goals, Stats, Settings and Profile (with Rivals and Records) have it.
 - **`DeskPanel.new(title, flush)`**: a titled panel (PANEL fill, 1 px
   `DESK_EDGE` edge, corners 10). `header_right` for a figure or an action,
   `body` for content; `flush` lets a table run edge to edge.
@@ -521,6 +539,14 @@ a real exception):
   replaces it.
 - Use `TwoCol`, `AdaptiveCols` and `GridContainer` for dashboards; a single
   paragraph of reading still stops at about 600 inside its panel.
+- **Use the height.** At 1920 x 1080 a page should end near the window's
+  foot with real content, never an empty lower half: Goals adds "Close to
+  a medal" (the four achievements nearest done, one of each kind; a click
+  opens Achievements) under this month; Stats sizes its two charts from the
+  height the totals leave (220 to 520); Rivals' "Near you" grows with the
+  window (9 rows, up to `RivalsPage.NEAR_MAX`, about two above you for each
+  below) and "Next up" (the next three rivals, how far your net worth has
+  come towards each) sits under the podium.
 - The content rule works from the page's own width (`Page._scroll_room()`),
   so a page shrinks with the window; it never needs its margins reset by hand.
 

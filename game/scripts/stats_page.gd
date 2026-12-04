@@ -61,6 +61,7 @@ func _init() -> void:
 func build() -> void:
 	if Kit.desktop:
 		_build_desk()
+		HorizonBand.attach(self)   # none when hosted
 		return
 	_seg = Segmented.new(RANGE_WORDS, "bare")
 	_seg.changed.connect(func(_i: int):
@@ -447,6 +448,7 @@ var _d_mix: DeskTable
 var _d_inc_panel: DeskPanel
 var _d_worth_v: Label
 var _d_inc_v: Label
+const CHART_CHROME := 140.0   # a chart panel's title, axis and padding, the gaps and the foot
 
 
 func _build_desk() -> void:
@@ -537,10 +539,32 @@ func _desk_fit() -> void:
 	var mp := _d_lower.get_child(0) as Control
 	mp.custom_minimum_size.x = 0.0 if w < 1100.0 else 340.0
 	_d_groups.columns = 1 if w < 640.0 else (2 if w < 1500.0 else 4)
-	# A tall window: the charts take some of the height, not an empty bottom.
+	# A tall window: the charts take the height the totals leave, so the
+	# page ends near the window's foot instead of with an empty third.
 	var ch := roundf(clampf(size.y * 0.32, 220.0, 440.0)) if size.y > 0.0 else 220.0
+	if size.y > 0.0 and not _d_charts.vertical:
+		var top := scroll.offset_top if scroll != null else HEADER_H
+		var room := size.y - top - _d_lower.get_combined_minimum_size().y - CHART_CHROME
+		ch = roundf(clampf(room, 220.0, 520.0))
+		_trim.call_deferred()
 	_worth_chart.custom_minimum_size.y = ch
 	_income_chart.custom_minimum_size.y = ch
+
+
+func _trim() -> void:
+	## The charts gave back what still runs past the window's foot (the
+	## totals' real height is only known once laid out).
+	if not is_inside_tree() or _d_charts.vertical:
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(scroll):
+		return
+	var bar := scroll.get_v_scroll_bar()
+	var over := bar.max_value - bar.page
+	if over > 1.0 and _worth_chart.custom_minimum_size.y > 220.0:
+		var ch := maxf(220.0, _worth_chart.custom_minimum_size.y - ceilf(over))
+		_worth_chart.custom_minimum_size.y = ch
+		_income_chart.custom_minimum_size.y = ch
 
 
 func _refresh_desk() -> void:
