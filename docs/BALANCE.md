@@ -7,19 +7,21 @@ All tuning numbers live in `game/scripts/data.gd`. The rules that use them live 
 
 ## Pace targets
 
-This is the one current table (1.5.x full review). Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a day, about 15 minutes of play, tapping 3 times a second, buying sensibly, taking deals and hiring managers, using the bank, shares, property and crypto as a sensible player would (see "1.4 economy"). Seeds 1, 2 and 3, 40 days.
+This is the one current table (1.5.x full review). Measured with the pacing robot (`game/tests/pacing_sim.gd`): 4 short sessions a day, about 15 minutes of play, tapping 3 times a second, buying sensibly, taking deals and hiring managers, using the bank, shares, property and crypto as a sensible player would (see "1.4 economy"). Seeds 1, 2 and 3, 40 days. Since the 1.6 baseline the robot also plays every daily habit (the thorough robot, see "1.6 baseline" below); the 1.5.x column is the robot before that (`SIM_PLAIN=1`, unchanged to the byte).
 
-| Milestone | Target day | Last measured (seeds 1 / 2 / 3) |
-|---|---|---|
-| First company | under 0.5 | 0.3 |
-| £10B net worth | 12 to 14 | 13.3 / 13.5 / 12.5 |
-| 25% complete | 6.5 to 8.5 | 7.5 / 6.9 / 7.8 |
-| 50% complete | 10.5 to 12 | 10.9 / 10.8 / 11.3 |
-| 75% complete | 17 to 19.5 | 17.8 / 18.8 / 17.8 |
-| 90% complete | 20.5 to 22.5 | 21.3 / 21.9 / 20.8 |
-| All 6 mergers | 19.5 to 21.5 | 20.5 / 21.3 / 19.8 |
-| All 17 companies | 18.5 to 20.5 | 19.5 / 20.3 / 18.8 |
-| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 60 to 90 (owner: 2 to 3 months) | 78.8 / 77.5 (seeds 1 / 2) |
+| Milestone | Target day | 1.5.x robot (seeds 1 / 2 / 3) | Thorough robot, 1.6 baseline |
+|---|---|---|---|
+| First company | under 0.5 | 0.3 | 0.3 |
+| £10B net worth | 12 to 14 | 13.3 / 13.5 / 12.5 | 12.3 / 12.5 / 12.5 |
+| 25% complete | 6.5 to 8.5 | 7.5 / 6.9 / 7.8 | 6.8 / 6.9 / 6.9 |
+| 50% complete | 10.5 to 12 | 10.9 / 10.8 / 11.3 | 11.8 / 10.5 / 10.9 |
+| 75% complete | 17 to 19.5 | 17.8 / 18.8 / 17.8 | **16.3** / 17.3 / 17.3 |
+| 90% complete | 20.5 to 22.5 | 21.3 / 21.9 / 20.8 | **19.5** / 20.8 / 20.5 |
+| All 6 mergers | 19.5 to 21.5 | 20.5 / 21.3 / 19.8 | **19.3** / 20.3 / 19.9 |
+| All 17 companies | 18.5 to 20.5 | 19.5 / 20.3 / 18.8 | **17.9** / 19.3 / 18.8 |
+| Whole rebirth tree (rate robot, `SIM_FULL=1`) | 60 to 90 (owner: 2 to 3 months) | 78.8 / 77.5 (seeds 1 / 2); 79.8 on seed 1 now | 82.8 (seed 1) |
+
+Bold: earlier than the range. The targets were set for the 1.5.x robot; the thorough robot is a fairer player, so 1.6's money changes are measured against its column (the targets themselves are the owner's call).
 
 Why these numbers (owner, 1.5.x): taps now pay half as much, so every milestone moved about 2 to 3 days later; the targets are set to what the robot shows now, with about a day of room. The old table mixed three eras (targets from 1.2, a "proposed" column and 1.4 numbers), and mergers and companies were far ahead of their 35 to 50 day targets; those old targets are gone. The first rebirth day was given five different ways in this file; it is now only in "Whole game, 100%", for one robot (rate rule).
 
@@ -36,6 +38,45 @@ History (older pace work, kept for its reasons): 1.2 batch 3 (season, upgrade pa
 Miner upgrades (1.2): Faster chips (+15% mining a level, 5 levels, priced from what mining makes) and Better cooling (+5 points on the mining cap a level, 3 levels, priced from company income). Kept in `miners`, so they reset on a rebirth. The greedy miner robot stays no faster than normal play (90% day 31.3).
 
 Earlier: 1.2 balance pass (seeds 1234, 99, 7, the greedy miner robot, and the rate, gamble and loan robot). 25% on seed 7 lands at day 10.5, half a day late: accepted, later is the safe side.
+
+## 1.6 baseline: the thorough robot
+
+Before any 1.6 money change (plan16 M7: the robot never used several daily buttons). The default robot now plays like a thorough daily player, through the buttons' own `Game` calls:
+
+- **Wheel:** `spin_wheel()` once a day when `wheel_ready()` (needs the Sol Casino node, so a first run never spins); chip prizes go back to cash with `cash_out()`.
+- **Gadgets:** the shop is set to Gadgets (unless `SIM_TWIST=1`, which picks Snacks) and `restock("shop")` runs whenever half the day's stock has gone, as the Restock button allows.
+- **Reinvest dividends:** the Invest switch (`div_reinvest`) is on from the start; a setting, so it stays through rebirths.
+- **Convert coins:** before locking, free coins go into the coin with the best lock rate (`convert_coin`), only while locks are under their cap (so the swap can pay) and only for coins with a lock rate under 80% of the best.
+- **Claims (no change):** the robot already claimed every daily, weekly and monthly goal, calendar gift and season reward: `claim_all()` (the Earn page's call) runs twice a visit and the calendar fills through `_check_streak()`. The check now proves it: no reward is left waiting after a visit's claim.
+
+`SIM_PLAIN=1` plays as before (its output matches the old robot byte for byte on seeds 1, 2 and 3); `SIM_SKIP=wheel,restock,reinvest,convert` turns single habits off. The `check` week also checks that each habit calls the same `Game` method as its button (wheel_sheet, trade_sheet, business_detail, invest_page, earn_page) and that the week claimed everything, filled a calendar box a day, restocked on Gadgets and reinvested dividends. It runs in about 4 s, as before.
+
+Before (`SIM_PLAIN=1`) and after, 40 days, £10B day / 90% day:
+
+| Player | Before | After |
+|---|---|---|
+| Normal, seed 1 | 13.34 / 21.3 | 12.34 / 19.5 |
+| Normal, seed 2 | 13.52 / 21.9 | 12.52 / 20.8 |
+| Normal, seed 3 | 12.52 / 20.8 | 12.52 / 20.5 |
+| Normal, seed 4 | 12.34 / 20.3 | 12.34 / 20.5 |
+| Greedy miner (`SIM_GREEDY=1`), seed 1 | 13.94 / 21.5 | 12.94 / 20.5 |
+| Smart spend (`SIM_SMART=1`), seed 1 | 13.94 / 25.3 | 12.94 / 21.5 |
+| Twists and jobs (`SIM_TWIST=1`), seed 1 | 12.52 / 20.8 | 12.34 / 20.3 |
+| Check week (seed 1234): net worth after 7 days | £120M | £148M |
+
+Each habit alone (seeds 1 / 2, the other three on):
+
+| Habit off | £10B | 90% |
+|---|---|---|
+| None (thorough) | 12.34 / 12.52 | 19.5 / 20.8 |
+| Convert | 12.94 / 13.34 | 20.8 / 21.3 |
+| Restock | 12.52 / 12.94 | 20.3 / 20.5 |
+| Reinvest | 12.75 / 12.52 | 20.5 / 20.5 |
+
+- The wheel, measured with the casino open from day 0 (`SIM_CASINO=1`, wheel only against `SIM_PLAIN=1`): seed 1 12.94 / 21.5 to 12.34 / 20.8, seed 2 13.52 / 22.3 to 13.34 / 21.3. The spin uses the game's shared random numbers, so part of that is the market moving differently.
+- Converting is worth most, and mostly through completion: the robot used to hold every mined coin, so it never won the three crypto profit medals (£1K, £1M, £1B). A swap sells mined coins (bought for nothing) at their full price, so it counts as crypto profit. Worth a look in 1.6: a swap is not really a profit.
+- Whole tree (`SIM_FULL=1`, `rate`, seed 1): 82.8 against 79.8. The rate rule now rebirths on day 20.8 for 80 RBP (was day 43.8 for 1,176), the robot artefact noted under "Casino company"; later runs then catch up.
+- About a day sooner on two of four seeds and the same on the other two: the thorough player reaches 75%, 90%, all mergers and all companies up to 1.4 days before the old robot, and seed 1 lands under four target ranges. Nothing in the game changed; the old robot was leaving money on the table.
 
 ## 1.5.x full review: economy fixes (robot before and after)
 
@@ -282,9 +323,10 @@ The smoke and stress tests check most of these. Add a test when you add a guard 
    ```
 2. Make the change and run both again.
 3. One seed can be a day off by chance (markets are random). Two seeds moving the same way is real. The robot starts from a fresh market (`reset_game(true)`), so the same seed gives the same result every time.
-4. `SIM_ECO=1` prints, each day, what every use of money pays back next to the best company buy. `SIM_OLDECO=1` is the player who ignores the bank and markets.
-5. To isolate a feature, the robot takes a second argument: `nohome` (skip homes), `nodeals` (skip deals and managers) or `nomine` (no mining rigs). `news`, `dip` and `hold` run trading bots that try to profit from news.
-6. After any money change also run the greedy player, `SIM_GREEDY=1` (buys miners whenever it can and sells what they dig). Its 90% day must not be earlier than the normal robot's; in 1.2 it was 36.3 for both.
+4. The robot plays every daily habit (see "1.6 baseline"). `SIM_PLAIN=1` is the robot before that; `SIM_SKIP=wheel,restock,reinvest,convert` turns single habits off.
+5. `SIM_ECO=1` prints, each day, what every use of money pays back next to the best company buy. `SIM_OLDECO=1` is the player who ignores the bank and markets.
+6. To isolate a feature, the robot takes a second argument: `nohome` (skip homes), `nodeals` (skip deals and managers) or `nomine` (no mining rigs). `news`, `dip` and `hold` run trading bots that try to profit from news.
+7. After any money change also run the greedy player, `SIM_GREEDY=1` (buys miners whenever it can and sells what they dig). Its 90% day must not be earlier than the normal robot's; in 1.2 it was 36.3 for both.
 
 ## Casino
 
