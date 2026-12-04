@@ -565,11 +565,17 @@ func _build_desk() -> void:
 	_vsync_sw = _switch_row(gfx.body, "cpu", "VSync", _win_bool("vsync", true), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_vsync(on))
-	_fx_row = _drop_row(gfx.body, "fire", "Effects", _on_fx)
-	_showfps_sw = _switch_row(gfx.body, "stats", "Show FPS", _win_bool("show_fps", false), func(on: bool):
+	# What you see on top: effects and the frame counter, beside the window
+	# (under it in one column).
+	var look_g := DeskPanel.new("Effects and counter", true)
+	look_g.name = "GraphicsLook"
+	look_g.body.add_theme_constant_override("separation", 0)
+	_put(1, look_g, "R")
+	_fx_row = _drop_row(look_g.body, "fire", "Effects", _on_fx)
+	_showfps_sw = _switch_row(look_g.body, "stats", "Show FPS", _win_bool("show_fps", false), func(on: bool):
 		if Kit.window != null:
 			Kit.window.set_show_fps(on))
-	_put(1, _note("Effects sets how much moves and glows. Low is lightest. F11 or Alt+Enter switches full screen."), "L")
+	_put(1, _note("Effects sets how much moves and glows. Low is lightest. F11 or Alt+Enter switches full screen."), "R")
 	Kit.graphics_changed.connect(func():
 		if is_inside_tree():
 			refresh())

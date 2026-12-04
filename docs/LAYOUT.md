@@ -228,7 +228,8 @@ here runs, so phones and tablets look exactly as before.
   from a newer Sol (`Game.save_blocked`), a lasting amber line sits above the
   tabs (phones: above Play). Two columns of 520 to 760 when the page has
   the room (1366 x 768 and up), left-aligned, so a name and its value stay
-  close: Display beside Look; on Game, Play, Your save, About and Reset on
+  close: Display beside Look; Graphics (Window, Frame rate limit, VSync)
+  beside Effects and counter (Effects, Show FPS); Sound one panel; on Game, Play, Your save, About and Reset on
   the left, Updates and help over Smart spend on the right; Keys across both
   (its list in two columns). A smaller window (1093 x 614 units) gets one
   column of at most 760 in the old order (`SettingsPage._put()`, `_fit_col()`). Short choices (Monitor, Resolution,

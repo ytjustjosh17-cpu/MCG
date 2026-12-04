@@ -19,6 +19,8 @@ const SUN_R := 22.0
 var page: Page
 var line: Label   # "9% of the game done. ..."
 var done := -1.0  # the completion drawn now (0..1)
+var _checked_ms := -100000
+const CHECK_MS := 1000
 
 
 static func attach(p: Page) -> HorizonBand:
@@ -59,7 +61,9 @@ func _ready() -> void:
 		page.header_right.item_rect_changed.connect(queue_redraw)
 	resized.connect(_place)
 	Game.changed.connect(_sync)
-	visibility_changed.connect(_sync)
+	visibility_changed.connect(func():
+		_checked_ms = -100000   # shown again: check now
+		_sync())
 	_sync()
 	_place()
 
@@ -68,6 +72,10 @@ func _sync() -> void:
 	## Redraws only when the share of the game done really moved.
 	if not is_visible_in_tree():
 		return
+	var t := Time.get_ticks_msec()
+	if done >= 0.0 and t - _checked_ms < CHECK_MS:
+		return   # at most once a second: the game done share moves slowly
+	_checked_ms = t
 	var c := clampf(Game.completion(), 0.0, 1.0)
 	if absf(c - done) < 0.0005:
 		return
