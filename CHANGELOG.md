@@ -2,6 +2,8 @@
 
 ## Sol 1.6: the full review
 
+Released as v1.6.0.
+
 - A new Earn screen on phone and PC. Your cash is big and in the middle; on PC the top bar no longer repeats it on Earn.
 - A new logo, the split sun: app icon, Windows icon, a start-up screen, the PC sidebar, the casino signs and the rebirth map.
 - One price chip for every buy button (ready, pick, wait). Only the best next buy is filled.
